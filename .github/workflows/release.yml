@@ -418,9 +418,15 @@ jobs:
 
       - name: Sign Windows .exe (SignPath)
         if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
-        # Pinned to the v1 tag's commit (was a mutable @v1 - the only unpinned
-        # action in the repo). Re-resolve on bump: git ls-remote <repo> refs/tags/v1
-        uses: signpath/github-action-submit-signing-request@ced31329c0317e779dad2eec2a7c3bb46ea1343e  # v1
+        # Bumped v1 -> v3.0 (dependabot PR #56). Only breaking change en
+        # route (per SignPath changelog, 2.0.0) is the removed
+        # signpath-api-url output, which this workflow never consumed. v3
+        # also swapped the connector default to the pipeline-connector
+        # endpoint and moved to node24; every input used below still
+        # exists with the same name in v3's action.yml. connector-url
+        # stays https://app.signpath.io here (v1 value); flip it to the
+        # pipeline-connector URL if signing starts failing post-bump.
+        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092  # v3.0
         with:
           connector-url: https://app.signpath.io
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
