@@ -5,8 +5,15 @@ re-running `uv lock`, the lockfile drifts. CI installs from the
 lockfile (`uv sync --frozen`) so drift causes silent version
 inconsistencies between dev and CI environments.
 
-This contract runs `uv lock --check` (or the equivalent `--dry-run`
-behavior) which exits non-zero when the lockfile needs an update.
+This contract runs `uv lock --check` which exits non-zero when the
+lockfile needs an update.
+
+Caveat: this check is only meaningful when the suite is NOT started
+via `uv run` - `uv run` re-resolves a stale lockfile silently before
+exec'ing pytest, which both rewrites uv.lock mid-flight and makes
+this test always pass (the lock is fresh by the time it runs). CI
+therefore gates on a dedicated `uv lock --check` step instead
+(ci.yml); this test covers local runs from an activated venv.
 
 Skipped gracefully when uv isn't installed (so a contributor without
 uv on PATH can still run the wider test suite).

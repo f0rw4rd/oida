@@ -67,6 +67,12 @@ jobs:
           cache-dependency-glob: "uv.lock"
           python-version: "3.12"
 
+      - name: Check lockfile freshness
+        # Drift gate - see the long comment on the test job's step of the
+        # same name. Kept outside `uv run` because `uv run` re-resolves a
+        # stale lock silently, destroying the evidence.
+        run: uv lock --check
+
       - name: Sync dev tools from lockfile
         # `uv sync --extra dev --frozen` installs ruff/vulture/bandit at
         # the EXACT versions pinned in uv.lock. Don't `uv pip install
@@ -166,12 +172,22 @@ jobs:
           # when no .python-version file matches the matrix.
           python-version: ${{ matrix.python-version }}
 
+      - name: Check lockfile freshness
+        # Real drift gate. `uv sync --frozen` does NOT error on a stale
+        # lockfile (it skips the re-resolve and installs what is committed),
+        # and the lockfile-drift contract test cannot catch this either:
+        # the suite runs under `uv run`, which silently re-resolves the
+        # stale lock BEFORE pytest starts - the evidence is gone by the
+        # time the test executes. `uv lock --check` exits non-zero when
+        # pyproject.toml has moved without `uv lock`; keep it OUTSIDE
+        # `uv run` for the same reason.
+        run: uv lock --check
+
       - name: Sync environment from lockfile
         # `uv sync <extras>` materializes EXACT versions from uv.lock - the same
-        # set every CI run, every dev box. --frozen errors if uv.lock is out of
-        # date vs pyproject.toml (caught by the lockfile-drift contract test, but
-        # belt-and-braces here too). matrix.extras is --all-extras everywhere
-        # except 3.14 (see the matrix comment: yadnp3/dnp3 has no cp314 wheel).
+        # set every CI run, every dev box. matrix.extras is --all-extras
+        # everywhere except 3.14 (see the matrix comment: yadnp3/dnp3 has no
+        # cp314 wheel).
         run: uv sync ${{ matrix.extras }} --frozen
 
       - name: Full unit & contract suite (canonical Python)
@@ -232,6 +248,10 @@ jobs:
           cache-dependency-glob: "uv.lock"
           python-version: "3.12"
 
+      - name: Check lockfile freshness
+        # Drift gate - see the test job's step of the same name.
+        run: uv lock --check
+
       - name: Sync environment from lockfile
         run: uv sync --all-extras --frozen
 
@@ -280,6 +300,10 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
           python-version: "3.12"
+
+      - name: Check lockfile freshness
+        # Drift gate - see the test job's step of the same name.
+        run: uv lock --check
 
       - name: Sync environment from lockfile
         run: uv sync --all-extras --frozen
