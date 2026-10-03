@@ -11,12 +11,13 @@ All notable changes to OIDA. Generated from git history with
 """
 body = """
 ## {{ version }} - {{ timestamp | date(format="%Y-%m-%d") }}
-{% for group, commits in commits | group_by(attribute="group") %}
+
+{% for group, commits in commits | group_by(attribute="group") %}\
 ### {{ group }}
-{% for commit in commits %}
+{% for commit in commits %}\
 - {{ commit.message | upper_first | trim }}{% if commit.remote.pr_number %} (#{{ commit.remote.pr_number }}){% endif %}
 {% endfor %}
-{% endfor %}
+{% endfor %}\
 """
 footer = """
 <!-- git-cliff: generated file, do not edit -->
