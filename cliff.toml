@@ -18,6 +18,18 @@ body = """
 - {{ commit.message | split(pat="\n") | first | upper_first | trim }}{% if commit.remote.pr_number %} (#{{ commit.remote.pr_number }}){% endif %}
 {% endfor %}
 {% endfor %}\
+
+### Install
+
+```
+pip install --upgrade 'oida-ics[all]'
+```
+
+Verify downloads against the SHA256SUMS.txt asset:
+
+```
+sha256sum --check SHA256SUMS.txt
+```
 """
 footer = """
 <!-- git-cliff: generated file, do not edit -->
