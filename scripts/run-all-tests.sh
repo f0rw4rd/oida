@@ -54,45 +54,12 @@ GREEN='\033[32m'; RED='\033[31m'; YELLOW='\033[33m'; BLUE='\033[34m'; NC='\033[0
 
 usage() { sed -n '2,/^# Exit code/p' "$SELF" | sed 's/^#\s\?//'; }
 
-# Parse: lane (positional), --coverage, selection (-k/-m), and a `--` passthrough.
-LANE="all"; COV=0; KEY=""; MARK=""; PASS=()
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --coverage|--cov)               COV=1; shift ;;
-        -k|--keyword)  [[ ${2:-} ]] || { echo -e "${RED}$1 needs an argument${NC}"; exit 2; }; KEY="$2";  shift 2 ;;
-        -m|--marker)   [[ ${2:-} ]] || { echo -e "${RED}$1 needs an argument${NC}"; exit 2; }; MARK="$2"; shift 2 ;;
-        unit|integration|coverage|all)  LANE="$1"; shift ;;
-        -h|--help)                      usage; exit 0 ;;
-        --)                             shift; PASS=("$@"); break ;;
-        *) echo -e "${RED}Unknown argument: $1${NC}\n"; usage; exit 2 ;;
-    esac
-done
-rc=0
-
-# Announce the availability-gate mode so a green/red run is unambiguous.
-if [[ -n "${OIDA_SKIP_MISSING_SERVICES:-}" ]]; then
-    echo -e "${YELLOW}OIDA_SKIP_MISSING_SERVICES set - missing mocks/deps will SKIP (non-strict).${NC}"
-else
-    echo -e "${BLUE}Strict mode: missing mocks/deps FAIL (set OIDA_SKIP_MISSING_SERVICES=1 to skip instead).${NC}"
-fi
-
-# Per-lane selection. unit/integration keep the addopts default marker
-# (`not network`); coverage keeps its `coverage` marker. A user -m is ANDed with
-# the lane base so neither default is lost. -k and the `--` passthrough apply to
-# every lane that runs.
-SEL=(); CSEL=(); COVMARK="coverage"
-[[ -n "$KEY"  ]] && { SEL+=(-k "$KEY"); CSEL+=(-k "$KEY"); }
-[[ -n "$MARK" ]] && { SEL+=(-m "(not network) and ($MARK)"); COVMARK="(coverage) and ($MARK)"; }
-SEL+=("${PASS[@]}"); CSEL+=("${PASS[@]}")
-
-# When --coverage is on, each lane's pytest gets these extra flags; otherwise the
-# array is empty and the commands are byte-for-byte what they were before.
-COV_ARGS=()
-if [[ $COV -eq 1 ]]; then
-    COV_ARGS=(--cov=oida --cov-append --cov-report=)
-    echo -e "${YELLOW}Coverage on - erasing prior data.${NC}"
-    uv run coverage erase
-fi
+# ── Shared helpers ───────────────────────────────────────────────────────────
+# Sourced by scripts/release_check.sh so the release gate and the daily lanes
+# agree on integration parallelism and mock availability. They had drifted:
+# -n 8 vs core-clamped workers, compose-project vs container-name mock
+# detection, bare `python -m pytest` vs `uv run pytest`. Everything below the
+# guard at the bottom only runs when this file is executed, not sourced.
 
 # Integration-lane parallelism. Each integration test spawns a separate `oida`
 # subprocess (so one xdist worker occupies ~2 cores) and they all share the one
@@ -101,16 +68,18 @@ fi
 # timeouts and flake. Default to half the cores, clamped to [2, 4]; override with
 # OIDA_TEST_WORKERS=<n> (e.g. bump it on a dedicated box, drop it to 2 when other
 # worktrees are hammering the same mocks).
-if [[ -n "${OIDA_TEST_WORKERS:-}" ]]; then
-    WORKERS="$OIDA_TEST_WORKERS"
-else
-    _cores="$(nproc 2>/dev/null || echo 4)"
-    WORKERS=$(( _cores / 2 ))
-    (( WORKERS < 2 )) && WORKERS=2
-    (( WORKERS > 4 )) && WORKERS=4
-fi
-
-run_lane() { echo -e "\n${BLUE}== $1 ==${NC}"; shift; "$@" || rc=1; }
+compute_workers() {
+    if [[ -n "${OIDA_TEST_WORKERS:-}" ]]; then
+        echo "$OIDA_TEST_WORKERS"
+        return
+    fi
+    local cores workers
+    cores="$(nproc 2>/dev/null || echo 4)"
+    workers=$(( cores / 2 ))
+    (( workers < 2 )) && workers=2
+    (( workers > 4 )) && workers=4
+    echo "$workers"
+}
 
 need_mocks() {
     echo -e "${YELLOW}Checking mocks (integration/coverage need them up)...${NC}"
@@ -126,44 +95,94 @@ need_mocks() {
         echo -e "${RED}Could not start mocks; skipping mock-backed lanes.${NC}"; return 1; }
 }
 
-if [[ "$LANE" == "all" || "$LANE" == "unit" ]]; then
-    run_lane "unit + contracts (parallel)" \
-        uv run pytest tests/unit tests/contracts -p no:randomly -n auto --dist worksteal \
-            "${SEL[@]}" "${COV_ARGS[@]}"
-fi
+run_lane() { echo -e "\n${BLUE}== $1 ==${NC}"; shift; "$@" || rc=1; }
 
-if [[ "$LANE" == "all" || "$LANE" == "integration" ]]; then
-    if need_mocks; then
-        run_lane "integration ($WORKERS workers + loadgroup)" \
-            uv run pytest tests/integration -p no:randomly -n "$WORKERS" --dist loadgroup \
+main() {
+    # Parse: lane (positional), --coverage, selection (-k/-m), and a `--` passthrough.
+    LANE="all"; COV=0; KEY=""; MARK=""; PYARGS=()
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --coverage|--cov)               COV=1; shift ;;
+            -k|--keyword)  [[ ${2:-} ]] || { echo -e "${RED}$1 needs an argument${NC}"; exit 2; }; KEY="$2";  shift 2 ;;
+            -m|--marker)   [[ ${2:-} ]] || { echo -e "${RED}$1 needs an argument${NC}"; exit 2; }; MARK="$2"; shift 2 ;;
+            unit|integration|coverage|all)  LANE="$1"; shift ;;
+            -h|--help)                      usage; exit 0 ;;
+            --)                             shift; PYARGS=("$@"); break ;;
+            *) echo -e "${RED}Unknown argument: $1${NC}\n"; usage; exit 2 ;;
+        esac
+    done
+    rc=0
+
+    # Announce the availability-gate mode so a green/red run is unambiguous.
+    if [[ -n "${OIDA_SKIP_MISSING_SERVICES:-}" ]]; then
+        echo -e "${YELLOW}OIDA_SKIP_MISSING_SERVICES set - missing mocks/deps will SKIP (non-strict).${NC}"
+    else
+        echo -e "${BLUE}Strict mode: missing mocks/deps FAIL (set OIDA_SKIP_MISSING_SERVICES=1 to skip instead).${NC}"
+    fi
+
+    # Per-lane selection. unit/integration keep the addopts default marker
+    # (`not network`); coverage keeps its `coverage` marker. A user -m is ANDed with
+    # the lane base so neither default is lost. -k and the `--` passthrough apply to
+    # every lane that runs.
+    SEL=(); CSEL=(); COVMARK="coverage"
+    [[ -n "$KEY"  ]] && { SEL+=(-k "$KEY"); CSEL+=(-k "$KEY"); }
+    [[ -n "$MARK" ]] && { SEL+=(-m "(not network) and ($MARK)"); COVMARK="(coverage) and ($MARK)"; }
+    SEL+=("${PYARGS[@]}"); CSEL+=("${PYARGS[@]}")
+
+    # When --coverage is on, each lane's pytest gets these extra flags; otherwise the
+    # array is empty and the commands are byte-for-byte what they were before.
+    COV_ARGS=()
+    if [[ $COV -eq 1 ]]; then
+        COV_ARGS=(--cov=oida --cov-append --cov-report=)
+        echo -e "${YELLOW}Coverage on - erasing prior data.${NC}"
+        uv run coverage erase
+    fi
+
+    WORKERS="$(compute_workers)"
+
+    if [[ "$LANE" == "all" || "$LANE" == "unit" ]]; then
+        run_lane "unit + contracts (parallel)" \
+            uv run pytest tests/unit tests/contracts -p no:randomly -n auto --dist worksteal \
                 "${SEL[@]}" "${COV_ARGS[@]}"
-    else rc=1; fi
-fi
+    fi
 
-# Opt-in only, NOT part of `all`. tests/coverage is a scorecard suite: it is
-# designed to skip when a target container is unreachable, and this runner is
-# strict, so including it in `all` turned those designed-in skips into hard
-# failures (hart/can/tase2). It runs non-gating in the coverage-nightly workflow;
-# ask for it explicitly here with `run-all-tests.sh coverage`.
-if [[ "$LANE" == "coverage" ]]; then
-    if need_mocks; then
-        run_lane "coverage (serial)" \
-            uv run pytest tests/coverage -m "$COVMARK" -p no:randomly \
-                "${CSEL[@]}" "${COV_ARGS[@]}"
-    else rc=1; fi
-fi
+    if [[ "$LANE" == "all" || "$LANE" == "integration" ]]; then
+        if need_mocks; then
+            run_lane "integration ($WORKERS workers + loadgroup)" \
+                uv run pytest tests/integration -p no:randomly -n "$WORKERS" --dist loadgroup \
+                    "${SEL[@]}" "${COV_ARGS[@]}"
+        else rc=1; fi
+    fi
 
-if [[ $COV -eq 1 ]]; then
-    echo -e "\n${BLUE}== combined coverage ==${NC}"
-    # Merge the per-lane / per-xdist-worker .coverage.* files into one dataset.
-    uv run coverage combine || true
-    uv run coverage report -m || rc=1
-    uv run coverage json -o coverage.json >/dev/null 2>&1 \
-        && echo -e "${YELLOW}Machine-readable total written to coverage.json${NC}"
-    [[ "$LANE" != "all" ]] && echo -e "${YELLOW}Note: '$LANE'-only run - this is a lane slice, not the project total.${NC}"
-fi
+    # Opt-in only, NOT part of `all`. tests/coverage is a scorecard suite: it is
+    # designed to skip when a target container is unreachable, and this runner is
+    # strict, so including it in `all` turned those designed-in skips into hard
+    # failures (hart/can/tase2). It runs non-gating in the coverage-nightly workflow;
+    # ask for it explicitly here with `run-all-tests.sh coverage`.
+    if [[ "$LANE" == "coverage" ]]; then
+        if need_mocks; then
+            run_lane "coverage (serial)" \
+                uv run pytest tests/coverage -m "$COVMARK" -p no:randomly \
+                    "${CSEL[@]}" "${COV_ARGS[@]}"
+        else rc=1; fi
+    fi
 
-echo ""
-if [[ $rc -eq 0 ]]; then echo -e "${GREEN}All lanes passed.${NC}"
-else echo -e "${RED}One or more lanes failed (re-run a lone flake serially to confirm).${NC}"; fi
-exit $rc
+    if [[ $COV -eq 1 ]]; then
+        echo -e "\n${BLUE}== combined coverage ==${NC}"
+        # Merge the per-lane / per-xdist-worker .coverage.* files into one dataset.
+        uv run coverage combine || true
+        uv run coverage report -m || rc=1
+        uv run coverage json -o coverage.json >/dev/null 2>&1 \
+            && echo -e "${YELLOW}Machine-readable total written to coverage.json${NC}"
+        [[ "$LANE" != "all" ]] && echo -e "${YELLOW}Note: '$LANE'-only run - this is a lane slice, not the project total.${NC}"
+    fi
+
+    echo ""
+    if [[ $rc -eq 0 ]]; then echo -e "${GREEN}All lanes passed.${NC}"
+    else echo -e "${RED}One or more lanes failed (re-run a lone flake serially to confirm).${NC}"; fi
+    exit $rc
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi
