@@ -197,7 +197,7 @@ else
     record "Unit + contract tests" "fail"
 fi
 
-# ── Step 8: Package build ────────────────────────────────────────────────
+# ── Step 9: Package build ────────────────────────────────────────────────
 
 step 9 "Package build (sdist + wheel)"
 DIST_DIR=$(mktemp -d)
@@ -222,7 +222,7 @@ else
     record "Package build" "fail"
 fi
 
-# ── Step 9: Wheel install + CLI smoke ────────────────────────────────────
+# ── Step 10: Wheel install + CLI smoke ────────────────────────────────────
 
 step 10 "Wheel install + CLI smoke test"
 if [[ -n "${WHEEL:-}" ]]; then
@@ -269,7 +269,7 @@ else
 fi
 rm -rf "$DIST_DIR"
 
-# ── Step 10: Integration tests (--full only) ──────────────────────────────
+# ── Step 11: Integration tests (--full only) ──────────────────────────────
 
 step 11 "Integration tests (Docker mocks)"
 INTEG_STATUS=skip

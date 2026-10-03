@@ -67,19 +67,19 @@ class TestGetLoggerMigrationAlias(unittest.TestCase):
 
     def test_unrelated_host_still_gets_own_logger(self):
         # Guard against over-eager aliasing: a different host with no
-        # migration history must still construct a fresh logger.
-        get_logger("Modbus", "10.9.9.9", 502)
-        get_logger("Modbus", "10.9.9.8", 502)
-        keys = [k for k in _cache_snapshot() if k.startswith("modbus:")]
-        self.assertEqual(len(keys), 2, f"two distinct targets need two loggers: {keys}")
+        # migration history must still construct a FRESH instance. Counting
+        # cache keys would not do - the alias path also inserts a key - so
+        # compare identities.
+        first = get_logger("Modbus", "10.9.9.9", 502)
+        second = get_logger("Modbus", "10.9.9.8", 502)
+        self.assertIsNot(first, second, "distinct hosts must not alias to one logger")
 
     def test_different_port_never_aliases(self):
         # Port is part of the identity; same host on another port is another
         # target and must never alias.
-        get_logger("Modbus", "plc.example.lan", 502)
-        get_logger("Modbus", "plc.example.lan", 5020)
-        keys = [k for k in _cache_snapshot() if k.startswith("modbus:")]
-        self.assertEqual(len(keys), 2, f"port must key separately: {keys}")
+        first = get_logger("Modbus", "plc.example.lan", 502)
+        second = get_logger("Modbus", "plc.example.lan", 5020)
+        self.assertIsNot(first, second, "a different port must not alias to one logger")
 
 
 class TestConvertArgsKeepsResolvedHost(unittest.TestCase):

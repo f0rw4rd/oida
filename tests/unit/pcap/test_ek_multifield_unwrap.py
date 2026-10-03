@@ -20,7 +20,7 @@ wrapper via its ``value`` + ``_containing_layer`` slots and returns
 
 from __future__ import annotations
 
-from typing import Any, List
+from typing import Any
 
 from oida.pcap.goose import GOOSEPassiveListener
 from oida.pcap.opcua import OPCUAPassiveListener
@@ -88,7 +88,7 @@ class TestOpcUaNodeIdExtraction:
                 "nodeid_numeric": None,
             },
         )()
-        out = OPCUAPassiveListener(interface="io", timeout=1)._extract_node_ids(layer)
+        out = OPCUAPassiveListener(interface="lo", timeout=1)._extract_node_ids(layer)
 
         assert "ns=2;s=ServerStatus" in out, f"got {out!r}"
         assert "EkMultiField" not in out, f"wrapper repr leaked into {out!r}"
@@ -211,17 +211,8 @@ def test_resolve_value_unwraps_wrapper_only():
 
     assert PySharkListenerBase._resolve_value(_FakeEkMultiField("x")) == "x"
     assert PySharkListenerBase._resolve_value(None) is None
-    assert PySharkListenerBase._resolve_value(_HasValueOnly()).value == "not-a-wrapper"
+    plain = _HasValueOnly()
+    assert PySharkListenerBase._resolve_value(plain) is plain, (
+        "no _containing_layer slot means no unwrapping - return the object as-is"
+    )
     assert isinstance(PySharkListenerBase._resolve_value(_PlainString("s")), str)
-
-
-def _covered_fields() -> List[str]:
-    """Fields asserted by this module (documentation of coverage)."""
-    return [
-        "opcua.nodeid_nsindex",
-        "opcua.nodeid_string",
-        "opcua.nodeid_numeric",
-        "pgsql.parameter_name",
-        "pgsql.parameter_value",
-        "goose.structure",
-    ]

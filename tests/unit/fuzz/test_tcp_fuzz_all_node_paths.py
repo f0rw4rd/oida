@@ -21,11 +21,10 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-import pytest
-
 from oida.fuzz.core.config import FuzzerConfig, ProtocolType
 from oida.fuzz.core.connections import MockConnectionFactory
 from oida.fuzz.protocols import PROTOCOL_FUZZERS
+from tests.service_gate import require_service
 
 
 def _make_fuzzer(**config_overrides):
@@ -45,18 +44,20 @@ def _make_fuzzer(**config_overrides):
     return PROTOCOL_FUZZERS["tcp"](config=config, connection_factory=factory)
 
 
-def _catalog_names():
+def _tcp_fuzzer_class():
     fuzzer_class = PROTOCOL_FUZZERS["tcp"]
     if fuzzer_class is None:
-        pytest.skip("tcp fuzzer not available (optional dependency)")
-    return [entry[0] for entry in fuzzer_class._REQUEST_CATALOG]
+        require_service("tcp fuzzer not available (optional dependency)")
+    return fuzzer_class
+
+
+def _catalog_names():
+    return [entry[0] for entry in _tcp_fuzzer_class()._REQUEST_CATALOG]
 
 
 def test_no_subpath_node_map_remains():
     """The dotted-path map must stay gone; its paths can never resolve."""
-    fuzzer_class = PROTOCOL_FUZZERS["tcp"]
-    if fuzzer_class is None:
-        pytest.skip("tcp fuzzer not available (optional dependency)")
+    fuzzer_class = _tcp_fuzzer_class()
     assert not hasattr(fuzzer_class, "_SUBPATH_NODES"), (
         "_SUBPATH_NODES returned: its dotted paths crash session.fuzz() "
         "(boofuzz cannot address a block inside a request, #67)"
@@ -67,8 +68,10 @@ def test_every_fuzzed_node_path_resolves_in_session_graph():
     """Every path fuzz_all feeds to fuzz_node must be a real graph node.
 
     Reproduces the crash shape without a live target: take the exact names
-    the loop passes to fuzz_node and assert each resolves against
-    session._path_names_to_edges (the map boofuzz's edge lookup consults).
+    the loop passes to fuzz_node and walk each through
+    session._path_names_to_edges([name]) - the function session.fuzz()
+    uses for edge lookup, which raises for any name that is not a
+    directly connected request.
     """
     names = _catalog_names()
     fuzzer = _make_fuzzer()
