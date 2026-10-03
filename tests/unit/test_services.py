@@ -22,19 +22,13 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-# Ensure services.py is importable from project root
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
-import services as dev
+from oida.mocks import manager as dev
 
 
 # ---------------------------------------------------------------------------
@@ -851,7 +845,7 @@ class TestCheckPort:
         mock_conn = MagicMock()
         mock_conn.__enter__ = MagicMock(return_value=mock_conn)
         mock_conn.__exit__ = MagicMock(return_value=False)
-        with patch("services.socket.create_connection", return_value=mock_conn):
+        with patch("oida.mocks.manager.socket.create_connection", return_value=mock_conn):
             result = dev.check_port(502, "Modbus")
         assert result is True
         captured = capsys.readouterr()
@@ -860,7 +854,7 @@ class TestCheckPort:
         assert ":502" in captured.out
 
     def test_tcp_port_unreachable(self, capsys):
-        with patch("services.socket.create_connection", side_effect=OSError("refused")):
+        with patch("oida.mocks.manager.socket.create_connection", side_effect=OSError("refused")):
             result = dev.check_port(502, "Modbus")
         assert result is False
         captured = capsys.readouterr()
@@ -868,7 +862,9 @@ class TestCheckPort:
         assert "not reachable" in captured.out
 
     def test_tcp_port_timeout(self, capsys):
-        with patch("services.socket.create_connection", side_effect=TimeoutError("timed out")):
+        with patch(
+            "oida.mocks.manager.socket.create_connection", side_effect=TimeoutError("timed out")
+        ):
             result = dev.check_port(4840, "OPC UA")
         assert result is False
         captured = capsys.readouterr()
@@ -880,7 +876,7 @@ class TestCheckPort:
         mock_sock.__enter__ = MagicMock(return_value=mock_sock)
         mock_sock.__exit__ = MagicMock(return_value=False)
         mock_sock.recvfrom.side_effect = TimeoutError("timed out")
-        with patch("services.socket.socket", return_value=mock_sock):
+        with patch("oida.mocks.manager.socket.socket", return_value=mock_sock):
             result = dev.check_port(5094, "HART-IP", udp=True)
         assert result is True
         mock_sock.settimeout.assert_called_once_with(dev.PORT_CHECK_TIMEOUT)
@@ -900,7 +896,7 @@ class TestCheckPort:
         # Actually, looking at the code: the recvfrom raises ConnectionRefusedError
         # which is NOT caught by the inner try (only TimeoutError is). So it propagates
         # to the outer except ConnectionRefusedError.
-        with patch("services.socket.socket", return_value=mock_sock):
+        with patch("oida.mocks.manager.socket.socket", return_value=mock_sock):
             result = dev.check_port(5094, "HART-IP", udp=True)
         assert result is False
         captured = capsys.readouterr()
@@ -913,7 +909,7 @@ class TestCheckPort:
         mock_sock.__enter__ = MagicMock(return_value=mock_sock)
         mock_sock.__exit__ = MagicMock(return_value=False)
         mock_sock.sendto.side_effect = OSError("network unreachable")
-        with patch("services.socket.socket", return_value=mock_sock):
+        with patch("oida.mocks.manager.socket.socket", return_value=mock_sock):
             result = dev.check_port(5094, "HART-IP", udp=True)
         assert result is False
         captured = capsys.readouterr()
@@ -921,28 +917,20 @@ class TestCheckPort:
 
     def test_udp_socket_creation_fails(self, capsys):
         """If socket creation fails, return False."""
-        with patch("services.socket.socket", side_effect=OSError("cannot create")):
+        with patch("oida.mocks.manager.socket.socket", side_effect=OSError("cannot create")):
             result = dev.check_port(5094, "HART-IP", udp=True)
         assert result is False
         captured = capsys.readouterr()
         assert "[!!]" in captured.out
         assert "UDP:5094" in captured.out
 
-    def test_check_port_udp_wrapper(self, capsys):
-        """check_port_udp is a convenience wrapper."""
-        mock_sock = MagicMock()
-        mock_sock.__enter__ = MagicMock(return_value=mock_sock)
-        mock_sock.__exit__ = MagicMock(return_value=False)
-        mock_sock.recvfrom.side_effect = TimeoutError("timed out")
-        with patch("services.socket.socket", return_value=mock_sock):
-            result = dev.check_port_udp(10161, "SNMP")
-        assert result is True
-
     def test_custom_host(self, capsys):
         mock_conn = MagicMock()
         mock_conn.__enter__ = MagicMock(return_value=mock_conn)
         mock_conn.__exit__ = MagicMock(return_value=False)
-        with patch("services.socket.create_connection", return_value=mock_conn) as mock_create:
+        with patch(
+            "oida.mocks.manager.socket.create_connection", return_value=mock_conn
+        ) as mock_create:
             dev.check_port(502, "Modbus", host="192.168.1.100")
         mock_create.assert_called_once_with(("192.168.1.100", 502), timeout=dev.PORT_CHECK_TIMEOUT)
 
@@ -952,7 +940,7 @@ class TestCheckPort:
         mock_sock.__enter__ = MagicMock(return_value=mock_sock)
         mock_sock.__exit__ = MagicMock(return_value=False)
         mock_sock.recvfrom.side_effect = TimeoutError("timed out")
-        with patch("services.socket.socket", return_value=mock_sock):
+        with patch("oida.mocks.manager.socket.socket", return_value=mock_sock):
             result = dev.check_port(5094, "HART-IP", udp=True, host="10.0.0.1")
         assert result is True
         mock_sock.sendto.assert_called_once_with(b"\x00", ("10.0.0.1", 5094))
@@ -961,7 +949,9 @@ class TestCheckPort:
         mock_conn = MagicMock()
         mock_conn.__enter__ = MagicMock(return_value=mock_conn)
         mock_conn.__exit__ = MagicMock(return_value=False)
-        with patch("services.socket.create_connection", return_value=mock_conn) as mock_create:
+        with patch(
+            "oida.mocks.manager.socket.create_connection", return_value=mock_conn
+        ) as mock_create:
             dev.check_port(502, "Modbus")
         mock_create.assert_called_once_with((dev.MOCK_HOST, 502), timeout=dev.PORT_CHECK_TIMEOUT)
 
@@ -1757,7 +1747,7 @@ class TestCleanCommand:
             dev.PROJECT_ROOT.__truediv__.return_value = docker_path
             docker_path.__truediv__ = MagicMock(return_value=logs_path)
 
-            with patch("services.shutil.rmtree") as mock_rmtree:
+            with patch("oida.mocks.manager.shutil.rmtree") as mock_rmtree:
                 dev.cmd_clean(SimpleNamespace(command="clean"))
 
             mock_rmtree.assert_called_once_with(logs_path, ignore_errors=True)
@@ -1969,7 +1959,6 @@ class TestColorOutput:
             assert dev.YELLOW == ""
             assert dev.CYAN == ""
             assert dev.BLUE == ""
-            assert dev.MAGENTA == ""
             assert dev.RST == ""
         finally:
             if old_env is None:
@@ -2080,12 +2069,12 @@ class TestCheckComposeFile:
     """Test _check_compose_file."""
 
     def test_compose_file_exists(self):
-        with patch("services.Path.exists", return_value=True):
+        with patch("oida.mocks.manager.Path.exists", return_value=True):
             result = dev._check_compose_file()
         assert result is True
 
     def test_compose_file_missing(self, capsys):
-        with patch("services.Path.exists", return_value=False):
+        with patch("oida.mocks.manager.Path.exists", return_value=False):
             result = dev._check_compose_file()
         assert result is False
         captured = capsys.readouterr()
@@ -2182,7 +2171,9 @@ class TestConstants:
         assert dev.COMPOSE_CVE.endswith("docker/mocks/compose.cve.yml")
 
     def test_project_root(self):
-        assert (dev.PROJECT_ROOT / "services.py").exists()
+        # In a checkout PROJECT_ROOT is the repo root; in a pip install it
+        # falls back to the package dir. Either way it must exist.
+        assert dev.PROJECT_ROOT.exists()
 
     def test_mock_host_default(self):
         # Unless MOCK_HOST is set in env, should default to 127.0.0.1
@@ -2192,7 +2183,6 @@ class TestConstants:
         assert dev.WAIT_HEALTHY_TIMEOUT > 0
         assert dev.WAIT_HEALTHY_INTERVAL > 0
         assert dev.PORT_CHECK_TIMEOUT > 0
-        assert dev.STARTUP_DELAY > 0
 
 
 # ---------------------------------------------------------------------------

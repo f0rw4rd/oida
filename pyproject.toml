@@ -169,6 +169,7 @@ docs = [
 
 [project.scripts]
 oida = "oida.cli:main"
+oida-mocks = "oida.mocks.manager:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
