@@ -15,7 +15,7 @@ body = """
 {% for group, commits in commits | group_by(attribute="group") %}\
 ### {{ group }}
 {% for commit in commits %}\
-- {{ commit.message | upper_first | trim }}{% if commit.remote.pr_number %} (#{{ commit.remote.pr_number }}){% endif %}
+- {{ commit.message | split(pat="\n") | first | upper_first | trim }}{% if commit.remote.pr_number %} (#{{ commit.remote.pr_number }}){% endif %}
 {% endfor %}
 {% endfor %}\
 """
@@ -45,6 +45,9 @@ commit_parsers = [
   { message = "^chore\\(release\\)|^chore: bump version", skip = true },
   { message = "^chore", group = "Chore" },
   { message = "^revert", group = "Reverted" },
+  # Merge commits are noise: their subjects duplicate the merged commits and
+  # their bodies would otherwise render as orphaned paragraphs.
+  { message = "^Merge", skip = true },
   { message = ".*", group = "Other" },
 ]
 
