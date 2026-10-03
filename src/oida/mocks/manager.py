@@ -44,6 +44,8 @@ from typing import Callable
 # ---------------------------------------------------------------------------
 
 MODULE_DIR = Path(__file__).resolve().parent
+PACKAGE_COMPOSE_DIR = MODULE_DIR / "compose"
+PACKAGE_ASSETS_DIR = MODULE_DIR / "assets"
 
 
 def _find_repo_root() -> Path | None:
@@ -61,15 +63,14 @@ def _compose_dir() -> Path:
     """Locate the compose directory.
 
     Resolution order: ``OIDA_MOCKS_DIR`` env > repo checkout (walk up from
-    CWD) > the package directory itself (package-data compose files land here
-    in a pip install).
+    CWD) > the package-data copies shipped inside ``oida/mocks/compose/``.
     """
     env = os.environ.get("OIDA_MOCKS_DIR")
     if env:
         return Path(env).resolve()
     if _REPO_ROOT is not None:
         return _REPO_ROOT / "docker" / "mocks"
-    return MODULE_DIR
+    return PACKAGE_COMPOSE_DIR
 
 
 PROJECT_ROOT = _REPO_ROOT if _REPO_ROOT is not None else MODULE_DIR
@@ -136,13 +137,47 @@ def _run(
     return subprocess.run(cmd, **kwargs)  # noqa: S603
 
 
+def _state_logs_dir() -> Path:
+    """Writable per-user log dir for pip installs (no repo to host docker/logs)."""
+    base = os.environ.get(
+        "XDG_STATE_HOME",
+        os.path.expanduser("~/.local/state"),
+    )
+    return Path(base) / "oida" / "mocks" / "logs"
+
+
+def _ensure_runtime_dirs() -> None:
+    """Create the writable dirs the compose files bind-mount.
+
+    Docker auto-creates missing host dirs for bind mounts, but under a pip
+    install the auto-created dir would land wherever compose resolves the
+    relative path (often root-owned or inside site-packages). We also ship a
+    channels/ dir that is empty by design (Mirth writes it), which wheels
+    cannot carry - so create both explicitly, before any compose run.
+    """
+    if _REPO_ROOT is None:
+        (PACKAGE_ASSETS_DIR / "services" / "hl7" / "mock" / "mirth" / "channels").mkdir(
+            parents=True, exist_ok=True
+        )
+    _state_logs_dir().mkdir(parents=True, exist_ok=True)
+
+
 def _load_dotenv() -> None:
     """Load ``docker/mocks/.env`` into the environment.
 
     ``docker compose`` auto-loads it for compose runs, but ``buildx bake`` and our
     own target enumeration need ``OIDA_REGISTRY`` present in ``os.environ``.
     Existing environment values win (so an explicit export overrides the file).
+
+    Also exports ``OIDA_MOCKS_LOG_DIR`` (interpolated by the shipped compose
+    copies for the http2 writable log mounts): repo ``docker/mocks/logs`` in a
+    checkout, the user state dir otherwise.
     """
+    if _REPO_ROOT is not None:
+        os.environ.setdefault("OIDA_MOCKS_LOG_DIR", str(_REPO_ROOT / "docker" / "mocks" / "logs"))
+    else:
+        os.environ.setdefault("OIDA_MOCKS_LOG_DIR", str(_state_logs_dir()))
+        _ensure_runtime_dirs()
     env_file = COMPOSE_DIR / ".env"
     if not env_file.exists():
         os.environ.setdefault("OIDA_REGISTRY", DEFAULT_REGISTRY)
@@ -1530,22 +1565,7 @@ def cmd_clean(args: argparse.Namespace) -> int:
         _compose_cmd(*_all_args(), "--profile", "vuln-services", "down", "-v", "--rmi", "local"),
         check=False,
     )
-    logs_dir = (
-        PROJECT_ROOT / "docker" / "logs"
-        if _REPO_ROOT is not None
-        else Path(
-            os.environ.get("OIDA_STATE_HOME")
-            or os.path.join(
-                os.environ.get(
-                    "XDG_STATE_HOME",
-                    os.path.expanduser("~/.local/state"),
-                ),
-                "oida",
-                "mocks",
-                "logs",
-            )
-        )
-    )
+    logs_dir = PROJECT_ROOT / "docker" / "logs" if _REPO_ROOT is not None else _state_logs_dir()
     if logs_dir.exists():
         shutil.rmtree(logs_dir, ignore_errors=True)
         logs_dir.mkdir(exist_ok=True)

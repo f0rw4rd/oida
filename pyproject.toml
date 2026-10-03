@@ -187,6 +187,8 @@ oida = [
     "protocols/modbus/register_maps/**/*.json",
     "protocols/hart/data/*.json",
     "protocols/opcua/data/*.txt",
+    "mocks/compose/*.yml",
+    "mocks/assets/**/*",
 ]
 
 [tool.setuptools.dynamic]
