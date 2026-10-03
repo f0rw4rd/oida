@@ -117,16 +117,23 @@ class TestScriptInSyncWithPyproject:
     def test_allowlist_entries_are_real_extras(self):
         tree = ast.parse(CHECK_SCRIPT.read_text())
         for node in tree.body:
+            # ALLOWLIST is an annotated assignment (ALLOWLIST: dict[...] = ...),
+            # so match AnnAssign as well as plain Assign.
             if isinstance(node, ast.Assign):
-                for target in node.targets:
-                    if isinstance(target, ast.Name) and target.id == "ALLOWLIST":
-                        allowlisted = set().union(*ast.literal_eval(node.value).values())
-                        unknown = sorted(allowlisted - _pyproject_extras())
-                        assert not unknown, (
-                            f"ALLOWLIST references unknown extras {unknown}; "
-                            "they were renamed or removed from pyproject"
-                        )
-                        return
+                targets = node.targets
+            elif isinstance(node, ast.AnnAssign):
+                targets = [node.target]
+            else:
+                continue
+            for target in targets:
+                if isinstance(target, ast.Name) and target.id == "ALLOWLIST":
+                    allowlisted = set().union(*ast.literal_eval(node.value).values())
+                    unknown = sorted(allowlisted - _pyproject_extras())
+                    assert not unknown, (
+                        f"ALLOWLIST references unknown extras {unknown}; "
+                        "they were renamed or removed from pyproject"
+                    )
+                    return
         pytest.fail(
             "no ALLOWLIST assignment found in scripts/ci_install_check.py; "
             "it was renamed or removed and this contract no longer checks it"
