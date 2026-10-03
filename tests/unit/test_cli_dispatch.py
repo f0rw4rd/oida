@@ -463,6 +463,18 @@ class TestMainDispatch:
         assert seen["protocol"] == "fuzz"
         assert seen["fuzz_protocol"] == "modbus"
 
+    def test_mocks_subcommand_routed(self, monkeypatch):
+        seen = {}
+
+        def fake_mocks(args):
+            seen["protocol"] = args.protocol
+            return 0
+
+        monkeypatch.setattr(cli, "handle_mocks_command", fake_mocks)
+        rc = cli.main(["mocks", "list"])
+        assert rc == 0
+        assert seen["protocol"] == "mocks"
+
     def test_protocol_scan_routes_to_scan_target(self, monkeypatch):
         rec = []
         _stub_scan(monkeypatch, rec)

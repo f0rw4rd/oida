@@ -40,6 +40,7 @@ from oida.loader import ProtocolLoader
 from oida.targets import parse_targets, split_host_port
 from oida.serial_cli import serial_args, handle_serial_command
 from oida.fuzz_cli import fuzz_args, handle_fuzz_command
+from oida.mocks.cli import mocks_args, handle_mocks_command
 from oida.utils.ics_logger import get_logger, ICSLogger, buffered_console, emit_buffered
 from oida.utils.export_utils import configure_from_args
 from oida.utils.result_types import ScanResult
@@ -470,7 +471,7 @@ def _select_parser_mode(argv, known_names):
     canonical = PROTOCOL_ALIASES.get(first, first)
     if canonical in known_names:
         return ("one", canonical)
-    if first in ("fuzz", "serial", "help"):
+    if first in ("fuzz", "serial", "mocks", "help"):
         return ("stub", None)
     return ("all", None)
 
@@ -651,6 +652,9 @@ def gen_cli_args(argv=None):
 
     # Register fuzz subcommand
     fuzz_args(subparsers, [])
+
+    # Register mocks (compose service manager) subcommand
+    mocks_args(subparsers, [])
 
     # Standard parser (inherited by all protocols)
     std_parser = argparse.ArgumentParser(add_help=False)
@@ -842,7 +846,7 @@ def print_banner():
 # Subcommands that are utilities, not scannable wire protocols. These are
 # surfaced under "Discovery & tooling" rather than mixed into the protocol
 # list, since they don't take a single <target> the way a scanner does.
-_NON_PROTOCOL_SUBCOMMANDS = {"serial", "fuzz"}
+_NON_PROTOCOL_SUBCOMMANDS = {"serial", "fuzz", "mocks"}
 
 # Passive/active modules that read traffic or sweep a network rather than
 # scan one wire protocol - grouped with the tooling, not the scanners.
@@ -1717,6 +1721,8 @@ def _main(argv: Optional[List[str]] = None):
         return handle_serial_command(args)
     if args.protocol == "fuzz":
         return handle_fuzz_command(args)
+    if args.protocol == "mocks":
+        return handle_mocks_command(args)
 
     # Handle --list-ports for IEC 104 (IEC 101 serial mode)
     if args.protocol == "iec104" and getattr(args, "list_ports", False):
