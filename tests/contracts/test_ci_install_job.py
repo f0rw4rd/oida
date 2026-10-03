@@ -127,8 +127,10 @@ class TestScriptInSyncWithPyproject:
                             "they were renamed or removed from pyproject"
                         )
                         return
-        # empty ALLOWLIST is legal (dict literal always present, but be safe)
-        assert True
+        pytest.fail(
+            "no ALLOWLIST assignment found in scripts/ci_install_check.py; "
+            "it was renamed or removed and this contract no longer checks it"
+        )
 
 
 class TestCiWiresTheScript:
