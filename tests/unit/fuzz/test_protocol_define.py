@@ -210,15 +210,25 @@ def test_enable_unknown_request_warns(mock_config, mock_factory, monkeypatch):
 
     # Real registered request is "Circular_Compression"; this is a typo.
     mock_config.enabled_requests = ["Circular_Compressio"]
+    raised = None
     try:
         fuzzer_class(config=mock_config, connection_factory=mock_factory)
     except ImportError as e:
         require_service(f"Missing dependency for mdns: {e}")
+    except ConnectionError as e:
+        # mdns.__init__ touches self.session, so the empty-session guard
+        # (#65) fires during construction for a whitelist that matches
+        # nothing - the intended fail-fast, stricter than a warning alone
+        raised = e
 
     typo_warnings = [w for w in warnings if "Circular_Compressio" in w and "not found" in w]
     assert typo_warnings, (
         f"expected a 'not found in registry' warning for the typo'd --enable name, "
         f"got warnings: {warnings}"
+    )
+    assert raised is not None and "Nothing to fuzz" in str(raised), (
+        "a whitelist --enable that matches no registered request must fail "
+        "fast (empty-session guard), not build an empty session"
     )
 
 
