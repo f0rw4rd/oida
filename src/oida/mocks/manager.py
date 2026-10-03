@@ -1783,8 +1783,8 @@ def cmd_ports(args: argparse.Namespace) -> int:
     # published port is unreachable (host firewall, stale mapping), so probe
     # each published host port after the table.
     print()
-    for host_port, name in sorted(published):
-        check_port(host_port, name)
+    for port, name in sorted(published):
+        check_port(port, name)
 
     print()
     return 0
