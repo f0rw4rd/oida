@@ -2326,13 +2326,22 @@ class TestErrorHandling:
     """Test error scenarios and edge cases."""
 
     def test_logs_with_service_appends_to_cmd(self, mock_run):
-        dev.cmd_logs(SimpleNamespace(service=["modbus-mock"]))
-        call_args = mock_run.call_args_list[0][0][0]
-        assert "modbus-mock" in call_args
+        dev._ALL_PROFILES_CACHE = ["--profile", "can"]
+        try:
+            dev.cmd_logs(SimpleNamespace(service=["modbus-mock"]))
+        finally:
+            dev._ALL_PROFILES_CACHE = None
+        logs_calls = [c[0][0] for c in mock_run.call_args_list if "logs" in c[0][0]]
+        assert len(logs_calls) == 1
+        assert "modbus-mock" in logs_calls[0]
+        assert "--profile" in logs_calls[0]  # gated services' logs need it
 
     def test_logs_without_service(self, mock_run):
+        dev._ALL_PROFILES_CACHE = []
         dev.cmd_logs(SimpleNamespace(service=[]))
-        call_args = mock_run.call_args_list[0][0][0]
+        logs_calls = [c[0][0] for c in mock_run.call_args_list if "logs" in c[0][0]]
+        assert len(logs_calls) == 1
+        call_args = logs_calls[0]
         assert "logs" in call_args
         # Should not have any service names at the end
         assert call_args[-1] == "--tail=100"

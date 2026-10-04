@@ -1070,7 +1070,9 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def cmd_logs(args: argparse.Namespace) -> int:
     """Follow logs for services."""
-    cmd = _compose_cmd(*_all_args(), "logs", "-f", "--tail=100")
+    # All profiles active: gated services' logs are invisible to a bare
+    # `logs` otherwise (compose filters by active profiles).
+    cmd = _compose_cmd(*_all_args(), *_full_profile_args(_all_args()), "logs", "-f", "--tail=100")
     if args.service:
         cmd.extend(args.service)
     _run(cmd, check=False)
