@@ -40,9 +40,13 @@ import ast
 import importlib
 import pathlib
 import re
-import tomllib
 import unittest
 from collections import deque
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11 has no stdlib tomllib
+    import tomli as tomllib
 
 from tests._ast_safe import safe_parse
 
