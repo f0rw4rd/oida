@@ -488,6 +488,15 @@ class TestDatetimeAndSzl(unittest.TestCase):
 
         scanner.read_szl.assert_called_once_with(obj.conn, 17, 2)
 
+    def test_read_szl_hex_index(self):
+        scanner = Mock()
+        scanner.read_szl.return_value = {"success": True}
+        obj = make_s7(scanner=scanner, read_szl_id="0x0011:0x0000")
+
+        obj._execute_complex_action()
+
+        scanner.read_szl.assert_called_once_with(obj.conn, 0x0011, 0x0000)
+
     def test_read_szl_invalid(self):
         scanner = Mock()
         obj = make_s7(scanner=scanner, read_szl_id="0x0011")

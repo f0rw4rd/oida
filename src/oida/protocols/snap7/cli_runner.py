@@ -604,7 +604,7 @@ class s7(NetworkConnection):
             self.results["success"] = False
             return None
         szl_id = int(parts[0], 16) if parts[0].startswith("0x") else int(parts[0])
-        index = int(parts[1])
+        index = int(parts[1], 16) if parts[1].startswith("0x") else int(parts[1])
         self.logger.display(f"Reading SZL {hex(szl_id)}:{index}...")
         return self.scanner.read_szl(self.conn, szl_id, index)
 
