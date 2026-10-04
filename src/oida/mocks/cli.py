@@ -22,15 +22,9 @@ Manage the mock ICS services used for testing (docker compose based).
 
 In a repo checkout the same commands are available as `python services.py`.
 
-Commands:
-  up [core|cve|all|<group>|<service>]  Start mock services
-  down                                 Stop mock services
-  status [filter] [-v]                 Health overview
-  logs [service...]                    Follow logs
-  list                                 List all services from compose labels
-  groups                               List valid `up <group>` args
-  ports                                Show host port allocations
-  clean                                Remove containers, volumes, images
+Run `oida mocks -h` for the authoritative command list and `oida mocks <command> -h`
+for per-command options (both are rendered by the manager's own parser, so
+they never drift from this description).
 
 Examples:
   oida mocks up core

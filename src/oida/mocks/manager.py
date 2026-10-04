@@ -598,7 +598,7 @@ def check_port(port: int, label: str, *, udp: bool = False, host: str | None = N
     if udp:
         # (#2) Proper UDP check: send a datagram, then try to recv.
         # TimeoutError = no ICMP unreachable received = port likely open.
-        # ConnectionRefusedError = ICMP port unreachable = port closed.
+        # ConnectionRefusedError (an OSError) = ICMP port unreachable = closed.
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
                 sock.settimeout(PORT_CHECK_TIMEOUT)
@@ -608,23 +608,22 @@ def check_port(port: int, label: str, *, udp: bool = False, host: str | None = N
                 except TimeoutError:
                     # No rejection - port is likely open
                     pass
-            print(f"  {GREEN}[OK]{RST} {label} (UDP:{port})")
-            return True
-        except ConnectionRefusedError:
-            print(f"  {RED}[!!]{RST} {label} (UDP:{port}) not reachable")
-            return False
+            ok = True
         except OSError:
-            print(f"  {RED}[!!]{RST} {label} (UDP:{port}) not reachable")
-            return False
+            ok = False
     else:
         try:
             with socket.create_connection((target, port), timeout=PORT_CHECK_TIMEOUT) as conn:
                 _ = conn
-            print(f"  {GREEN}[OK]{RST} {label} (:{port})")
-            return True
+            ok = True
         except OSError:
-            print(f"  {RED}[!!]{RST} {label} (:{port}) not reachable")
-            return False
+            ok = False
+    suffix = f"UDP:{port}" if udp else f":{port}"
+    if ok:
+        print(f"  {GREEN}[OK]{RST} {label} ({suffix})")
+    else:
+        print(f"  {RED}[!!]{RST} {label} ({suffix}) not reachable")
+    return ok
 
 
 def wait_healthy(compose_args: list[str], *, timeout: int = WAIT_HEALTHY_TIMEOUT) -> bool:
@@ -956,7 +955,7 @@ def cmd_down(args: argparse.Namespace) -> int:
     # a gated container unless its profile is on the command, so a plain
     # `down --profile vuln-services` would leave can/profinet/ethercat/...
     # containers running (reachable since `up <group>` can start them).
-    _run(_compose_cmd(*_all_args(), *_full_profile_args(_all_args()), "down"))
+    _run(_compose_cmd(*_full_view_args(), "down"))
     print(f"{GREEN}[OK]{RST} Services stopped")
     return 0
 
@@ -965,7 +964,7 @@ def cmd_restart(args: argparse.Namespace) -> int:
     """Restart mock services."""
     _ = args
     print(f"{BLUE}=== Restarting Mock Services ==={RST}")
-    _run(_compose_cmd(*_all_args(), *_full_profile_args(_all_args()), "restart"))
+    _run(_compose_cmd(*_full_view_args(), "restart"))
     ok = wait_healthy(_all_args())
     return 0 if ok else 1
 
@@ -1107,7 +1106,7 @@ def cmd_logs(args: argparse.Namespace) -> int:
     """Follow logs for services."""
     # All profiles active: gated services' logs are invisible to a bare
     # `logs` otherwise (compose filters by active profiles).
-    cmd = _compose_cmd(*_all_args(), *_full_profile_args(_all_args()), "logs", "-f", "--tail=100")
+    cmd = _compose_cmd(*_full_view_args(), "logs", "-f", "--tail=100")
     if args.service:
         cmd.extend(args.service)
     _run(cmd, check=False)
@@ -1659,9 +1658,7 @@ def cmd_clean(args: argparse.Namespace) -> int:
     # All profiles active for the same reason as cmd_down: gated containers
     # are invisible to `down` otherwise and survive the clean.
     _run(
-        _compose_cmd(
-            *_all_args(), *_full_profile_args(_all_args()), "down", "-v", "--rmi", "local"
-        ),
+        _compose_cmd(*_full_view_args(), "down", "-v", "--rmi", "local"),
         check=False,
     )
     logs_dir = PROJECT_ROOT / "docker" / "logs" if _REPO_ROOT is not None else _state_logs_dir()
@@ -1704,69 +1701,51 @@ def cmd_list(args: argparse.Namespace) -> int:
             else:
                 print(f" {DIM}{svc:<32}{RST} {ports:<14} {'':<20} {desc}")
 
+    def _label_rows(config: dict, gate_key: str) -> list[dict]:
+        """Rows for services whose *gate_key* label (oida.group / oida.cve) is set."""
+        rows = []
+        for svc_name, svc_def in sorted(config.get("services", {}).items()):
+            labels = svc_def.get("labels", {})
+            if labels.get(gate_key):
+                rows.append(
+                    {
+                        "group": labels.get("oida.group", ""),
+                        "service": svc_name,
+                        "ports": labels.get("oida.ports", ""),
+                        "description": labels.get("oida.description", ""),
+                        "cve": labels.get("oida.cve", ""),
+                    }
+                )
+        rows.sort(key=lambda r: r["group"])
+        return [r for r in rows if _match(r)]
+
+    def _print_section(
+        title: str, up_hint: str, rows: list[dict], *, show_cve: bool, cve_col: str
+    ) -> None:
+        if not rows and filt:
+            return
+        print(f"{BOLD}{CYAN}=== {title} ==={RST}  {DIM}{INVOKED_AS} {up_hint}{RST}")
+        hdr = (
+            f"  {BOLD}{CYAN}{'GROUP':<16} {'SERVICE':<32} {'PORT(S)':<14} "
+            f"{cve_col:<20} {'DESCRIPTION'}{RST}"
+        )
+        sep = f"  {DIM}{'---':<16} {'---':<32} {'---':<14} {'---':<20} {'---'}{RST}"
+        print(hdr)
+        print(sep)
+        _render_services(rows, show_cve=show_cve)
+        print()
+
     # --- Core services ---
     # Full-profile view so profile-gated core groups (can, profinet, ethercat,
     # goose) appear in the listing like every other group.
-    core_config = _get_compose_config([*_core_args(), *_full_profile_args(_core_args())])
-    core_rows = []
-    for svc_name, svc_def in sorted(core_config.get("services", {}).items()):
-        labels = svc_def.get("labels", {})
-        group = labels.get("oida.group", "")
-        if group:
-            core_rows.append(
-                {
-                    "group": group,
-                    "service": svc_name,
-                    "ports": labels.get("oida.ports", ""),
-                    "description": labels.get("oida.description", ""),
-                    "cve": "",
-                }
-            )
-    core_rows.sort(key=lambda r: r["group"])
-    core_rows = [r for r in core_rows if _match(r)]
-
-    if core_rows or not filt:
-        print(f"{BOLD}{CYAN}=== Core Services ==={RST}  {DIM}{INVOKED_AS} up{RST}")
-        hdr = (
-            f"  {BOLD}{CYAN}{'GROUP':<16} {'SERVICE':<32} {'PORT(S)':<14} "
-            f"{'':<20} {'DESCRIPTION'}{RST}"
-        )
-        sep = f"  {DIM}{'---':<16} {'---':<32} {'---':<14} {'':<20} {'---'}{RST}"
-        print(hdr)
-        print(sep)
-        _render_services(core_rows)
-        print()
+    core_config = _get_compose_config(_core_view_args())
+    core_rows = _label_rows(core_config, "oida.group")
+    _print_section("Core Services", "up", core_rows, show_cve=False, cve_col="")
 
     # --- CVE services ---
     cve_config = _get_compose_config([*_all_args(), "--profile", "vuln-services"])
-    cve_rows = []
-    for svc_name, svc_def in sorted(cve_config.get("services", {}).items()):
-        labels = svc_def.get("labels", {})
-        cve_id = labels.get("oida.cve", "")
-        if cve_id:
-            cve_rows.append(
-                {
-                    "group": labels.get("oida.group", ""),
-                    "service": svc_name,
-                    "ports": labels.get("oida.ports", ""),
-                    "description": labels.get("oida.description", ""),
-                    "cve": cve_id,
-                }
-            )
-    cve_rows.sort(key=lambda r: r["group"])
-    cve_rows = [r for r in cve_rows if _match(r)]
-
-    if cve_rows or not filt:
-        print(f"{BOLD}{CYAN}=== CVE Services ==={RST}  {DIM}{INVOKED_AS} up cve{RST}")
-        hdr_cve = (
-            f"  {BOLD}{CYAN}{'GROUP':<16} {'SERVICE':<32} {'PORT(S)':<14} {'CVE':<20}"
-            f" {'DESCRIPTION'}{RST}"
-        )
-        sep_cve = f"  {DIM}{'---':<16} {'---':<32} {'---':<14} {'---':<20} {'---'}{RST}"
-        print(hdr_cve)
-        print(sep_cve)
-        _render_services(cve_rows, show_cve=True)
-        print()
+    cve_rows = _label_rows(cve_config, "oida.cve")
+    _print_section("CVE Services", "up cve", cve_rows, show_cve=True, cve_col="CVE")
 
     if filt and not core_rows and not cve_rows:
         print(f"{YELLOW}[~~]{RST} No services match '{filt}'. Try: {INVOKED_AS} groups")
@@ -2056,10 +2035,8 @@ def cmd_groups(args: argparse.Namespace) -> int:
     _ = args
     # Full-profile views so profile-gated core groups (can, profinet,
     # ethercat, goose) are listed as valid `up` args like every other group.
-    core = _get_compose_config([*_core_args(), *_full_profile_args(_core_args())])
-    full = _get_compose_config(
-        [*_all_args(), *_full_profile_args(_all_args()), "--profile", "vuln-services"]
-    )
+    core = _get_compose_config(_core_view_args())
+    full = _get_compose_config([*_full_view_args(), "--profile", "vuln-services"])
     groups = _all_groups(full)
     if not groups:
         print(
@@ -2089,7 +2066,7 @@ def cmd_groups(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 
-def build_parser(prog: str = "services.py") -> argparse.ArgumentParser:
+def build_parser(prog: str = "python services.py") -> argparse.ArgumentParser:
     """Build the argument parser with all subcommands.
 
     ``prog`` lets the ``oida mocks`` subcommand surface its own name in
