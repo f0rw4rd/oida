@@ -1735,11 +1735,17 @@ class TestCleanCommand:
     """Test clean command constructs correct docker compose args."""
 
     def test_clean_calls_down_with_volumes_and_rmi(self, mock_run):
-        dev.cmd_clean(SimpleNamespace(command="clean"))
-        call_args = mock_run.call_args_list[0][0][0]
+        dev._ALL_PROFILES_CACHE = ["--profile", "vuln-services", "--profile", "profinet"]
+        try:
+            dev.cmd_clean(SimpleNamespace(command="clean"))
+        finally:
+            dev._ALL_PROFILES_CACHE = None
+        down_calls = [c[0][0] for c in mock_run.call_args_list if "down" in c[0][0]]
+        assert len(down_calls) == 1
+        call_args = down_calls[0]
         assert "--profile" in call_args
         assert "vuln-services" in call_args
-        assert "down" in call_args
+        assert "profinet" in call_args
         assert "-v" in call_args
         assert "--rmi" in call_args
         assert "local" in call_args
@@ -1782,13 +1788,23 @@ class TestCleanCommand:
 
 class TestDownCommand:
     def test_down_uses_all_compose_files(self, mock_run, capsys):
-        dev.cmd_down(SimpleNamespace(command="down"))
-        call_args = mock_run.call_args_list[0][0][0]
+        # Seeded cache stands in for successful `config --profiles` discovery
+        # (the mocked subprocess can't answer it meaningfully).
+        dev._ALL_PROFILES_CACHE = ["--profile", "vuln-services", "--profile", "can"]
+        try:
+            dev.cmd_down(SimpleNamespace(command="down"))
+        finally:
+            dev._ALL_PROFILES_CACHE = None
+        down_calls = [c[0][0] for c in mock_run.call_args_list if "down" in c[0][0]]
+        assert len(down_calls) == 1
+        call_args = down_calls[0]
         assert dev.COMPOSE_CORE in call_args
         assert dev.COMPOSE_CVE in call_args
+        # Gated containers (can/profinet/...) only stop when their profile is
+        # active on the down command - all discovered profiles must be there.
         assert "--profile" in call_args
         assert "vuln-services" in call_args
-        assert "down" in call_args
+        assert "can" in call_args
         captured = capsys.readouterr()
         assert "Services stopped" in captured.out
 
@@ -1800,11 +1816,16 @@ class TestDownCommand:
 
 class TestRestartCommand:
     def test_restart_calls_compose_restart(self, mock_run):
-        with patch.object(dev, "wait_healthy", return_value=True):
-            result = dev.cmd_restart(SimpleNamespace(command="restart"))
+        dev._ALL_PROFILES_CACHE = ["--profile", "vuln-services"]
+        try:
+            with patch.object(dev, "wait_healthy", return_value=True):
+                result = dev.cmd_restart(SimpleNamespace(command="restart"))
+        finally:
+            dev._ALL_PROFILES_CACHE = None
         assert result == 0
-        first_call = mock_run.call_args_list[0][0][0]
-        assert "restart" in first_call
+        restart_calls = [c[0][0] for c in mock_run.call_args_list if "restart" in c[0][0]]
+        assert len(restart_calls) == 1
+        assert "--profile" in restart_calls[0]
 
 
 # ---------------------------------------------------------------------------

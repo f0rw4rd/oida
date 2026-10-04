@@ -917,7 +917,11 @@ def cmd_down(args: argparse.Namespace) -> int:
     """Stop all mock services."""
     _ = args
     print(f"{BLUE}=== Stopping Mock Services ==={RST}")
-    _run(_compose_cmd(*_all_args(), "--profile", "vuln-services", "down"))
+    # Every defined profile must be active: compose refuses to stop or remove
+    # a gated container unless its profile is on the command, so a plain
+    # `down --profile vuln-services` would leave can/profinet/ethercat/...
+    # containers running (reachable since `up <group>` can start them).
+    _run(_compose_cmd(*_all_args(), *_full_profile_args(_all_args()), "down"))
     print(f"{GREEN}[OK]{RST} Services stopped")
     return 0
 
@@ -926,7 +930,7 @@ def cmd_restart(args: argparse.Namespace) -> int:
     """Restart mock services."""
     _ = args
     print(f"{BLUE}=== Restarting Mock Services ==={RST}")
-    _run(_compose_cmd(*_all_args(), "restart"))
+    _run(_compose_cmd(*_all_args(), *_full_profile_args(_all_args()), "restart"))
     ok = wait_healthy(_all_args())
     return 0 if ok else 1
 
@@ -1611,8 +1615,12 @@ def cmd_clean(args: argparse.Namespace) -> int:
     """Remove containers, volumes, and local images."""
     _ = args
     print(f"{BLUE}=== Cleaning Mock Resources ==={RST}")
+    # All profiles active for the same reason as cmd_down: gated containers
+    # are invisible to `down` otherwise and survive the clean.
     _run(
-        _compose_cmd(*_all_args(), "--profile", "vuln-services", "down", "-v", "--rmi", "local"),
+        _compose_cmd(
+            *_all_args(), *_full_profile_args(_all_args()), "down", "-v", "--rmi", "local"
+        ),
         check=False,
     )
     logs_dir = PROJECT_ROOT / "docker" / "logs" if _REPO_ROOT is not None else _state_logs_dir()
