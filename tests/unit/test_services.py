@@ -128,6 +128,15 @@ class TestArgparse:
         args = parser.parse_args([])
         assert args.command is None
 
+    def test_prog_flows_into_help(self, capsys):
+        """`oida mocks -h` must advertise itself as `oida mocks`, not services.py."""
+        with pytest.raises(SystemExit) as exc:
+            dev.main(["-h"], prog="oida mocks")
+        assert exc.value.code == 0
+        out = capsys.readouterr().out
+        assert "oida mocks" in out
+        assert "services.py" not in out
+
     def test_up_default(self):
         parser = dev.build_parser()
         args = parser.parse_args(["up"])
