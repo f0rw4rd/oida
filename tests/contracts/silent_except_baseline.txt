@@ -1,0 +1,55 @@
+# OIDA silent-exception baseline - 46 sites locked.
+#
+# Each line is an `except ...: pass` (body reduces to only pass/docstring)
+# under src/oida/. Silent swallows hide real failures from operators;
+# this baseline may only shrink. When you fix one, delete its line AND
+# add a logger.debug in the handler (or narrow the exception) - do not
+# just delete the line.
+#
+# Format: <path-under-src/oida>:<lineno>
+cli.py:1636
+fuzz/analysis/sampler.py:244
+fuzz/core/database/mock.py:43
+fuzz/monitors/agent.py:102
+fuzz/monitors/agent.py:124
+fuzz/primitives/smart_string.py:550
+fuzz/protocols/ads.py:241
+fuzz/protocols/ftp.py:499
+fuzz_cli.py:1141
+pcap/hartip.py:377
+pcap/mms.py:1052
+pcap/nmea0183.py:436
+pcap/nmea0183.py:451
+pcap/ntp.py:399
+pcap/pyshark_base.py:527
+protocols/ads/ethercat_ops.py:361
+protocols/astm/mixins/framing.py:99
+protocols/astm/mixins/framing.py:251
+protocols/bacnet/cli_runner.py:395
+protocols/bacnet/mixins/sc.py:241
+protocols/bacnet/mixins/sc.py:347
+protocols/bacnet/mixins/security.py:1061
+protocols/bacnet/mixins/security.py:1103
+protocols/bacnet/sc_link.py:104
+protocols/discovery/av.py:95
+protocols/discovery/av.py:219
+protocols/discovery/cameras.py:147
+protocols/discovery/cameras.py:304
+protocols/discovery/energy.py:104
+protocols/discovery/ics.py:86
+protocols/discovery/ics.py:261
+protocols/discovery/infra.py:1635
+protocols/discovery/lldp.py:304
+protocols/discovery/network.py:119
+protocols/discovery/network.py:180
+protocols/discovery/ssdp.py:77
+protocols/discovery/ssdp.py:300
+protocols/discovery/vendor.py:425
+protocols/dnp3/scanner.py:617
+protocols/knx/ets.py:140
+protocols/ocpp/mixins/discovery.py:1044
+protocols/opcua/cli_runner.py:107
+protocols/opcua/mixins/security.py:336
+protocols/pcap/scanner.py:1080
+utils/crash_report.py:154
+utils/socket_helpers.py:44
