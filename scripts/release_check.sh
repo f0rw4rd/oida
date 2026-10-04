@@ -81,7 +81,7 @@ echo ""
 step 1 "Lint (ruff format --check)"
 # Format check on all code; full ruff check deferred to CI (pre-existing issues)
 LINT_OK=true
-ruff format --check src/oida/ tests/ || LINT_OK=false
+uv run ruff format --check src/oida/ tests/ || LINT_OK=false
 if $LINT_OK; then
     echo -e "${GREEN}OK${RESET}"
     record "Lint" "pass"
@@ -98,10 +98,10 @@ step 2 "Pre-push quality gates (pre-commit)"
 # them at push time, with the tag already placed on a commit that can't ship.
 # Pre-push stage only - the pre-commit stage runs `ruff check --fix`, which
 # would rewrite the tree mid-check; step 1 covers formatting read-only.
-if ! command -v pre-commit >/dev/null 2>&1; then
+if ! command -v pre-commit >/dev/null 2>&1 && ! uv run pre-commit --version >/dev/null 2>&1; then
     echo -e "${YELLOW}Skipped - pre-commit not installed (uv sync --extra dev)${RESET}"
     record "Pre-push quality gates" "skip"
-elif pre-commit run --hook-stage pre-push --all-files; then
+elif uv run pre-commit run --hook-stage pre-push --all-files; then
     echo -e "${GREEN}OK${RESET}"
     record "Pre-push quality gates" "pass"
 else
@@ -133,7 +133,7 @@ fi
 step 4 "Security scan (bandit)"
 # Skip rules expected in a security testing framework:
 #   B104 (bind 0.0.0.0), B310 (urlopen), B501 (verify=False)
-if bandit -r src/oida/ -ll -ii -q --skip B104,B310,B314,B318,B324,B501 2>/dev/null; then
+if uv run bandit -r src/oida/ -ll -ii -q --skip B104,B310,B314,B318,B324,B501 2>/dev/null; then
     echo -e "${GREEN}OK${RESET}"
     record "Security scan" "pass"
 else
