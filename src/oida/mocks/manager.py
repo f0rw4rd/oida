@@ -956,7 +956,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     ps_cmd = _compose_cmd(*_all_args(), "ps", "-a", "--format", "json")
     result = _run(ps_cmd, capture=True, check=False)
     if result.returncode != 0 or not result.stdout.strip():
-        print(f"  {DIM}No containers found. Start with: python services.py up{RST}")
+        print(f"  {DIM}No containers found. Start with: {INVOKED_AS} up{RST}")
         print()
         return 0
 
@@ -971,7 +971,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             continue
 
     if not containers:
-        print(f"  {DIM}No containers found. Start with: python services.py up{RST}")
+        print(f"  {DIM}No containers found. Start with: {INVOKED_AS} up{RST}")
         print()
         return 0
 
@@ -1017,6 +1017,10 @@ def cmd_status(args: argparse.Namespace) -> int:
 
     if not groups:
         print(f"  {DIM}No containers match filter: {filt!r}{RST}")
+        if filt:
+            print(
+                f"  {DIM}Try: {INVOKED_AS} groups (valid up targets) or {INVOKED_AS} status -v{RST}"
+            )
         print()
         return 0
 
@@ -1685,7 +1689,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     core_rows = [r for r in core_rows if _match(r)]
 
     if core_rows or not filt:
-        print(f"{BOLD}{CYAN}=== Core Services ==={RST}  {DIM}python services.py up{RST}")
+        print(f"{BOLD}{CYAN}=== Core Services ==={RST}  {DIM}{INVOKED_AS} up{RST}")
         hdr = (
             f"  {BOLD}{CYAN}{'GROUP':<16} {'SERVICE':<32} {'PORT(S)':<14} "
             f"{'':<20} {'DESCRIPTION'}{RST}"
@@ -1716,7 +1720,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     cve_rows = [r for r in cve_rows if _match(r)]
 
     if cve_rows or not filt:
-        print(f"{BOLD}{CYAN}=== CVE Services ==={RST}  {DIM}python services.py up cve{RST}")
+        print(f"{BOLD}{CYAN}=== CVE Services ==={RST}  {DIM}{INVOKED_AS} up cve{RST}")
         hdr_cve = (
             f"  {BOLD}{CYAN}{'GROUP':<16} {'SERVICE':<32} {'PORT(S)':<14} {'CVE':<20}"
             f" {'DESCRIPTION'}{RST}"
@@ -1728,7 +1732,7 @@ def cmd_list(args: argparse.Namespace) -> int:
         print()
 
     if filt and not core_rows and not cve_rows:
-        print(f"{YELLOW}[~~]{RST} No services match '{filt}'. Try: python services.py groups")
+        print(f"{YELLOW}[~~]{RST} No services match '{filt}'. Try: {INVOKED_AS} groups")
     return 0
 
 
@@ -1744,7 +1748,7 @@ def cmd_ports(args: argparse.Namespace) -> int:
     ps_cmd = _compose_cmd(*_all_args(), "ps", "--format", "json")
     result = _run(ps_cmd, capture=True, check=False)
     if result.returncode != 0 or not result.stdout.strip():
-        print(f"  {DIM}No running services. Start with: python services.py up{RST}")
+        print(f"  {DIM}No running services. Start with: {INVOKED_AS} up{RST}")
         print()
         return 0
 
@@ -1760,7 +1764,7 @@ def cmd_ports(args: argparse.Namespace) -> int:
             continue
 
     if not containers:
-        print(f"  {DIM}No running services. Start with: python services.py up{RST}")
+        print(f"  {DIM}No running services. Start with: {INVOKED_AS} up{RST}")
         print()
         return 0
 
@@ -1844,7 +1848,7 @@ def cmd_ports(args: argparse.Namespace) -> int:
                 found += 1
 
     if found == 0:
-        print(f"  {DIM}No running services. Start with: python services.py up{RST}")
+        print(f"  {DIM}No running services. Start with: {INVOKED_AS} up{RST}")
         print()
         return 0
 
@@ -1916,7 +1920,7 @@ def _up_proto_impl(group: str, *, quiet_pull: bool = False, with_cve: bool = Fal
         print(
             f"{RED}[!!]{RST} No services found for '{group}' (no matching oida.group or service name)"
         )
-        print("    Available groups (or run: services.py groups):")
+        print(f"    Available groups (or run: {INVOKED_AS} groups):")
         for g in sorted(_all_groups(config)):
             print(f"      {g}")
         return 1
@@ -2191,6 +2195,11 @@ COMMAND_DISPATCH: dict[str, Callable[[argparse.Namespace], int]] = {
     "stale": cmd_stale,
 }
 
+# How this process was invoked, for runtime hints ("Start with: <this> up").
+# main() records the parser prog so `oida mocks status` tells a pip user
+# `oida mocks up` rather than the checkout-only `python services.py up`.
+INVOKED_AS = "python services.py"
+
 
 def main(argv: list[str] | None = None, prog: str = "services.py") -> int:
     """Main entry point.
@@ -2198,6 +2207,8 @@ def main(argv: list[str] | None = None, prog: str = "services.py") -> int:
     ``prog`` mirrors build_parser() so `oida mocks` usage strings name the
     right entry point.
     """
+    global INVOKED_AS
+    INVOKED_AS = prog
     parser = build_parser(prog=prog)
     args = parser.parse_args(argv)
 
