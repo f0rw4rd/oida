@@ -2203,13 +2203,18 @@ COMMAND_DISPATCH: dict[str, Callable[[argparse.Namespace], int]] = {
 INVOKED_AS = "python services.py"
 
 
-def main(argv: list[str] | None = None, prog: str = "services.py") -> int:
+def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     """Main entry point.
 
     ``prog`` mirrors build_parser() so `oida mocks` usage strings name the
-    right entry point.
+    right entry point. Default chosen from the invocation: the repo shim
+    (`python services.py`) is the developer path; every other caller (the
+    installed ``oida-mocks`` script, ``python -m oida.mocks.manager``) is a
+    pip install, where only ``oida-mocks`` exists.
     """
     global INVOKED_AS
+    if prog is None:
+        prog = "python services.py" if sys.argv[0].endswith("services.py") else "oida-mocks"
     INVOKED_AS = prog
     parser = build_parser(prog=prog)
     args = parser.parse_args(argv)
@@ -2223,17 +2228,15 @@ def main(argv: list[str] | None = None, prog: str = "services.py") -> int:
         parser.print_help()
         return 1
 
-    # (#9) Docker pre-flight check for commands that need it. `list`/`groups`
-    # only read compose labels (no daemon required).
+    # (#9) Docker pre-flight + (#10) compose-file checks share one predicate:
+    # `list`/`groups`/`tags` only read compose labels (no daemon required).
     label_only = ("list", "groups", "tags")
     needs_docker = args.command not in label_only
-    if needs_docker and not _check_docker():
-        return 1
-
-    # (#10) Compose file check for commands that need compose
-    needs_compose = args.command not in label_only
-    if needs_compose and not _check_compose_file():
-        return 1
+    if needs_docker:
+        if not _check_docker():
+            return 1
+        if not _check_compose_file():
+            return 1
 
     return handler(args)
 
