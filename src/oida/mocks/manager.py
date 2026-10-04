@@ -1740,7 +1740,7 @@ def cmd_ports(args: argparse.Namespace) -> int:
 
     found = 0
     seen: set[str] = set()
-    published: list[tuple[int, str]] = []
+    published: list[tuple[int, str, bool]] = []
 
     for container in sorted(containers, key=lambda c: c.get("Name", "")):
         name = container.get("Name", "")
@@ -1772,6 +1772,14 @@ def cmd_ports(args: argparse.Namespace) -> int:
         # Extract host port mappings from Publishers array or fall back to Ports string
         publishers = container.get("Publishers", [])
         if publishers:
+            # Publishers carries no Proto field on this compose version; the
+            # parallel Ports string does ("0.0.0.0:47808->47808/udp"), so use
+            # it to pick the right probe for both branches below.
+            ports_str = container.get("Ports", "")
+
+            def _is_udp(host_port: str) -> bool:
+                return bool(re.search(rf"0\.0\.0\.0:{host_port}->\S*/udp", ports_str))
+
             for pub in publishers:
                 host_port = str(pub.get("PublishedPort", 0))
                 if host_port == "0":
@@ -1786,14 +1794,15 @@ def cmd_ports(args: argparse.Namespace) -> int:
                 else:
                     status = f"{RED}{state}{RST}"
 
-                published.append((int(host_port), name))
+                published.append((int(host_port), name, _is_udp(host_port)))
                 print(f"  {host_port:<8} {proto:<20} {name:<30} {status}")
                 found += 1
         else:
             # Fallback: parse Ports string
             ports_str = container.get("Ports", "")
-            for match in re.finditer(r"0\.0\.0\.0:(\d+)->", ports_str):
+            for match in re.finditer(r"0\.0\.0\.0:(\d+)->(\S+)", ports_str):
                 host_port = match.group(1)
+                is_udp = match.group(2).endswith("/udp")
                 key = f"{host_port}:{name}"
                 if key in seen:
                     continue
@@ -1804,7 +1813,7 @@ def cmd_ports(args: argparse.Namespace) -> int:
                 else:
                     status = f"{RED}{state}{RST}"
 
-                published.append((int(host_port), name))
+                published.append((int(host_port), name, is_udp))
                 print(f"  {host_port:<8} {proto:<20} {name:<30} {status}")
                 found += 1
 
@@ -1817,8 +1826,8 @@ def cmd_ports(args: argparse.Namespace) -> int:
     # published port is unreachable (host firewall, stale mapping), so probe
     # each published host port after the table.
     print()
-    for port, name in sorted(published):
-        check_port(port, name)
+    for port, name, is_udp in sorted(published):
+        check_port(port, name, udp=is_udp)
 
     print()
     return 0

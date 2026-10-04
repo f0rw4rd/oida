@@ -1905,7 +1905,10 @@ class TestGroupsCommand:
         labels = set()
         for compose in (dev.COMPOSE_CORE, dev.COMPOSE_CVE):
             text = open(compose, encoding="utf-8").read()  # noqa: SIM115
-            labels |= set(re.findall(r"oida\.group:\s*\"?([a-z0-9-]+)", text))
+            # map-style (core file): oida.group: "smtp"
+            # list-style (cve file): - "oida.group=smtp"
+            labels |= set(re.findall(r'oida\.group:\s*"?([a-z0-9-]+)', text))
+            labels |= set(re.findall(r"oida\.group=([a-z0-9-]+)", text))
         assert labels <= listed, (
             f"groups with labels but not listed by cmd_groups: {labels - listed}"
         )
