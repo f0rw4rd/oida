@@ -44,16 +44,25 @@ def mock_run():
         yield m
 
 
+def _seed_profiles(profiles: list[str]) -> None:
+    """Seed the profile-args cache for the all-files compose set.
+
+    Mocked `_run` can't answer `config --profiles`, so tests pre-populate
+    the entry `_full_profile_args` would otherwise compute live.
+    """
+    dev._ALL_PROFILES_CACHE[tuple(dev._all_args())] = profiles
+
+
 @pytest.fixture(autouse=True)
 def _reset_profile_cache():
-    """`_full_profile_args` caches per process; mocked runs poison it with [].
+    """`_full_profile_args` caches per compose-args set; mocked runs poison entries.
 
-    Tests that mock `_run` would leave the cache empty for every later
+    Tests that mock `_run` would leave entries empty for every later
     live-docker test in the same process (pass 1 alone, fail after any
     mocked group test ran first)."""
-    dev._ALL_PROFILES_CACHE = None
+    dev._ALL_PROFILES_CACHE.clear()
     yield
-    dev._ALL_PROFILES_CACHE = None
+    dev._ALL_PROFILES_CACHE.clear()
 
 
 @pytest.fixture()
@@ -1735,11 +1744,8 @@ class TestCleanCommand:
     """Test clean command constructs correct docker compose args."""
 
     def test_clean_calls_down_with_volumes_and_rmi(self, mock_run):
-        dev._ALL_PROFILES_CACHE = ["--profile", "vuln-services", "--profile", "profinet"]
-        try:
-            dev.cmd_clean(SimpleNamespace(command="clean"))
-        finally:
-            dev._ALL_PROFILES_CACHE = None
+        _seed_profiles(["--profile", "vuln-services", "--profile", "profinet"])
+        dev.cmd_clean(SimpleNamespace(command="clean"))
         down_calls = [c[0][0] for c in mock_run.call_args_list if "down" in c[0][0]]
         assert len(down_calls) == 1
         call_args = down_calls[0]
@@ -1790,11 +1796,8 @@ class TestDownCommand:
     def test_down_uses_all_compose_files(self, mock_run, capsys):
         # Seeded cache stands in for successful `config --profiles` discovery
         # (the mocked subprocess can't answer it meaningfully).
-        dev._ALL_PROFILES_CACHE = ["--profile", "vuln-services", "--profile", "can"]
-        try:
-            dev.cmd_down(SimpleNamespace(command="down"))
-        finally:
-            dev._ALL_PROFILES_CACHE = None
+        _seed_profiles(["--profile", "vuln-services", "--profile", "can"])
+        dev.cmd_down(SimpleNamespace(command="down"))
         down_calls = [c[0][0] for c in mock_run.call_args_list if "down" in c[0][0]]
         assert len(down_calls) == 1
         call_args = down_calls[0]
@@ -1816,12 +1819,9 @@ class TestDownCommand:
 
 class TestRestartCommand:
     def test_restart_calls_compose_restart(self, mock_run):
-        dev._ALL_PROFILES_CACHE = ["--profile", "vuln-services"]
-        try:
-            with patch.object(dev, "wait_healthy", return_value=True):
-                result = dev.cmd_restart(SimpleNamespace(command="restart"))
-        finally:
-            dev._ALL_PROFILES_CACHE = None
+        _seed_profiles(["--profile", "vuln-services"])
+        with patch.object(dev, "wait_healthy", return_value=True):
+            result = dev.cmd_restart(SimpleNamespace(command="restart"))
         assert result == 0
         restart_calls = [c[0][0] for c in mock_run.call_args_list if "restart" in c[0][0]]
         assert len(restart_calls) == 1
@@ -2326,18 +2326,15 @@ class TestErrorHandling:
     """Test error scenarios and edge cases."""
 
     def test_logs_with_service_appends_to_cmd(self, mock_run):
-        dev._ALL_PROFILES_CACHE = ["--profile", "can"]
-        try:
-            dev.cmd_logs(SimpleNamespace(service=["modbus-mock"]))
-        finally:
-            dev._ALL_PROFILES_CACHE = None
+        _seed_profiles(["--profile", "can"])
+        dev.cmd_logs(SimpleNamespace(service=["modbus-mock"]))
         logs_calls = [c[0][0] for c in mock_run.call_args_list if "logs" in c[0][0]]
         assert len(logs_calls) == 1
         assert "modbus-mock" in logs_calls[0]
         assert "--profile" in logs_calls[0]  # gated services' logs need it
 
     def test_logs_without_service(self, mock_run):
-        dev._ALL_PROFILES_CACHE = []
+        _seed_profiles([])
         dev.cmd_logs(SimpleNamespace(service=[]))
         logs_calls = [c[0][0] for c in mock_run.call_args_list if "logs" in c[0][0]]
         assert len(logs_calls) == 1

@@ -682,7 +682,7 @@ def _get_compose_config(compose_args: list[str]) -> dict:
         return {}
 
 
-_ALL_PROFILES_CACHE: list[str] | None = None
+_ALL_PROFILES_CACHE: dict[tuple[str, ...], list[str]] = {}
 
 
 def _full_profile_args(compose_args: list[str]) -> list[str]:
@@ -694,12 +694,14 @@ def _full_profile_args(compose_args: list[str]) -> list[str]:
     those groups. ``config --profiles`` lists the definitions, which makes the
     set self-maintaining - a new L2 protocol profile needs no manager change.
 
-    Cached per process: the profile set is a property of the compose files.
-    Falls back to no extras if discovery fails (degrades to the old behavior,
-    not to an error).
+    Cached per distinct ``-f`` file set: the core file alone defines fewer
+    profiles than core+cve, so callers mixing the two in one process must not
+    share an entry (in-process multi-command flows do exactly that). Falls
+    back to no extras if discovery fails (degrades to the old behavior, not
+    to an error).
     """
-    global _ALL_PROFILES_CACHE
-    if _ALL_PROFILES_CACHE is None:
+    key = tuple(compose_args)
+    if key not in _ALL_PROFILES_CACHE:
         result = _run(
             _compose_cmd(*compose_args, "config", "--profiles"), capture=True, check=False
         )
@@ -708,10 +710,10 @@ def _full_profile_args(compose_args: list[str]) -> list[str]:
             args: list[str] = []
             for name in names:
                 args.extend(["--profile", name])
-            _ALL_PROFILES_CACHE = args
+            _ALL_PROFILES_CACHE[key] = args
         else:
-            _ALL_PROFILES_CACHE = []
-    return _ALL_PROFILES_CACHE
+            _ALL_PROFILES_CACHE[key] = []
+    return _ALL_PROFILES_CACHE[key]
 
 
 def _resolve_services_by_group(
