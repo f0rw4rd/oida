@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""
+S7CommPlus Mock Server - Simulates Siemens S7-1200/1500 PLC for testing
+
+Wraps s7commplus.S7CommPlusServer (V1) with deterministic DB values,
+mirroring the MOCK_* patterns of snap7_server.py. Two profiles:
+
+  locked (default) - advertises a SessionKey fingerprint + challenge in the
+      CreateObject response (full identification attrs, like a locked
+      S7-1200 FW 4.x), but no full session can complete: the client's
+      SessionKey handshake is accepted, then the server drops the V3 frames
+      that follow (no session_key configured). This is the live-PLC
+      behavior of a protection-locked 1200/1500.
+  open - plain V1 simple mode, no key advertisement. Identification attrs
+      are minimal, but full sessions work: DB list/read/write.
+
+Usage:
+    python s7commplus_server.py
+
+Environment variables:
+    S7PP_PORT  - Server port (default: 102)
+    S7PP_DB_COUNT - Number of data blocks to register (default: 3)
+    S7PP_PROFILE - "locked" (default) or "open"
+"""
+
+import logging
+import os
+import signal
+import struct
+import sys
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger("s7commplus-server")
+
+try:
+    from s7commplus.server import S7CommPlusServer
+except ImportError as e:
+    logger.error(f"s7commplus not installed or import error: {e}")
+    logger.error("Run: pip install s7commplus==0.1.0")
+    sys.exit(1)
+
+# Deterministic mock data (same values in unit tests and the docker image).
+MOCK_DB1_DATA = bytearray(b"OIDA-MOCK-S7PP-DB1-" + bytes(range(0x20, 0x60)))  # 16 + 64 = 80 bytes
+MOCK_DB2_DATA = bytearray(b"OIDA-MOCK-S7PP-DB2-value\x00" * 4)  # 96 bytes
+MOCK_DB3_DATA = bytearray(bytes((i * 7) & 0xFF for i in range(128)))
+
+
+# Full-form SessionKey fingerprint of a bundled family-01 (S7-1200) key
+# (s7commplus.session_auth.keys._PUBLIC_KEYS). Advertising it makes the mock
+# emit the same identification attributes a real V1-initial S7-1200 sends
+# (attr 233 fingerprint, 303 challenge, 306 struct with 319 PAOM string).
+MOCK_KEY_FINGERPRINT = "01:A95850575DF7B3DE"
+# 20-byte challenge, same length a real PLC uses (attr 303).
+MOCK_SESSION_CHALLENGE = bytes(range(0x51, 0x65))
+# PAOM device string (attr 319 inside the 306 struct): module identifier,
+# order code, and firmware — same shape a real S7-1200 sends.
+MOCK_PAOM_STRING = "1;6ES7 215-1AG40-0XB0 ;V4.2"
+
+
+def _build_server_session_version_struct(self):
+    """ServerSessionVersion Struct(314) with a fixed-UInt32 struct id.
+
+    Overrides S7CommPlusServer._build_server_session_version_struct: the
+    library's encoder writes the struct id as a VLQ (encode_uint32_vlq(314)),
+    but the library's own decoder and the C# reference driver read a fixed
+    big-endian UInt32 (codec.py "The leading struct id is a fixed UInt32").
+    Real PLCs send the fixed form; emit it so clients parse attr 319.
+    """
+    from s7commplus.protocol import DataType
+    from s7commplus.vlq import encode_uint32_vlq
+
+    buf = bytearray()
+    buf += bytes([0x00, DataType.STRUCT])
+    buf += struct.pack(">I", 314)  # fixed UInt32 struct id (not VLQ)
+    buf += encode_uint32_vlq(315)
+    buf += bytes([0x00, DataType.UDINT])
+    buf += encode_uint32_vlq(1)  # protocol version
+    buf += encode_uint32_vlq(319)
+    paom = MOCK_PAOM_STRING.encode("utf-8")
+    buf += bytes([0x00, DataType.WSTRING])
+    buf += encode_uint32_vlq(len(paom))
+    buf += paom
+    buf += bytes([0x00])  # struct terminator
+    return bytes(buf)
+
+
+S7CommPlusServer._build_server_session_version_struct = _build_server_session_version_struct
+
+
+def build_server(db_count: int = 3, profile: str = "locked") -> S7CommPlusServer:
+    """Server with deterministic raw DBs.
+
+    locked: advertises SessionKey attrs (identification) but refuses the
+        post-handshake V3 session frames (no session_key on the server).
+    open: simple mode — no key advertisement, full sessions work.
+    """
+    kwargs = {"protocol_version": 1}
+    if profile == "locked":
+        kwargs["public_key_fingerprint"] = MOCK_KEY_FINGERPRINT
+        kwargs["session_challenge"] = MOCK_SESSION_CHALLENGE
+    server = S7CommPlusServer(**kwargs)
+    # register_raw_db keeps bytes stable and readable without named vars.
+    server.register_raw_db(1, bytearray(MOCK_DB1_DATA))
+    server.register_raw_db(2, bytearray(MOCK_DB2_DATA))
+    server.register_raw_db(3, bytearray(MOCK_DB3_DATA))
+    for extra in range(4, max(db_count, 4)):
+        server.register_raw_db(extra, bytearray(b"\x00" * 128))
+    return server
+
+
+def main() -> int:
+    port = int(os.environ.get("S7PP_PORT", "102"))
+    db_count = int(os.environ.get("S7PP_DB_COUNT", "3"))
+    profile = os.environ.get("S7PP_PROFILE", "locked")
+
+    server = build_server(db_count, profile)
+    server.start(host="0.0.0.0", port=port)
+    logger.info(
+        f"profile={profile} mock data: DB1 len={len(MOCK_DB1_DATA)} DB2 len={len(MOCK_DB2_DATA)}"
+    )
+
+    def shutdown(signum, frame):
+        logger.info(f"signal {signum}, stopping")
+        server.stop()
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, shutdown)
+    signal.signal(signal.SIGINT, shutdown)
+
+    # Serve until killed; S7CommPlusServer handles clients in threads.
+    try:
+        signal.pause()
+    except AttributeError:  # non-POSIX fallback
+        while True:
+            import time
+
+            time.sleep(60)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

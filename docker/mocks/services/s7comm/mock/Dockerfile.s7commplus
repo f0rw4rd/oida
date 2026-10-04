@@ -1,0 +1,31 @@
+# S7CommPlus Mock Server Dockerfile
+# Simulates Siemens S7-1200/1500 PLC for testing oida s7 scanner (S7+ engine)
+
+FROM python:3.11-slim-bookworm
+
+LABEL maintainer="OIDA Project"
+LABEL description="S7CommPlus Mock S7-1200/1500 Server"
+
+# netcat for the container healthcheck
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    netcat-openbsd \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir s7commplus==0.1.0
+
+RUN python -c "import s7commplus; print('s7commplus ok')"
+
+COPY s7commplus_server.py /app/s7commplus_server.py
+
+WORKDIR /app
+
+ENV S7PP_PORT=102
+ENV S7PP_DB_COUNT=3
+
+# ISO-TSAP port, same as a real 1200/1500
+EXPOSE 102
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
+    CMD nc -z localhost ${S7PP_PORT} || exit 1
+
+CMD ["python", "-u", "s7commplus_server.py"]

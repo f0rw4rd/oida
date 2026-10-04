@@ -882,6 +882,60 @@ services:
       oida.description: "Siemens S7comm server (Snap7), CPU 1200 sim, 10 data blocks, password=1234"
       oida.ports: "10102"
 
+  s7comm-s7commplus:
+    build:
+      context: ./services/s7comm/mock
+      dockerfile: Dockerfile.s7commplus
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-s7commplus:latest
+    container_name: s7comm-s7commplus-server
+    hostname: s7comm-s7commplus
+    ports:
+      - "10104:102"     # S7CommPlus engine (S7-1200/1500 emulator)
+    environment:
+      - TZ=UTC
+      - S7PP_DB_COUNT=3
+      - S7PP_PROFILE=locked
+    restart: unless-stopped
+    networks:
+      - ics-network
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "102"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    labels:
+      oida.group: "s7comm"
+      oida.description: "S7CommPlus emulator (s7commplus), locked S7-1200 V1 (SessionKey attrs, no full session)"
+      oida.ports: "10104"
+
+  s7comm-s7commplus-open:
+    build:
+      context: ./services/s7comm/mock
+      dockerfile: Dockerfile.s7commplus
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-s7commplus:latest
+    container_name: s7comm-s7commplus-open-server
+    hostname: s7comm-s7commplus-open
+    ports:
+      - "10105:102"     # S7CommPlus engine, open profile (full sessions)
+    environment:
+      - TZ=UTC
+      - S7PP_DB_COUNT=3
+      - S7PP_PROFILE=open
+    restart: unless-stopped
+    networks:
+      - ics-network
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "102"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    labels:
+      oida.group: "s7comm"
+      oida.description: "S7CommPlus emulator (s7commplus), open S7-1200 V1 (full sessions, 3 raw DBs)"
+      oida.ports: "10105"
+
   # Conpot S7comm Honeypot (Honeynet Project)
   s7comm-conpot:
     build:
