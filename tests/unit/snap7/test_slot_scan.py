@@ -75,14 +75,14 @@ class TestDisplayS7PlusNotSupported(unittest.TestCase):
         combined = " ".join(display_calls)
         self.assertIn("unknown", combined)
 
-    def test_s7plus_fallback_message(self):
-        """Test that fallback to Snap7 HMI-mode is mentioned."""
+    def test_s7plus_engine_pointer(self):
+        """Test that the message points at the S7CommPlus engine rerun."""
         self.host._display_s7plus_not_supported("S7-1200", "V4.0.0", "6ES7 214")
 
         display_calls = [str(c) for c in self.host.logger.display.call_args_list]
         combined = " ".join(display_calls)
-        self.assertIn("Snap7", combined)
-        self.assertIn("HMI", combined)
+        self.assertIn("--s7pp", combined)
+        self.assertIn("S7CommPlus", combined)
 
 
 class TestScanSingleSlot(unittest.TestCase):

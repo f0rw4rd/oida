@@ -29,8 +29,46 @@ class s7(NetworkConnection):
     # Note: proto_logger() inherited from NetworkConnection base class
 
     def proto_flow(self):
-        """Main Snap7 workflow with action support"""
+        """Main Snap7 workflow with S7CommPlus engine fork"""
         self.logger.debug("proto_flow: %s:%s", self.host, getattr(self.args, "port", 102))
+
+        forced_s7pp = bool(getattr(self.args, "s7pp", False))
+        forced_classic = bool(getattr(self.args, "s7_classic", False))
+
+        engine = "classic"
+        if not forced_classic:
+            # Probe unless classic was forced. The probe is read-only and
+            # dependency-free; in auto mode it picks the engine, in --s7pp
+            # mode it supplies the identification and enforces "S7+ only":
+            # a classic reply (or transport failure) fails the scan.
+            from oida.protocols.snap7.s7plus_probe import probe_s7plus
+
+            probe = probe_s7plus(
+                self.ip,
+                int(getattr(self.args, "port", 102) or 102),
+                timeout=float(getattr(self.args, "timeout", 2) or 2),
+            )
+            engine = probe.engine
+            if engine in ("s7plus", "classic"):
+                self.results["data"]["s7_engine"] = engine
+            if probe.identification is not None:
+                self.results["data"]["s7plus_identification"] = probe.identification.to_dict()
+            if forced_s7pp and engine != "s7plus":
+                self.logger.fail(f"--s7pp forced but the target is not S7CommPlus ({probe.detail})")
+                self.results["success"] = False
+                return
+            if engine == "s7plus":
+                self.logger.display("S7CommPlus protocol detected (S7-1200/1500); using S7+ engine")
+            elif engine == "unknown":
+                # Transport failure: fall through to the classic connect path,
+                # which records the canonical connect failure.
+                self.logger.debug("S7+ probe inconclusive (%s); trying classic", probe.detail)
+                engine = "classic"
+            # classic -> classic engine below, unchanged
+
+        if engine == "s7plus":
+            self._proto_flow_s7plus(forced=forced_s7pp)
+            return
 
         args_dict = self._convert_args_to_dict()
         self.scanner = Snap7Scanner(args_dict)
@@ -52,6 +90,28 @@ class s7(NetworkConnection):
             # that lives in scanner.discover(), so discover() runs
             # unconditionally regardless of whether the slot was auto-detected.
             self._execute_scan()
+
+    def _proto_flow_s7plus(self, forced: bool):
+        """S7CommPlus engine: identification + (optional) session operations."""
+        from oida.protocols.snap7.s7plus_scanner import S7PlusScanner
+
+        args_dict = self._convert_args_to_dict()
+        self.scanner = S7PlusScanner(args_dict)
+
+        # Identification already collected by the probe in proto_flow; store
+        # the probe result on the scanner for identify().
+        ident = self.results["data"].get("s7plus_identification")
+        if ident and self.scanner.identification is None:
+            from oida.protocols.snap7.s7plus_probe import S7PlusIdentification
+
+            self.scanner.identification = S7PlusIdentification(
+                protocol_version=ident.get("protocol_version"),
+                key_fingerprint=ident.get("key_fingerprint"),
+                module_string=ident.get("module_string"),
+                firmware=ident.get("firmware"),
+            )
+
+        self._execute_s7plus_action()
 
     def create_conn_obj(self):
         """Create Snap7 connection"""
@@ -325,6 +385,238 @@ class s7(NetworkConnection):
             if not result.get("success", True):
                 self.results["success"] = False
 
+    # ------------------------------------------------------------------
+    # S7CommPlus engine (S7-1200/1500)
+    # ------------------------------------------------------------------
+
+    # Actions the S7+ engine supports (classic-only actions get a loud
+    # not-supported failure instead of silence).
+    _S7PLUS_ACTIONS = frozenset(
+        {
+            "info",
+            "enumerate_dbs",
+            "read_db",
+            "dump_db",
+            "write_db",
+            "cpu_stop",
+            "cpu_start",
+        }
+    )
+
+    def _execute_s7plus_action(self):
+        """Route actions for the S7CommPlus engine. Identification (from the
+        probe, no session needed) always lands in results; session ops open
+        the S7+ client and fail the scan when the PLC refuses the session."""
+        ident = self.results["data"].get("s7plus_identification") or {}
+        unsupported = self._s7plus_unsupported_action()
+        if unsupported:
+            self.logger.fail(
+                f"--{unsupported.replace('_', '-')} is not supported by the "
+                "S7CommPlus engine (classic S7comm only)"
+            )
+            self.results["success"] = False
+            self.results["data"]["s7plus_unsupported"] = unsupported
+            return
+
+        wants_session = bool(
+            getattr(self.args, "enumerate_dbs", False)
+            or getattr(self.args, "read_db", None)
+            or getattr(self.args, "dump_db", None)
+            or getattr(self.args, "write_db", None)
+            or getattr(self.args, "cpu_stop", False)
+            or getattr(self.args, "cpu_start", False)
+        )
+        if not ident and not wants_session:
+            # Probe answered S7+ but produced no identification and no action:
+            # nothing was scanned, so this cannot count as success.
+            self.logger.fail("S7CommPlus detected but no identification captured")
+            self.results["success"] = False
+            return
+
+        if wants_session:
+            if not self._s7plus_connect():
+                return
+            self._s7plus_session_action()
+        elif ident:
+            self.logger.success(
+                "S7CommPlus identification: %s (FW %s)",
+                ident.get("order_code") or ident.get("module_string") or "unknown",
+                ident.get("firmware") or "unknown",
+            )
+            if ident.get("family_only_key_id"):
+                self.logger.security_finding(
+                    "SessionKey family-only advertisement",
+                    f"PLC advertises SessionKey family {ident.get('key_family')} only; "
+                    "full sessions require a V3 SessionKey (locked firmware)",
+                    category="ACCESS_CONTROL",
+                )
+
+    def _s7plus_unsupported_action(self):
+        """First requested action the S7+ engine does not implement, or None."""
+        for attr in self._has_action_attrs():
+            if attr not in self._S7PLUS_ACTIONS:
+                return attr
+        return None
+
+    def _has_action_attrs(self):
+        """The action attrs that are actually set on args (ordered)."""
+        action_attrs = [
+            "cpu_stop",
+            "cpu_start",
+            "cpu_hot_start",
+            "restart",
+            "copy_ram_to_rom",
+            "compress",
+            "list_blocks",
+            "list_blocks_of_type",
+            "upload_db",
+            "upload_block",
+            "download_db",
+            "delete_block",
+            "read_inputs",
+            "read_outputs",
+            "read_markers",
+            "read_timers",
+            "read_counters",
+            "read_db",
+            "dump_db",
+            "write_db",
+            "write_markers",
+            "write_outputs",
+            "write_inputs",
+            "write_timers",
+            "write_counters",
+            "db_fill",
+            "test_write",
+            "get_datetime",
+            "set_datetime",
+            "sync_datetime",
+            "info",
+            "list_szl",
+            "enumerate_szl",
+            "read_szl_id",
+            "get_block_info",
+            "enumerate_dbs",
+            "test_memory_areas",
+            "scan_programs",
+            "null_password",
+            "default_creds",
+            "brute",
+            "logout",
+            "audit",
+            "audit_quick",
+            "fuzz",
+            "monitor",
+        ]
+        return [a for a in action_attrs if getattr(self.args, a, None) not in (None, False)]
+
+    def _s7plus_connect(self) -> bool:
+        """Open the S7+ session client; stamp failure on error. Returns success."""
+
+        if not self.scanner or not self.scanner.check_dependencies():
+            self.logger.fail(
+                "S7CommPlus session operations require the s7commplus library "
+                "(pip install oida-ics[s7])"
+            )
+            self.results["success"] = False
+            return False
+        try:
+            self.conn = self.scanner.connect(self.ip, int(getattr(self.args, "port", 102) or 102))
+            self.results["data"]["device_info"] = {"connected": True, "engine": "s7plus"}
+            return True
+        except Exception as exc:  # noqa: BLE001 - session refusal is data, not a crash
+            self.logger.fail(f"S7CommPlus session refused: {exc}")
+            self.results["success"] = False
+            self.results["data"]["session_refused"] = str(exc)
+            return False
+
+    def _s7plus_session_action(self):
+        if getattr(self.args, "enumerate_dbs", False):
+            dbs = self.scanner.list_datablocks()
+            self.results["data"]["s7plus"] = {"datablocks": dbs}
+            self.logger.display(f"S7+ data blocks: {len(dbs)} found")
+            return
+
+        read_spec = getattr(self.args, "read_db", None) or getattr(self.args, "dump_db", None)
+        if read_spec:
+            if self.args.read_db:
+                parts = str(read_spec).split(":")
+                if len(parts) != 3:
+                    self.logger.fail("Invalid format. Use DB:START:SIZE (e.g., 1:0:100)")
+                    self.results["success"] = False
+                    return
+                db_num, start, size = (int(p, 0) for p in parts)
+            else:  # --dump-db DB
+                db_num, start, size = int(str(read_spec), 0), 0, 1024
+            try:
+                data = self.scanner.db_read(db_num, start, size)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ DB read failed: {exc}")
+                self.results["success"] = False
+                return
+            self.results["data"]["s7plus"] = {
+                "db_read": {"db": db_num, "start": start, "size": size, "data": data.hex()}
+            }
+            self.logger.display(f"S7+ DB{db_num}[{start}:{start + size}] = {len(data)} bytes")
+            return
+
+        if getattr(self.args, "write_db", None):
+            if not self._require_confirm("write_db"):
+                return
+            try:
+                data = self._s7plus_parse_write_spec(str(self.args.write_db))
+                db_num, start, payload = data
+                self.scanner.db_write(db_num, start, payload)
+            except ValueError as exc:
+                self.logger.fail(str(exc))
+                self.results["success"] = False
+                return
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ DB write failed: {exc}")
+                self.results["success"] = False
+                return
+            self.results["data"]["s7plus"] = {
+                "db_write": {"db": db_num, "start": start, "bytes": len(payload)}
+            }
+            self.logger.display(f"S7+ DB{db_num} wrote {len(payload)} bytes at {start}")
+            return
+
+        state_actions = (
+            ("cpu_stop", 1, "STOP"),
+            ("cpu_start", 2, "RUN"),
+        )
+        for attr, state, label in state_actions:
+            if getattr(self.args, attr, False):
+                if not self._require_confirm(attr):
+                    return
+                try:
+                    self.scanner.set_plc_operating_state(state)
+                except Exception as exc:  # noqa: BLE001
+                    self.logger.fail(f"S7+ CPU {label} failed: {exc}")
+                    self.results["success"] = False
+                    return
+                self.results["data"]["s7plus"] = {"cpu_state_set": label}
+                self.logger.display(f"S7+ CPU state set to {label}")
+                return
+
+    def _s7plus_parse_write_spec(self, spec: str):
+        """--write-db spec: DB:START:HEXDATA or DB:START:STR:... (classic parity)."""
+        parts = spec.split(":", 3)
+        if len(parts) < 3:
+            raise ValueError(
+                "Invalid format. Use DB:START:HEXDATA or DB:START:STR:text "
+                "(e.g., 1:0:deadbeef or 1:0:STR:hello)"
+            )
+        db_num, start = int(parts[0], 0), int(parts[1], 0)
+        if parts[2].upper() == "STR" and len(parts) == 4:
+            payload = parts[3].encode()
+        else:
+            try:
+                payload = bytes.fromhex(parts[2])
+            except ValueError:
+                raise ValueError(f"Invalid hex data: {parts[2]!r}") from None
+        return db_num, start, payload
+
     def _execute_complex_action(self):
         """Execute complex actions that need parameter parsing or special handling"""
         # Block operations with parameters
@@ -495,7 +787,7 @@ class s7(NetworkConnection):
     def _action_download_db(self):
         """Handle --download-db action"""
 
-        from oida.utils.common_types import safe_file_path
+        from oida.utils.common_types import read_input_bytes
 
         input_file = self.args.download_db
         db_num = getattr(self.args, "db_target", None)
@@ -504,9 +796,7 @@ class s7(NetworkConnection):
             self.results["success"] = False
             return None
         try:
-            validated_path = safe_file_path(input_file)
-            with open(validated_path, "rb") as f:
-                data = f.read()
+            data = read_input_bytes(input_file)
             self.logger.display(f"Downloading {len(data)} bytes to DB{db_num}...")
             return self.scanner.download_db(self.conn, db_num, data)
         except ValueError as e:

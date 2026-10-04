@@ -52,6 +52,22 @@ Examples:
 
     # S7 Connection Parameters
     s7_group = s7_parser.add_argument_group("S7 Connection Parameters")
+    # Engine selection: auto-detect (default) probes S7CommPlus first;
+    # --s7pp forces S7CommPlus (fails on classic-only PLCs), --s7-classic
+    # skips the probe entirely (fast path for S7-300/400).
+    engine_group = s7_parser.add_mutually_exclusive_group()
+    engine_group.add_argument(
+        "--s7pp",
+        action="store_true",
+        help="Force the S7CommPlus engine (S7-1200/1500); fails if the target "
+        "is classic-only. Default is auto-detection",
+    )
+    engine_group.add_argument(
+        "--s7-classic",
+        action="store_true",
+        help="Force the classic S7comm engine (S7-300/400); skips S7CommPlus "
+        "detection. Default is auto-detection",
+    )
     s7_group.add_argument(
         "-R",
         "--rack",

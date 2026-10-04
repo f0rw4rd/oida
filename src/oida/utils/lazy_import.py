@@ -292,7 +292,13 @@ _IMPORT_OVERRIDES: Dict[str, str] = {
 #    no protocols/bacnetsc/ package, so it must not be discovered as a command.
 #  * "dtls": opt-in tinydtls/DTLSSocket backend for coaps:// (coap extra
 #    keeps working without it); there is no protocols/dtls/ package.
-_SKIP_EXTRAS = frozenset({"dev", "docs", "all", "fuzz", "serial", "bacnetsc", "dtls"})
+#  * "s7": the extra for the snap7 protocol dir (classic S7comm +
+#    S7CommPlus engines live in protocols/snap7/). Renamed from `snap7` so
+#    `pip install oida-ics[s7]` reads correctly; the dir kept its name.
+#  * "snap7": alias extra kept for backward compatibility (see s7).
+_SKIP_EXTRAS = frozenset(
+    {"dev", "docs", "all", "fuzz", "serial", "bacnetsc", "dtls", "s7", "snap7"}
+)
 
 
 def _resolve_dist_name() -> str:

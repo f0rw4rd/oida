@@ -305,7 +305,8 @@ class Snap7Scanner(
         self.slot = slot_info["slot"]
         self.rack = slot_info["rack"]
 
-        # S7-1200/1500 require S7CommPlus protocol (not supported)
+        # S7-1200/1500 speak S7CommPlus; the Layer-2 runner normally routes
+        # them to the S7+ engine before this classic path runs.
         series = slot_info.get("series", "")
         firmware = slot_info.get("firmware", "")
         order_code = slot_info.get("order_code", "")

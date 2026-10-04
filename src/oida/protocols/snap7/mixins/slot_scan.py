@@ -2,7 +2,7 @@
 Snap7 Slot Scan Mixin
 
 Handles slot scanning and S7CommPlus detection:
-- S7CommPlus not-supported display
+- Classic-scan notice for S7-1200/1500 (pointer to the S7+ engine)
 - Single slot probing with device info extraction
 - Multi-phase slot scanning (S7-1200/1500 first, then S7-300/400)
 """
@@ -21,25 +21,25 @@ class SlotScanMixin(_ScannerBase):
     """Mixin providing slot scanning and S7CommPlus detection."""
 
     def _display_s7plus_not_supported(self, series: str, firmware: str, order_code: str) -> None:
-        """Display message that S7-1200/1500 require S7CommPlus which is not supported.
+        """Display a pointer to the S7CommPlus engine when the classic scan
+        reaches a modern PLC (S7-1200/1500).
 
-        S7-1200 and S7-1500 PLCs use the S7CommPlus protocol which requires
-        proprietary authentication. This is not implemented.
-        Falling back to Snap7 HMI-mode (limited functionality).
+        With engine auto-detection in the Layer-2 runner this only fires when
+        the S7+ probe missed (e.g. --s7-classic forced) and the classic scan
+        found a 1200/1500 anyway; rerunning without --s7-classic gives the
+        full S7CommPlus identification.
         """
         # Generate NVD search link for the PLC model
         nvd_url = (
             f"https://nvd.nist.gov/vuln/search/results?query=siemens+{series.replace('-', '_')}"
         )
 
-        self.logger.warning(f"{series} detected - S7CommPlus protocol NOT SUPPORTED")
+        self.logger.warning(f"{series} detected - classic S7comm has limited access")
         self.logger.display(f"  Model: {order_code or 'unknown'}")
         self.logger.display(f"  Firmware: {firmware or 'unknown'}")
         self.logger.display("")
-        self.logger.display("S7-1200/1500 PLCs use the S7CommPlus protocol which requires")
-        self.logger.display("proprietary authentication. This protocol is not implemented.")
-        self.logger.display("")
-        self.logger.display("Falling back to Snap7 (limited HMI-mode access)")
+        self.logger.display("S7-1200/1500 PLCs speak S7CommPlus; rerun without")
+        self.logger.display("--s7-classic (or with --s7pp) for the S7CommPlus engine.")
         self.logger.display(f"[CVE] {nvd_url}")
 
     def _scan_single_slot(

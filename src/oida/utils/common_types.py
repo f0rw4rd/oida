@@ -10,6 +10,17 @@ import os
 from typing import Any, Optional
 
 
+def read_input_bytes(path_str: str) -> bytes:
+    """Read an operator-supplied input file after path validation.
+
+    Central so protocol runners never call open() themselves (the
+    protocol-runner contract); validation uses the same traversal rules as
+    safe_file_path.
+    """
+    with open(safe_file_path(path_str), "rb") as handle:  # noqa: SIM115
+        return handle.read()
+
+
 def parse_bool(value: Any) -> bool:
     """Parse a value into a boolean.
 
