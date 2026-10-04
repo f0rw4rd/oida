@@ -1,9 +1,8 @@
 # mypy bug-shaped-error baseline (see scripts/quality/mypy_gate.py).
 # Only the bug-shaped codes are gated; noise codes are ignored.
 # This file should only ever get SHORTER. Fix the type error and
-# regenerate — never add a new entry to silence the gate.
+# regenerate - never add a new entry to silence the gate.
 src/oida/cli.py::arg-type::Argument 1 to "parse_targets" has incompatible type "Any | None"; expected "str"
-src/oida/cli.py::arg-type::Argument 3 to "get_logger" has incompatible type "Any | None"; expected "int"
 src/oida/cli.py::list-item::List item 0 has incompatible type "Any | None"; expected "str"
 src/oida/cli.py::list-item::List item 0 has incompatible type "ArgumentParser"; expected "SubcommandHelpParser"
 src/oida/connection.py::return-value::Incompatible return value type (got "str | int", expected "str")
@@ -53,8 +52,6 @@ src/oida/pcap/file_carving.py::operator::Unsupported operand types for < ("int" 
 src/oida/pcap/file_carving.py::operator::Unsupported operand types for > ("int" and "object")
 src/oida/pcap/file_carving.py::override::Argument 1 of "_try_extract_files" is incompatible with supertype "oida.shared.file_carving_common.FileCarvingMixin"; supertype defines the argument type as "StreamBuffer"
 src/oida/pcap/http.py::arg-type::Argument 1 to "_ensure_device" of "PySharkListenerBase" has incompatible type "tuple[str, int]"; expected "str"
-src/oida/pcap/memcached.py::no-redef::Name "details" already defined on line 355
-src/oida/pcap/redis.py::no-redef::Name "details" already defined on line 259
 src/oida/pcap/rip.py::index::Unsupported target for indexed assignment ("dict[str, Any] | None")
 src/oida/pcap/tls.py::return-value::Incompatible return value type (got "str | bytes", expected "str")
 src/oida/protocols/ads/cli_runner.py::arg-type::Argument 3 to "_read_registry" of "EtherCATOpsMixin" has incompatible type "str | None"; expected "str"
@@ -257,7 +254,6 @@ src/oida/protocols/opcua/mixins/methods.py::arg-type::Argument 1 to "_get_type_n
 src/oida/protocols/opcua/mixins/writes.py::arg-type::Argument 1 to "_convert_value" of "WritesMixin" has incompatible type "Any | None"; expected "str"
 src/oida/protocols/opcua/scanner.py::arg-type::Argument "defaults" to "load_credentials" has incompatible type "None"; expected "list[Any]"
 src/oida/protocols/pcap/scanner.py::arg-type::Argument 2 to "progress" of "ICSLogger" has incompatible type "int | None"; expected "int"
-src/oida/protocols/pcap/scanner.py::no-redef::Name "parts" already defined on line 378
 src/oida/protocols/profinet/__init__.py::arg-type::Argument 1 to "fail" of "ICSLogger" has incompatible type "str | None"; expected "str"
 src/oida/protocols/profinet/__init__.py::arg-type::Argument 1 to "scan" has incompatible type "Any | None"; expected "str"
 src/oida/protocols/snap7/mixins/block_operations.py::arg-type::Argument 1 to "update" of "MutableMapping" has incompatible type "dict[str, str | Any | None]"; expected "SupportsKeysAndGetItem[str, bool]"
@@ -265,7 +261,6 @@ src/oida/protocols/snap7/mixins/block_operations.py::index::Invalid index type "
 src/oida/protocols/snap7/mixins/device_info.py::arg-type::Argument 1 to "_identify_series_from_order_code" of "DeviceInfoMixin" has incompatible type "None"; expected "str"
 src/oida/protocols/snap7/mixins/memory.py::type-var::Value of type variable "SupportsRichComparisonT" of "min" cannot be "int | Any | None"
 src/oida/protocols/snap7/scanner.py::arg-type::Argument 2 to "safe_int_conversion" has incompatible type "None"; expected "int"
-src/oida/protocols/snap7/szl_parser.py::call-overload::No overload variant of "max" matches argument types "object", "object", "object"
 src/oida/protocols/snmp/mixins/v3_enumeration.py::call-overload::No overload variant of "get" of "dict" matches argument types "str", "str"
 src/oida/protocols/snmp/mixins/v3_enumeration.py::has-type::Cannot determine type of "enum_v3_target_user"
 src/oida/protocols/snmp/mixins/v3_enumeration.py::index::Invalid index type "str" for "str"; expected type "SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None]"
@@ -281,7 +276,6 @@ src/oida/protocols/tase2/mixins/info_messages.py::arg-type::Argument 1 to "debug
 src/oida/utils/default_credentials.py::call-overload::No overload variant of "list" matches argument type "object"
 src/oida/utils/fuzzer.py::call-overload::No overload variant matches argument type "bytes"
 src/oida/utils/fuzzer.py::index::Unsupported target for indexed assignment ("bytes")
-src/oida/utils/ics_logger.py::return-value::Incompatible return value type (got "None", expected "str")
 src/oida/utils/lazy_import.py::return-value::Incompatible return value type (got "None", expected "bool")
 src/oida/utils/login_scanner.py::return-value::Incompatible return value type (got "list[str] | list[tuple[Any, ...]]", expected "list[str]")
 src/oida/utils/payload.py::return-value::Incompatible return value type (got "tuple[None, None]", expected "tuple[bytes, str | None]")
