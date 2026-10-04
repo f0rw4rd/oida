@@ -2244,6 +2244,30 @@ class TestConstants:
         # Unless MOCK_HOST is set in env, should default to 127.0.0.1
         assert dev.MOCK_HOST in ("127.0.0.1", os.environ.get("MOCK_HOST", "127.0.0.1"))
 
+    def test_package_mode_pins_project_directory(self):
+        """Package mode (pip, no repo) must pin --project-directory at the
+        package dir so ./assets/... mounts resolve into the shipped tree.
+
+        This is the pip `up` regression guard: without the pin the project
+        dir defaults to the dir of the first -f file (oida/mocks/compose/),
+        one level below oida/mocks/assets/ where the mounts actually live.
+        """
+        if dev.COMPOSE_DIR != dev.PACKAGE_COMPOSE_DIR:
+            pytest.skip("not package mode (repo checkout or OIDA_MOCKS_DIR)")
+        args = dev._core_args()
+        assert "--project-directory" in args
+        pinned = args[args.index("--project-directory") + 1]
+        assert Path(pinned) == dev.MODULE_DIR
+        # The mounts it exists to serve must resolve to real entries.
+        assert (Path(pinned) / "assets").is_dir()
+
+    def test_repo_mode_leaves_project_directory_implicit(self):
+        """Repo/OIDA_MOCKS_DIR modes keep compose's default resolution:
+        their compose files sit in the dir the ./ mounts are relative to."""
+        if dev.COMPOSE_DIR == dev.PACKAGE_COMPOSE_DIR:
+            pytest.skip("package mode")
+        assert dev._project_dir_args() == []
+
     def test_timeouts_are_positive(self):
         assert dev.WAIT_HEALTHY_TIMEOUT > 0
         assert dev.WAIT_HEALTHY_INTERVAL > 0
@@ -2265,11 +2289,11 @@ class TestHelpers:
 
     def test_core_args(self):
         args = dev._core_args()
-        assert args == ["-f", dev.COMPOSE_CORE]
+        assert args == ["-f", dev.COMPOSE_CORE, *dev._project_dir_args()]
 
     def test_all_args(self):
         args = dev._all_args()
-        assert args == ["-f", dev.COMPOSE_CORE, "-f", dev.COMPOSE_CVE]
+        assert args == ["-f", dev.COMPOSE_CORE, "-f", dev.COMPOSE_CVE, *dev._project_dir_args()]
 
 
 # ---------------------------------------------------------------------------

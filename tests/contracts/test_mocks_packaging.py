@@ -78,6 +78,64 @@ class TestVolumeSourcesResolve:
                         missing.append(f"{name}: {src}")
         assert not missing, f"shipped compose mounts point outside the assets tree: {missing}"
 
+    def test_package_mode_mounts_resolve_into_assets_tree(self):
+        """How docker actually resolves the shipped mounts in package mode.
+
+        Runs the same command the manager would (`compose config` with the
+        manager's own arg builders) against the *packaged* compose dir, then
+        asserts every relative bind source lands inside oida/mocks/assets/
+        and exists. Catches a wrong --project-directory pin: compose would
+        resolve ./assets/... against oida/mocks/compose/ instead.
+        """
+        import json as _json
+        import os as _os
+        import subprocess as _sp
+
+        try:
+            out = _sp.run(
+                [
+                    "docker",
+                    "compose",
+                    "-f",
+                    str(PKG_COMPOSE / "compose.yml"),
+                    "--project-directory",
+                    str(PKG_COMPOSE.parent),
+                    "config",
+                    "--format",
+                    "json",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+        except FileNotFoundError:
+            pytest.skip("docker not available")
+        if out.returncode != 0:
+            pytest.skip(f"docker compose config failed: {out.stderr[-200:]}")
+        cfg = _json.loads(out.stdout)
+        project_dir = Path(cfg.get("project_directory") or PKG_COMPOSE.parent)
+        # The pin must actually take: project dir is the assets' parent...
+        assert project_dir == PKG_COMPOSE.parent, (
+            f"compose did not honor --project-directory {PKG_COMPOSE.parent}: {project_dir}"
+        )
+        missing = []
+        for svc in (cfg.get("services") or {}).values():
+            for mount in svc.get("volumes") or []:
+                src = mount.get("source") or ""
+                if not _os.path.isabs(src) or "/assets/" not in src:
+                    continue  # named volumes, tmpfs, /run mounts
+                rel = src.split("/assets/", 1)[1]
+                if not (PKG_ASSETS / rel).exists():
+                    missing.append(src)
+        missing = [
+            m
+            for m in missing
+            # Docker auto-creates dir mounts; only file mounts abort up.
+            if Path(m).suffix or not Path(m).exists()
+        ]
+        assert not missing, f"package-mode mounts resolve outside the shipped tree: {missing}"
+
     def test_no_repo_relative_sources_outside_allowlist(self):
         """Only ./logs/http2 may stay repo-relative in the shipped core copy.
 

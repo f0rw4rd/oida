@@ -111,12 +111,30 @@ def _compose_cmd(*extra: str) -> list[str]:
     return ["docker", "compose", *extra]
 
 
+def _project_dir_args() -> list[str]:
+    """``--project-directory`` pin for package mode (pip install, no repo).
+
+    Compose resolves relative bind-mount sources against the project
+    directory, which defaults to the dir of the first ``-f`` file. The
+    package copies live in ``oida/mocks/compose/`` while the assets they
+    mount (``./assets/...``) ship one level up in ``oida/mocks/assets/`` -
+    without the pin every file mount points at a nonexistent path (up
+    aborts) and every dir mount gets silently auto-created empty (TLS
+    services fail with confusing errors). Repo and ``OIDA_MOCKS_DIR`` modes
+    keep the implicit default: their compose files sit in the dir the
+    mounts are relative to.
+    """
+    if COMPOSE_DIR == PACKAGE_COMPOSE_DIR:
+        return ["--project-directory", str(MODULE_DIR)]
+    return []
+
+
 def _core_args() -> list[str]:
-    return ["-f", COMPOSE_CORE]
+    return ["-f", COMPOSE_CORE, *_project_dir_args()]
 
 
 def _all_args() -> list[str]:
-    return ["-f", COMPOSE_CORE, "-f", COMPOSE_CVE]
+    return ["-f", COMPOSE_CORE, "-f", COMPOSE_CVE, *_project_dir_args()]
 
 
 def _run(
