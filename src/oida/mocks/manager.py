@@ -664,6 +664,38 @@ def _get_compose_config(compose_args: list[str]) -> dict:
         return {}
 
 
+_ALL_PROFILES_CACHE: list[str] | None = None
+
+
+def _full_profile_args(compose_args: list[str]) -> list[str]:
+    """``--profile`` args enabling every profile defined in the compose files.
+
+    Group resolution must see profile-gated services (can, ethercat, goose-l2,
+    profinet, ...): compose omits them from ``config`` output unless their
+    profile is active, so reading with only ``vuln-services`` silently hides
+    those groups. ``config --profiles`` lists the definitions, which makes the
+    set self-maintaining - a new L2 protocol profile needs no manager change.
+
+    Cached per process: the profile set is a property of the compose files.
+    Falls back to no extras if discovery fails (degrades to the old behavior,
+    not to an error).
+    """
+    global _ALL_PROFILES_CACHE
+    if _ALL_PROFILES_CACHE is None:
+        result = _run(
+            _compose_cmd(*compose_args, "config", "--profiles"), capture=True, check=False
+        )
+        if result.returncode == 0:
+            names = result.stdout.split()
+            args: list[str] = []
+            for name in names:
+                args.extend(["--profile", name])
+            _ALL_PROFILES_CACHE = args
+        else:
+            _ALL_PROFILES_CACHE = []
+    return _ALL_PROFILES_CACHE
+
+
 def _resolve_services_by_group(
     group: str, compose_args: list[str], *, config: dict | None = None
 ) -> list[str]:
@@ -1606,7 +1638,9 @@ def cmd_list(args: argparse.Namespace) -> int:
                 print(f" {DIM}{svc:<32}{RST} {ports:<14} {'':<20} {desc}")
 
     # --- Core services ---
-    core_config = _get_compose_config(_core_args())
+    # Full-profile view so profile-gated core groups (can, profinet, ethercat,
+    # goose) appear in the listing like every other group.
+    core_config = _get_compose_config([*_core_args(), *_full_profile_args(_core_args())])
     core_rows = []
     for svc_name, svc_def in sorted(core_config.get("services", {}).items()):
         labels = svc_def.get("labels", {})
@@ -1808,14 +1842,17 @@ def _up_proto_impl(group: str, *, quiet_pull: bool = False, with_cve: bool = Fal
     and unlike the core mocks many are not published to the registry, so a
     group up would otherwise trigger a fleet of fragile source builds.
 
-    Reads config with the ``vuln-services`` umbrella profile active so CVE
-    members of the group resolve (mirrors ``cmd_list``); the actual profiles to
-    enable are then collected per-service from each resolved service's
-    ``profiles:`` field, so ``vuln-*`` and core profiles (goose-l2, ...) get
-    picked up automatically.
+    Reads config with every defined profile active (see
+    ``_full_profile_args``) so profile-gated core groups (can, profinet,
+    ethercat, goose) resolve alongside the ``vuln-services`` umbrella that
+    surfaces CVE members; the actual profiles to enable are then collected
+    per-service from each resolved service's ``profiles:`` field, so nothing
+    outside the resolved group is activated.
     """
     compose_args = _all_args()
-    config = _get_compose_config([*compose_args, "--profile", "vuln-services"])
+    config = _get_compose_config(
+        [*compose_args, *_full_profile_args(compose_args), "--profile", "vuln-services"]
+    )
     services = _resolve_services_by_group(group, compose_args, config=config)
     if not with_cve:
         core_only = [
@@ -1941,8 +1978,12 @@ def cmd_up_proto(args: argparse.Namespace) -> int:
 def cmd_groups(args: argparse.Namespace) -> int:
     """List every oida.group value from compose labels (valid `up <group>` args)."""
     _ = args
-    core = _get_compose_config(_core_args())
-    full = _get_compose_config([*_all_args(), "--profile", "vuln-services"])
+    # Full-profile views so profile-gated core groups (can, profinet,
+    # ethercat, goose) are listed as valid `up` args like every other group.
+    core = _get_compose_config([*_core_args(), *_full_profile_args(_core_args())])
+    full = _get_compose_config(
+        [*_all_args(), *_full_profile_args(_all_args()), "--profile", "vuln-services"]
+    )
     groups = _all_groups(full)
     if not groups:
         print(
@@ -1962,8 +2003,8 @@ def cmd_groups(args: argparse.Namespace) -> int:
         else:
             origin = f"{n_core} core"
         print(f"  {GREEN}{g:<18}{RST} {DIM}{origin}{RST}")
-    print(f"\n{DIM}Start a group with:  services.py up <group>{RST}")
-    print(f"{DIM}Start one service:   services.py up <service>  (e.g. hl7-mock){RST}")
+    print(f"\n{DIM}Start a group with:  oida mocks up <group>{RST}")
+    print(f"{DIM}Start one service:   oida mocks up <service>  (e.g. hl7-mock){RST}")
     return 0
 
 

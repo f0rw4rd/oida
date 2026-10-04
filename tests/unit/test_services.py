@@ -44,6 +44,18 @@ def mock_run():
         yield m
 
 
+@pytest.fixture(autouse=True)
+def _reset_profile_cache():
+    """`_full_profile_args` caches per process; mocked runs poison it with [].
+
+    Tests that mock `_run` would leave the cache empty for every later
+    live-docker test in the same process (pass 1 alone, fail after any
+    mocked group test ran first)."""
+    dev._ALL_PROFILES_CACHE = None
+    yield
+    dev._ALL_PROFILES_CACHE = None
+
+
 @pytest.fixture()
 def mock_subprocess_run():
     """Patch subprocess.run at the subprocess level (for check_port etc)."""
@@ -1856,6 +1868,47 @@ class TestGroupsCommand:
         with patch.object(dev, "_get_compose_config", side_effect=[{}, {}]):
             rc = dev.cmd_groups(SimpleNamespace())
         assert rc == 1
+
+    def test_full_profile_args_enables_gated_groups(self):
+        """Live docker: every profile-gated core group must resolve.
+
+        Regression for the can/profinet/ethercat invisibility: compose omits
+        profile-gated services from `config` output, so group resolution
+        reading with only vuln-services silently hid whole protocols. If
+        docker is unavailable the pre-fix behavior (no --profile args) is
+        the documented degradation, so skip instead of fail.
+        """
+        try:
+            args = dev._full_profile_args(dev._core_args())
+        except FileNotFoundError:
+            pytest.skip("docker not available")
+        gated = {"can", "canopen", "ethercat", "goose-l2", "profinet"}
+        discovered = {args[i + 1] for i in range(0, len(args), 2)}
+        assert gated <= discovered, (
+            f"profile-gated groups missing from discovery: {gated - discovered}"
+        )
+
+    def test_every_compose_group_is_a_valid_up_arg(self, capsys):
+        """Live docker: `groups` output must span every oida.group label.
+
+        Pins the contract end to end: a group label added to compose.yml
+        without a manager change still shows up as a valid `up` arg.
+        """
+        import re
+
+        try:
+            rc = dev.cmd_groups(SimpleNamespace())
+        except FileNotFoundError:
+            pytest.skip("docker not available")
+        assert rc == 0
+        listed = set(re.findall(r"^\s+(\S+)\s+\d+", capsys.readouterr().out, re.MULTILINE))
+        labels = set()
+        for compose in (dev.COMPOSE_CORE, dev.COMPOSE_CVE):
+            text = open(compose, encoding="utf-8").read()  # noqa: SIM115
+            labels |= set(re.findall(r"oida\.group:\s*\"?([a-z0-9-]+)", text))
+        assert labels <= listed, (
+            f"groups with labels but not listed by cmd_groups: {labels - listed}"
+        )
 
     def test_up_group_spans_both_compose_files(self, mock_run, capsys):
         """_up_proto_impl must read config with BOTH -f files + vuln-services profile.
