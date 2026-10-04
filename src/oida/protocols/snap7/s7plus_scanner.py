@@ -22,7 +22,7 @@ logger = get_module_logger(__name__)
 
 _s7commplus = lazy_import(
     "s7commplus",
-    "S7CommPlus",
+    "Client",
     install_hint="pip install oida-ics[s7]",
 )
 
@@ -65,8 +65,7 @@ class S7PlusScanner(NetworkScanner):
         is expected to be refused by locked firmware and the caller reports
         the identification anyway.
         """
-        client_mod = _s7commplus()
-        client = client_mod.S7CommPlusClient()
+        client = _s7commplus.Client()  # s7commplus.Client
         password = self.password if self.password else None
         client.connect(host=host, port=port, rack=self.rack, slot=self.slot, password=password)
         self.client = client
