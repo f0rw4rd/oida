@@ -292,13 +292,14 @@ _IMPORT_OVERRIDES: Dict[str, str] = {
 #    no protocols/bacnetsc/ package, so it must not be discovered as a command.
 #  * "dtls": opt-in tinydtls/DTLSSocket backend for coaps:// (coap extra
 #    keeps working without it); there is no protocols/dtls/ package.
+#  * "snap7": alias extra kept for backward compatibility (see _EXTRA_TO_PROTOCOL).
+_SKIP_EXTRAS = frozenset({"dev", "docs", "all", "fuzz", "serial", "bacnetsc", "dtls", "snap7"})
+
+# Extras whose protocol directory name differs from the extra name.
 #  * "s7": the extra for the snap7 protocol dir (classic S7comm +
 #    S7CommPlus engines live in protocols/snap7/). Renamed from `snap7` so
 #    `pip install oida-ics[s7]` reads correctly; the dir kept its name.
-#  * "snap7": alias extra kept for backward compatibility (see s7).
-_SKIP_EXTRAS = frozenset(
-    {"dev", "docs", "all", "fuzz", "serial", "bacnetsc", "dtls", "s7", "snap7"}
-)
+_EXTRA_TO_PROTOCOL: Dict[str, str] = {"s7": "snap7"}
 
 
 def _resolve_dist_name() -> str:
@@ -327,7 +328,7 @@ def _build_protocol_dependencies() -> Dict[str, Dict[str, Any]]:
     for extra in sorted(all_extras):
         if extra in _SKIP_EXTRAS:
             continue
-        result[extra] = {"protocol": extra}
+        result[_EXTRA_TO_PROTOCOL.get(extra, extra)] = {"protocol": extra}
 
     # Parse "Requires-Dist" lines to fill in module/pip_name/install
     #   e.g.  "pyads>=3.4.0 ; extra == \"ads\""
@@ -340,11 +341,12 @@ def _build_protocol_dependencies() -> Dict[str, Dict[str, Any]]:
         extra_name = m.group(1)
         if extra_name in _SKIP_EXTRAS:
             continue
-        if extra_name not in result:
+        protocol_name = _EXTRA_TO_PROTOCOL.get(extra_name, extra_name)
+        if protocol_name not in result:
             continue
 
         # Already filled the primary dep for this extra - skip secondary deps
-        if "module" in result[extra_name]:
+        if "module" in result[protocol_name]:
             continue
 
         # Extract pip package name (everything before version specifier / markers)
@@ -352,7 +354,7 @@ def _build_protocol_dependencies() -> Dict[str, Dict[str, Any]]:
         pip_name = pip_name.split("[")[0].strip()
 
         import_name = _IMPORT_OVERRIDES.get(pip_name.lower(), pip_name)
-        result[extra_name] = {
+        result[protocol_name] = {
             "module": import_name,
             "protocol": extra_name,
             "install": f"pip install {dist}[{extra_name}]",
