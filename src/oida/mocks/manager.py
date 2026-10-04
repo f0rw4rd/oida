@@ -137,6 +137,22 @@ def _all_args() -> list[str]:
     return ["-f", COMPOSE_CORE, "-f", COMPOSE_CVE, *_project_dir_args()]
 
 
+def _core_view_args() -> list[str]:
+    """Core compose files with every defined profile active.
+
+    The "full view" of a file set: profile-gated services (can, profinet,
+    ethercat, goose-l2) are visible to config/ls/down/logs. Group resolution
+    and lifecycle commands must always go through one of these so no path
+    forgets the profiles.
+    """
+    return [*_core_args(), *_full_profile_args(_core_args())]
+
+
+def _full_view_args() -> list[str]:
+    """All compose files with every defined profile active (see _core_view_args)."""
+    return [*_all_args(), *_full_profile_args(_all_args())]
+
+
 def _run(
     cmd: list[str],
     *,
@@ -172,11 +188,23 @@ def _ensure_runtime_dirs() -> None:
     relative path (often root-owned or inside site-packages). We also ship a
     channels/ dir that is empty by design (Mirth writes it), which wheels
     cannot carry - so create both explicitly, before any compose run.
+
+    On a read-only site-packages (system pip installs) the channels dir
+    cannot be created; that mount is ``:ro`` and Mirth writes inside the
+    container, so skipping it is safe - only the user state dir is required.
     """
     if _REPO_ROOT is None:
-        (PACKAGE_ASSETS_DIR / "services" / "hl7" / "mock" / "mirth" / "channels").mkdir(
-            parents=True, exist_ok=True
-        )
+        try:
+            (PACKAGE_ASSETS_DIR / "services" / "hl7" / "mock" / "mirth" / "channels").mkdir(
+                parents=True, exist_ok=True
+            )
+        except OSError as exc:
+            print(
+                f"{YELLOW}[~~]{RST} {exc}\n"
+                f"    Cannot create the mirth channels/ dir next to the installed\n"
+                f"    package (read-only site-packages?). The HL7 mock mounts it\n"
+                f"    read-only, so it will use whatever is shipped in the image."
+            )
     _state_logs_dir().mkdir(parents=True, exist_ok=True)
 
 
@@ -886,6 +914,11 @@ def _check_compose_file() -> bool:
 def cmd_up(args: argparse.Namespace) -> int:
     """Start mock services."""
     stack = args.stack
+
+    # Runtime env (OIDA_MOCKS_LOG_DIR, writable dirs) must be ready even when
+    # the pull path is skipped: --no-pull / --build skip _pull, and _load_dotenv
+    # would otherwise never run before compose resolves the http2 log mounts.
+    _load_dotenv()
 
     build_flag = ["--build"] if args.build else []
 
@@ -1871,6 +1904,7 @@ def cmd_up_cve(args: argparse.Namespace) -> int:
     """Start specific CVE protocol group."""
     proto = args.proto
     print(f"{BLUE}=== Starting CVE services: vuln-{proto} ==={RST}")
+    _load_dotenv()  # runtime env before any compose run (see cmd_up)
     _pull(_all_args(), profiles=(f"vuln-{proto}",))
     _run(_compose_cmd(*_all_args(), "--profile", f"vuln-{proto}", "up", "-d"))
     return 0
@@ -1892,10 +1926,9 @@ def _up_proto_impl(group: str, *, quiet_pull: bool = False, with_cve: bool = Fal
     per-service from each resolved service's ``profiles:`` field, so nothing
     outside the resolved group is activated.
     """
+    _load_dotenv()  # runtime env before any compose run (see cmd_up)
     compose_args = _all_args()
-    config = _get_compose_config(
-        [*compose_args, *_full_profile_args(compose_args), "--profile", "vuln-services"]
-    )
+    config = _get_compose_config([*_full_view_args(), "--profile", "vuln-services"])
     services = _resolve_services_by_group(group, compose_args, config=config)
     if not with_cve:
         core_only = [
