@@ -93,6 +93,11 @@ def _heavy_roots() -> set[str]:
             normalized = re.sub(r"[-_.]+", "-", name).lower()
             roots.add(_DIST_TO_IMPORT.get(normalized, normalized.replace("-", "_")))
     roots -= _CORE_IMPORTS
+    # TODO(#70): bacpypes3 rides in transitively via BAC0 and is not listed
+    # in any extra, so it is not derived here. sc_link.py imports it at
+    # module scope today and is safe only because nothing imports sc_link
+    # at module scope; if that changes, add "bacpypes3" (and any other
+    # transitively-pulled roots) to this set.
     return roots
 
 
@@ -107,8 +112,12 @@ def _module_scope_imports(tree: ast.AST) -> list[tuple[ast.AST, str, bool, tuple
 
     ``guarded`` = lexically inside a module-level ``if``/``try`` block
     (body, orelse, handlers, finalbody) - the sanctioned optional-dep
-    pattern. Function/class bodies are not module scope; a function-level
-    import is always fine and is not returned.
+    pattern. Imports in other module-level compound statements (``with``/
+    ``for``/``while``/``match``) execute at import time but are treated as
+    guarded when present - the only shapes the fleet uses are if/try, and a
+    match-cased platform guard reads the same as if-guarded. Function/class
+    bodies are not module scope; a function-level import is always fine and
+    is not returned.
     """
     out: list[tuple[ast.AST, str, bool, tuple[str, ...]]] = []
 
@@ -129,6 +138,15 @@ def _module_scope_imports(tree: ast.AST) -> list[tuple[ast.AST, str, bool, tuple
                     visit(handler.body, True)
                 visit(node.orelse, True)
                 visit(node.finalbody, True)
+            elif isinstance(
+                node, (ast.With, ast.AsyncWith, ast.For, ast.AsyncFor, ast.While, ast.Match)
+            ):
+                # Executed at import time; visit as guarded rather than
+                # silently dropping (a `match sys.platform:` import guard
+                # reads the same as `if sys.platform == ...`).
+                for child in ast.iter_child_nodes(node):
+                    if isinstance(child, ast.stmt):
+                        visit([child], True)
 
     visit(tree.body, False)  # type: ignore[arg-type]
     return out
@@ -169,7 +187,15 @@ def _reachable_files(init: pathlib.Path) -> set[pathlib.Path]:
         for _node, mod, guarded, names in _module_scope_imports(tree):
             if guarded:
                 continue
-            for candidate in (mod, *(f"{mod}.{name}" for name in names)):
+            # `from . import cli_runner` has mod="." - a plain
+            # f"{mod}.{name}" would double the leading dots (level-2).
+            candidates = [mod]
+            for name in names:
+                if mod.rstrip("."):
+                    candidates.append(f"{mod}.{name}")
+                else:  # pure dots: `from . import x`, `from .. import y`
+                    candidates.append(mod + name)
+            for candidate in candidates:
                 target = _local_target(candidate, f)
                 if target and target not in seen:
                     seen.add(target)
@@ -187,7 +213,9 @@ def _unguarded_chain_findings(init: pathlib.Path, heavy: set[str]) -> list[str]:
             continue
         rel = f.relative_to(REPO_ROOT).as_posix()
         for node, mod, guarded, _names in _module_scope_imports(tree):
-            if not guarded and mod.split(".")[0] in heavy:
+            # heavy roots are PEP 503 lowercased; import statements are
+            # case-sensitive (BAC0, DTLSSocket) - fold before comparing.
+            if not guarded and mod.split(".")[0].lower() in heavy:
                 findings.append(f"{rel}:{node.lineno} unguarded module-scope import of {mod!r}")
     return findings
 
