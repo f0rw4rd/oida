@@ -340,6 +340,7 @@ class BaseFuzzer(ABC):
         if self._session is None:
             self._session = self._create_session()
             self._define_protocol()
+            self._guard_empty_session()
 
             # Setup test case manager for recording test results
             if self.config.log_session:
@@ -362,6 +363,49 @@ class BaseFuzzer(ABC):
                     self.log.fail(f"Unexpected error during state machine setup: {e}")
                     raise
         return self._session
+
+    def _guard_empty_session(self) -> None:
+        """Fail fast when the built session graph has no connected requests.
+
+        ``--enable <family>`` gates request families AND enumeration results
+        gate individual requests within a family (``_supports_function_code``),
+        so a target that lacks the family's function codes yields zero
+        ``session.connect()`` calls. boofuzz then raises SullyRuntimeError
+        from deep inside its mutation generator -- after preflight and
+        calibration have passed -- which surfaces as an unhandled traceback
+        plus misleading "No data sent - TCP connection may have failed"
+        warnings, when the real state is "nothing to fuzz for this
+        filter/target combination" (#65).
+
+        ConnectionError is the channel fuzz_cli already formats for the
+        "target unreachable" class of failure; here it carries the
+        nothing-to-fuzz diagnosis instead.
+        """
+        session = self._session
+        if session is None:
+            return
+        try:
+            has_requests = bool(list(session.edges_from(session.root.id)))
+        except Exception:  # noqa: BLE001 - never let the guard itself crash
+            return
+        if has_requests:
+            return
+
+        # Name what was asked for so the operator can adjust the filter.
+        if self._enabled_requests is not None:
+            asked = f"--enable {','.join(sorted(self._enabled_requests))}"
+            hint = (
+                "the enabled request family produced no requests for this "
+                "target (its supported function codes do not overlap the "
+                "family, per enumeration)"
+            )
+        else:
+            asked = "--disable filters"
+            hint = "every request family was filtered out"
+        raise ConnectionError(
+            f"Nothing to fuzz: {asked} left the session empty - {hint}. "
+            "Widen the filter or check --list-requests."
+        )
 
     def _setup_test_case_manager(self) -> None:
         """Initialize TestCaseManager for recording test results with target tracking"""

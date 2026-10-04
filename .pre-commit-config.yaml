@@ -92,6 +92,10 @@ repos:
         entry: .githooks/check-secrets
         language: script
         types_or: [python, text]
+        # Throwaway self-signed certs for the mock ICS services (see
+        # docker/mocks/certs/generate.py and cfcd28d9) are committed on
+        # purpose and mirrored into src/oida/mocks/assets/ for the wheel.
+        exclude: 'mocks/.*certs/'
         stages: [pre-commit]
       # --- commit-msg ---
       - id: no-ai-coauthor

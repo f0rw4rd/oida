@@ -310,16 +310,17 @@ class PostgreSQLPassiveListener(PySharkListenerBase):
         In XML mode, they may be single values or comma-separated.
         Returns a dict mapping parameter names to their values.
         """
-        raw_names = getattr(pgsql_layer, "parameter_name", None)
-        raw_values = getattr(pgsql_layer, "parameter_value", None)
+        raw_names = self._resolve_value(getattr(pgsql_layer, "parameter_name", None))
+        raw_values = self._resolve_value(getattr(pgsql_layer, "parameter_value", None))
 
         if raw_names is None or raw_values is None:
             return {}
 
-        # Handle list (EK mode) vs single string (XML mode)
+        # Handle list (EK mode) vs single string (XML mode); list elements
+        # can themselves be EkMultiField wrappers - unwrap each (#66 pattern)
         if isinstance(raw_names, list) and isinstance(raw_values, list):
-            names = [str(n) for n in raw_names]
-            values = [str(v) for v in raw_values]
+            names = [str(self._resolve_value(n, "")) for n in raw_names]
+            values = [str(self._resolve_value(v, "")) for v in raw_values]
         else:
             # get_field joins lists with commas; split back
             names_str = str(self._resolve_value(raw_names, ""))

@@ -10,7 +10,12 @@
 # timing flake on a contended hosted runner cost a 60-minute job plus the whole
 # publish pipeline. Here a flake costs a serial re-run of just the failures and
 # the maintainer decides. A run that reaches step 11 writes .release-evidence.json
-# pinned to the commit; a run that skips it says so in the summary.
+# pinned to the commit; a run that skips it says so in the summary. Step 11 is
+# self-contained: it detects or starts the core mock group itself.
+#
+# Test suites run through scripts/run-all-tests.sh (unit lane; shared helpers
+# sourced for integration), so the release gate and the daily lanes share one
+# definition of interpreter, parallelism, strict mode, and mock detection.
 #
 # Step 5 probes the container registry, so it needs Docker and network; without
 # either it reports SKIP rather than failing. It runs before the integration tests
@@ -30,6 +35,14 @@ RESET='\033[0m'
 
 FULL=false
 [[ "${1:-}" == "--full" ]] && FULL=true
+
+# Shared test-lane helpers (compute_workers, need_mocks) so the release gate
+# and the daily lanes cannot drift on integration parallelism or mock
+# detection again. Sourcing is side-effect-free: run-all-tests.sh keeps all
+# execution under its main() guard.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/run-all-tests.sh"
 
 PASS=0
 FAIL=0
@@ -156,10 +169,14 @@ case $STALE_RC in
         ;;
 esac
 
-# ── Step 6: Test collection ───────────────────────────────────────────────
+# ── Steps 6-7: Test suites via the lane runner ───────────────────────────
+# Delegated to scripts/run-all-tests.sh (sourced above) so the release gate and
+# the daily lanes can never drift again on interpreter (uv run vs bare python),
+# ordering plugin (-p no:randomly), parallelism, or strict mode. These steps had
+# quietly diverged from the lanes exactly as long as they were duplicated.
 
 step 6 "Test collection (import/syntax check)"
-if python -m pytest tests/unit/ --collect-only -q --no-header; then
+if uv run pytest tests/unit/ --collect-only -q --no-header -p no:randomly >/dev/null 2>&1; then
     echo -e "${GREEN}OK${RESET}"
     record "Test collection" "pass"
 else
@@ -167,29 +184,20 @@ else
     record "Test collection" "fail"
 fi
 
-# ── Step 7: Core unit tests ──────────────────────────────────────────────
-
-step 7 "Contract tests (fast, fail-first)"
-# Static snapshot contracts gate CI (ci.yml test job) and run in seconds; run
-# them before the multi-minute unit suite so a stale snapshot (v1.0.2 died on
-# test_confirm_gate_snapshot_drift) fails the release before the unit suite starts.
-if python -m pytest tests/contracts/ -x -q --tb=short; then
+step 7 "Unit + contract tests (lane runner)"
+# One lane invocation: contracts + unit in the same strict, uv-run, parallel
+# session run-all-tests.sh uses everywhere. The old fast-first contracts step
+# is absorbed here - a stale snapshot now costs the full unit suite before it
+# surfaces, which the unification is worth.
+if "$SCRIPT_DIR/run-all-tests.sh" unit; then
     echo -e "${GREEN}OK${RESET}"
-    record "Contract tests" "pass"
+    record "Unit + contract tests" "pass"
 else
-    echo -e "${RED}Contract tests failed${RESET}"
-    record "Contract tests" "fail"
-fi
-step 8 "Unit tests (core)"
-if python -m pytest tests/unit/ -x -q --tb=short; then
-    echo -e "${GREEN}OK${RESET}"
-    record "Unit tests" "pass"
-else
-    echo -e "${RED}Unit tests failed${RESET}"
-    record "Unit tests" "fail"
+    echo -e "${RED}Unit or contract tests failed${RESET}"
+    record "Unit + contract tests" "fail"
 fi
 
-# ── Step 8: Package build ────────────────────────────────────────────────
+# ── Step 9: Package build ────────────────────────────────────────────────
 
 step 9 "Package build (sdist + wheel)"
 DIST_DIR=$(mktemp -d)
@@ -214,7 +222,7 @@ else
     record "Package build" "fail"
 fi
 
-# ── Step 9: Wheel install + CLI smoke ────────────────────────────────────
+# ── Step 10: Wheel install + CLI smoke ────────────────────────────────────
 
 step 10 "Wheel install + CLI smoke test"
 if [[ -n "${WHEEL:-}" ]]; then
@@ -261,7 +269,7 @@ else
 fi
 rm -rf "$DIST_DIR"
 
-# ── Step 10: Integration tests (--full only) ──────────────────────────────
+# ── Step 11: Integration tests (--full only) ──────────────────────────────
 
 step 11 "Integration tests (Docker mocks)"
 INTEG_STATUS=skip
@@ -274,18 +282,21 @@ if [[ "${STALE_RC:-0}" == "1" ]]; then
     record "Integration tests" "fail"
     INTEG_STATUS=fail
 elif $FULL; then
-    # Feed the whole listing through grep (no -q): `grep -q` exits at the
-    # first match, docker compose takes SIGPIPE, and under `set -o pipefail`
-    # the pipeline reads as failed even with mocks running.
-    if docker compose -f docker/mocks/compose.yml ps --status running 2>/dev/null | grep "mock" >/dev/null; then
-        # Two passes. Pass 1 is the fast parallel lane; loadgroup pins each
-        # shared-mock xdist_group to one worker. Pass 2 re-runs only the
-        # failures, serially - contention is gone, so a timing flake passes
-        # while a real bug fails again. What needed pass 2 is reported, not
-        # swallowed: that count is the flakiness signal now that CI no longer
-        # runs this suite.
+    # Mock availability via the shared lane helper: container-name detection
+    # (not compose-project) plus auto-start of the core group, so --full is
+    # self-contained - no remembered prerequisite step.
+    if need_mocks; then
+        # Two passes. Pass 1 uses the lane runner's parallelism (core-clamped
+        # workers, not a hardcoded 8 - a fixed 8 oversubscribes small boxes and
+        # manufactures the timing flakes this two-pass protocol exists to
+        # classify). loadgroup pins each shared-mock xdist_group to one worker.
+        # Pass 2 re-runs only the failures, serially - contention is gone, so a
+        # timing flake passes while a real bug fails again. What needed pass 2
+        # is reported, not swallowed: that count is the flakiness signal now
+        # that CI no longer runs this suite.
+        WORKERS="$(compute_workers)"
         PASS1_LOG=$(mktemp)
-        if python -m pytest tests/integration/ -n 8 --dist loadgroup -q 2>&1 | tee "$PASS1_LOG"; then
+        if uv run pytest tests/integration/ -p no:randomly -n "$WORKERS" --dist loadgroup -q 2>&1 | tee "$PASS1_LOG"; then
             echo -e "${GREEN}OK${RESET}"
             record "Integration tests" "pass"
             INTEG_STATUS=pass
@@ -314,7 +325,7 @@ elif $FULL; then
                 INTEG_STATUS=fail
             else
                 RERUN_LOG=$(mktemp)
-                if python -m pytest "${RERUN_IDS[@]}" -v 2>&1 | tee "$RERUN_LOG"; then
+                if uv run pytest -p no:randomly "${RERUN_IDS[@]}" -v 2>&1 | tee "$RERUN_LOG"; then
                     INTEG_FLAKES=${#RERUN_IDS[@]}
                     echo -e "${YELLOW}OK on serial re-run - $INTEG_FLAKES test(s) flaked under parallelism${RESET}"
                     record "Integration tests ($INTEG_FLAKES flaked, green serially)" "pass"
@@ -328,8 +339,9 @@ elif $FULL; then
             fi
         fi
     else
-        echo -e "${YELLOW}Skipped - mock services not running (start with: just up)${RESET}"
-        record "Integration tests" "skip"
+        echo -e "${RED}Mock services unavailable - could not verify mocks or start them${RESET}"
+        record "Integration tests" "fail"
+        INTEG_STATUS=fail
     fi
 else
     echo -e "${YELLOW}Skipped (use --full to include)${RESET}"

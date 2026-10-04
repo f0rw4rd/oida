@@ -173,7 +173,7 @@ def test_help_does_not_crash(main_parser, proto):
 # Tests: Every protocol has a target positional or is special (serial/fuzz/pcap)
 # ---------------------------------------------------------------------------
 
-SPECIAL_SUBCOMMANDS = {"serial", "fuzz", "pcap"}
+SPECIAL_SUBCOMMANDS = {"serial", "fuzz", "pcap", "mocks"}
 
 
 @pytest.mark.parametrize(
