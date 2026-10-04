@@ -24,6 +24,7 @@ Two responsibilities:
 from __future__ import annotations
 
 import datetime
+import logging
 import ssl
 import tempfile
 from typing import Optional
@@ -57,8 +58,14 @@ def build_client_context(
     if ca:
         try:
             ctx.load_verify_locations(cafile=ca)
-        except Exception:
-            pass
+        except Exception as e:
+            # A bad --ca (wrong path, wrong format) must not degrade to a
+            # silent CERT_NONE scan: the operator asked for CA verification
+            # and would otherwise get an unverifiable "success" with no
+            # trace of the failure anywhere.
+            log = logging.getLogger("oida.bacnet.sc_tls")
+            log.error("BACnet/SC: failed to load CA file %s: %s", ca, e)
+            return None
     return ctx
 
 
