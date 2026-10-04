@@ -151,7 +151,7 @@ step 5 "Mock images published (services.py stale)"
 # Exit 1 = outdated (fail), 2 = could not verify - no Docker or an unreadable
 # registry - which is a skip, not a false failure.
 set +e
-python services.py stale
+uv run python services.py stale
 STALE_RC=$?
 set -e
 case $STALE_RC in

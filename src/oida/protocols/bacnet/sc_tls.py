@@ -37,7 +37,7 @@ def build_client_context(
     *,
     min_version: Optional[int] = None,
     max_version: Optional[int] = None,
-) -> ssl.SSLContext:
+) -> Optional[ssl.SSLContext]:
     """Build a PERMISSIVE TLS client context for BACnet/SC.
 
     Server-cert verification is intentionally disabled (CERT_NONE,
@@ -45,6 +45,9 @@ def build_client_context(
     default for this tool. A supplied client cert/key is still loaded and
     presented for mutual-auth testing. min/max_version let the audit probes pin
     a TLS version (e.g. force 1.2 to test downgrade acceptance).
+
+    Returns None (after logging) when a supplied ``ca`` cannot be loaded, so
+    callers fail loud instead of scanning with no CA verification.
     """
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False
