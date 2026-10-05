@@ -2146,7 +2146,7 @@ requires-dist = [
     { name = "yadnp3", marker = "extra == 'dnp3'", specifier = "==3.2.1.2" },
     { name = "zeroconf", marker = "extra == 'discovery'", specifier = "==0.151.3" },
 ]
-provides-extras = ["ads", "bacnet", "bacnetsc", "can", "coap", "dtls", "dicom", "discovery", "dnp3", "ethercat", "ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "knx", "mms", "modbus", "mtconnect", "iolink", "mqtt", "opcua", "pcap", "profinet", "snap7", "snmp", "tase2", "astm", "ocpp", "serial", "fuzz", "all", "dev", "docs"]
+provides-extras = ["ads", "bacnet", "bacnetsc", "can", "coap", "dtls", "dicom", "discovery", "dnp3", "ethercat", "ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "knx", "mms", "modbus", "mtconnect", "iolink", "fins", "mqtt", "opcua", "pcap", "profinet", "snap7", "snmp", "tase2", "astm", "ocpp", "serial", "fuzz", "all", "dev", "docs"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pyinstaller", specifier = ">=6.22.3" }]

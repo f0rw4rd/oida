@@ -98,6 +98,8 @@ mms = ["pyiec61850-ng==1.6.1.10"]
 modbus = ["pymodbus==3.15.0", "PyYAML==6.0.3"]
 mtconnect = ["requests==2.34.2"]
 iolink = ["requests==2.34.2"]
+# FINS is pure stdlib (socket/struct) - no third-party dependency.
+fins = []
 mqtt = ["paho-mqtt==2.1.0"]
 opcua = ["asyncua==2.0.1"]
 # pyshark: the PyPI repackage `oida-pyshark` (imports as `pyshark`). It carries
@@ -356,6 +358,7 @@ markers = [
     "fhir: FHIR protocol tests",
     "mtconnect: MTConnect protocol tests",
     "iolink: IO-Link protocol tests",
+    "fins: Omron FINS protocol tests",
     "containers: marks tests requiring specific Docker containers",
     "binary: PyInstaller binary smoke tests (requires dist/oida)",
     "integration_fuzzers: integration tests for fuzz protocol definitions",

@@ -16,6 +16,7 @@ The container includes mock servers for the following network-based ICS protocol
 | **EtherNet/IP** | 44818 | Mock Industrial Device | Industrial Ethernet protocol |
 | **MTConnect** | 5001 | Mock Agent | CNC data tap: probe/current/sample/assets, no auth by spec |
 | **IO-Link** | 8085/8086 | Mock Master | Port/device inventory over HTTP/JSON; iotcore (POST) dialect on 8085, rest (GET) dialect on 8086, no auth |
+| **Omron FINS** | 9610 | Mock PLC | UDP+TCP on one port: CPU model/status (0501/0601), memory reads (0101), no auth |
 
 ## Features
 

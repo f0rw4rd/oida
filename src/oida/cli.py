@@ -875,6 +875,7 @@ _PROTOCOL_CATEGORIES: List[Tuple[str, str, set]] = [
             "can",
             "mtconnect",
             "iolink",
+            "fins",
         },
     ),
     ("IoT / application", "green", {"mqtt", "coap", "ocpp", "snmp"}),

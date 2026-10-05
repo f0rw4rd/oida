@@ -3420,6 +3420,25 @@ services:
       oida.description: "IO-Link master, rest (Balluff/Turck GET) dialect, 4 ports 2 devices, no auth"
       oida.ports: "8086"
 
+  fins-plc:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-fins:latest
+    container_name: fins-plc
+    hostname: fins-plc
+    ports:
+      - "9610:9600/udp"  # FINS/UDP
+      - "9610:9600"      # FINS/TCP (same number, both transports)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - FINS_PORT=9600
+    restart: unless-stopped
+    networks:
+      - ics-network
+    labels:
+      oida.group: "fins"
+      oida.description: "Omron FINS PLC (CJ2M-CPU31), UDP+TCP on one port, no auth"
+      oida.ports: "9610"
+
 networks:
   ics-network:
     # No subnet/ipam pin: Docker picks a free subnet from its default address
