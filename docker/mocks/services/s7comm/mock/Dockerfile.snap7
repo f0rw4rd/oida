@@ -13,8 +13,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies
-# python-snap7 2.x includes bundled libsnap7
-RUN pip install --no-cache-dir python-snap7==2.0.2
+# python-snap7 3.x is pure Python (no bundled libsnap7 needed);
+# 3.2.0's Server stubs the security subfunction (session password) as
+# success, which the 3.2.0 client requires (2.0.2 answered 0x0A and the
+# client desynced afterwards).
+RUN pip install --no-cache-dir python-snap7==3.2.0
 
 # Verify snap7 installation
 RUN python -c "import snap7; print(f'snap7 version: {snap7.__version__}')"
