@@ -37,6 +37,12 @@
 #   ./scripts/run-all-tests.sh integration -- -x --lf  # stop at first fail, last-failed
 #   ./scripts/run-all-tests.sh unit --coverage         # unit coverage slice
 #
+# Logging: every run tees its full output to /tmp/oida-tests-<ts>-<pid>.log
+# (files older than 7 days are swept). Set OIDA_LOG_FILE=<path> to choose the
+# location, /dev/null to disable. Because stdout is now a pipe, child tools
+# (pytest, ruff) drop their auto-color; this script's own status colors are
+# explicit escape codes and survive.
+#
 # Strict mode (default): a missing mock, missing optional dependency, missing
 # native lib, or unhealthy container makes the depending test FAIL, not skip -
 # so the suite can't go green while whole protocols are silently untested. To
@@ -55,6 +61,27 @@ GREEN='\033[32m'; RED='\033[31m'; YELLOW='\033[33m'; BLUE='\033[34m'; NC='\033[0
 usage() { sed -n '2,/^# Exit code/p' "$SELF" | sed 's/^#\s\?//'; }
 
 # ── Shared helpers ───────────────────────────────────────────────────────────
+# start_log() is shared (not just called from main()) because release_check.sh
+# sources this file and calls it BEFORE its own banner: both scripts must not
+# log each other twice. Other helpers (compute_workers, need_mocks) stay below.
+
+# Mirror the run's output into a persistent log file. Called from main() here
+# and from release_check.sh (with its own prefix); both guard against
+# double-invocation. OIDA_LOG_FILE=<path> overrides the location, /dev/null
+# disables.
+start_log() {
+    local prefix="${1:-tests}"
+    [[ -n "${OIDA_LOG_STARTED:-}" ]] && return 0
+    OIDA_LOG_STARTED=1
+    OIDA_LOG_FILE="${OIDA_LOG_FILE:-/tmp/oida-${prefix}-$(date +%Y%m%d-%H%M%S)-$$.log}"
+    [[ "$OIDA_LOG_FILE" == "/dev/null" ]] && return 0
+    # Sweep stale logs from previous runs (7 days); ignore failures: a read-only
+    # /tmp or a filename pattern outside our prefix must not kill the run.
+    find /tmp -maxdepth 1 -name 'oida-*-*.log' -mtime +7 -delete 2>/dev/null || true
+    exec > >(tee -a "$OIDA_LOG_FILE") 2>&1
+    echo -e "${BLUE}Logging to ${OIDA_LOG_FILE}${NC}"
+}
+
 # Sourced by scripts/release_check.sh so the release gate and the daily lanes
 # agree on integration parallelism and mock availability. They had drifted:
 # -n 8 vs core-clamped workers, compose-project vs container-name mock
@@ -98,6 +125,7 @@ need_mocks() {
 run_lane() { echo -e "\n${BLUE}== $1 ==${NC}"; shift; "$@" || rc=1; }
 
 main() {
+    start_log
     # Parse: lane (positional), --coverage, selection (-k/-m), and a `--` passthrough.
     LANE="all"; COV=0; KEY=""; MARK=""; PYARGS=()
     while [[ $# -gt 0 ]]; do

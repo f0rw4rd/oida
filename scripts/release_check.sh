@@ -17,6 +17,11 @@
 # sourced for integration), so the release gate and the daily lanes share one
 # definition of interpreter, parallelism, strict mode, and mock detection.
 #
+# Logging: the full run is teed to /tmp/oida-release-check-<ts>-<pid>.log (the
+# run-all-tests.sh helper start_log does it; 7-day sweep; OIDA_LOG_FILE=<path>
+# overrides, /dev/null disables). The step-7 lane invocation runs with
+# OIDA_LOG_FILE=/dev/null so its output lands in this log only once.
+#
 # Step 5 probes the container registry, so it needs Docker and network; without
 # either it reports SKIP rather than failing. It runs before the integration tests
 # deliberately - outdated mock images make step 11 refuse to run, because a pass
@@ -48,6 +53,13 @@ PASS=0
 FAIL=0
 SKIP=0
 RESULTS=()
+
+# Full-output log, before anything else prints. Shared helper (start_log from
+# run-all-tests.sh): this script's output lands in the release log; the step-7
+# lane invocation below runs with OIDA_LOG_FILE=/dev/null so its tee here is
+# the only capture.
+start_log release-check
+LOG_FILE="${OIDA_LOG_FILE:-}"
 
 step() {
     local num="$1" name="$2"
@@ -189,7 +201,7 @@ step 7 "Unit + contract tests (lane runner)"
 # session run-all-tests.sh uses everywhere. The old fast-first contracts step
 # is absorbed here - a stale snapshot now costs the full unit suite before it
 # surfaces, which the unification is worth.
-if "$SCRIPT_DIR/run-all-tests.sh" unit; then
+if OIDA_LOG_FILE=/dev/null "$SCRIPT_DIR/run-all-tests.sh" unit; then
     echo -e "${GREEN}OK${RESET}"
     record "Unit + contract tests" "pass"
 else
@@ -359,6 +371,9 @@ for r in "${RESULTS[@]}"; do
 done
 echo "───────────────────────────────────────"
 echo -e "  ${GREEN}$PASS passed${RESET}  ${RED}$FAIL failed${RESET}  ${YELLOW}$SKIP skipped${RESET}"
+if [[ -n "$LOG_FILE" && "$LOG_FILE" != "/dev/null" ]]; then
+    echo -e "  Full log: ${BOLD}$LOG_FILE${RESET}"
+fi
 echo ""
 
 # The integration suite no longer runs in CI (see .github/workflows/release.yml),
