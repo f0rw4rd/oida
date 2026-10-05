@@ -249,6 +249,8 @@ class s7(NetworkConnection):
         "list_blocks_of_type",
         "upload_db",
         "upload_block",
+        "browse",
+        "explore_xml",
         "download_db",
         "delete_block",
         # Memory Read
@@ -439,6 +441,9 @@ class s7(NetworkConnection):
             # blocks
             "upload_db",
             "upload_block",
+            # symbolic access (OMS object tree)
+            "browse",
+            "explore_xml",
             # auth probing
             "null_password",
         }
@@ -482,6 +487,8 @@ class s7(NetworkConnection):
                     "write_counters",
                     "upload_db",
                     "upload_block",
+                    "browse",
+                    "explore_xml",
                 )
             )
         )
@@ -746,6 +753,44 @@ class s7(NetworkConnection):
                 "upload": {"type": block_type, "number": block_num, "bytes": len(data)}
             }
             self.logger.display(f"S7+ uploaded {block_type}{block_num}: {len(data)} bytes")
+            return
+
+        if getattr(self.args, "browse", False):
+            # Symbol tree: one entry per tag (name, access path, data type).
+            try:
+                tags = self.scanner.browse()
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ symbol browse failed: {exc}")
+                self.results["success"] = False
+                return
+            self.results["data"]["s7plus"] = {"browse": tags}
+            self.logger.display(f"S7+ symbol browse: {len(tags)} tags")
+            return
+
+        explore_spec = getattr(self.args, "explore_xml", None)
+        if explore_spec is not None:
+            try:
+                rid = int(str(explore_spec), 0)
+            except ValueError:
+                self.logger.fail(f"Invalid --explore-xml RID: {explore_spec}")
+                self.results["success"] = False
+                return
+            try:
+                xml = self.scanner.explore_xml(rid)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ explore failed: {exc}")
+                self.results["success"] = False
+                return
+            if xml is None:
+                self.logger.fail("S7+ explore returned no compressed XML metadata")
+                self.results["success"] = False
+                return
+            output_file = getattr(self.args, "output_file", None)
+            if output_file:
+                if not self._s7plus_write_file(output_file, xml.encode("utf-8")):
+                    return
+            self.results["data"]["s7plus"] = {"explore_xml": {"rid": rid, "chars": len(xml)}}
+            self.logger.display(f"S7+ explore RID 0x{rid:X}: {len(xml)} chars of XML")
             return
 
         if getattr(self.args, "null_password", False):

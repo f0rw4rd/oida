@@ -284,6 +284,22 @@ Examples:
 
     # Block Operations
     block_group = s7_parser.add_argument_group("Block Operations")
+    # S7CommPlus engine: symbolic access needs the OMS object tree
+    s7pp_browse_group = s7_parser.add_argument_group("S7CommPlus Symbolic Access")
+    s7pp_browse_group.add_argument(
+        "--browse",
+        action="store_true",
+        help="Browse the S7CommPlus symbol tree (S7+ engine; lists tags per DB)",
+    )
+    s7pp_browse_group.add_argument(
+        "--explore-xml",
+        type=str,
+        nargs="?",
+        const="0",
+        metavar="RID",
+        help="EXPLORE the S7CommPlus object tree and decompress the XML metadata "
+        "(S7+ engine; RID defaults to 0 = root; use -O to save the XML)",
+    )
     block_group.add_argument(
         "-l",
         "--list-blocks",
