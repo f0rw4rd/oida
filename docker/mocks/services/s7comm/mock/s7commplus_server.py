@@ -54,12 +54,13 @@ MOCK_DB3_DATA = bytearray(bytes((i * 7) & 0xFF for i in range(128)))
 # areas by their native RID (I=80, Q=81, M=82, C=83, T=84, from
 # s7commplus.protocol.Ids), so serving areas is just pseudo-DBs at those
 # numbers. The EXPLORE handler must skip them (they are not DBs).
+# 1024 bytes each so writes at realistic offsets land inside the store.
 MOCK_AREA_DATA = {
-    80: bytearray(b"OIDA-MOCK-INPUTS-" + bytes(range(0x00, 0x40))),  # I
-    81: bytearray(b"OIDA-MOCK-OUTPUTS-" + bytes(range(0x40, 0x80))),  # Q
-    82: bytearray(b"OIDA-MOCK-MARKERS-" + bytes(range(0x80, 0xC0))),  # M
-    83: bytearray(bytes((i * 3) & 0xFF for i in range(64))),  # counters
-    84: bytearray(bytes((i * 5) & 0xFF for i in range(64))),  # timers
+    80: bytearray(b"OIDA-MOCK-INPUTS-" + bytes(range(0x00, 0x40))).ljust(1024, b"\x00"),  # I
+    81: bytearray(b"OIDA-MOCK-OUTPUTS-" + bytes(range(0x40, 0x80))).ljust(1024, b"\x00"),  # Q
+    82: bytearray(b"OIDA-MOCK-MARKERS-" + bytes(range(0x80, 0xC0))).ljust(1024, b"\x00"),  # M
+    83: bytearray(bytes((i * 3) & 0xFF for i in range(64))).ljust(1024, b"\x00"),  # counters
+    84: bytearray(bytes((i * 5) & 0xFF for i in range(64))).ljust(1024, b"\x00"),  # timers
 }
 
 
