@@ -278,13 +278,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         ), f"Expected KNX gateway info in output, got: {text[:500]}"
 
     @pytest.mark.containers("knx-calimero")
-    @pytest.mark.xfail(
-        reason="--gateway-scan opens a KNXnet/IP tunnel (knx.start); the Calimero mock "
-        "does not reliably complete the tunnel, so the scan reports success=False without a live "
-        "session. This passed before only via the connection-1 false positive. Remove this "
-        "xfail once the mock speaks tunnelling.",
-        strict=False,
-    )
     def test_gateway_scan_discovery(self, cli_runner, target, port):
         """Test --gateway-scan flag for KNXnet/IP gateway discovery [Category A]"""
         result = cli_runner.run(
@@ -515,7 +508,10 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             "1.1.0",
             format="json",
             json_log=True,
-            timeout=45,
+            # Property scan probes 99 IDs per object at the xknx response
+            # timeout each (~4.3s/object on the mock, 10 objects) - 45s was
+            # only enough when the tunnel failed fast.
+            timeout=120,
         )
 
         assert result.returncode in [0, 1]
@@ -832,7 +828,11 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             "1.1.0",
             format="json",
             json_log=True,
-            timeout=45,
+            # prop-dump reads every property VALUE of every object (10
+            # objects x ~14 properties on the mock), each read paying the
+            # xknx response timeout against absent IDs: ~155s wall. 45s was
+            # only enough when the tunnel failed fast.
+            timeout=240,
         )
 
         assert result.returncode in [0, 1]
@@ -1398,12 +1398,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         assert len(debug_events) > 0, "Expected debug-level events with --debug flag"
 
     @pytest.mark.containers("knx-calimero")
-    @pytest.mark.xfail(
-        reason="--gateway-scan opens a KNXnet/IP tunnel (knx.start) the Calimero mock does "
-        "not complete, so success=False without a live session. Passed before only via the "
-        "connection-1 false positive. Remove once the mock speaks tunnelling.",
-        strict=False,
-    )
     def test_verbose_with_gateway_scan(self, cli_runner, target, port):
         """Test verbose + gateway-scan combination [Category A]"""
         result = cli_runner.run(
@@ -1687,12 +1681,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             assert event.get("module"), f"Event {i} missing 'module' field"
 
     @pytest.mark.containers("knx-calimero")
-    @pytest.mark.xfail(
-        reason="--gateway-scan opens a KNXnet/IP tunnel (knx.start) the Calimero mock does "
-        "not complete, so success=False without a live session. Passed before only via the "
-        "connection-1 false positive. Remove once the mock speaks tunnelling.",
-        strict=False,
-    )
     def test_json_log_gateway_info(self, cli_runner, target, port):
         """Test that JSON log contains gateway information [Category A]"""
         result = cli_runner.run(
