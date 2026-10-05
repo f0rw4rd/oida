@@ -122,6 +122,30 @@ need_mocks() {
         echo -e "${RED}Could not start mocks; skipping mock-backed lanes.${NC}"; return 1; }
 }
 
+# Privilege precheck for the integration lane. Those tests assert the
+# unprivileged sandbox's behavior: profinet/ethercat/goose connect failures
+# must read "permission", discovery must stay sudo-gated, the fleet contract
+# expects connect-permission causes. Run them as root or with CAP_NET_RAW and
+# the same code takes different (also valid) routes - ~10 tests fail deep
+# into a 25-minute suite, looking exactly like bugs (observed on a
+# privileged host: 9 red, one real). Probe with the same ground truth the
+# product uses (utils/permissions.py): can this process open AF_PACKET?
+# Bare python3, not `uv run python`: the probe is interpreter-agnostic
+# stdlib and must stay silent and instant.
+need_unprivileged() {
+    if ! python3 -c "import socket; socket.socket(socket.AF_PACKET, socket.SOCK_RAW).close()" 2>/dev/null; then
+        return 0
+    fi
+    if [[ -n "${OIDA_ALLOW_PRIVILEGED:-}" ]]; then
+        echo -e "${YELLOW}Raw-socket privilege detected; OIDA_ALLOW_PRIVILEGED set - running anyway (expect the permission-asserting tests to fail).${NC}"
+        return 0
+    fi
+    echo -e "${RED}This shell has raw-socket privilege (root or CAP_NET_RAW).${NC}"
+    echo -e "${RED}The integration suite asserts unprivileged behavior; under privilege ~10 tests fail for environment reasons that read as bugs.${NC}"
+    echo -e "${RED}Re-run without sudo/capabilities, or set OIDA_ALLOW_PRIVILEGED=1 to accept those failures.${NC}"
+    return 1
+}
+
 run_lane() { echo -e "\n${BLUE}== $1 ==${NC}"; shift; "$@" || rc=1; }
 
 main() {
@@ -175,7 +199,7 @@ main() {
     fi
 
     if [[ "$LANE" == "all" || "$LANE" == "integration" ]]; then
-        if need_mocks; then
+        if need_unprivileged && need_mocks; then
             run_lane "integration ($WORKERS workers + loadgroup)" \
                 uv run pytest tests/integration -p no:randomly -n "$WORKERS" --dist loadgroup \
                     "${SEL[@]}" "${COV_ARGS[@]}"
@@ -188,7 +212,7 @@ main() {
     # failures (hart/can/tase2). It runs non-gating in the coverage-nightly workflow;
     # ask for it explicitly here with `run-all-tests.sh coverage`.
     if [[ "$LANE" == "coverage" ]]; then
-        if need_mocks; then
+        if need_unprivileged && need_mocks; then
             run_lane "coverage (serial)" \
                 uv run pytest tests/coverage -m "$COVMARK" -p no:randomly \
                     "${CSEL[@]}" "${COV_ARGS[@]}"

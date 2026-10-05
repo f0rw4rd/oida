@@ -296,8 +296,11 @@ if [[ "${STALE_RC:-0}" == "1" ]]; then
 elif $FULL; then
     # Mock availability via the shared lane helper: container-name detection
     # (not compose-project) plus auto-start of the core group, so --full is
-    # self-contained - no remembered prerequisite step.
-    if need_mocks; then
+    # self-contained - no remembered prerequisite step. need_unprivileged
+    # first: the suite asserts the unprivileged sandbox's behavior, and a
+    # privileged run would fail ~10 tests late in this 25-minute step for
+    # environment reasons (see run-all-tests.sh).
+    if need_unprivileged && need_mocks; then
         # Two passes. Pass 1 uses the lane runner's parallelism (core-clamped
         # workers, not a hardcoded 8 - a fixed 8 oversubscribes small boxes and
         # manufactures the timing flakes this two-pass protocol exists to
