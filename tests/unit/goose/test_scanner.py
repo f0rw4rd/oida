@@ -363,8 +363,14 @@ class TestGOOSEScannerConnect(unittest.TestCase):
         scanner.logger.fail.assert_called()
 
     @patch("oida.protocols.goose._pyiec61850_goose")
-    def test_connect_goose_capture_with_gocb_ref(self, mock_goose):
-        """Test connect creates goose_receiver config when gocb_ref set."""
+    @patch("oida.protocols.goose.socket.if_nametoindex", create=True, return_value=2)
+    def test_connect_goose_capture_with_gocb_ref(self, _mock_if, mock_goose):
+        """Test connect creates goose_receiver config when gocb_ref set.
+
+        if_nametoindex is patched because "eth0" does not exist in the test
+        container; the interface probe added with it is real behavior under
+        test elsewhere (test_nonexistent_interface_returns_none).
+        """
         scanner = _make_scanner({"gocb-ref": "myLD/LLN0$GO$gcb01"})
         result = scanner.connect()
 
@@ -401,8 +407,12 @@ class TestCreateGooseConnection(unittest.TestCase):
         scanner.logger.fail.assert_called()
 
     @patch("oida.protocols.goose._pyiec61850_goose")
-    def test_valid_gocb_ref_returns_config(self, mock_goose):
-        """Test returns config dict when gocb_ref is set."""
+    @patch("oida.protocols.goose.socket.if_nametoindex", create=True, return_value=2)
+    def test_valid_gocb_ref_returns_config(self, _mock_if, mock_goose):
+        """Test returns config dict when gocb_ref is set.
+
+        if_nametoindex patched: "eth0" does not exist in the test container.
+        """
         scanner = _make_scanner({"gocb-ref": "testLD/LLN0$GO$gcb01"})
         result = scanner._create_goose_connection()
 
@@ -410,6 +420,28 @@ class TestCreateGooseConnection(unittest.TestCase):
         self.assertEqual(result["type"], "goose_receiver")
         self.assertEqual(result["interface"], "eth0")
         self.assertEqual(result["gocb_ref"], "testLD/LLN0$GO$gcb01")
+
+    @patch("oida.protocols.goose._pyiec61850_goose")
+    def test_nonexistent_interface_returns_none(self, mock_goose):
+        """Test returns None when the interface does not exist.
+
+        _create_goose_connection probes the interface with
+        socket.if_nametoindex: connect() is connection-setup for a passive
+        capture, and a truthy return means ready-to-scan. Without the probe
+        a nonexistent interface "scans successfully" with empty data in any
+        run that passed the raw-socket capability check (privileged runs -
+        unprivileged ones stop at the capability guard in the runner).
+        """
+        scanner = _make_scanner({"gocb-ref": "LD/LLN0$GO$gcb01"})
+        # _make_scanner defaults to "eth0", which does not exist in the test
+        # container - exactly the condition under test. A container that
+        # happens to have eth0 would break the test; patch to a name no
+        # Linux host ever resolves.
+        scanner.interface = "nonexistent-iface-xyz"
+        result = scanner._create_goose_connection()
+
+        self.assertIsNone(result)
+        scanner.logger.fail.assert_called()
 
 
 # ===========================================================================
@@ -1750,7 +1782,10 @@ class TestGooseProtoArgs(unittest.TestCase):
         """
         scanner = _make_scanner({"gocb-ref": "LD/LLN0$GO$gcb01"})
 
-        with patch("oida.protocols.goose._pyiec61850_goose"):
+        with (
+            patch("oida.protocols.goose._pyiec61850_goose"),
+            patch("oida.protocols.goose.socket.if_nametoindex", create=True, return_value=2),
+        ):
             connection = scanner.connect()
 
         self.assertIsNotNone(
