@@ -61,14 +61,25 @@ class ethercat(SerialConnection):
         if self.conn:
             self.logger.success(f"Connected to EtherCAT device at {self.host}")
         else:
-            # The scanner returns None for any failure, so the errno is lost;
-            # a one-shot raw TCP probe recovers the cause for the shared
-            # vocabulary (GH issue #59). EtherCAT itself is layer-2: there
-            # is no port, so probe the host with no port preference.
-            from oida.utils.protocol_helpers import probe_connect_failure_cause
+            # The scanner stored the pysoem exception (_last_connect_exc);
+            # classify from it instead of a TCP probe - EtherCAT is layer-2,
+            # a probe against an interface name can never reach a socket
+            # (getaddrinfo fails) and dead-ends at "unknown".
+            from oida.utils.protocol_helpers import classify_connection_failure
 
-            cause = probe_connect_failure_cause(self.ip, 0, timeout=2) or "unknown"
-            self.record_connect_failure(cause, probed=True)
+            exc = getattr(self.scanner, "_last_connect_exc", None)
+            if isinstance(exc, BaseException):
+                self.record_connect_failure(
+                    classify_connection_failure(exc),
+                    exc=exc,
+                    detail=f"could not open interface {self.interface}",
+                    probed=True,
+                )
+            else:
+                # connect() returned None without an exception (e.g. missing
+                # capability path in the scanner): no probe - layer-2 has
+                # nothing to probe.
+                self.record_connect_failure("unknown", probed=True)
 
     def enum_host_info(self) -> None:
         """Enumerate EtherCAT network information"""
