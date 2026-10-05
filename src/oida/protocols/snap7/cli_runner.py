@@ -466,15 +466,16 @@ class s7(NetworkConnection):
 
         wants_session = bool(
             getattr(self.args, "enumerate_dbs", False)
-            or getattr(self.args, "read_db", None)
-            or getattr(self.args, "dump_db", None)
-            or getattr(self.args, "write_db", None)
             or getattr(self.args, "cpu_stop", False)
             or getattr(self.args, "cpu_start", False)
             or getattr(self.args, "null_password", False)
+            or getattr(self.args, "browse", False)
             or any(
-                getattr(self.args, a, None)
+                self._attr_set(self.args, a)
                 for a in (
+                    "read_db",
+                    "dump_db",
+                    "write_db",
                     "read_inputs",
                     "read_outputs",
                     "read_markers",
@@ -487,7 +488,6 @@ class s7(NetworkConnection):
                     "write_counters",
                     "upload_db",
                     "upload_block",
-                    "browse",
                     "explore_xml",
                 )
             )
@@ -537,11 +537,14 @@ class s7(NetworkConnection):
         Identity check, not equality: dump_db=0 (DB0) is a real request and
         must not be filtered by 0 == False.
         """
-        return [
-            a
-            for a in self._ACTION_ATTRS
-            if (val := getattr(self.args, a, None)) is not None and val is not False
-        ]
+        return [a for a in self._ACTION_ATTRS if self._attr_set(self.args, a)]
+
+    @staticmethod
+    def _attr_set(args, attr: str) -> bool:
+        """True when an action attr is set: identity check, not truthiness
+        (dump_db=0 / upload_db=0 are real DB0 requests; "" is not a spec)."""
+        val = getattr(args, attr, None)
+        return val is not None and val is not False and val != ""
 
     def _s7plus_connect(self) -> bool:
         """Open the S7+ session client; stamp failure on error. Returns success."""
@@ -590,17 +593,21 @@ class s7(NetworkConnection):
             self.logger.display(f"S7+ data blocks: {len(dbs)} found")
             return
 
-        read_spec = getattr(self.args, "read_db", None) or getattr(self.args, "dump_db", None)
-        if read_spec:
-            if self.args.read_db:
-                parts = str(read_spec).split(":")
-                if len(parts) != 3:
-                    self.logger.fail("Invalid format. Use DB:START:SIZE (e.g., 1:0:100)")
-                    self.results["success"] = False
-                    return
-                db_num, start, size = (int(p, 0) for p in parts)
-            else:  # --dump-db DB
-                db_num, start, size = int(str(read_spec), 0), 0, 1024
+        # Identity checks, not truthiness: dump_db=0 is a real DB0 request.
+        db_read_requested = False
+        if getattr(self.args, "read_db", None) is not None:
+            read_spec = self.args.read_db
+            parts = str(read_spec).split(":")
+            if len(parts) != 3:
+                self.logger.fail("Invalid format. Use DB:START:SIZE (e.g., 1:0:100)")
+                self.results["success"] = False
+                return
+            db_num, start, size = (int(p, 0) for p in parts)
+            db_read_requested = True
+        elif getattr(self.args, "dump_db", None) is not None:
+            db_num, start, size = int(str(self.args.dump_db), 0), 0, 1024
+            db_read_requested = True
+        if db_read_requested:
             try:
                 data = self.scanner.db_read(db_num, start, size)
             except Exception as exc:  # noqa: BLE001

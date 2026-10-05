@@ -350,3 +350,27 @@ class TestKeyFamilyNames:
 
         ident = S7PlusIdentification()
         assert "key_family_name" not in ident.to_dict()
+
+
+class TestDbZeroActions:
+    """DB-number-0 specs are real requests: identity checks, not truthiness
+    (regression: wants_session used truthiness so -D 0 / -U 0 silently
+    no-opped with success=True)."""
+
+    def test_dump_db_zero_opens_session(self):
+        runner = _connected_runner(dump_db=0)
+        runner.scanner.db_read.return_value = b"\x01"
+        runner._execute_s7plus_action()
+        runner.scanner.db_read.assert_called_once_with(0, 0, 1024)
+        assert runner.results["data"]["s7plus"]["db_read"]["db"] == 0
+
+    def test_upload_db_zero_opens_session(self):
+        runner = _connected_runner(upload_db=0, output_file=None)
+        runner.scanner.upload_block.return_value = b"\x02"
+        runner._execute_s7plus_action()
+        runner.scanner.upload_block.assert_called_once_with("DB", 0)
+        assert runner.results["data"]["s7plus"]["upload"] == {
+            "type": "DB",
+            "number": 0,
+            "bytes": 1,
+        }
