@@ -402,8 +402,19 @@ fi
 
 if [[ $FAIL -gt 0 ]]; then
     echo -e "${RED}${BOLD}RELEASE CHECK FAILED${RESET}"
-    exit 1
+    FINAL_RC=1
 else
     echo -e "${GREEN}${BOLD}RELEASE CHECK PASSED${RESET}"
-    exit 0
+    FINAL_RC=0
 fi
+
+# Print the full log at the end, after the verdict - a failed gate's evidence
+# scrolls by otherwise. No `wait` on the tee process substitution: its stdin
+# is this script's own stdout, which closes only at exit, so waiting on it
+# deadlocks. The log is written synchronously line-by-line; the last line
+# ("RELEASE CHECK ...") flushing before this point is already in the file,
+# verified by test. cat then replays it.
+if [[ -n "$LOG_FILE" && "$LOG_FILE" != "/dev/null" ]]; then
+    cat "$LOG_FILE"
+fi
+exit $FINAL_RC
