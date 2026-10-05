@@ -71,6 +71,13 @@ class KNXScanner(
     def check_dependencies() -> bool:
         return _xknx.is_available
 
+    def _no_nat(self) -> bool:
+        """--no-nat: opt out of NAT mode (wildcard HPAI) for KNXnet/IP core
+        and tunnelling requests. NAT mode is on by default, matching the
+        CLI-level unicast search; see --no-nat in proto_args.py.
+        """
+        return bool(self.args.get("no-nat", False))
+
     def connect(self) -> Any:
         """Establish KNX connection"""
         # Ensure xknx classes are loaded
@@ -97,10 +104,18 @@ class KNXScanner(
             self.logger.display(f"KNX connection type: {'TCP' if use_tcp else 'UDP'} tunneling")
 
             # Create KNX connection configuration
+            # route_back=True (KNXnet/IP NAT mode): the tunnel's data-endpoint
+            # HPAI is the wildcard, so the gateway answers to the UDP packet's
+            # observed source instead of the payload address. Without it the
+            # local_ip (here 127.0.0.1 for a docker-published port) is copied
+            # into the CONNECT_REQUEST; a NAT'd or containerized gateway
+            # forwards its answers to that unusable address and the client
+            # times out on connect. Matches _unicast_search's default.
             connection_config = _xknx_cls.ConnectionConfig(
                 connection_type=conn_type,
                 gateway_ip=host,
                 gateway_port=port,
+                route_back=not self._no_nat(),
                 auto_reconnect=False,  # Disabled for scanning (one-time operation)
             )
 
