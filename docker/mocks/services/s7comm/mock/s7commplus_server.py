@@ -29,6 +29,7 @@ import signal
 import struct
 import sys
 import types
+import zlib
 
 logging.basicConfig(
     level=logging.INFO,
@@ -75,6 +76,20 @@ MOCK_SESSION_CHALLENGE = bytes(range(0x51, 0x65))
 # order code, and firmware — same shape a real S7-1200 sends.
 MOCK_PAOM_STRING = "1;6ES7 215-1AG40-0XB0 ;V4.2"
 
+# Root-EXPLORE XML metadata (FW V4.5+ behavior): firmware compresses the
+# object-tree XML with zlib using Siemens preset dictionaries; the client
+# scans the response for the zlib magic and supplies the dict by adler32.
+# The mock streams a plain (no-dictionary) stream — magic 78 9C — which the
+# same scanner accepts, keeping the fixture independent of the dict tables.
+MOCK_EXPLORE_XML = (
+    '<?xml version="1.0" encoding="utf-8"?>\n'
+    "<Document>\n"
+    "  <ConfigTool>\n"
+    "    <Name>OIDA-MOCK-7PP</Name>\n"
+    "  </ConfigTool>\n"
+    "</Document>\n"
+)
+
 
 def _build_server_session_version_struct(self):
     """ServerSessionVersion Struct(314) with a fixed-UInt32 struct id.
@@ -116,14 +131,23 @@ def _handle_explore_areas(self, seq_num: int, session_id: int, request_data: byt
     The area pseudo-DBs (numbers 80-84) exist only so GET/SET_MULTI_VARIABLES
     can serve RID-addressed items through the stock access_area & 0xFFFF
     mapping; they are not data blocks and must not appear in --enumerate-dbs.
+
+    A bare root EXPLORE (empty request payload — what a metadata client sends
+    for explore_id=0) additionally carries the compressed XML blob a FW 4.5+
+    PLC returns, so the XML path can be exercised end to end. Structured
+    explores (DB listing, CPU state) send a non-empty payload and get the
+    plain tree.
     """
     real = {n: db for n, db in self._data_blocks.items() if n not in MOCK_AREA_DATA}
     hidden = {n: db for n, db in self._data_blocks.items() if n in MOCK_AREA_DATA}
     self._data_blocks = real
     try:
-        return _explore_original(self, seq_num, session_id, request_data)
+        response = _explore_original(self, seq_num, session_id, request_data)
     finally:
         self._data_blocks.update(hidden)
+    if request_data == b"":
+        response = response + zlib.compress(MOCK_EXPLORE_XML.encode("utf-8"))
+    return response
 
 
 def build_server(db_count: int = 3, profile: str = "locked") -> S7CommPlusServer:

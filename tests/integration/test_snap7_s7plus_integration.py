@@ -15,6 +15,9 @@ Mock Server Data (from docker/mocks/services/s7comm/mock/s7commplus_server.py):
     accepted, then the server drops the post-handshake V3 frames - the
     behavior of a protection-locked real PLC (no full session possible).
   Open profile (10105): plain V1 simple mode, full sessions work.
+  Root EXPLORE (empty request payload) additionally carries the zlib XML
+    blob of a FW 4.5+ PLC: <?xml ...><Document><ConfigTool><Name>
+    OIDA-MOCK-7PP</Name></ConfigTool></Document>
   Data blocks (both profiles):
     DB1 (80 B): b"OIDA-MOCK-S7PP-DB1-" + bytes(0x20..0x5F)
     DB2 (96 B): b"OIDA-MOCK-S7PP-DB2-value\\x00" * 4
@@ -22,11 +25,11 @@ Mock Server Data (from docker/mocks/services/s7comm/mock/s7commplus_server.py):
 
 Test Classification Summary
 ---------------------------------------------------------------------------
-Category A (strict -- mock supports, assert success + validate data):  12 tests
-Category B (conditional -- mock may not support, accept 0 or 1):        2 tests
+Category A (strict -- mock supports, assert success + validate data):  13 tests
+Category B (conditional -- mock may not support, accept 0 or 1):        3 tests
 Category C (error handling -- assert failure + validate error events):  8 tests
-Total defined in file:                                                 22 tests
-Total collected (including inherited from BaseProtocolIntegrationTest): 32 tests
+Total defined in file:                                                 24 tests
+Total collected (including inherited from BaseProtocolIntegrationTest): 34 tests
 ---------------------------------------------------------------------------
 
 Flag Coverage Matrix (S7+ engine surface of proto_args.py):
@@ -48,6 +51,8 @@ Flag Coverage Matrix (S7+ engine surface of proto_args.py):
                               [C] test_write_markers_requires_confirm
   -U/--upload-db            [B] test_upload_db_open_profile
   -n/--null-password        [A] test_null_password_open_profile
+  --browse                  [B] test_browse_open_profile
+  --explore-xml             [A] test_explore_xml_open_profile
   --read-szl-id (S7+ path)  [C] test_classic_only_action_loudly_fails
   --confirm                 [A] test_write_db_with_confirm
   --output                  (all data-asserting tests; result envelope reads)
@@ -85,6 +90,9 @@ MOCK_DB2_PREFIX = b"OIDA-MOCK-S7PP-DB2-value"
 MOCK_AREA_I_PREFIX = b"OIDA-MOCK-INPUTS-"
 MOCK_AREA_Q_PREFIX = b"OIDA-MOCK-OUTPUTS-"
 MOCK_AREA_M_PREFIX = b"OIDA-MOCK-MARKERS-"
+
+# Known mock root-EXPLORE XML content (zlib blob appended by the mock)
+MOCK_EXPLORE_XML_MARKER = "OIDA-MOCK-7PP"
 
 
 # ---------------------------------------------------------------------------
@@ -626,6 +634,92 @@ class TestSnap7S7PlusIntegration(BaseProtocolIntegrationTest):
         last = _last_result(tmp_path)
         s7plus = (last.get("data") or {}).get("s7plus") or {}
         assert "null_password" in s7plus, f"null_password envelope missing: {s7plus}"
+
+    # ========================================================================
+    # Category A/B: symbolic access (open mock)
+    # ========================================================================
+
+    def test_explore_xml_open_profile(self, cli_runner, target, port, docker_services, tmp_path):
+        """--explore-xml decompresses the mock's zlib XML metadata [Category A]"""
+        result = cli_runner.run(
+            self.protocol_name,
+            MOCK_HOST,
+            "--port",
+            str(OPEN_PORT),
+            "--explore-xml",
+            format="json",
+            output=str(tmp_path),
+            json_log=True,
+            expect_json=False,
+            timeout=30,
+        )
+
+        assert result.success, f"--explore-xml failed: {result.stderr}"
+        last = _last_result(tmp_path)
+        s7plus = (last.get("data") or {}).get("s7plus") or {}
+        envelope = s7plus.get("explore_xml")
+        assert envelope, f"explore_xml envelope missing: {s7plus}"
+        assert envelope["rid"] == 0 and envelope["chars"] > 0
+
+    def test_explore_xml_output_file(self, cli_runner, target, port, docker_services, tmp_path):
+        """--explore-xml -O saves the decompressed XML to disk [Category A]
+
+        safe_file_path() confines -O to the CLI process CWD (same policy as
+        test_snap7_integration.py::test_upload_db_writes_output_file), so the
+        destination is created under os.getcwd(), not tmp_path.
+        """
+        import os
+        import tempfile
+        from pathlib import Path
+
+        fd, out_name = tempfile.mkstemp(prefix="s7pp_xml_", suffix=".xml", dir=os.getcwd())
+        os.close(fd)
+        out_path = Path(out_name)
+        try:
+            result = cli_runner.run(
+                self.protocol_name,
+                MOCK_HOST,
+                "--port",
+                str(OPEN_PORT),
+                "--explore-xml",
+                "--output-file",
+                str(out_path),
+                format="json",
+                output=str(tmp_path),
+                json_log=True,
+                expect_json=False,
+                timeout=30,
+            )
+
+            assert result.success, f"--explore-xml -O failed: {result.stderr}"
+            assert out_path.exists(), f"-O did not write {out_path}"
+            content = out_path.read_text()
+            assert MOCK_EXPLORE_XML_MARKER in content, f"XML marker missing: {content[:200]}"
+        finally:
+            out_path.unlink(missing_ok=True)
+
+    def test_browse_open_profile(self, cli_runner, target, port, docker_services, tmp_path):
+        """--browse walks the OMS symbol tree; the mock serves no type-info
+        container, so an empty tree with success is the expected floor
+        (the graceful path — the real PLC path needs LID=1 reads) [Category B]"""
+        result = cli_runner.run(
+            self.protocol_name,
+            MOCK_HOST,
+            "--port",
+            str(OPEN_PORT),
+            "--browse",
+            format="json",
+            output=str(tmp_path),
+            json_log=True,
+            expect_json=False,
+            timeout=30,
+        )
+
+        assert result.success, f"--browse failed: {result.stderr}"
+        last = _last_result(tmp_path)
+        s7plus = (last.get("data") or {}).get("s7plus") or {}
+        assert "browse" in s7plus, f"browse envelope missing: {s7plus}"
+        assert isinstance(s7plus["browse"], list)
 
     # ========================================================================
     # Category A/C: cross-mock engine matrix (classic mock, port 10102)

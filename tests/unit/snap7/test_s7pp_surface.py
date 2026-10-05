@@ -230,6 +230,8 @@ class TestActionRegistrySync:
             "write_counters",
             "upload_db",
             "upload_block",
+            "browse",
+            "explore_xml",
             "null_password",
         ):
             assert attr in s7._S7PLUS_ACTIONS, attr
@@ -243,3 +245,108 @@ class TestActionRegistrySync:
             "write_counters",
         ):
             assert attr in s7.DANGEROUS_ACTIONS, attr
+
+
+class TestBrowseAndExplore:
+    def test_browse_stamps_symbol_tree(self):
+        runner = _connected_runner(browse=True)
+        runner.scanner.browse.return_value = [{"name": "DB1.speed", "data_type": "Int"}]
+        runner._execute_s7plus_action()
+        assert runner.results["data"]["s7plus"]["browse"] == [
+            {"name": "DB1.speed", "data_type": "Int"}
+        ]
+        runner.scanner.browse.assert_called_once_with()
+
+    def test_browse_error_fails_scan(self):
+        runner = _connected_runner(browse=True)
+        runner.scanner.browse.side_effect = RuntimeError("explore refused")
+        runner._execute_s7plus_action()
+        assert runner.results["success"] is False
+
+    def test_explore_xml_stamps_chars(self):
+        runner = _connected_runner(explore_xml="0")
+        runner.scanner.explore_xml.return_value = "<root/>"
+        runner._execute_s7plus_action()
+        assert runner.results["data"]["s7plus"]["explore_xml"] == {"rid": 0, "chars": 7}
+        runner.scanner.explore_xml.assert_called_once_with(0)
+
+    def test_explore_xml_hex_rid(self):
+        runner = _connected_runner(explore_xml="0x38")
+        runner.scanner.explore_xml.return_value = "x"
+        runner._execute_s7plus_action()
+        runner.scanner.explore_xml.assert_called_once_with(0x38)
+
+    def test_explore_xml_bad_rid_fails(self):
+        runner = _connected_runner(explore_xml="nothex")
+        runner._execute_s7plus_action()
+        assert runner.results["success"] is False
+        runner.scanner.explore_xml.assert_not_called()
+
+    def test_explore_xml_no_stream_fails(self):
+        runner = _connected_runner(explore_xml="0")
+        runner.scanner.explore_xml.return_value = None
+        runner._execute_s7plus_action()
+        assert runner.results["success"] is False
+
+    def test_explore_xml_writes_output_file(self):
+        import os
+        import tempfile
+        from pathlib import Path
+
+        fd, name = tempfile.mkstemp(prefix="s7pp_xml_", dir=os.getcwd())
+        os.close(fd)
+        out = Path(name)
+        try:
+            runner = _connected_runner(explore_xml="0", output_file=str(out))
+            runner.scanner.explore_xml.return_value = "<root/>"
+            runner._execute_s7plus_action()
+            assert out.read_text() == "<root/>"
+        finally:
+            out.unlink(missing_ok=True)
+
+
+class TestTlsRetryStamping:
+    def test_tls_negotiated_stamps_finding(self):
+        args = _args(read_db="1:0:4")
+        runner = _make_runner(args)
+        runner.scanner.check_dependencies.return_value = True
+        runner.scanner.connect.return_value = object()
+        runner.scanner.tls_negotiated = True
+        assert runner._s7plus_connect() is True
+        assert runner.results["data"]["tls_negotiated"] is True
+        runner.logger.security_finding.assert_called()
+
+    def test_plaintext_session_no_tls_stamp(self):
+        args = _args(read_db="1:0:4")
+        runner = _make_runner(args)
+        runner.scanner.check_dependencies.return_value = True
+        runner.scanner.connect.return_value = object()
+        runner.scanner.tls_negotiated = False
+        assert runner._s7plus_connect() is True
+        assert "tls_negotiated" not in runner.results["data"]
+
+
+class TestKeyFamilyNames:
+    def test_family_names_in_identification_dict(self):
+        from oida.protocols.snap7.s7plus_probe import S7PlusIdentification
+
+        for fp, name in (
+            ("00:0448ACCBD5A0BFD2", "S7-1500"),
+            ("01", "S7-1200"),
+            ("03:09013727CCBFBF3C", "PLCSIM/VPLC"),
+        ):
+            ident = S7PlusIdentification(key_fingerprint=fp)
+            assert ident.to_dict()["key_family_name"] == name
+
+    def test_unknown_family_name_omitted(self):
+        from oida.protocols.snap7.s7plus_probe import S7PlusIdentification
+
+        ident = S7PlusIdentification(key_fingerprint="07:0011223344556677")
+        d = ident.to_dict()
+        assert "key_family_name" not in d
+
+    def test_no_fingerprint_no_family(self):
+        from oida.protocols.snap7.s7plus_probe import S7PlusIdentification
+
+        ident = S7PlusIdentification()
+        assert "key_family_name" not in ident.to_dict()
