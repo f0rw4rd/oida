@@ -3364,6 +3364,62 @@ services:
       oida.description: "MTConnect agent, probe/current/sample/assets, no auth (spec default)"
       oida.ports: "5001"
 
+  # ============================================================================
+  # IO-Link masters (MOCK) - the HTTP/JSON engineering interface, both field
+  # dialects from one script: iotcore (ifm IoT Core POST style) and rest
+  # (Balluff/Turck GET style). 4 ports, 2 devices, no auth. Issue #71.
+  # ============================================================================
+
+  iolink-iotcore-master:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-iolink:latest
+    container_name: iolink-iotcore-master
+    hostname: iolink-iotcore-master
+    ports:
+      - "8085:8080"     # IO-Link master HTTP interface (iotcore dialect)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - IO_DIALECT=iotcore
+      - IO_PORT=8080
+    restart: unless-stopped
+    networks:
+      - ics-network
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      oida.group: "iolink"
+      oida.description: "IO-Link master, iotcore (ifm POST) dialect, 4 ports 2 devices, no auth"
+      oida.ports: "8085"
+
+  iolink-rest-master:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-iolink:latest
+    container_name: iolink-rest-master
+    hostname: iolink-rest-master
+    ports:
+      - "8086:8080"     # IO-Link master HTTP interface (rest dialect)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - IO_DIALECT=rest
+      - IO_PORT=8080
+    restart: unless-stopped
+    networks:
+      - ics-network
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/iolinkmaster/port/count', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      oida.group: "iolink"
+      oida.description: "IO-Link master, rest (Balluff/Turck GET) dialect, 4 ports 2 devices, no auth"
+      oida.ports: "8086"
+
 networks:
   ics-network:
     # No subnet/ipam pin: Docker picks a free subnet from its default address
