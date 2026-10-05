@@ -564,12 +564,17 @@ class ICSLogger:
         self._print(self._format(colored(formatted, "yellow", attrs=["bold"])))
         self._json_log("info", "info", formatted)
 
-    def warning(self, msg: str, *args) -> None:
-        """Display warning message [!]."""
+    def warning(self, msg: str, *args, data: Optional[Dict[str, Any]] = None) -> None:
+        """Display warning message [!].
+
+        ``data`` attaches a structured payload to the JSON security event
+        (e.g. ``{"finding": ...}`` for vulnerability lines) so consumers can
+        filter findings without parsing the message text.
+        """
         formatted = self._fmt(msg, args)
         sigil = colored("[!]", "yellow", attrs=["bold"])
         self._emit(sigil, formatted)
-        self._json_log("warning", "security", formatted)
+        self._json_log("warning", "security", formatted, data=data)
 
     # Compatibility aliases for existing code using standard logger methods
     def info(self, msg: str, *args) -> None:
