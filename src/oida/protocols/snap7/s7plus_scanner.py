@@ -116,11 +116,6 @@ class S7PlusScanner(NetworkScanner):
             return
         self.client.set_plc_operating_state(state)
 
-    def get_plc_datetime(self) -> Optional[str]:
-        if self.client is None:
-            return None
-        return getattr(self.client, "get_plc_datetime", lambda: None)()
-
     def discover(self) -> Dict[str, Any]:
         """Session-level discovery: CPU state + protection level."""
         result: Dict[str, Any] = {}

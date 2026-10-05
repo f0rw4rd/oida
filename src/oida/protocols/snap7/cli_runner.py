@@ -95,6 +95,20 @@ class s7(NetworkConnection):
         """S7CommPlus engine: identification + (optional) session operations."""
         from oida.protocols.snap7.s7plus_scanner import S7PlusScanner
 
+        # -P <existing path> means wordlist on the classic path; the S7+ client
+        # has no brute-force support, and passing the path as the legitimation
+        # password would be wrong twice over.
+        import os
+
+        password = getattr(self.args, "password", None)
+        if password and os.path.isfile(str(password)):
+            self.logger.fail(
+                "Password files are not supported by the S7CommPlus engine "
+                "(no brute-force); pass the password value directly"
+            )
+            self.results["success"] = False
+            return
+
         args_dict = self._convert_args_to_dict()
         self.scanner = S7PlusScanner(args_dict)
 
@@ -218,73 +232,74 @@ class s7(NetworkConnection):
         scan_results = self.scanner.discover(self.conn)
         self.results["data"]["scan_results"] = scan_results
 
+    # Every action attr the CLI can request, in dispatch order. Single source
+    # of truth for _has_action() (classic) and _s7plus_unsupported_action()
+    # (S7+ engine): a flag added here but not to _S7PLUS_ACTIONS makes the
+    # S7+ engine fail loudly instead of silently ignoring it.
+    _ACTION_ATTRS = [
+        # CPU Control
+        "cpu_stop",
+        "cpu_start",
+        "cpu_hot_start",
+        "restart",
+        "copy_ram_to_rom",
+        "compress",
+        # Block Ops
+        "list_blocks",
+        "list_blocks_of_type",
+        "upload_db",
+        "upload_block",
+        "download_db",
+        "delete_block",
+        # Memory Read
+        "read_inputs",
+        "read_outputs",
+        "read_markers",
+        "read_timers",
+        "read_counters",
+        "read_db",
+        "dump_db",
+        # Memory Write
+        "write_db",
+        "write_markers",
+        "write_outputs",
+        "write_inputs",
+        "write_timers",
+        "write_counters",
+        "db_fill",
+        "test_write",
+        # DateTime
+        "get_datetime",
+        "set_datetime",
+        "sync_datetime",
+        # Info
+        "info",
+        "list_szl",
+        "enumerate_szl",
+        "read_szl_id",
+        # Block Info
+        "get_block_info",
+        # Discovery
+        "enumerate_dbs",
+        "test_memory_areas",
+        "scan_programs",
+        # Auth
+        "null_password",
+        "default_creds",
+        "brute",
+        "logout",
+        # Audit
+        "audit",
+        "audit_quick",
+        # Fuzzing
+        "fuzz",
+        # Monitor
+        "monitor",
+    ]
+
     def _has_action(self) -> bool:
         """Check if an action command was requested"""
-        action_attrs = [
-            # CPU Control
-            "cpu_stop",
-            "cpu_start",
-            "cpu_hot_start",
-            "restart",
-            "copy_ram_to_rom",
-            "compress",
-            # Block Ops
-            "list_blocks",
-            "list_blocks_of_type",
-            "upload_db",
-            "upload_block",
-            "download_db",
-            "delete_block",
-            # Memory Read
-            "read_inputs",
-            "read_outputs",
-            "read_markers",
-            "read_timers",
-            "read_counters",
-            "read_db",
-            "dump_db",
-            # Memory Write
-            "write_db",
-            "write_markers",
-            "write_outputs",
-            "write_inputs",
-            "write_timers",
-            "write_counters",
-            "db_fill",
-            "test_write",
-            # DateTime
-            "get_datetime",
-            "set_datetime",
-            "sync_datetime",
-            # Info
-            "info",
-            "list_szl",
-            "enumerate_szl",
-            "read_szl_id",
-            # Block Info
-            "get_block_info",
-            # Discovery
-            "enumerate_dbs",
-            "test_memory_areas",
-            "scan_programs",
-            # Auth
-            "null_password",
-            "default_creds",
-            "brute",
-            "logout",
-            # Audit
-            "audit",
-            "audit_quick",
-            # Fuzzing
-            "fuzz",
-            # Monitor
-            "monitor",
-        ]
-        for attr in action_attrs:
-            val = getattr(self.args, attr, None)
-            if val is not None and val is not False:
-                return True
-        return False
+        return bool(self._has_action_attrs())
 
     # Actions that modify PLC state and require --confirm
     DANGEROUS_ACTIONS = frozenset(
@@ -459,56 +474,16 @@ class s7(NetworkConnection):
         return None
 
     def _has_action_attrs(self):
-        """The action attrs that are actually set on args (ordered)."""
-        action_attrs = [
-            "cpu_stop",
-            "cpu_start",
-            "cpu_hot_start",
-            "restart",
-            "copy_ram_to_rom",
-            "compress",
-            "list_blocks",
-            "list_blocks_of_type",
-            "upload_db",
-            "upload_block",
-            "download_db",
-            "delete_block",
-            "read_inputs",
-            "read_outputs",
-            "read_markers",
-            "read_timers",
-            "read_counters",
-            "read_db",
-            "dump_db",
-            "write_db",
-            "write_markers",
-            "write_outputs",
-            "write_inputs",
-            "write_timers",
-            "write_counters",
-            "db_fill",
-            "test_write",
-            "get_datetime",
-            "set_datetime",
-            "sync_datetime",
-            "info",
-            "list_szl",
-            "enumerate_szl",
-            "read_szl_id",
-            "get_block_info",
-            "enumerate_dbs",
-            "test_memory_areas",
-            "scan_programs",
-            "null_password",
-            "default_creds",
-            "brute",
-            "logout",
-            "audit",
-            "audit_quick",
-            "fuzz",
-            "monitor",
+        """The action attrs that are actually set on args (ordered).
+
+        Identity check, not equality: dump_db=0 (DB0) is a real request and
+        must not be filtered by 0 == False.
+        """
+        return [
+            a
+            for a in self._ACTION_ATTRS
+            if (val := getattr(self.args, a, None)) is not None and val is not False
         ]
-        return [a for a in action_attrs if getattr(self.args, a, None) not in (None, False)]
 
     def _s7plus_connect(self) -> bool:
         """Open the S7+ session client; stamp failure on error. Returns success."""
