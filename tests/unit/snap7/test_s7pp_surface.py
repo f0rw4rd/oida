@@ -90,6 +90,20 @@ class TestAreaWrites:
         assert "refused" in runner.results["data"]
         runner.scanner.write_area.assert_not_called()
 
+    def test_write_markers_refusal_skips_connect(self):
+        """The confirm gate fires before the session attempt, so a refused
+        write on a locked PLC reports the refusal, not a session error."""
+        runner = _make_runner(_args(write_markers="0:FF00"))
+        runner.results["data"]["s7plus_identification"] = LIVE_IDENT.to_dict()
+        with (
+            patch.object(s7, "_s7plus_connect") as connect,
+            patch.object(s7, "_confirm_flag", return_value=False),
+        ):
+            runner._execute_s7plus_action()
+        connect.assert_not_called()
+        assert runner.results["success"] is False
+        assert runner.results["data"]["refused"] == "--write-markers requires --confirm"
+
     def test_write_outputs_with_confirm_writes(self):
         runner = _connected_runner(write_outputs="0:FF", confirm=True)
         with patch.object(s7, "_confirm_flag", return_value=True):

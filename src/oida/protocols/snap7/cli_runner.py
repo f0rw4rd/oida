@@ -404,6 +404,16 @@ class s7(NetworkConnection):
     # S7CommPlus engine (S7-1200/1500)
     # ------------------------------------------------------------------
 
+    # Area write actions gated by --confirm under the S7+ engine (same set as
+    # DANGEROUS_ACTIONS restricted to what S7+ implements).
+    _S7PLUS_GATED_AREA_ACTIONS = (
+        "write_markers",
+        "write_outputs",
+        "write_inputs",
+        "write_timers",
+        "write_counters",
+    )
+
     # Actions the S7+ engine supports (classic-only actions get a loud
     # not-supported failure instead of silence).
     _S7PLUS_ACTIONS = frozenset(
@@ -481,6 +491,13 @@ class s7(NetworkConnection):
             self.logger.fail("S7CommPlus detected but no identification captured")
             self.results["success"] = False
             return
+
+        # Confirm gates fire BEFORE the session attempt: refusing a write on
+        # a locked PLC must report the refusal, not a session error, and must
+        # not burn a connect against the device.
+        for attr in ("write_db", "cpu_stop", "cpu_start", *self._S7PLUS_GATED_AREA_ACTIONS):
+            if getattr(self.args, attr, None) and not self._require_confirm(attr):
+                return
 
         if wants_session:
             if not self._s7plus_connect():
