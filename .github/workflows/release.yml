@@ -425,7 +425,7 @@ jobs:
         if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
         # Pinned to the v1 tag's commit (was a mutable @v1 - the only unpinned
         # action in the repo). Re-resolve on bump: git ls-remote <repo> refs/tags/v1
-        uses: signpath/github-action-submit-signing-request@ced31329c0317e779dad2eec2a7c3bb46ea1343e  # v1
+        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092  # v3.0
         with:
           connector-url: https://app.signpath.io
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -543,7 +543,7 @@ jobs:
           echo "Checksums verified successfully"
 
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@cef221092ed1bacb1cc03d23a2d87d1d172e277b  # v1.14.0
+        uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33  # v1.14.2
 
   # ── GitHub Release ──────────────────────────────────────────────
   # Carries EVERY release artifact: pip dist + standalone binaries, with a
@@ -652,7 +652,7 @@ jobs:
           cat release-notes.md
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b  # v3.0.1
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
         with:
           prerelease: ${{ steps.meta.outputs.prerelease }}
           generate_release_notes: true
