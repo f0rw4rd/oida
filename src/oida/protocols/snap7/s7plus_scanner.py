@@ -40,6 +40,8 @@ class S7PlusScanner(NetworkScanner):
         self.rack = args.get("rack", 0)
         self.slot = args.get("slot", 1)
         self.client = None
+        # True when the plaintext session was refused and TLS was negotiated.
+        self.tls_negotiated = False
         # Identification captured by the Layer-2 probe before the session.
         self.identification: Optional[S7PlusIdentification] = None
 
@@ -67,7 +69,25 @@ class S7PlusScanner(NetworkScanner):
         """
         client = _s7commplus.Client()  # s7commplus.Client
         password = self.password if self.password else None
-        client.connect(host=host, port=port, rack=self.rack, slot=self.slot, password=password)
+        try:
+            client.connect(host=host, port=port, rack=self.rack, slot=self.slot, password=password)
+        except Exception as exc:  # noqa: BLE001 - classified below
+            # TLS-only PLCs fail the plaintext session with the library's own
+            # guidance message (connection.py: "V2 requires TLS. Use
+            # use_tls=True."). Follow it: one retry with TLS enabled, no client
+            # certificate (anonymous engineering-client handshake).
+            if "use_tls=True" not in str(exc):
+                raise
+            client = _s7commplus.Client()
+            client.connect(
+                host=host,
+                port=port,
+                rack=self.rack,
+                slot=self.slot,
+                use_tls=True,
+                password=password,
+            )
+            self.tls_negotiated = True
         self.client = client
         return client
 
@@ -78,6 +98,7 @@ class S7PlusScanner(NetworkScanner):
             except Exception as exc:  # noqa: BLE001 - teardown must not mask results
                 logger.debug("S7+ disconnect error: %s", exc)
             self.client = None
+            self.tls_negotiated = False
 
     def identify(self) -> Dict[str, Any]:
         """Identification dict from the probe (no session needed)."""

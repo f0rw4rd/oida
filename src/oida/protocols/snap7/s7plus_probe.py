@@ -50,6 +50,15 @@ ATTR_FIRMWARE = 301  # module firmware id ("OMSP.REL.7070.14")
 # inside the attr 306 ServerSessionVersion struct, not as an attribute.
 MEMBER_MODULE_STRING = 319
 
+# SessionKey family id -> name. Public mapping documented by the HarpoS7
+# project (which the s7commplus library's session_auth module derives from):
+# 00 = S7-1500 CPUs, 01 = S7-1200 CPUs, 03 = virtual PLCs (PLCSIM).
+SESSION_KEY_FAMILIES = {
+    0x00: "S7-1500",
+    0x01: "S7-1200",
+    0x03: "PLCSIM/VPLC",
+}
+
 # DataType codes (s7commplus protocol.py DataType)
 DT_NULL = 0x00
 DT_BOOL = 0x01
@@ -308,6 +317,9 @@ class S7PlusIdentification:
             "order_code": self.order_code,
             "device_name": self.device_name,
             "key_family": self.key_family,
+            "key_family_name": SESSION_KEY_FAMILIES.get(self.key_family)
+            if self.key_family is not None
+            else None,
             "key_fingerprint": self.key_fingerprint,
             "family_only_key_id": self.family_only_key_id,
             "session_challenge_present": self.session_challenge is not None,

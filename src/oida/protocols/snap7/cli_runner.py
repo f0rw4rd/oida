@@ -549,6 +549,14 @@ class s7(NetworkConnection):
         try:
             self.conn = self.scanner.connect(self.ip, int(getattr(self.args, "port", 102) or 102))
             self.results["data"]["device_info"] = {"connected": True, "engine": "s7plus"}
+            if getattr(self.scanner, "tls_negotiated", False):
+                self.results["data"]["tls_negotiated"] = True
+                self.logger.security_finding(
+                    "TLS-only S7CommPlus endpoint",
+                    "PLC refused the plaintext session and accepted TLS; "
+                    "session operations require the encrypted transport",
+                    category="ACCESS_CONTROL",
+                )
             return True
         except Exception as exc:  # noqa: BLE001 - session refusal is data, not a crash
             msg = str(exc)
