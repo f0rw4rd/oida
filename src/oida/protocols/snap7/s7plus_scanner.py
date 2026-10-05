@@ -91,7 +91,10 @@ class S7PlusScanner(NetworkScanner):
         self.client = client
         return client
 
-    def disconnect(self) -> None:
+    def disconnect(self, connection: Any = None) -> None:
+        """Close the S7+ session. ``connection`` is accepted (and ignored) to
+        match the base-class disconnect(connection) signature the Layer-2
+        cleanup() calls; the client reference is what holds the socket."""
         if self.client is not None:
             try:
                 self.client.disconnect()

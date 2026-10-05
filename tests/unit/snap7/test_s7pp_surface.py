@@ -374,3 +374,20 @@ class TestDbZeroActions:
             "number": 0,
             "bytes": 1,
         }
+
+
+class TestS7PlusDisconnect:
+    """cleanup() calls scanner.disconnect(conn) with the classic signature
+    (regression: the S7+ override took no arg, TypeError was swallowed, and
+    the session socket stayed ESTABLISHED)."""
+
+    def test_disconnect_accepts_connection_arg(self):
+        from oida.protocols.snap7.s7plus_scanner import S7PlusScanner
+
+        scanner = object.__new__(S7PlusScanner)
+        client = MagicMock()
+        scanner.client = client
+        scanner.tls_negotiated = True
+        scanner.disconnect(object())  # must not raise
+        client.disconnect.assert_called_once_with()
+        assert scanner.client is None and scanner.tls_negotiated is False
