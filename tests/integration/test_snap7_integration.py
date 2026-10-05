@@ -117,6 +117,16 @@ from typing import Optional
 from tests.integration.base_protocol_test import BaseProtocolIntegrationTest
 from tests.integration.conftest import MOCK_HOST
 
+# xdist_group: the whole suite shares one snap7 mock server whose memory
+# areas are mutated by fuzz/write/fill tests and asserted by read/upload
+# tests. Without the group, --dist loadgroup can spread these across
+# workers and the upload test reads DB1 inside another worker's fuzz
+# mutation window (observed: DB1 byte0 marker 0 instead of 1).
+pytestmark = [
+    pytest.mark.s7comm,
+    pytest.mark.xdist_group("s7_service"),
+]
+
 
 # ---------------------------------------------------------------------------
 # Known Mock Data Constants (extracted from snap7_server.py)
@@ -174,7 +184,6 @@ def _combined_text(result, log=None) -> str:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.s7comm
 class TestSnap7Integration(BaseProtocolIntegrationTest):
     """Integration tests for Siemens S7 protocol scanner"""
 
