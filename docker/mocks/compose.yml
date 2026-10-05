@@ -3335,6 +3335,35 @@ services:
       oida.description: "Mirth Connect HL7 integration engine, web UI :8443, MLLP :6661-6663 (mirth:mirth)"
       oida.ports: "8443, 6661-6663"
 
+  # ============================================================================
+  # MTConnect agent (MOCK) - stdlib HTTP agent serving the four REST documents
+  # (probe/current/sample/assets). No auth by spec - the finding the scanner
+  # reports. Issue #71.
+  # ============================================================================
+
+  mtconnect-agent:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-mtconnect:latest
+    container_name: mtconnect-agent
+    hostname: mtconnect-agent
+    ports:
+      - "5001:5000"     # MTConnect agent HTTP (probe/current/sample/assets)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    networks:
+      - ics-network
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/probe', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      oida.group: "mtconnect"
+      oida.description: "MTConnect agent, probe/current/sample/assets, no auth (spec default)"
+      oida.ports: "5001"
+
 networks:
   ics-network:
     # No subnet/ipam pin: Docker picks a free subnet from its default address

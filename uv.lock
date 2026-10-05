@@ -2024,6 +2024,9 @@ modbus = [
 mqtt = [
     { name = "paho-mqtt" },
 ]
+mtconnect = [
+    { name = "requests" },
+]
 ocpp = [
     { name = "cryptography" },
     { name = "websockets" },
@@ -2087,7 +2090,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.19.1" },
     { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=4.0.1,<5" },
     { name = "oida-ics", extras = ["ads", "astm", "bacnet", "bacnetsc", "can", "coap", "dicom", "discovery", "dnp3", "ethercat"], marker = "extra == 'all'" },
-    { name = "oida-ics", extras = ["ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "knx", "mms"], marker = "extra == 'all'" },
+    { name = "oida-ics", extras = ["ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "knx", "mms", "mtconnect"], marker = "extra == 'all'" },
     { name = "oida-ics", extras = ["fuzz", "modbus", "mqtt", "ocpp", "opcua", "pcap", "profinet", "serial", "snap7", "snmp", "tase2"], marker = "extra == 'all'" },
     { name = "oida-pyshark", marker = "extra == 'pcap'", specifier = "==0.6.1.post1" },
     { name = "paho-mqtt", marker = "extra == 'mqtt'", specifier = "==2.1.0" },
@@ -2121,6 +2124,7 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'bacnetsc'", specifier = "==6.0.3" },
     { name = "pyyaml", marker = "extra == 'modbus'", specifier = "==6.0.3" },
     { name = "requests", marker = "extra == 'fhir'", specifier = "==2.34.2" },
+    { name = "requests", marker = "extra == 'mtconnect'", specifier = "==2.34.2" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.15.1" },
     { name = "scapy", marker = "extra == 'discovery'", specifier = "==2.7.0" },
     { name = "scapy", marker = "extra == 'fuzz'", specifier = "==2.7.0" },
@@ -2138,7 +2142,7 @@ requires-dist = [
     { name = "yadnp3", marker = "extra == 'dnp3'", specifier = "==3.2.1.2" },
     { name = "zeroconf", marker = "extra == 'discovery'", specifier = "==0.151.3" },
 ]
-provides-extras = ["ads", "bacnet", "bacnetsc", "can", "coap", "dtls", "dicom", "discovery", "dnp3", "ethercat", "ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "knx", "mms", "modbus", "mqtt", "opcua", "pcap", "profinet", "snap7", "snmp", "tase2", "astm", "ocpp", "serial", "fuzz", "all", "dev", "docs"]
+provides-extras = ["ads", "bacnet", "bacnetsc", "can", "coap", "dtls", "dicom", "discovery", "dnp3", "ethercat", "ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "knx", "mms", "modbus", "mtconnect", "mqtt", "opcua", "pcap", "profinet", "snap7", "snmp", "tase2", "astm", "ocpp", "serial", "fuzz", "all", "dev", "docs"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pyinstaller", specifier = ">=6.22.3" }]

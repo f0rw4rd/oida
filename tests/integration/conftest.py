@@ -74,6 +74,8 @@ MOCK_PORTS: Dict[str, int] = {
     "fhir_hapi_r4": 8090,
     "fhir_hapi_r5": 8091,
     "fhir_hapi_r4_strict": 8092,
+    # Issue #71 protocols
+    "mtconnect": 5001,
     "dicom_orthanc": 4242,
     "dicom_orthanc_web": 8042,
     "hl7_mirth_web": 8443,
@@ -223,6 +225,7 @@ PROTOCOL_SERVICES: Dict[str, List[str]] = {
     "ocpp": ["ocpp-insecure"],
     "dicom": ["dicom-mock", "dicom-strict"],
     "hl7": ["hl7-node-mock", "hl7-mock"],
+    "mtconnect": ["mtconnect-agent"],
     "fhir": [
         "fhir-mock",
         # Real HAPI FHIR servers (Apache-2.0) - R4, R5, R4 strict-validation
@@ -316,6 +319,7 @@ SERVICE_HEALTH_PORT: Dict[str, int] = {
     "dicom-mock": 11112,
     "dicom-strict": 11113,
     "fhir-mock": 8081,
+    "mtconnect-agent": 5001,
     "bacnet-mock": 47808,
     "bacnet-conpot": 47812,
     # --- Real OSS mock stacks -------------------------------------------------

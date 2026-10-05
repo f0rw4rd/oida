@@ -14,6 +14,7 @@ The container includes mock servers for the following network-based ICS protocol
 | **Beckhoff ADS** | 48898 | Mock TwinCAT PLC | Automation protocol with PLC variables |
 | **MMS/IEC 61850** | 102 | Mock Substation | Power system communication protocol |
 | **EtherNet/IP** | 44818 | Mock Industrial Device | Industrial Ethernet protocol |
+| **MTConnect** | 5001 | Mock Agent | CNC data tap: probe/current/sample/assets, no auth by spec |
 
 ## Features
 
