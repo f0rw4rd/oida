@@ -130,10 +130,16 @@ need_mocks() {
 # into a 25-minute suite, looking exactly like bugs (observed on a
 # privileged host: 9 red, one real). Probe with the same ground truth the
 # product uses (utils/permissions.py): can this process open AF_PACKET?
-# Bare python3, not `uv run python`: the probe is interpreter-agnostic
-# stdlib and must stay silent and instant.
+# Probe with the interpreter the lanes actually run under (`uv run python`,
+# i.e. .venv), not a bare `python3`: file capabilities like CAP_NET_RAW are
+# per-inode, so a setcap'd system python3 reports privilege the venv
+# interpreter - and the tests - do not have, and vice versa. Also probe
+# euid directly, matching permissions.py's root check.
 need_unprivileged() {
-    if ! python3 -c "import socket; socket.socket(socket.AF_PACKET, socket.SOCK_RAW).close()" 2>/dev/null; then
+    if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
+        return 1
+    fi
+    if ! uv run --quiet python -c "import socket; socket.socket(socket.AF_PACKET, socket.SOCK_RAW).close()" 2>/dev/null; then
         return 0
     fi
     if [[ -n "${OIDA_ALLOW_PRIVILEGED:-}" ]]; then

@@ -300,7 +300,11 @@ elif $FULL; then
     # first: the suite asserts the unprivileged sandbox's behavior, and a
     # privileged run would fail ~10 tests late in this 25-minute step for
     # environment reasons (see run-all-tests.sh).
-    if need_unprivileged && need_mocks; then
+    if ! need_unprivileged; then
+        echo -e "${RED}Raw-socket privilege detected - see need_unprivileged in run-all-tests.sh${RESET}"
+        record "Integration tests" "fail"
+        INTEG_STATUS=fail
+    elif need_mocks; then
         # Two passes. Pass 1 uses the lane runner's parallelism (core-clamped
         # workers, not a hardcoded 8 - a fixed 8 oversubscribes small boxes and
         # manufactures the timing flakes this two-pass protocol exists to
