@@ -493,6 +493,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
+    @pytest.mark.timeout(180)
     def test_enumerate_objects(self, cli_runner, target, port):
         """Test enumerating interface objects [Category B]
 
@@ -816,6 +817,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
+    @pytest.mark.timeout(300)
     def test_prop_dump(self, cli_runner, target, port):
         """Test dumping all properties of all interface objects [Category B]"""
         result = cli_runner.run(
