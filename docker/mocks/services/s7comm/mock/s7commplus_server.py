@@ -28,6 +28,7 @@ import os
 import signal
 import struct
 import sys
+import types
 
 logging.basicConfig(
     level=logging.INFO,
@@ -47,6 +48,19 @@ except ImportError as e:
 MOCK_DB1_DATA = bytearray(b"OIDA-MOCK-S7PP-DB1-" + bytes(range(0x20, 0x60)))  # 16 + 64 = 80 bytes
 MOCK_DB2_DATA = bytearray(b"OIDA-MOCK-S7PP-DB2-value\x00" * 4)  # 96 bytes
 MOCK_DB3_DATA = bytearray(bytes((i * 7) & 0xFF for i in range(128)))
+
+# Controller memory areas (I/Q/M). The stock library server maps
+# access_area & 0xFFFF to a DataBlock number, and the client addresses
+# areas by their native RID (I=80, Q=81, M=82, C=83, T=84, from
+# s7commplus.protocol.Ids), so serving areas is just pseudo-DBs at those
+# numbers. The EXPLORE handler must skip them (they are not DBs).
+MOCK_AREA_DATA = {
+    80: bytearray(b"OIDA-MOCK-INPUTS-" + bytes(range(0x00, 0x40))),  # I
+    81: bytearray(b"OIDA-MOCK-OUTPUTS-" + bytes(range(0x40, 0x80))),  # Q
+    82: bytearray(b"OIDA-MOCK-MARKERS-" + bytes(range(0x80, 0xC0))),  # M
+    83: bytearray(bytes((i * 3) & 0xFF for i in range(64))),  # counters
+    84: bytearray(bytes((i * 5) & 0xFF for i in range(64))),  # timers
+}
 
 
 # Full-form SessionKey fingerprint of a bundled family-01 (S7-1200) key
@@ -90,6 +104,26 @@ def _build_server_session_version_struct(self):
 
 S7CommPlusServer._build_server_session_version_struct = _build_server_session_version_struct
 
+# Original EXPLORE handler, captured before the per-instance wrapper in
+# build_server() shadows it on each server object.
+_explore_original = S7CommPlusServer._handle_explore
+
+
+def _handle_explore_areas(self, seq_num: int, session_id: int, request_data: bytes) -> bytes:
+    """EXPLORE wrapper that hides the area pseudo-DBs from the DB listing.
+
+    The area pseudo-DBs (numbers 80-84) exist only so GET/SET_MULTI_VARIABLES
+    can serve RID-addressed items through the stock access_area & 0xFFFF
+    mapping; they are not data blocks and must not appear in --enumerate-dbs.
+    """
+    real = {n: db for n, db in self._data_blocks.items() if n not in MOCK_AREA_DATA}
+    hidden = {n: db for n, db in self._data_blocks.items() if n in MOCK_AREA_DATA}
+    self._data_blocks = real
+    try:
+        return _explore_original(self, seq_num, session_id, request_data)
+    finally:
+        self._data_blocks.update(hidden)
+
 
 def build_server(db_count: int = 3, profile: str = "locked") -> S7CommPlusServer:
     """Server with deterministic raw DBs.
@@ -109,6 +143,13 @@ def build_server(db_count: int = 3, profile: str = "locked") -> S7CommPlusServer
     server.register_raw_db(3, bytearray(MOCK_DB3_DATA))
     for extra in range(4, max(db_count, 4)):
         server.register_raw_db(extra, bytearray(b"\x00" * 128))
+    # Controller areas (I/Q/M/C/T) as pseudo-DBs at their native RIDs, so
+    # RID-addressed GET/SET_MULTI_VARIABLES items resolve without touching
+    # the stock handlers (see MOCK_AREA_DATA).
+    for rid, data in MOCK_AREA_DATA.items():
+        server.register_raw_db(rid, bytearray(data))
+    # Keep the area pseudo-DBs out of the EXPLORE DB listing.
+    server._handle_explore = types.MethodType(_handle_explore_areas, server)
     return server
 
 
