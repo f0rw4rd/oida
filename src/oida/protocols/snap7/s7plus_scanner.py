@@ -116,6 +116,114 @@ class S7PlusScanner(NetworkScanner):
             return
         self.client.set_plc_operating_state(state)
 
+    # ------------------------------------------------------------------
+    # Memory areas (I/Q/M/timers/counters)
+    # ------------------------------------------------------------------
+
+    # Area letter -> native object RID (s7commplus protocol.py Ids).
+    AREA_RIDS = {"I": 80, "Q": 81, "M": 82, "C": 83, "T": 84}
+
+    def read_area(self, area: str, start: int, size: int) -> bytes:
+        """Read a controller memory area ('I'|'Q'|'M'|'C'|'T')."""
+        if self.client is None:
+            return b""
+        return self.client.read_area(self.AREA_RIDS[area.upper()], start, size)
+
+    def write_area(self, area: str, start: int, data: bytes) -> None:
+        if self.client is None:
+            return
+        self.client.write_area(self.AREA_RIDS[area.upper()], start, data)
+
+    # ------------------------------------------------------------------
+    # Symbol browsing / tag access (optimized DBs need LID paths, not offsets)
+    # ------------------------------------------------------------------
+
+    def browse(self) -> list:
+        """Full per-tag symbol tree: name, access_sequence, datatype, offsets."""
+        if self.client is None:
+            return []
+        return self.client.browse()
+
+    def read_tags(self, names: list) -> list:
+        """Read symbolic tags by name; one TagResult per name."""
+        if self.client is None:
+            return []
+        return self.client.read_tags(names)
+
+    def write_tag(self, name: str, data: bytes) -> None:
+        if self.client is None:
+            return
+        self.client.write_tag(name, data)
+
+    # ------------------------------------------------------------------
+    # Explore (object tree / compressed XML metadata on FW 4.5+)
+    # ------------------------------------------------------------------
+
+    def explore_xml(self, explore_id: int = 0) -> Optional[str]:
+        """EXPLORE an object and return its decompressed XML metadata, or None."""
+        if self.client is None:
+            return None
+        return self.client.explore_xml(explore_id)
+
+    # ------------------------------------------------------------------
+    # Blocks
+    # ------------------------------------------------------------------
+
+    # Block letter -> s7commplus Ids constants.
+    BLOCK_TYPE_RIDS = {"DB": 25, "FB": 23, "FC": 24, "SDB": 26, "SFB": 32, "SFC": 33}
+
+    def upload_block(self, block_type: str, block_number: int) -> bytes:
+        """Upload (read) a program block; block_type 'DB'|'FB'|'FC'|..."""
+        if self.client is None:
+            return b""
+        return self.client.upload_block(self.BLOCK_TYPE_RIDS[block_type.upper()], block_number)
+
+    def download_block(self, block_type: str, block_number: int, data: bytes) -> None:
+        if self.client is None:
+            return
+        self.client.download_block(self.BLOCK_TYPE_RIDS[block_type.upper()], block_number, data)
+
+    # ------------------------------------------------------------------
+    # Alarms / subscriptions
+    # ------------------------------------------------------------------
+
+    def read_alarms(self) -> list:
+        """Snapshot of the PLC's active alarms (no subscription needed)."""
+        if self.client is None:
+            return []
+        return self.client.read_alarms()
+
+    def create_subscription(self, items, cycle_ms: int = 100) -> int:
+        """Create a data subscription; returns the subscription object id."""
+        if self.client is None:
+            return 0
+        return self.client.create_subscription(items, cycle_ms=cycle_ms)
+
+    def receive_subscription_notification(self):
+        if self.client is None:
+            return None
+        return self.client.receive_subscription_notification()
+
+    def delete_subscription(self, subscription_id: int) -> None:
+        if self.client is None:
+            return
+        self.client.delete_subscription(subscription_id)
+
+    # ------------------------------------------------------------------
+    # Session state
+    # ------------------------------------------------------------------
+
+    def session_state(self) -> Dict[str, Any]:
+        """Negotiated session facts for the result envelope."""
+        if self.client is None:
+            return {}
+        return {
+            "connected": self.client.connected,
+            "protocol_version": self.client.protocol_version,
+            "session_setup_ok": self.client.session_setup_ok,
+            "tls_active": self.client.tls_active,
+        }
+
     def discover(self) -> Dict[str, Any]:
         """Session-level discovery: CPU state + protection level."""
         result: Dict[str, Any] = {}
