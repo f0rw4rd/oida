@@ -415,6 +415,22 @@ class s7(NetworkConnection):
             "write_db",
             "cpu_stop",
             "cpu_start",
+            # memory areas (I/Q/M; timers/counters via native RIDs)
+            "read_inputs",
+            "read_outputs",
+            "read_markers",
+            "read_timers",
+            "read_counters",
+            "write_markers",
+            "write_outputs",
+            "write_inputs",
+            "write_timers",
+            "write_counters",
+            # blocks
+            "upload_db",
+            "upload_block",
+            # auth probing
+            "null_password",
         }
     )
 
@@ -440,6 +456,24 @@ class s7(NetworkConnection):
             or getattr(self.args, "write_db", None)
             or getattr(self.args, "cpu_stop", False)
             or getattr(self.args, "cpu_start", False)
+            or getattr(self.args, "null_password", False)
+            or any(
+                getattr(self.args, a, None)
+                for a in (
+                    "read_inputs",
+                    "read_outputs",
+                    "read_markers",
+                    "read_timers",
+                    "read_counters",
+                    "write_markers",
+                    "write_outputs",
+                    "write_inputs",
+                    "write_timers",
+                    "write_counters",
+                    "upload_db",
+                    "upload_block",
+                )
+            )
         )
         if not ident and not wants_session:
             # Probe answered S7+ but produced no identification and no action:
@@ -500,9 +534,21 @@ class s7(NetworkConnection):
             self.results["data"]["device_info"] = {"connected": True, "engine": "s7plus"}
             return True
         except Exception as exc:  # noqa: BLE001 - session refusal is data, not a crash
+            msg = str(exc)
             self.logger.fail(f"S7CommPlus session refused: {exc}")
             self.results["success"] = False
-            self.results["data"]["session_refused"] = str(exc)
+            # The library's legitimation error names the password explicitly
+            # (connection.authenticate: "the password was refused"); separate
+            # it from transport/SessionKey refusals so -P outcomes are clear.
+            if "password was refused" in msg:
+                self.results["data"]["password_rejected"] = msg
+                self.logger.security_finding(
+                    "Password rejected",
+                    f"S7CommPlus legitimation refused the supplied password: {msg}",
+                    category="AUTHENTICATION",
+                )
+            else:
+                self.results["data"]["session_refused"] = msg
             return False
 
     def _s7plus_session_action(self):
@@ -574,6 +620,129 @@ class s7(NetworkConnection):
                 self.logger.display(f"S7+ CPU state set to {label}")
                 return
 
+        # Memory areas: -I/-Q/-M/--read-timers/--read-counters read via the
+        # native RIDs; --write-* areas carry the same confirm gate as classic.
+        area_reads = (
+            ("read_inputs", "I"),
+            ("read_outputs", "Q"),
+            ("read_markers", "M"),
+            ("read_timers", "T"),
+            ("read_counters", "C"),
+        )
+        for attr, area in area_reads:
+            spec = getattr(self.args, attr, None)
+            if not spec:
+                continue
+            try:
+                start, size = self._parse_range(str(spec))
+                data = self.scanner.read_area(area, start, size)
+            except ValueError as exc:
+                self.logger.fail(str(exc))
+                self.results["success"] = False
+                return
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ {area} area read failed: {exc}")
+                self.results["success"] = False
+                return
+            self.results["data"]["s7plus"] = {
+                "area_read": {"area": area, "start": start, "size": size, "data": data.hex()}
+            }
+            self.logger.display(f"S7+ {area}[{start}:{start + size}] = {len(data)} bytes")
+            return
+
+        area_writes = (
+            ("write_markers", "M"),
+            ("write_outputs", "Q"),
+            ("write_inputs", "I"),
+            ("write_timers", "T"),
+            ("write_counters", "C"),
+        )
+        for attr, area in area_writes:
+            spec = getattr(self.args, attr, None)
+            if not spec:
+                continue
+            if not self._require_confirm(attr):
+                return
+            try:
+                start, payload = self._s7plus_parse_area_write_spec(str(spec))
+                self.scanner.write_area(area, start, payload)
+            except ValueError as exc:
+                self.logger.fail(str(exc))
+                self.results["success"] = False
+                return
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ {area} area write failed: {exc}")
+                self.results["success"] = False
+                return
+            self.results["data"]["s7plus"] = {
+                "area_write": {"area": area, "start": start, "bytes": len(payload)}
+            }
+            self.logger.display(f"S7+ {area} wrote {len(payload)} bytes at {start}")
+            return
+
+        # Block upload: -U reads a DB, --upload-block TYPE:NUM any block type.
+        upload_spec = getattr(self.args, "upload_db", None)
+        if upload_spec is not None:
+            db_num = int(str(upload_spec), 0)
+            try:
+                data = self.scanner.upload_block("DB", db_num)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ DB{db_num} upload failed: {exc}")
+                self.results["success"] = False
+                return
+            output_file = getattr(self.args, "output_file", None)
+            if output_file:
+                if not self._s7plus_write_file(output_file, data):
+                    return
+            self.results["data"]["s7plus"] = {
+                "upload": {"type": "DB", "number": db_num, "bytes": len(data)}
+            }
+            self.logger.display(f"S7+ uploaded DB{db_num}: {len(data)} bytes")
+            return
+
+        upload_block_spec = getattr(self.args, "upload_block", None)
+        if upload_block_spec:
+            block_type, block_num = self._s7plus_parse_block_spec(
+                str(upload_block_spec), "TYPE:NUM (e.g., FB:1)"
+            )
+            if block_type is None:
+                return
+            try:
+                data = self.scanner.upload_block(block_type, block_num)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ {block_type}{block_num} upload failed: {exc}")
+                self.results["success"] = False
+                return
+            output_file = getattr(self.args, "output_file", None)
+            if output_file:
+                if not self._s7plus_write_file(output_file, data):
+                    return
+            self.results["data"]["s7plus"] = {
+                "upload": {"type": block_type, "number": block_num, "bytes": len(data)}
+            }
+            self.logger.display(f"S7+ uploaded {block_type}{block_num}: {len(data)} bytes")
+            return
+
+        if getattr(self.args, "null_password", False):
+            # S7+ null-password probe: a session that opens without a password
+            # and reports its protection level is the finding.
+            try:
+                level = self.scanner.get_protection_level()
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ protection level read failed: {exc}")
+                self.results["success"] = False
+                return
+            self.results["data"]["s7plus"] = {"null_password": {"protection_level": level}}
+            if level is None:
+                self.logger.display("S7+ protection level not reported")
+            else:
+                self.logger.security_finding(
+                    "PLC accessible without password",
+                    f"S7CommPlus session established with no password; protection level {level}",
+                    category="ACCESS_CONTROL",
+                )
+            return
+
     def _s7plus_parse_write_spec(self, spec: str):
         """--write-db spec: DB:START:HEXDATA or DB:START:STR:... (classic parity)."""
         parts = spec.split(":", 3)
@@ -591,6 +760,61 @@ class s7(NetworkConnection):
             except ValueError:
                 raise ValueError(f"Invalid hex data: {parts[2]!r}") from None
         return db_num, start, payload
+
+    def _s7plus_parse_area_write_spec(self, spec: str):
+        """--write-{markers,outputs,inputs,...} spec: START:HEXDATA."""
+        parts = spec.split(":", 1)
+        if len(parts) != 2:
+            raise ValueError("Invalid format. Use START:HEXDATA (e.g., 0:FF00)")
+        try:
+            payload = bytes.fromhex(parts[1])
+        except ValueError:
+            raise ValueError(f"Invalid hex data: {parts[1]!r}") from None
+        return int(parts[0], 0), payload
+
+    def _s7plus_parse_block_spec(self, spec: str, usage: str):
+        """TYPE:NUM block spec; returns (type, num) or (None, None) after
+        failing the scan with the usage message."""
+        parts = spec.split(":")
+        if len(parts) != 2:
+            self.logger.fail(f"Invalid format. Use {usage}")
+            self.results["success"] = False
+            return None, None
+        block_type = parts[0].upper()
+        if block_type not in ("OB", "FB", "FC", "DB", "SFB", "SFC", "SDB"):
+            self.logger.fail(f"Unknown block type: {block_type} (OB/FB/FC/DB/SFB/SFC/SDB)")
+            self.results["success"] = False
+            return None, None
+        try:
+            return block_type, int(parts[1], 0)
+        except ValueError:
+            self.logger.fail(f"Invalid block number: {parts[1]!r}")
+            self.results["success"] = False
+            return None, None
+
+    def _s7plus_write_file(self, output_file: str, data: bytes) -> bool:
+        """Write uploaded bytes; fails the scan on error.
+
+        Path policy mirrors the classic upload_db (block_operations.py):
+        resolve() anchors relative paths, safe_file_path blocks traversal.
+        """
+        from pathlib import Path
+
+        from oida.utils.common_types import safe_file_path
+
+        try:
+            path = safe_file_path(str(Path(output_file).resolve()))
+            Path(path).write_bytes(data)
+        except ValueError as exc:
+            self.logger.fail(f"Unsafe file path: {exc}")
+            self.results["success"] = False
+            return False
+        except OSError as exc:
+            self.logger.fail(f"Cannot write {output_file}: {exc}")
+            self.results["success"] = False
+            return False
+        self.logger.display(f"S7+ wrote {len(data)} bytes to {output_file}")
+        return True
 
     def _execute_complex_action(self):
         """Execute complex actions that need parameter parsing or special handling"""
