@@ -115,6 +115,41 @@ need_mocks() {
     # name), so `services.py status` here can miss it and then collide trying to
     # start a second stack on the same network pool.
     if docker ps --format '{{.Names}}' 2>/dev/null | grep -qE 'mock-server|hipserver|conpot'; then
+        # Up is not enough: a locally-built :latest can shadow the published
+        # image (a stale checkout's `docker build`, an `up --build`), and
+        # compose never re-pulls while the container is running. The lane would
+        # then assert yesterday's mock behavior - observed as 2 snap7 reds
+        # against a python-snap7 2.0.2 image built hours after the tree pinned
+        # 3.2.0. `stale --local` compares local images to the registry; on
+        # LOCAL-STALE refresh via the same self-start path used when no mocks
+        # run (pull overwrites the shadowing tag, up -d recreates). Exit 2
+        # (registry unreadable / no docker login) only warns, so offline runs
+        # keep today's behavior.
+        local report rc
+        report="$(uv run python services.py stale --local --json 2>/dev/null)" && rc=0 || rc=$?
+        if [[ $rc -eq 0 && $report == *"LOCAL-STALE"* ]]; then
+            local stale_names
+            stale_names="$(printf '%s' "$report" | python3 -c \
+                'import json,sys; print(", ".join(i["image"] for i in json.load(sys.stdin)["images"] if i["status"] == "LOCAL-STALE"))')"
+            echo -e "${YELLOW}Running mocks use locally-stale image(s): ${stale_names}${NC}"
+            echo -e "${YELLOW}Refreshing from the registry...${NC}"
+            if ! uv run python services.py up core; then
+                # The refresh's own goal is the image state, not stack health:
+                # `up core` also waits on every healthcheck, and an unrelated
+                # service that can't go healthy on this host (e.g. an L2 mock
+                # pinned to an interface this machine doesn't have) would mask
+                # a successful pull. Judge success by re-reading the condition.
+                if [[ "$(uv run python services.py stale --local --json 2>/dev/null \
+                        | grep -c LOCAL-STALE)" -eq 0 ]]; then
+                    echo -e "${YELLOW}Refresh reported a health timeout, but images are current - continuing.${NC}"
+                else
+                    echo -e "${RED}Could not refresh stale mocks; skipping mock-backed lanes.${NC}"
+                    return 1
+                fi
+            fi
+        elif [[ $rc -ne 0 ]]; then
+            echo -e "${YELLOW}Could not verify local mock freshness (registry unreadable?) - using running mocks.${NC}"
+        fi
         echo -e "${GREEN}Mocks already running - using them.${NC}"; return 0
     fi
     echo -e "${YELLOW}No mocks detected - starting core group...${NC}"

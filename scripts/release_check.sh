@@ -304,7 +304,13 @@ elif $FULL; then
         echo -e "${RED}Raw-socket privilege detected - see need_unprivileged in run-all-tests.sh${RESET}"
         record "Integration tests" "fail"
         INTEG_STATUS=fail
-    elif need_mocks; then
+    elif ! need_mocks; then
+        # Covers both refusal modes: mocks absent AND could not start (classic),
+        # plus the LOCAL-STALE refresh path that failed mid-refresh.
+        echo -e "${RED}Mock services unavailable or locally stale beyond refresh${RESET}"
+        record "Integration tests" "fail"
+        INTEG_STATUS=fail
+    else
         # Two passes. Pass 1 uses the lane runner's parallelism (core-clamped
         # workers, not a hardcoded 8 - a fixed 8 oversubscribes small boxes and
         # manufactures the timing flakes this two-pass protocol exists to
@@ -357,10 +363,6 @@ elif $FULL; then
                 rm -f "$RERUN_LOG"
             fi
         fi
-    else
-        echo -e "${RED}Mock services unavailable - could not verify mocks or start them${RESET}"
-        record "Integration tests" "fail"
-        INTEG_STATUS=fail
     fi
 else
     echo -e "${YELLOW}Skipped (use --full to include)${RESET}"
