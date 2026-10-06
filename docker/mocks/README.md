@@ -14,6 +14,11 @@ The container includes mock servers for the following network-based ICS protocol
 | **Beckhoff ADS** | 48898 | Mock TwinCAT PLC | Automation protocol with PLC variables |
 | **MMS/IEC 61850** | 102 | Mock Substation | Power system communication protocol |
 | **EtherNet/IP** | 44818 | Mock Industrial Device | Industrial Ethernet protocol |
+| **MTConnect** | 5001 | Mock Agent | CNC data tap: probe/current/sample/assets, no auth by spec |
+| **IO-Link** | 8085/8086 | Mock Master | Port/device inventory over HTTP/JSON; iotcore (POST) dialect on 8085, rest (GET) dialect on 8086, no auth |
+| **Omron FINS** | 9610 | Mock PLC | UDP+TCP on one port: CPU model/status (0501/0601), memory reads (0101), no auth |
+| **Mitsubishi MC** | 5010 | Mock PLC | MELSEC 3E binary frames: CPU type (Q06UDVCPU), D/M device reads, confirm-gated remote ops recorded in a ledger, no auth |
+| **SECS/GEM** | 5510 | Mock Equipment | Real secsgem equipment (HSMS PASSIVE): S1F1 identity, SV/EC/alarm survey (SVID 7001/ECID 8001/ALID 9001), confirm-gated S2F41 remote commands recorded in a ledger, S7F19 deliberately unsupported, no auth |
 
 ## Features
 

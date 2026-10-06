@@ -118,61 +118,112 @@ class MQTTClient:
 
 
 class SparkplugEncoder:
-    """Simple Sparkplug B payload encoder (JSON-based for testing)"""
+    """Sparkplug B payload encoder - REAL Tahu protobuf wire format.
+
+    Hand-rolled writer for the Payload/Metric subset the mock publishes
+    (see sparkplug_b.proto): varint fields, length-delimited strings and
+    submessages, fixed32/64 floats. Signed ints travel two's-complement
+    in the unsigned protobuf fields, per the spec.
+    """
 
     @staticmethod
-    def encode_birth(node: SparkplugEdgeNode, device: SparkplugDevice = None) -> bytes:
-        """Encode birth certificate as JSON (simplified for testing)"""
-        payload = {
-            "timestamp": int(time.time() * 1000),
-            "seq": node.seq if device is None else device.seq,
-        }
+    def _varint(value: int) -> bytes:
+        out = bytearray()
+        while True:
+            byte = value & 0x7F
+            value >>= 7
+            if value:
+                byte |= 0x80
+            out.append(byte)
+            if not value:
+                return bytes(out)
 
+    @classmethod
+    def _tag(cls, field: int, wire: int) -> bytes:
+        return cls._varint((field << 3) | wire)
+
+    @classmethod
+    def _varint_field(cls, field: int, value: int) -> bytes:
+        return cls._tag(field, 0) + cls._varint(value)
+
+    @classmethod
+    def _ldelim(cls, field: int, data: bytes) -> bytes:
+        return cls._tag(field, 2) + cls._varint(len(data)) + data
+
+    # Signed DataType -> bit width (two's-complement masking).
+    _SIGNED_BITS = {1: 8, 2: 16, 3: 32, 4: 64}
+
+    @classmethod
+    def _metric_bytes(cls, m: SparkplugMetric) -> bytes:
+        out = bytearray()
+        if m.name:
+            out += cls._ldelim(1, m.name.encode())
+        if m.alias:
+            out += cls._varint_field(2, m.alias)
+        if m.timestamp:
+            out += cls._varint_field(3, m.timestamp)
+        if m.datatype:
+            out += cls._varint_field(4, m.datatype)
+
+        dt = int(m.datatype)
+        value = m.value
+        if value is not None:
+            if dt == 11:  # Boolean
+                out += cls._varint_field(14, int(bool(value)))
+            elif dt in cls._SIGNED_BITS:
+                bits = cls._SIGNED_BITS[dt]
+                masked = int(value) & ((1 << bits) - 1)
+                if bits == 64:
+                    out += cls._varint_field(11, masked)  # long_value
+                else:
+                    out += cls._varint_field(10, masked)  # int_value
+            elif dt in (5, 6, 7, 8, 13):  # unsigned ints + DateTime
+                out += cls._varint_field(10 if dt != 8 else 11, int(value))
+            elif dt == 9:  # Float
+                out += cls._tag(12, 5) + struct.pack("<f", float(value))
+            elif dt == 10:  # Double
+                out += cls._tag(13, 1) + struct.pack("<d", float(value))
+            elif dt in (12, 14):  # String / Text
+                out += cls._ldelim(15, str(value).encode())
+            elif dt == 17:  # Bytes
+                out += cls._ldelim(16, bytes(value))
+        return bytes(out)
+
+    @classmethod
+    def _payload(
+        cls,
+        metrics: List[SparkplugMetric],
+        seq: Optional[int] = None,
+        bdseq: Optional[int] = None,
+    ) -> bytes:
+        out = bytearray()
+        out += cls._varint_field(1, int(time.time() * 1000))
+        for m in metrics:
+            out += cls._ldelim(2, cls._metric_bytes(m))
+        if seq is not None:
+            out += cls._varint_field(3, seq)
+        if bdseq is not None:
+            # bdSeq rides as a UInt64 metric named "bdSeq" per the spec.
+            out += cls._ldelim(2, cls._metric_bytes(SparkplugMetric("bdSeq", 0, 7, bdseq)))
+        return bytes(out)
+
+    @classmethod
+    def encode_birth(cls, node: SparkplugEdgeNode, device: SparkplugDevice = None) -> bytes:
+        """Encode NBIRTH/DBIRTH protobuf payload"""
         metrics = device.metrics if device else node.metrics
-        payload["metrics"] = [
-            {
-                "name": m.name,
-                "alias": m.alias,
-                "timestamp": m.timestamp,
-                "datatype": m.datatype,
-                "value": m.value,
-            }
-            for m in metrics
-        ]
+        seq = device.seq if device else node.seq
+        bdseq = None if device else node.bdseq
+        return cls._payload(metrics, seq=seq, bdseq=bdseq)
 
-        if device is None:
-            payload["bdSeq"] = node.bdseq
+    @classmethod
+    def encode_data(cls, metrics: List[SparkplugMetric], seq: int) -> bytes:
+        """Encode NDATA/DDATA protobuf payload"""
+        return cls._payload(metrics, seq=seq)
 
-        return json.dumps(payload).encode()
-
-    @staticmethod
-    def encode_data(metrics: List[SparkplugMetric], seq: int) -> bytes:
-        """Encode data payload as JSON"""
-        payload = {
-            "timestamp": int(time.time() * 1000),
-            "seq": seq,
-            "metrics": [
-                {
-                    "name": m.name,
-                    "alias": m.alias,
-                    "timestamp": m.timestamp,
-                    "datatype": m.datatype,
-                    "value": m.value,
-                }
-                for m in metrics
-            ],
-        }
-        return json.dumps(payload).encode()
-
-    @staticmethod
-    def encode_death(bdseq: int = 0) -> bytes:
-        """Encode death certificate"""
-        return json.dumps(
-            {
-                "timestamp": int(time.time() * 1000),
-                "bdSeq": bdseq,
-            }
-        ).encode()
+    @classmethod
+    def encode_death(cls, bdseq: int = 0) -> bytes:
+        """Encode NDEATH protobuf payload"""
+        return cls._payload([], bdseq=bdseq)
 
 
 class MQTTBrokerSparkplug:

@@ -1,0 +1,9 @@
+FROM python:3.12-slim
+
+COPY mock/fins_plc.py /app/fins_plc.py
+
+# Health: the UDP responder answers a 0601 status read with a valid frame.
+HEALTHCHECK --interval=5s --timeout=3s --retries=12 --start-period=3s \
+  CMD python3 -c "import socket,struct,sys; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.settimeout(2); frame=bytes((0x80,0,2,0,int(sys.argv[1]),0,0,1,0,1))+b'\x06\x01'; s.sendto(frame,('127.0.0.1',9600)); r,_=s.recvfrom(1024); sys.exit(0 if len(r)>=14 and r[12:14]==b'\x00\x00' else 1)" 1
+
+CMD ["python3", "/app/fins_plc.py"]

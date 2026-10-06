@@ -1,0 +1,12 @@
+FROM python:3.12-slim
+
+RUN pip install --no-cache-dir secsgem==0.3.0
+
+COPY mock/secs_equipment.py /app/secs_equipment.py
+
+# Liveness only: a TCP connect would consume secsgem's one-shot HSMS
+# acceptor (see secs_equipment.py) and steal the session from a scan.
+HEALTHCHECK --interval=5s --timeout=3s --retries=12 --start-period=3s \
+  CMD python3 -c "import os; os.kill(1, 0)" || exit 1
+
+CMD ["python3", "/app/secs_equipment.py"]

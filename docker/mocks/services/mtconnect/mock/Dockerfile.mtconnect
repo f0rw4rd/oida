@@ -1,0 +1,17 @@
+# MTConnect Mock Agent for OIDA Testing
+FROM python:3.11-slim
+
+LABEL maintainer="OIDA Security Testing Framework"
+LABEL description="Mock MTConnect agent (probe/current/sample/assets) for security testing"
+
+WORKDIR /app
+
+# Stdlib only - no pip installs
+COPY mtconnect_agent.py /app/
+
+EXPOSE 5000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:5000/probe', timeout=2)" || exit 1
+
+CMD ["python3", "/app/mtconnect_agent.py"]
