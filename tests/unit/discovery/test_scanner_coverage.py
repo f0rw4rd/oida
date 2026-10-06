@@ -1084,6 +1084,41 @@ class TestDiscoveryNxcClass:
         assert not fake_scanner.discover.called
         assert d._scan_error == "failed to initialize interface eth0"
 
+    def test_proto_flow_reclassifies_bad_interface_as_configuration_error(self):
+        """Bad --interface/target must surface as ConfigurationError, not a
+        bare ValueError: connection.run()'s crash reporter writes reports to
+        ~/.oida only for non-operational exceptions, and ValueError is
+        reportable while ConfigurationError is not (bacnet precedent,
+        6c0053d)."""
+        from oida.protocols.discovery.scanner import discovery
+        from oida.utils.crash_report import is_reportable_exception
+        from oida.utils.exceptions import ConfigurationError
+
+        d = discovery.__new__(discovery)
+        d.interface = "eth0"
+        d.logger = MagicMock()
+        d.args = self._make_args()
+        d._scan_results = None
+
+        with (
+            patch.object(
+                discovery, "_convert_args_to_dict", return_value={"interface": "no_such_iface0"}
+            ),
+            patch(
+                "oida.protocols.discovery.scanner.DiscoveryScanner",
+                side_effect=ValueError("Interface 'no_such_iface0' not found"),
+            ),
+            pytest.raises(ConfigurationError, match="not found") as excinfo,
+        ):
+            d.proto_flow()
+
+        # The chained original stays a ValueError (library contract intact),
+        # but the surfaced exception must be operational so no crash report
+        # is written.
+        assert isinstance(excinfo.value.__cause__, ValueError)
+        assert not is_reportable_exception(excinfo.value)
+        assert "Available interfaces:" in str(excinfo.value)
+
     def test_get_results_success(self):
         from oida.protocols.discovery.scanner import discovery
 

@@ -20,6 +20,7 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 
 from oida.connection import SerialConnection
+from oida.utils.exceptions import ConfigurationError
 from oida.utils.result_types import ScanResult
 from oida.utils.base_scanner import SerialScanner
 from oida.utils.export_utils import export_data
@@ -2598,7 +2599,17 @@ class discovery(SerialConnection):
     def proto_flow(self):
         """Main discovery workflow"""
         args_dict = self._convert_args_to_dict()
-        self.scanner = DiscoveryScanner(args_dict)
+        try:
+            self.scanner = DiscoveryScanner(args_dict)
+        except ValueError as e:
+            # Bad --interface/target is operator error, not a bug: reclassify
+            # so connection.run()'s crash reporter treats it as operational
+            # (same pattern as bacnet/cli_runner.py) instead of writing a
+            # crash report to ~/.oida. The ValueError from the constructor is
+            # a pinned library contract (test_scanner.py), so convert here.
+            available = ", ".join(_netifaces.interfaces()[:8])
+            hint = f" Available interfaces: {available}" if available else ""
+            raise ConfigurationError(f"{e}.{hint}", protocol="discovery") from e
 
         # Validate interface - exit early if not found
         if not self.create_conn_obj():
