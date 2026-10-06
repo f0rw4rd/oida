@@ -94,6 +94,17 @@ class IOLinkScanner(BaseScanner):
                 if self.flavor == "iotcore":
                     raise
                 value = None
+            except _requests_errors():
+                # A server that is not an IoT Core endpoint answers POST /
+                # with a 200 HTML page (SPA catch-all), a redirect, or a 5xx
+                # - none of which say "wrong dialect" by status alone, but
+                # all of which fail JSON envelope parsing. In auto mode that
+                # is a dialect miss, not a dead master: fall through to the
+                # REST dialect before giving up. A pinned iotcore flavor
+                # keeps the error (the operator chose it).
+                if self.flavor == "iotcore":
+                    raise
+                value = None
             else:
                 if self.flavor == "auto" and adr != _PROBE_PATH:
                     # First iotcore answer wins: pin auto for the session.
@@ -151,8 +162,10 @@ class IOLinkScanner(BaseScanner):
         """Port inventory + per-port device identity + one pdin sample."""
         raw_count = self._read(_PROBE_PATH)
         try:
-            port_count = min(int(raw_count), MAX_PORTS)
-        except (TypeError, ValueError):
+            # Clamp both ends: a hostile count of 0, -3, or 10**9 must not
+            # produce an empty walk, a negative export field, or an OverflowError.
+            port_count = min(max(int(raw_count), 0), MAX_PORTS)
+        except (TypeError, ValueError, OverflowError):
             raise ValueError(
                 f"IO-Link master at {self.base_url} returned a non-numeric port count: {raw_count!r}"
             ) from None
@@ -160,7 +173,9 @@ class IOLinkScanner(BaseScanner):
         for n in range(1, port_count + 1):
             ports.append(self._port(n))
         return {
-            "flavor": "iotcore" if self.flavor == "iotcore" else "rest",
+            # "auto" only resolves once an iotcore envelope answered; a master
+            # with zero ports makes no further reads, so report it honestly.
+            "flavor": self.flavor if self.flavor != "auto" else "rest",
             "port_count": port_count,
             "ports": ports,
             "connected": sum(1 for p in ports if p["connected"]),
@@ -169,11 +184,10 @@ class IOLinkScanner(BaseScanner):
     def _port(self, n: int) -> Dict[str, Any]:
         base = f"/iolinkmaster/port[{n}]"
         status = self._read(f"{base}/status")
+        connected = _is_connected(status)
         info: Dict[str, Any] = {
             "port": n,
-            # status 0x00 = communication up; anything truthy means
-            # SOMETHING is attached (device or fault).
-            "connected": bool(status),
+            "connected": connected,
             "status": status,
         }
         if not info["connected"]:
@@ -206,4 +220,27 @@ _PROBE_PATH = "/iolinkmaster/port/count"
 
 
 class _DialectMismatch(Exception):
-    """Server answered in a shape this dialect never produces."""
+    """The peer answered in a way only the OTHER dialect would."""
+
+
+def _is_connected(status: Any) -> bool:
+    """Port attached <=> status nonzero. Some dialects answer JSON strings
+    ("0"/"5"); a bare truthiness check reads the string "0" as connected."""
+    if isinstance(status, str):
+        try:
+            return bool(int(status.strip(), 0))
+        except ValueError:
+            return bool(status.strip())
+    return bool(status)
+
+
+def _requests_errors() -> tuple:
+    """(JSONDecodeError-subset, HTTPError) tuple for except-clauses.
+
+    json.JSONDecodeError subclasses ValueError, so catching ValueError
+    covers non-JSON bodies; requests' raise_for_status HTTPError covers
+    5xx/redirect-to-error answers. Imported lazily: requests is optional.
+    """
+    import requests as _requests
+
+    return (ValueError, _requests.exceptions.HTTPError)

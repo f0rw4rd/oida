@@ -75,6 +75,56 @@ class TestDialect:
         assert doc["flavor"] == "rest"
         assert doc["connected"] == 2
 
+    def test_auto_falls_through_on_html_200(self):
+        # A rest-style master behind a catch-all web app answers POST / with
+        # 200 + HTML: not a 404/405, but json parsing fails. auto must treat
+        # that as a dialect miss and try GET, not abort (review finding).
+        import json
+
+        rest = _master_answers()
+        s = IOLinkScanner({"rhost": "127.0.0.1"})
+        s.configure("127.0.0.1", 80, 5, "auto")
+
+        def html_200(adr, cid=1):
+            raise json.JSONDecodeError("Expecting value", "<html>...", 0)
+
+        s._post_iotcore = html_200  # type: ignore[method-assign]
+        s._get_rest = lambda adr: rest.get(adr)  # type: ignore[method-assign]
+        doc = s.probe()
+        assert doc["flavor"] == "rest"
+        assert doc["connected"] == 2
+
+    def test_auto_falls_through_on_http_error(self):
+        # 5xx on POST is equally "not an IoT Core endpoint here".
+        rest = _master_answers()
+        s = IOLinkScanner({"rhost": "127.0.0.1"})
+        s.configure("127.0.0.1", 80, 5, "auto")
+
+        def server_error(adr, cid=1):
+            import requests
+
+            raise requests.exceptions.HTTPError("500 Server Error")
+
+        s._post_iotcore = server_error  # type: ignore[method-assign]
+        s._get_rest = lambda adr: rest.get(adr)  # type: ignore[method-assign]
+        doc = s.probe()
+        assert doc["flavor"] == "rest"
+
+    def test_iotcore_pinned_keeps_parse_error(self):
+        # The fallthrough is an auto-mode courtesy; a pinned iotcore flavor
+        # must surface the parse error, not silently switch dialects.
+        s = IOLinkScanner({"rhost": "127.0.0.1"})
+        s.configure("127.0.0.1", 80, 5, "iotcore")
+
+        def html_200(adr, cid=1):
+            import json
+
+            raise json.JSONDecodeError("Expecting value", "<html>...", 0)
+
+        s._post_iotcore = html_200  # type: ignore[method-assign]
+        with pytest.raises(ValueError):
+            s.probe()
+
     def test_auto_pins_iotcore_after_first_answer(self):
         s, a, rest = _scanner("auto", answers=_master_answers(), rest_answers={})
         doc = s.probe()

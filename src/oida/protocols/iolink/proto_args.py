@@ -71,8 +71,8 @@ Examples:
     discovery_group.add_argument(
         "--device-detail",
         action="store_true",
-        help="Per connected port, also read device parameter data "
-        "(beyond identity + one pdin sample)",
+        help="Show the full per-port table including unconnected ports "
+        "(identity + pdin are always read for every connected port)",
     )
 
     # Standard dangerous options (--confirm only; the master interface has no

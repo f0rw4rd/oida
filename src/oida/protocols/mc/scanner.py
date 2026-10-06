@@ -75,7 +75,10 @@ class MCScanner(BaseScanner):
         if self._client is None:
             client = _pymc.Type3E(plctype=self.plctype)
             client.setaccessopt(commtype="binary")
-            client.soc_timeout = int(self.timeout * 1000)
+            # pymcprotocol's soc_timeout is in SECONDS (settimeout() takes
+            # it directly), not milliseconds - a 1000x multiplier turned a
+            # --timeout 5 scan into a 5000 s hang.
+            client.soc_timeout = float(self.timeout)
             try:
                 client.connect(self.host, self.port)
             except Exception as e:

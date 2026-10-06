@@ -45,16 +45,6 @@ class mc(NetworkConnection):
         self._mc_response_seen: bool = False
         super().__init__(args, db, host)
 
-    proto_ops = (
-        "remote_run",
-        "remote_stop",
-        "remote_pause",
-        "remote_reset",
-        "latchclear",
-        "lock",
-        "unlock",
-    )
-
     def proto_flow(self):
         args = self.args
         port = int(getattr(args, "port", None) or self.default_port)
@@ -215,6 +205,12 @@ class mc(NetworkConnection):
             except McError as e:
                 entry["error"] = str(e)
                 self.logger.fail(f"remote_{name} failed: {e}")
+            except ValueError as e:
+                # pymcprotocol validates args client-side (clear-mode range,
+                # password length) and raises bare ValueError; record it per
+                # operation instead of letting it abort the finished scan.
+                entry["error"] = str(e)
+                self.logger.fail(f"remote_{name} rejected: {e}")
             results.append(entry)
         self.results["data"]["remote_ops"] = results
         return True
@@ -228,7 +224,9 @@ class mc(NetworkConnection):
             if "error" in r:
                 continue
             words = r.get("words") or []
-            self.logger.display(f"  {r['device']} words:   {' '.join(f'{w:04X}' for w in words)}")
+            self.logger.display(
+                f"  {r['device']} words:   {' '.join(f'{w & 0xFFFF:04X}' for w in words)}"
+            )
         for r in self.results["data"].get("bit_reads", []):
             if "error" in r:
                 continue
