@@ -511,7 +511,7 @@ class FuzzMixin:
                 if i == iterations - 1 and arg_count > 0:
                     # Too few args
                     fuzz_args = fuzz_args[:-1] if fuzz_args else []
-                elif i == iterations - 2:
+                elif i == iterations - 2 and arg_count > 0:
                     # Too many args
                     fuzz_args.append(self._generate_fuzz_value(12, i))
 
