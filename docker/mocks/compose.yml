@@ -3439,6 +3439,24 @@ services:
       oida.description: "Omron FINS PLC (CJ2M-CPU31), UDP+TCP on one port, no auth"
       oida.ports: "9610"
 
+  mc-plc:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-mc:latest
+    container_name: mc-plc
+    hostname: mc-plc
+    ports:
+      - "5010:5007"     # MC protocol (3E binary frame)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - MC_PORT=5007
+    restart: unless-stopped
+    networks:
+      - ics-network
+    labels:
+      oida.group: "mc"
+      oida.description: "Mitsubishi MELSEC MC PLC (Q06UDVCPU), 3E frame, no auth"
+      oida.ports: "5010"
+
 networks:
   ics-network:
     # No subnet/ipam pin: Docker picks a free subnet from its default address

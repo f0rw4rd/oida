@@ -95,6 +95,7 @@ hl7 = ["hl7apy==1.3.5"]
 iec104 = ["c104==2.2.1"]
 knx = ["xknx==3.20.0", "xknxproject==3.10.0"]
 mms = ["pyiec61850-ng==1.6.1.10"]
+mc = ["pymcprotocol==0.3.0"]
 modbus = ["pymodbus==3.15.0", "PyYAML==6.0.3"]
 mtconnect = ["requests==2.34.2"]
 iolink = ["requests==2.34.2"]
@@ -118,7 +119,7 @@ serial = ["pyserial==3.5"]
 fuzz = ["boofuzz==0.4.2", "sqlalchemy==2.0.54", "pyasn1==0.6.4", "crc==7.1.0", "h2==4.4.1", "scapy==2.7.0", "brotli==1.2.0", "cryptography>=43.0.0"]
 all = [
     "oida-ics[ads,astm,bacnet,bacnetsc,can,coap,dicom,discovery,dnp3,ethercat]",
-    "oida-ics[ethernetip,fhir,goose,hart,hl7,iec104,iolink,knx,mms,mtconnect]",
+    "oida-ics[ethernetip,fhir,goose,hart,hl7,iec104,iolink,knx,mc,mms,mtconnect]",
     "oida-ics[modbus,mqtt,ocpp,opcua,pcap,profinet,snap7,snmp,tase2,serial,fuzz]",
     # `dtls` is deliberately NOT here: `all` is a public PyPI surface
     # (`pip install oida-ics[all]`) and DTLSSocket is sdist-only, compiles
@@ -359,6 +360,7 @@ markers = [
     "mtconnect: MTConnect protocol tests",
     "iolink: IO-Link protocol tests",
     "fins: Omron FINS protocol tests",
+    "mc: Mitsubishi MC/MELSEC protocol tests",
     "containers: marks tests requiring specific Docker containers",
     "binary: PyInstaller binary smoke tests (requires dist/oida)",
     "integration_fuzzers: integration tests for fuzz protocol definitions",

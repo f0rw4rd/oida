@@ -1899,6 +1899,7 @@ all = [
     { name = "pycomm3" },
     { name = "pydicom" },
     { name = "pyiec61850-ng" },
+    { name = "pymcprotocol" },
     { name = "pymodbus" },
     { name = "pynetdicom" },
     { name = "pyserial" },
@@ -2017,6 +2018,9 @@ knx = [
     { name = "xknx" },
     { name = "xknxproject" },
 ]
+mc = [
+    { name = "pymcprotocol" },
+]
 mms = [
     { name = "pyiec61850-ng" },
 ]
@@ -2093,7 +2097,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.19.1" },
     { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=4.0.1,<5" },
     { name = "oida-ics", extras = ["ads", "astm", "bacnet", "bacnetsc", "can", "coap", "dicom", "discovery", "dnp3", "ethercat"], marker = "extra == 'all'" },
-    { name = "oida-ics", extras = ["ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "iolink", "knx", "mms", "mtconnect"], marker = "extra == 'all'" },
+    { name = "oida-ics", extras = ["ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "iolink", "knx", "mc", "mms", "mtconnect"], marker = "extra == 'all'" },
     { name = "oida-ics", extras = ["fuzz", "modbus", "mqtt", "ocpp", "opcua", "pcap", "profinet", "serial", "snap7", "snmp", "tase2"], marker = "extra == 'all'" },
     { name = "oida-pyshark", marker = "extra == 'pcap'", specifier = "==0.6.1.post1" },
     { name = "paho-mqtt", marker = "extra == 'mqtt'", specifier = "==2.1.0" },
@@ -2108,6 +2112,7 @@ requires-dist = [
     { name = "pyiec61850-ng", marker = "extra == 'goose'", specifier = "==1.6.1.10" },
     { name = "pyiec61850-ng", marker = "extra == 'mms'", specifier = "==1.6.1.10" },
     { name = "pyiec61850-ng", marker = "extra == 'tase2'", specifier = "==1.6.1.10" },
+    { name = "pymcprotocol", marker = "extra == 'mc'", specifier = "==0.3.0" },
     { name = "pymodbus", marker = "extra == 'modbus'", specifier = "==3.15.0" },
     { name = "pynetdicom", marker = "extra == 'dicom'", specifier = "==3.0.4" },
     { name = "pyserial", specifier = "==3.5" },
@@ -2146,7 +2151,7 @@ requires-dist = [
     { name = "yadnp3", marker = "extra == 'dnp3'", specifier = "==3.2.1.2" },
     { name = "zeroconf", marker = "extra == 'discovery'", specifier = "==0.151.3" },
 ]
-provides-extras = ["ads", "bacnet", "bacnetsc", "can", "coap", "dtls", "dicom", "discovery", "dnp3", "ethercat", "ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "knx", "mms", "modbus", "mtconnect", "iolink", "fins", "mqtt", "opcua", "pcap", "profinet", "snap7", "snmp", "tase2", "astm", "ocpp", "serial", "fuzz", "all", "dev", "docs"]
+provides-extras = ["ads", "bacnet", "bacnetsc", "can", "coap", "dtls", "dicom", "discovery", "dnp3", "ethercat", "ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "knx", "mms", "mc", "modbus", "mtconnect", "iolink", "fins", "mqtt", "opcua", "pcap", "profinet", "snap7", "snmp", "tase2", "astm", "ocpp", "serial", "fuzz", "all", "dev", "docs"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pyinstaller", specifier = ">=6.22.3" }]
@@ -2462,6 +2467,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/26/60/d881fa1ba8c160c18d8e6f782bb16ec4640c08bc08fc50f704c368ad4f9e/pyinstaller_hooks_contrib-2026.7.tar.gz", hash = "sha256:5fbcaacb22c4f4aac869a127dce283f67a4b4cfcc37d496f2446603e6d68aefa", size = 175992, upload-time = "2026-08-24T21:26:58.713Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0a/67/350377af7b50416344ab8792756d414eef7629c618a73e9a0b13bb1552d9/pyinstaller_hooks_contrib-2026.7-py3-none-any.whl", hash = "sha256:24257a04c7a5a7a034cf28e39dcee20fbeeb9f043076729480f2e1b69904408a", size = 459445, upload-time = "2026-08-24T21:26:57.274Z" },
+]
+
+[[package]]
+name = "pymcprotocol"
+version = "0.3.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f1/be/7b57c17f31010e8a787224c03c7ee982d85cd6820f67943078af7f0d5f86/pymcprotocol-0.3.0.tar.gz", hash = "sha256:4ecc47c1c1f0955b0eddaa137d29663dbd30892f57119c74bf711b317cfdc23a", size = 13687, upload-time = "2021-04-26T10:28:49.198Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/84/53/f22a4bc4e38555c8d8b4783d0a7fe4a0e9ddc6258910cf03f8e448f93593/pymcprotocol-0.3.0-py3-none-any.whl", hash = "sha256:614217d43fbf8d9e409c1928993cbb4339d17828c1002c1766ce900aaee12dd6", size = 13555, upload-time = "2021-04-26T10:28:47.504Z" },
 ]
 
 [[package]]
