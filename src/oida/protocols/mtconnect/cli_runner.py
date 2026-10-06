@@ -31,11 +31,29 @@ class mtconnect(NetworkConnection):
         args = self.args
         port = int(getattr(args, "port", None) or self.default_port)
         use_tls = bool(getattr(args, "tls", False))
+        timeout = float(getattr(args, "timeout", 10) or 10)
+        # fhir precedence: --tls-insecure wins, then --tls-ca bundle, else
+        # the system trust store (verification ON by default).
+        if getattr(args, "tls_insecure", False):
+            verify: Any = False
+        else:
+            tls_ca = getattr(args, "tls_ca", None)
+            if tls_ca:
+                import os
+
+                if not os.path.isfile(tls_ca):
+                    self.results["success"] = False
+                    self.results["error"] = f"--tls-ca: no such file: {tls_ca}"
+                    self.logger.fail(self.results["error"])
+                    return
+                verify = tls_ca
+            else:
+                verify = True
 
         self.logger.info(f"Connecting to {self.host}:{port} ({'HTTPS' if use_tls else 'HTTP'})")
 
         self.scanner = MTConnectScanner(self._convert_args_to_dict())
-        self.scanner.configure(self.ip, port, use_tls)
+        self.scanner.configure(self.ip, port, use_tls, timeout=timeout, verify=verify)
 
         # Baseline: /probe is the discovery document (also proves the agent).
         if not self.enum_host_info():
@@ -75,6 +93,11 @@ class mtconnect(NetworkConnection):
             # Transport-level (refused/timeout/unreachable): requests wraps
             # the raw errno, and classify_connection_failure reads it.
             self.record_connect_failure(classify_connection_failure(e), exc=e)
+            return False
+        except _requests.exceptions.Timeout as e:
+            # Accepted the connection, then stalled past --timeout: a dead
+            # or overloaded agent, not a wrong-protocol peer.
+            self.record_connect_failure("timeout", exc=e, detail="read timed out")
             return False
         except Exception as e:
             # Live server, wrong protocol: 404, oversized body, DTD guard,

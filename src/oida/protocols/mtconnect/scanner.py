@@ -80,9 +80,22 @@ class MTConnectScanner(BaseScanner):
 
     # ── HTTP plumbing ─────────────────────────────────────────────────────
 
-    def configure(self, host: str, port: int, use_tls: bool) -> None:
+    def configure(
+        self,
+        host: str,
+        port: int,
+        use_tls: bool,
+        timeout: float = 10,
+        verify: Any = True,
+    ) -> None:
         scheme = "https" if use_tls else "http"
         self.base_url = f"{scheme}://{host}:{port}"
+        self.timeout = float(timeout)
+        # Verification policy from the CLI layer (fhir precedence:
+        # --tls-insecure wins, then --tls-ca bundle, else system store).
+        # Never a global urllib3.disable_warnings - that would silence the
+        # warning for every OTHER scanner in the same process.
+        self.verify = verify
 
     def connect(self) -> Any:
         # HTTP request/response - "connect" is proven by the first fetch,
@@ -98,15 +111,11 @@ class MTConnectScanner(BaseScanner):
     def _http_get(self, path: str, query: str = "") -> ET.Element:
         """GET ``{base}/{path}`` streamed, size-capped, DTD-guarded, parsed."""
         import requests as _requests
-        import urllib3
 
-        # verify=False (shop-floor agents run self-signed certs); the
-        # per-request InsecureRequestWarning would spam every fetch.
-        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
         url = f"{self.base_url}/{path}"
         if query:
             url = f"{url}?{query}"
-        resp = _requests.get(url, timeout=self.timeout, stream=True, verify=False)
+        resp = _requests.get(url, timeout=self.timeout, stream=True, verify=self.verify)
         try:
             resp.raise_for_status()
             body = b""

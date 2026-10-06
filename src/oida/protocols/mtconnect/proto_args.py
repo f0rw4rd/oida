@@ -10,6 +10,7 @@ from oida.utils.proto_args_factory import (
     add_target_argument,
     add_network_options,
     add_dangerous_options,
+    add_tls_options,
 )
 
 
@@ -57,10 +58,12 @@ Examples:
         port_help="Agent port (default: 5000)",
         timeout_help="HTTP timeout in seconds (default: 10)",
     )
-    network.add_argument(
-        "--tls",
-        action="store_true",
-        help="Use HTTPS instead of HTTP (rare on shop-floor agents)",
+    # TLS group adds --tls + --tls-ca + --tls-insecure (no client certs:
+    # MTConnect agents have no client-auth surface).
+    add_tls_options(
+        mtconnect_parser,
+        include_cert=False,
+        include_insecure=True,
     )
 
     # ============================================================================
