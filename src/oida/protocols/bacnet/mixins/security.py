@@ -297,9 +297,14 @@ class SecurityMixin:
         password_file = getattr(self.args, "password_list", None)
         if password_file:
             try:
+                from oida.utils.login_scanner import format_wordlist_source
+
                 with open(password_file) as f:
                     passwords = [line.strip() for line in f if line.strip()]
-                self.logger.display(f"  Loaded {len(passwords)} passwords from {password_file}")
+                self.logger.display(
+                    f"  Loaded {len(passwords)} passwords from "
+                    f"{format_wordlist_source(password_file)}"
+                )
                 return passwords
             except Exception as e:
                 self.logger.warning(f"  Could not load password file: {e}")
@@ -598,7 +603,13 @@ class SecurityMixin:
         self.logger.display("\n[DeviceCommunicationControl Test]")
         self.logger.warning("  WARNING: This sends actual DCC requests!")
 
-        passwords = self._get_password_list()[:10]
+        all_passwords = self._get_password_list()
+        passwords = all_passwords[:10]
+        if passwords and len(passwords) < len(all_passwords):
+            self.logger.warning(
+                f"  Testing first {len(passwords)} of {len(all_passwords)} passwords "
+                "(--test-dcc caps at 10)"
+            )
 
         for password in passwords:
             try:
@@ -652,7 +663,13 @@ class SecurityMixin:
         self.logger.warning("  WARNING: This could reset/reboot the device!")
         self.logger.warning("  Using 'warmstart' which is least disruptive")
 
-        passwords = self._get_password_list()[:5]
+        all_passwords = self._get_password_list()
+        passwords = all_passwords[:5]
+        if passwords and len(passwords) < len(all_passwords):
+            self.logger.warning(
+                f"  Testing first {len(passwords)} of {len(all_passwords)} passwords "
+                "(--test-reinit-pass caps at 5)"
+            )
 
         for password in passwords:
             try:

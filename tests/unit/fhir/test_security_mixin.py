@@ -609,5 +609,35 @@ class TestBruteForceCredentials(unittest.TestCase):
         self.assertEqual(len(host.results["data"]["brute_force"]["valid"]), 0)
 
 
+class TestLoadCredentialsPathLabels(unittest.TestCase):
+    """GH #82: wordlist source labels must not print full filesystem paths."""
+
+    def _load(self, host, path):
+        with (
+            patch("builtins.open", mock_open(read_data="admin\nfhir\n")),
+            patch(
+                "oida.protocols.fhir.mixins.security.validate_credential_path",
+                return_value=path,
+            ),
+        ):
+            return host._load_credentials()
+
+    def test_user_file_label_is_basename_only(self):
+        host = MockSecurityHost(user_file="/home/pentester/clients/acme/users.txt")
+        self._load(host, "/home/pentester/clients/acme/users.txt")
+
+        msg = " ".join(str(c) for c in host.logger.display.call_args_list)
+        self.assertIn("users.txt", msg)
+        self.assertNotIn("/home/pentester", msg)
+
+    def test_pass_file_label_is_basename_only(self):
+        host = MockSecurityHost(pass_file="/home/pentester/clients/acme/creds.txt")
+        self._load(host, "/home/pentester/clients/acme/creds.txt")
+
+        msg = " ".join(str(c) for c in host.logger.display.call_args_list)
+        self.assertIn("creds.txt", msg)
+        self.assertNotIn("/home/pentester", msg)
+
+
 if __name__ == "__main__":
     unittest.main()

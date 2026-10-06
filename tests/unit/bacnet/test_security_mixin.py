@@ -156,6 +156,112 @@ class TestGetPasswordList(unittest.TestCase):
         # Falls back to default list
         self.assertTrue(len(passwords) > 20)
 
+    def test_password_file_label_is_basename_only(self):
+        """GH #82: wordlist source labels must not print full paths."""
+        import tempfile
+        import os
+
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as tf:
+            tf.write("pass1\npass2\n")
+            path = tf.name
+        try:
+            scanner = _create_instance(password_list=path)
+            passwords = scanner._get_password_list()
+        finally:
+            os.unlink(path)
+
+        self.assertEqual(passwords, ["pass1", "pass2"])
+        msg = " ".join(str(c) for c in scanner.logger.display.call_args_list)
+        self.assertIn(os.path.basename(path), msg)
+        self.assertNotIn(os.path.dirname(path), msg)
+
+
+class TestHiddenPathCaps(unittest.TestCase):
+    """GH #82: --test-dcc/--test-reinit-pass caps must be announced, not silent."""
+
+    def _host_with_passwords(self, n):
+        import tempfile
+        import os
+
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as tf:
+            tf.write("\n".join(f"pw{i}" for i in range(n)))
+            path = tf.name
+        scanner = _create_instance(password_list=path)
+        # Pre-load the list now; the file can go away afterwards.
+        scanner._loaded_passwords = scanner._get_password_list()
+        os.unlink(path)
+        scanner._get_password_list = Mock(return_value=scanner._loaded_passwords)
+        return scanner
+
+    def test_test_dcc_announces_cap(self):
+        scanner = self._host_with_passwords(20)
+        # Drive _bacpypes3_test_dcc far enough to hit the cap notice, with
+        # every outbound request stubbed to raise so no real I/O happens.
+        import asyncio
+
+        async def _run():
+            scanner._build_dcc_request = Mock(return_value=Mock())
+            scanner._load_dcc_types = Mock(return_value={})
+
+            class _App:
+                async def request(self, req):
+                    raise RuntimeError("stop")
+
+            await scanner._bacpypes3_test_dcc(_App(), ("192.168.1.100", 47808), 1001, 1.0)
+
+        asyncio.run(_run())
+        msgs = " ".join(str(c) for c in scanner.logger.warning.call_args_list)
+        self.assertIn("first 10 of 20", msgs)
+        self.assertIn("--test-dcc caps at 10", msgs)
+
+    def test_test_reinit_announces_cap(self):
+        scanner = self._host_with_passwords(20)
+
+        import asyncio
+        from unittest.mock import patch
+
+        class _Dummy:
+            def __init__(self, *a, **k):
+                pass
+
+        async def _run():
+            scanner._load_dcc_types = Mock(return_value={"ErrorRejectAbortNack": RuntimeError})
+            types = {
+                "ReinitializeDeviceRequest": _Dummy,
+                "ReinitializeDeviceRequestReinitializedStateOfDevice": _Dummy,
+                "CharacterString": _Dummy,
+            }
+            with patch("oida.protocols.bacnet.mixins.security._load_bacpypes3", return_value=types):
+                await scanner._bacpypes3_test_reinit(_App(), ("192.168.1.100", 47808), 1001, 1.0)
+
+        class _App:
+            async def request(self, req):
+                raise RuntimeError("stop")
+
+        asyncio.run(_run())
+        msgs = " ".join(str(c) for c in scanner.logger.warning.call_args_list)
+        self.assertIn("first 5 of 20", msgs)
+        self.assertIn("--test-reinit-pass caps at 5", msgs)
+
+    def test_short_list_no_cap_notice(self):
+        scanner = self._host_with_passwords(3)
+
+        import asyncio
+
+        async def _run():
+            scanner._build_dcc_request = Mock(return_value=Mock())
+            scanner._load_dcc_types = Mock(return_value={})
+
+            class _App:
+                async def request(self, req):
+                    raise RuntimeError("stop")
+
+            await scanner._bacpypes3_test_dcc(_App(), ("192.168.1.100", 47808), 1001, 1.0)
+
+        asyncio.run(_run())
+        msgs = " ".join(str(c) for c in scanner.logger.warning.call_args_list)
+        self.assertNotIn("caps at", msgs)
+
 
 if __name__ == "__main__":
     unittest.main()
