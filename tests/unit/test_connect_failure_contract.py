@@ -447,7 +447,10 @@ class TestProtocolConnectFailurePaths(unittest.TestCase):
 
 
 class TestEtherCATConnectFailure(unittest.TestCase):
-    """EtherCAT is layer-2: a nonexistent/down/busy interface must classify
+    """EtherCAT is layer-2. Nonexistent names are caught by the runner's
+    validate_capture_interface() pre-check (TestLayer2Interface); what
+    remains here is the residual path - the kernel KNOWS the interface but
+    pysoem still cannot open it (down, busy, no link) - which must classify
     from the scanner's stored pysoem exception, never from a TCP probe (the
     probe dials the interface NAME as a hostname and always dead-ends at
     "unknown")."""
@@ -459,15 +462,15 @@ class TestEtherCATConnectFailure(unittest.TestCase):
         obj.protocol_name = "ETHERCAT"
         obj.default_port = None
         obj.conn = None
-        obj.host = obj.ip = "doesnotexist0"
-        obj.interface = "doesnotexist0"
+        obj.host = obj.ip = "eth0"
+        obj.interface = "eth0"
         obj.logger = Mock()
         obj.results = {"data": {}, "success": None, "port": None}
         obj.args = Mock()
         obj.args.timeout = 2
         obj.scanner = Mock()
         obj.scanner.connect.return_value = None
-        obj.scanner._last_connect_exc = ConnectionError("could not open interface doesnotexist0")
+        obj.scanner._last_connect_exc = ConnectionError("could not open interface eth0")
         return obj
 
     def test_open_failure_classifies_unreachable(self):
@@ -476,6 +479,10 @@ class TestEtherCATConnectFailure(unittest.TestCase):
         obj = self._base_obj()
         with (
             patch("oida.utils.permissions.check_raw_socket_capability", return_value=(True, "")),
+            patch(
+                "oida.utils.interface_check.validate_capture_interface",
+                return_value=(True, ""),
+            ),
             patch.object(type(obj), "_convert_args_to_dict", return_value={}),
             patch("oida.protocols.ethercat.cli_runner.EtherCATScanner", return_value=obj.scanner),
             # The bug this pins: the rescue probe dialed a real TCP connect
@@ -491,7 +498,7 @@ class TestEtherCATConnectFailure(unittest.TestCase):
             obj.results["error"].startswith("connect unreachable"),
             f"error was {obj.results['error']!r}",
         )
-        self.assertIn("could not open interface doesnotexist0", obj.results["error"])
+        self.assertIn("could not open interface eth0", obj.results["error"])
         self.assertEqual(obj.logger.fail.call_count, 1)
 
     def test_open_failure_without_exception_records_unknown_probed(self):
@@ -501,6 +508,10 @@ class TestEtherCATConnectFailure(unittest.TestCase):
         obj.scanner._last_connect_exc = None
         with (
             patch("oida.utils.permissions.check_raw_socket_capability", return_value=(True, "")),
+            patch(
+                "oida.utils.interface_check.validate_capture_interface",
+                return_value=(True, ""),
+            ),
             patch.object(type(obj), "_convert_args_to_dict", return_value={}),
             patch("oida.protocols.ethercat.cli_runner.EtherCATScanner", return_value=obj.scanner),
             patch("oida.utils.protocol_helpers.probe_connect_failure_cause") as probe,
