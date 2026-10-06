@@ -168,6 +168,12 @@ def classify_connection_failure(
         return "timeout"
     if "unreachable" in lowered or "no route to host" in lowered:
         return "unreachable"
+    # "could not open interface X" (pysoem on a nonexistent/down/busy
+    # interface): layer-2 open failure carrying no errno. The interface
+    # itself is the target and could not be reached - unreachable is the
+    # closest vocabulary, the message rides along as detail.
+    if "could not open interface" in lowered:
+        return "unreachable"
     if "ssl" in lowered or "certificate" in lowered or "handshake" in lowered:
         return "tls"
     if "permission_error" in lowered or "not permitted" in lowered or "eacces" in lowered:

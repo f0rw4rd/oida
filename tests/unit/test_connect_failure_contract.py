@@ -104,6 +104,14 @@ class TestClassifyConnectionFailure(unittest.TestCase):
     def test_unknown_for_bare_text(self):
         self.assertEqual(classify_connection_failure(message="some other error"), "unknown")
 
+    def test_pysoem_open_failure_is_unreachable(self):
+        """pysoem raises errno-less 'could not open interface X' for a
+        nonexistent/down/busy interface; it must classify as unreachable."""
+        self.assertEqual(
+            classify_connection_failure(ConnectionError("could not open interface doesnotexist0")),
+            "unreachable",
+        )
+
     def test_none_exception_and_message_is_unknown(self):
         self.assertEqual(classify_connection_failure(), "unknown")
 
@@ -434,6 +442,75 @@ class TestProtocolConnectFailurePaths(unittest.TestCase):
         self.assertFalse(obj.results["success"])
         self.assertTrue(
             obj.results["error"].startswith("connect refused"),
+            f"error was {obj.results['error']!r}",
+        )
+
+
+class TestEtherCATConnectFailure(unittest.TestCase):
+    """EtherCAT is layer-2: a nonexistent/down/busy interface must classify
+    from the scanner's stored pysoem exception, never from a TCP probe (the
+    probe dials the interface NAME as a hostname and always dead-ends at
+    "unknown")."""
+
+    def _base_obj(self):
+        from oida.protocols.ethercat.cli_runner import ethercat as EtherCATClass
+
+        obj = EtherCATClass.__new__(EtherCATClass)
+        obj.protocol_name = "ETHERCAT"
+        obj.default_port = None
+        obj.conn = None
+        obj.host = obj.ip = "doesnotexist0"
+        obj.interface = "doesnotexist0"
+        obj.logger = Mock()
+        obj.results = {"data": {}, "success": None, "port": None}
+        obj.args = Mock()
+        obj.args.timeout = 2
+        obj.scanner = Mock()
+        obj.scanner.connect.return_value = None
+        obj.scanner._last_connect_exc = ConnectionError("could not open interface doesnotexist0")
+        return obj
+
+    def test_open_failure_classifies_unreachable(self):
+        """pysoem's errno-less 'could not open interface' maps to
+        unreachable; error carries the interface detail."""
+        obj = self._base_obj()
+        with (
+            patch("oida.utils.permissions.check_raw_socket_capability", return_value=(True, "")),
+            patch.object(type(obj), "_convert_args_to_dict", return_value={}),
+            patch("oida.protocols.ethercat.cli_runner.EtherCATScanner", return_value=obj.scanner),
+            # The bug this pins: the rescue probe dialed a real TCP connect
+            # (interface name as host). Patched away so a regression fails
+            # on assertions below, not on network I/O.
+            patch("oida.utils.protocol_helpers.probe_connect_failure_cause") as probe,
+        ):
+            obj.proto_flow()
+
+        probe.assert_not_called()
+        self.assertFalse(obj.results["success"])
+        self.assertTrue(
+            obj.results["error"].startswith("connect unreachable"),
+            f"error was {obj.results['error']!r}",
+        )
+        self.assertIn("could not open interface doesnotexist0", obj.results["error"])
+        self.assertEqual(obj.logger.fail.call_count, 1)
+
+    def test_open_failure_without_exception_records_unknown_probed(self):
+        """connect() None with no stored exception (legacy scanner contract):
+        unknown with probed=True - no rescue probe, layer-2 has no socket."""
+        obj = self._base_obj()
+        obj.scanner._last_connect_exc = None
+        with (
+            patch("oida.utils.permissions.check_raw_socket_capability", return_value=(True, "")),
+            patch.object(type(obj), "_convert_args_to_dict", return_value={}),
+            patch("oida.protocols.ethercat.cli_runner.EtherCATScanner", return_value=obj.scanner),
+            patch("oida.utils.protocol_helpers.probe_connect_failure_cause") as probe,
+        ):
+            obj.proto_flow()
+
+        probe.assert_not_called()
+        self.assertFalse(obj.results["success"])
+        self.assertTrue(
+            obj.results["error"].startswith("connect unknown"),
             f"error was {obj.results['error']!r}",
         )
 

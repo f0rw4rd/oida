@@ -56,7 +56,7 @@ import os
 import struct
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 
 from oida.protocols.ethercat import EtherCATScanner, ethercat
@@ -1484,6 +1484,39 @@ class TestDiscoverWorkflow(unittest.TestCase):
 
 class TestErrorHandling(unittest.TestCase):
     """Test error handling scenarios [Category C]"""
+
+    def test_connect_open_failure_stores_exception(self):
+        """connect() must keep the pysoem open exception so the runner can
+        classify it - the old code logged and dropped it, leaving the runner
+        nothing but a layer-2-unusable TCP probe (always "unknown") [Category A]"""
+        scanner = _make_scanner()
+        scanner.logger = Mock()
+        open_exc = ConnectionError("could not open interface enp0s3")
+
+        with (
+            patch("oida.protocols.ethercat.check_raw_socket_capability", return_value=(True, "")),
+            patch("oida.protocols.ethercat._get_pysoem") as get_pysoem,
+        ):
+            get_pysoem.return_value.Master.return_value.open.side_effect = open_exc
+            result = scanner.connect()
+
+        self.assertIsNone(result)
+        self.assertIs(scanner._last_connect_exc, open_exc)
+
+    def test_connect_capability_failure_no_exception_stored(self):
+        """The capability-denied path returns None with no stored exception
+        (proto_flow records that cause before create_conn_obj runs) [Category A]"""
+        scanner = _make_scanner()
+        scanner.logger = Mock()
+
+        with patch(
+            "oida.protocols.ethercat.check_raw_socket_capability",
+            return_value=(False, "raw socket required"),
+        ):
+            result = scanner.connect()
+
+        self.assertIsNone(result)
+        self.assertIsNone(getattr(scanner, "_last_connect_exc", None))
 
     def test_sdo_read_invalid_slave(self):
         """Test SDO read with invalid slave position [Category C]"""
