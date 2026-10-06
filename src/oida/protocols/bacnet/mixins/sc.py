@@ -179,6 +179,13 @@ class SCMixin:
 
         # --- persistent scan connection ------------------------------------
         ctx = sc_tls.build_client_context(ca, cert, key)
+        if ctx is None:
+            # build_client_context logged the unusable CA file; a scan that
+            # cannot honor --sc_ca must fail loud, not silently verify nothing.
+            self.record_connect_failure(
+                "tls", detail="BACnet/SC: unusable --sc_ca (context not built)"
+            )
+            return
         sc_conn = SCConnection(uri, ctx, hub=use_hub, timeout=timeout)
         try:
             peer_vmac = await sc_conn.open()
@@ -303,6 +310,9 @@ class SCMixin:
 
         # Probe 1: NO client certificate.
         anon_ctx = sc_tls.build_client_context(getattr(self.args, "sc_ca", None), None, None)
+        if anon_ctx is None:
+            # build_client_context already logged why the CA file is unusable.
+            return
         if await self._sc_handshake_succeeds(anon_ctx, uri, use_hub, timeout):
             self.logger.security_finding(
                 "BACnet/SC mutual auth NOT enforced (anonymous client accepted)",
@@ -321,6 +331,8 @@ class SCMixin:
             rogue_ctx = sc_tls.build_client_context(
                 getattr(self.args, "sc_ca", None), rogue_cert, rogue_key
             )
+            if rogue_ctx is None:
+                return
             if await self._sc_handshake_succeeds(rogue_ctx, uri, use_hub, timeout):
                 self.logger.security_finding(
                     "BACnet/SC mutual auth NOT enforced (rogue client cert accepted)",

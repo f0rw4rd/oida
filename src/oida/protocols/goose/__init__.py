@@ -11,6 +11,7 @@ Uses pyiec61850-ng >= 1.6.1.0 high-level Python API:
 Requires: pip install oida-ics[goose]
 """
 
+import socket
 import time
 from collections import defaultdict
 from datetime import datetime
@@ -196,6 +197,18 @@ class GOOSEScanner(SerialScanner):
         self.logger.debug(
             f"GOOSE capture config: interface={self.interface}, gocb_ref={self.gocb_ref}"
         )
+        # Validate the interface before handing back a "connected" config dict:
+        # connect() is just connection-setup for a passive capture, and the
+        # runner treats a truthy return as ready-to-scan. Without this probe
+        # a nonexistent interface scans "successfully" with empty data (the
+        # run() default-success false positive) whenever the raw-socket
+        # capability check passed - privileged runs never hit the guard above.
+
+        try:
+            socket.if_nametoindex(self.interface)
+        except OSError as e:
+            self.logger.fail(f"Interface {self.interface}: {e.strerror or e}")
+            return None
         return {
             "type": "goose_receiver",
             "interface": self.interface,

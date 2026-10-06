@@ -207,3 +207,8 @@ detected_analyzer  # unused attribute (astm cli_runner, read by unit test)
 # package __init__ and resolved via getattr(protocol_module, protocol_name)
 # in loader.py -- static analysis cannot see the dispatch
 ethercat  # unused class (protocols/ethercat/cli_runner.py dispatch class)
+
+# PEP 562 module __getattr__ hooks: invoked by the import machinery on
+# attribute access, invisible to static analysis (9 sites: fuzz/pcap/
+# discovery __init__ trees + utils/iface_info.py)
+__getattr__  # unused function (PEP 562 module hook, invoked by import system)

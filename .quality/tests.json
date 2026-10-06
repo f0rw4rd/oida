@@ -1,69 +1,4 @@
 {
-  "tautology": [
-    {
-      "where": "tests/integration/test_opcua_integration.py:966",
-      "name": "test_security_finding_no_rbac_insecure",
-      "lines": [
-        1024
-      ]
-    },
-    {
-      "where": "tests/unit/discovery/test_cameras.py:84",
-      "name": "test_probe_uuid_is_fresh_each_call",
-      "lines": [
-        88
-      ]
-    },
-    {
-      "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:552",
-      "name": "test_8bit_start_stop_qualifier",
-      "lines": [
-        555
-      ]
-    },
-    {
-      "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:557",
-      "name": "test_16bit_start_stop_qualifier",
-      "lines": [
-        560
-      ]
-    },
-    {
-      "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:562",
-      "name": "test_all_objects_qualifier",
-      "lines": [
-        565
-      ]
-    },
-    {
-      "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:567",
-      "name": "test_8bit_count_qualifier",
-      "lines": [
-        570
-      ]
-    },
-    {
-      "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:572",
-      "name": "test_16bit_count_qualifier",
-      "lines": [
-        575
-      ]
-    },
-    {
-      "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:577",
-      "name": "test_free_format_qualifier",
-      "lines": [
-        580
-      ]
-    },
-    {
-      "where": "tests/unit/fuzz/test_ftp_fuzzer.py:265",
-      "name": "test_session_is_cached",
-      "lines": [
-        267
-      ]
-    }
-  ],
   "no-assert": [
     {
       "where": "tests/integration/pcap/test_rtsp_passive.py:45",
@@ -180,6 +115,10 @@
     {
       "where": "tests/contracts/test_listener_field_tokens.py:193",
       "name": "test_no_unbaselined_invalid_tokens"
+    },
+    {
+      "where": "tests/contracts/test_silent_except_ratchet.py:71",
+      "name": "test_silent_except_baseline_drift"
     },
     {
       "where": "tests/contracts/test_credential_log_leak.py:141",
@@ -580,10 +519,6 @@
       "name": "test_retry_after_timeout"
     },
     {
-      "where": "tests/unit/discovery/test_scanner_coverage.py:1056",
-      "name": "test_proto_flow_aborts_on_bad_interface"
-    },
-    {
       "where": "tests/unit/discovery/test_llmnr.py:89",
       "name": "test_queries_common_hostnames"
     },
@@ -650,6 +585,64 @@
     {
       "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:182",
       "name": "test_crc16_different_data_different_crc"
+    }
+  ],
+  "tautology": [
+    {
+      "where": "tests/unit/discovery/test_cameras.py:84",
+      "name": "test_probe_uuid_is_fresh_each_call",
+      "lines": [
+        88
+      ]
+    },
+    {
+      "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:552",
+      "name": "test_8bit_start_stop_qualifier",
+      "lines": [
+        555
+      ]
+    },
+    {
+      "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:557",
+      "name": "test_16bit_start_stop_qualifier",
+      "lines": [
+        560
+      ]
+    },
+    {
+      "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:562",
+      "name": "test_all_objects_qualifier",
+      "lines": [
+        565
+      ]
+    },
+    {
+      "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:567",
+      "name": "test_8bit_count_qualifier",
+      "lines": [
+        570
+      ]
+    },
+    {
+      "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:572",
+      "name": "test_16bit_count_qualifier",
+      "lines": [
+        575
+      ]
+    },
+    {
+      "where": "tests/unit/fuzz/test_dnp3_fuzzer.py:577",
+      "name": "test_free_format_qualifier",
+      "lines": [
+        580
+      ]
+    },
+    {
+      "where": "tests/unit/fuzz/test_ftp_fuzzer.py:265",
+      "name": "test_session_is_cached",
+      "lines": [
+        267
+      ]
     }
   ]
 }

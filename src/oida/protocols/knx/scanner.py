@@ -123,13 +123,20 @@ class KNXScanner(
                     )
 
             # Create KNX connection configuration
+            # route_back=True (KNXnet/IP NAT mode): the tunnel's data-endpoint
+            # HPAI is the wildcard, so the gateway answers to the UDP packet's
+            # observed source instead of the payload address. Without it the
+            # local_ip (here 127.0.0.1 for a docker-published port) is copied
+            # into the CONNECT_REQUEST; a NAT'd or containerized gateway
+            # forwards its answers to that unusable address and the client
+            # times out on connect. Matches _unicast_search's default.
             connection_config = _xknx_cls.ConnectionConfig(
                 connection_type=conn_type,
                 gateway_ip=host,
                 gateway_port=port,
+                route_back=route_back,
                 auto_reconnect=False,  # Disabled for scanning (one-time operation)
                 local_ip=local_ip,
-                route_back=route_back,
             )
 
             # Create XKNX instance
@@ -268,15 +275,41 @@ class KNXScanner(
             # Get gateway information
             results["gateway_info"] = await self._get_gateway_info(knx)
 
-            # Skip the device-discovery sweep for targeted operations (specific
-            # device, bus-scan, or serial / domain-serial lookups).
-            if (
-                self.scan_mode in ["discovery", "all"]
-                and not self.args.get("bus-scan")
-                and not self.args.get("individual-address")
-                and not self.args.get("serial-scan")
-                and not self.args.get("domain-serial")
-            ):
+            # Skip the device-discovery sweep for targeted operations. Any of
+            # these flags means the operator asked for one specific thing
+            # (a device, a scan, a lookup, a gateway sweep, or a single group
+            # address / memory / property access); running the 255-address
+            # nm_individual_address_check sweep first costs ~5s per unoccupied
+            # address against an emulated subnet (~15 min total) and buries
+            # the requested operation behind it.
+            targeted = (
+                any(
+                    self.args.get(flag)
+                    for flag in (
+                        "bus-scan",
+                        "individual-address",
+                        "serial-scan",
+                        "domain-serial",
+                        "gateway-scan",
+                        "group-address",
+                        "group-write",
+                        "device-info",
+                        "memory-dump",
+                        "memory-write",
+                        "memory-ext",
+                        "memory-user",
+                        "property-read",
+                        "property-write",
+                        "fuzz-property",
+                        "prop-dump",
+                        "enumerate-objects",
+                        "listen",
+                        "listen-time",
+                    )
+                )
+                or self.args.get("listen-time") is not None
+            )
+            if self.scan_mode in ["discovery", "all"] and not targeted:
                 # Discover devices (active probing)
                 self.logger.debug("Starting device discovery phase")
                 results["devices"] = await self._discover_devices(knx)

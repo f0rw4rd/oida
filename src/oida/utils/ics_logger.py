@@ -254,6 +254,27 @@ def get_logger(
                 logger.verbose = verbose
             return logger
 
+        # Belt and braces for the hostname-target migration (#69): a cache
+        # miss for protocol:<raw host>:<port> where a cached logger for the
+        # same protocol/port was migrated from exactly this host means the
+        # caller still holds the pre-resolution name. Alias the old key to
+        # the migrated logger instead of building a second one, which would
+        # split one scan's output across two prefix styles.
+        proto = protocol.lower()
+        for cached_key, cached in _logger_cache.items():
+            if not cached_key.startswith(f"{proto}:") or cached_key == key:
+                continue
+            if not cached_key.endswith(f":{port}"):
+                continue
+            if cached.extra.get("hostname") == host[:16] or cached.extra.get("host") == host:
+                _logger_cache[key] = cached
+                cached.clear_findings()
+                if hostname:
+                    cached.extra["hostname"] = hostname[:16]
+                if verbose is not None:
+                    cached.verbose = verbose
+                return cached
+
         # Create new logger
         logger = ICSLogger(
             protocol=protocol,
@@ -543,12 +564,17 @@ class ICSLogger:
         self._print(self._format(colored(formatted, "yellow", attrs=["bold"])))
         self._json_log("info", "info", formatted)
 
-    def warning(self, msg: str, *args) -> None:
-        """Display warning message [!]."""
+    def warning(self, msg: str, *args, data: Optional[Dict[str, Any]] = None) -> None:
+        """Display warning message [!].
+
+        ``data`` attaches a structured payload to the JSON security event
+        (e.g. ``{"finding": ...}`` for vulnerability lines) so consumers can
+        filter findings without parsing the message text.
+        """
         formatted = self._fmt(msg, args)
         sigil = colored("[!]", "yellow", attrs=["bold"])
         self._emit(sigil, formatted)
-        self._json_log("warning", "security", formatted)
+        self._json_log("warning", "security", formatted, data=data)
 
     # Compatibility aliases for existing code using standard logger methods
     def info(self, msg: str, *args) -> None:

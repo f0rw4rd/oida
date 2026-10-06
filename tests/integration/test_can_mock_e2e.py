@@ -286,6 +286,26 @@ def _new_bus(mock_module, channel: str, port: int = 43113):
     return can.Bus(interface="udp_multicast", channel=channel, port=port)
 
 
+def _recv_skip_corrupt(bus, timeout: float = 0.5):
+    """recv() that skips corrupt datagrams instead of raising.
+
+    python-can's udp_multicast socket wildcard-binds the port
+    (``bind(("", port))`` + SO_REUSEPORT), so any datagram landing on it gets
+    handed to some bus instance; a non-msgpack one raises
+    CanOperationError("could not unpack received message") from recv(). The
+    scanner's sniff loop and the mock's dispatcher both already catch and
+    skip corrupt packets - raw test recv loops must do the same or a single
+    stray datagram fails the test under fleet load.
+    """
+    import can
+
+    while True:
+        try:
+            return bus.recv(timeout=timeout)
+        except can.CanOperationError:
+            continue
+
+
 # ============================================================================
 # Connectivity / Sniff
 # ============================================================================
@@ -402,7 +422,7 @@ class TestE2EJ1939:
                 if now >= next_req:
                     rx.send(can.Message(arbitration_id=req_id, data=data, is_extended_id=True))
                     next_req = now + 1.0
-                msg = rx.recv(timeout=0.5)
+                msg = _recv_skip_corrupt(rx, timeout=0.5)
                 if msg is None or not msg.is_extended_id:
                     continue
                 _, rpgn, _ = m.J1939Responder.decode_id(msg.arbitration_id)
@@ -518,7 +538,7 @@ class TestE2EUDS:
             got = None
             end = time.time() + 2.0
             while time.time() < end:
-                msg = rx.recv(timeout=0.5)
+                msg = _recv_skip_corrupt(rx, timeout=0.5)
                 if msg is None:
                     continue
                 d = bytes(msg.data)

@@ -117,6 +117,16 @@ from typing import Optional
 from tests.integration.base_protocol_test import BaseProtocolIntegrationTest
 from tests.integration.conftest import MOCK_HOST
 
+# xdist_group: the whole suite shares one snap7 mock server whose memory
+# areas are mutated by fuzz/write/fill tests and asserted by read/upload
+# tests. Without the group, --dist loadgroup can spread these across
+# workers and the upload test reads DB1 inside another worker's fuzz
+# mutation window (observed: DB1 byte0 marker 0 instead of 1).
+pytestmark = [
+    pytest.mark.s7comm,
+    pytest.mark.xdist_group("s7_service"),
+]
+
 
 # ---------------------------------------------------------------------------
 # Known Mock Data Constants (extracted from snap7_server.py)
@@ -174,7 +184,6 @@ def _combined_text(result, log=None) -> str:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.s7comm
 class TestSnap7Integration(BaseProtocolIntegrationTest):
     """Integration tests for Siemens S7 protocol scanner"""
 
@@ -769,7 +778,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             "--port",
             str(port),
             "--write-db",
-            "1:0:DEADBEEF",
+            "9:0:DEADBEEF",
             "--confirm",
             format="json",
             json_log=True,
@@ -877,7 +886,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             "--port",
             str(port),
             "--db-fill",
-            "1:00",
+            "9:00",
             "--confirm",
             format="json",
             json_log=True,
@@ -2142,19 +2151,19 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
 
     @pytest.mark.security
     def test_security_finding_protection_level(self, cli_runner, target, port, docker_services):
-        """Test the protection-level check runs and handles an indeterminate CPU.
+        """Test the protection-level check runs and reads the protection SZL.
 
         During discover(), _check_protection_level() reads the S7Protection SZL
-        from the PLC. python-snap7's Server (backing this mock) does NOT serve
-        that SZL -- the read fails with "Object does not exist (0x0a)", so the
-        protection level is indeterminate. _analyze_security() deliberately
-        treats an indeterminate level as the most-restrictive value (3) and
-        emits NO "protection_level=N" finding, to avoid a false positive when
-        the CPU simply didn't expose the SZL (see security.py comment).
+        (0x0232) from the PLC. python-snap7 3.2.0's Server (backing this mock)
+        serves that SZL with sch_schal=1 ("no protection, full read/write
+        without password"), so the scan sees a DETERMINISTIC level-1 CPU.
+        (The old 2.0.2 server left the struct zeroed -> indeterminate; that
+        no-protection-finding-on-indeterminate contract moved with it.)
 
-        So the correct contract on this mock is: the protection check is
-        attempted, the indeterminate result is handled WITHOUT a false-positive
-        finding, and the deterministic "No encryption" finding still fires.
+        So the correct contract on this mock is: the protection check runs,
+        reports level 1, and _analyze_security() turns it into the
+        "protection_level=1" / "No protection" finding, alongside the
+        deterministic "No encryption" finding.
 
         [Category B]
         """
@@ -2192,10 +2201,10 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             f"Expected security analysis to run and emit 'No encryption'. "
             f"Found findings: {finding_titles}"
         )
-        # Indeterminate protection must NOT yield a protection_level finding.
-        assert not any(d.startswith("protection_level=") for d in finding_details), (
-            "Protection-level finding fired despite an indeterminate (unreadable) "
-            f"protection SZL -- false positive. Found details: {finding_details}"
+        # Level-1 (no protection) CPU -> the protection finding must fire with
+        # the exact level so operators see the open-PLC state.
+        assert any(d.startswith("protection_level=1") for d in finding_details), (
+            f"Expected protection_level=1 finding on the level-1 mock. Found details: {finding_details}"
         )
 
     @pytest.mark.security

@@ -620,6 +620,10 @@ class TestBACnetMockService:
 
 @pytest.mark.iec104
 @pytest.mark.mock_services
+# Same lib60870 mock (port 2404) as the iec104_service-grouped integration and
+# scanner suites; group here too or --dist loadgroup runs this class on another
+# worker while those suites hold the server's single-master interrogation state.
+@pytest.mark.xdist_group("iec104_service")
 class TestIEC104MockService:
     """Tests for IEC 104 mock server."""
 

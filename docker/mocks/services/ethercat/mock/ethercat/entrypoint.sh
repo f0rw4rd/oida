@@ -106,6 +106,20 @@ if [ "${CREATE_VETH}" = "1" ]; then
 # Direct mode: use the specified interface
 # -------------------------------------------------------------------
 else
+    # Host networking (this service's mode) offers no eth0 guarantee:
+    # off cloud images, interfaces carry predictable names (enp9s0, ...),
+    # and waiting for a name that cannot appear just burn-loops the
+    # container (observed: 4000+ restarts). Fall back to the default-route
+    # interface, the one the host actually scans from. An explicit
+    # ETHERCAT_INTERFACE that exists is always honored unchanged.
+    if ! ip link show "${INTERFACE}" >/dev/null 2>&1; then
+        DEFAULT_IF="$(ip -4 route show default 2>/dev/null | awk '{print $5; exit}')"
+        if [ -n "${DEFAULT_IF}" ] && [ "${DEFAULT_IF}" != "${INTERFACE}" ]; then
+            echo "Interface ${INTERFACE} not found - using default-route interface ${DEFAULT_IF}"
+            INTERFACE="${DEFAULT_IF}"
+        fi
+    fi
+
     # Wait for network interface
     MAX_WAIT=30
     WAITED=0

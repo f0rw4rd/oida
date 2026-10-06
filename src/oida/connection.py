@@ -420,6 +420,14 @@ class connection(ConfirmGateMixin, ABC):
             # Map special keys
             if key == "port":
                 result["rport"] = value
+            elif key == "rhost":
+                # Never let the raw Namespace target clobber the resolved IP
+                # seeded above. hostname targets reach the scanner with
+                # args.rhost still the unresolved name; re-stamping it here
+                # makes the Layer-1 logger lookup hit the migrated
+                # modbus:<ip>:<port> key instead of cache-missing into a
+                # second, un-migrated logger (#69).
+                continue
             else:
                 result[key] = value
         # Cache the produced mapping so run() can surface any typo'd arg-key
