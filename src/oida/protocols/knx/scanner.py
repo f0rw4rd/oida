@@ -15,7 +15,11 @@ from typing import Dict, List, Any, TYPE_CHECKING
 # xknx asyncio warning suppression is configured once in this package's __init__.
 
 from oida.utils import NetworkScanner, parse_bool
-from oida.protocols.knx.helpers import validate_individual_address
+from oida.protocols.knx.helpers import (
+    get_default_route_source_ip,
+    resolve_local_ip,
+    validate_individual_address,
+)
 from oida.protocols.knx.bcu import validate_bcu_key, load_keys_from_file, parse_key_range
 from oida.protocols.knx.constants import _xknx, _xknx_cls, _ensure_xknx_classes
 from oida.protocols.knx.data import COMMON_BCU_KEYS
@@ -71,6 +75,12 @@ class KNXScanner(
     def check_dependencies() -> bool:
         return _xknx.is_available
 
+    def _arg(self, key: str, default: Any = None) -> Any:
+        """Read a CLI flag from the normalized args bridge (dash or underscore)."""
+        if not isinstance(self.args, dict):
+            return getattr(self.args, key.replace("-", "_"), default)
+        return self.args.get(key, self.args.get(key.replace("-", "_"), default))
+
     def connect(self) -> Any:
         """Establish KNX connection"""
         # Ensure xknx classes are loaded
@@ -96,12 +106,30 @@ class KNXScanner(
 
             self.logger.display(f"KNX connection type: {'TCP' if use_tcp else 'UDP'} tunneling")
 
+            # NAT mode is the default (--no-nat opts out): route_back=True
+            # sends a wildcard HPAI so the gateway replies to the UDP source.
+            # --interface pins an explicit source IP for the tunnel too; with
+            # --no-nat and no --interface, the default-route source is used so
+            # xknx's fallback (same-subnet match only) cannot silently flip an
+            # off-subnet tunnel back into wildcard-HPAI mode (GH #75).
+            route_back = not self._arg("no-nat", False)
+            local_ip = resolve_local_ip(self._arg("interface", None))
+            if not local_ip and not route_back:
+                local_ip = get_default_route_source_ip(host)
+                if not local_ip:
+                    self.logger.warning(
+                        f"--no-nat: could not determine a source IP towards {host}; "
+                        "the tunnel may fall back to NAT mode (wildcard HPAI)"
+                    )
+
             # Create KNX connection configuration
             connection_config = _xknx_cls.ConnectionConfig(
                 connection_type=conn_type,
                 gateway_ip=host,
                 gateway_port=port,
                 auto_reconnect=False,  # Disabled for scanning (one-time operation)
+                local_ip=local_ip,
+                route_back=route_back,
             )
 
             # Create XKNX instance

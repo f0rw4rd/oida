@@ -314,6 +314,28 @@ def resolve_local_ip(value: Optional[str]) -> Optional[str]:
     return ips[0]
 
 
+def get_default_route_source_ip(remote_ip: str) -> Optional[str]:
+    """Return the local IPv4 the default route would use towards *remote_ip*.
+
+    A connected UDP socket's source address, without sending anything
+    (same trick xknx's ``get_default_local_ip()`` uses). Used to pin an
+    explicit ``local_ip`` for off-subnet gateways so xknx never runs its
+    own fallback - which would force ``route_back=True`` and silently put
+    a wildcard HPAI (0.0.0.0:0) on the wire even under ``--no-nat``.
+
+    Returns ``None`` when the OS has no route or no usable source address;
+    callers decide how loud to be about that.
+    """
+    import socket as _socket
+
+    try:
+        with _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM) as sock:
+            sock.connect((remote_ip, 3671))
+            return sock.getsockname()[0]
+    except OSError:
+        return None
+
+
 def validate_individual_address(addr_str: str) -> str:
     """Validate that a KNX individual address is a single address (not a range).
 
