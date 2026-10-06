@@ -170,8 +170,10 @@ class SecsScanner(BaseScanner):
         if self._handler is not None:
             try:
                 self._handler.disable()
-            except Exception:
-                pass
+            except Exception as e:
+                # Teardown is best-effort; a failing disable must not mask
+                # the scan's actual result.
+                self.logger.debug(f"HSMS disable failed: {e}")
             self._handler = None
             self._enabled = False
 

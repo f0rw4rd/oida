@@ -7,7 +7,6 @@
 # just delete the line.
 #
 # Format: <path-under-src/oida>:<lineno>
-cli.py:1640
 fuzz/analysis/sampler.py:244
 fuzz/core/database/mock.py:43
 fuzz/monitors/agent.py:102

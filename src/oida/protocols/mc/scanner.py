@@ -92,8 +92,10 @@ class MCScanner(BaseScanner):
         if self._client is not None:
             try:
                 self._client.close()
-            except Exception:
-                pass
+            except Exception as e:
+                # Teardown is best-effort; a failing close must not mask the
+                # scan's actual result.
+                self.logger.debug(f"MC client close failed: {e}")
             self._client = None
 
     def discover(self, connection: Any) -> Dict[str, Any]:
