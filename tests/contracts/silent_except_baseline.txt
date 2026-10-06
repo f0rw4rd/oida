@@ -31,8 +31,8 @@ protocols/astm/mixins/framing.py:251
 protocols/bacnet/cli_runner.py:395
 protocols/bacnet/mixins/sc.py:241
 protocols/bacnet/mixins/sc.py:347
-protocols/bacnet/mixins/security.py:1061
-protocols/bacnet/mixins/security.py:1103
+protocols/bacnet/mixins/security.py:1078
+protocols/bacnet/mixins/security.py:1120
 protocols/bacnet/sc_link.py:104
 protocols/discovery/av.py:95
 protocols/discovery/av.py:219
@@ -52,7 +52,7 @@ protocols/dnp3/scanner.py:617
 protocols/knx/ets.py:140
 protocols/ocpp/mixins/discovery.py:1044
 protocols/opcua/cli_runner.py:107
-protocols/opcua/mixins/security.py:336
+protocols/opcua/mixins/security.py:380
 protocols/pcap/scanner.py:1080
 utils/crash_report.py:154
 utils/socket_helpers.py:44
