@@ -865,7 +865,7 @@ def add_brute_options(
     parser,
     include_wordlist: bool = True,
     include_rate: bool = True,
-    default_rate: float = 1.0,
+    default_delay: float = 1.0,
     include_brute: bool = True,
     include_default_creds: bool = True,
 ):
@@ -876,7 +876,7 @@ def add_brute_options(
         parser: argparse parser or subparser
         include_wordlist: Whether to include --wordlist argument
         include_rate: Whether to include rate limiting argument
-        default_rate: Default attempts per second
+        default_delay: Default delay between attempts, in seconds
         include_brute: Whether to include the --brute toggle. Protocols whose
             brute-force is driven by file inputs (e.g. OPC UA's
             ``--username FILE``/``--password FILE``) and never read ``--brute``
@@ -916,9 +916,9 @@ def add_brute_options(
         brute_group.add_argument(
             "--brute-rate",
             type=float,
-            default=default_rate,
+            default=default_delay,
             metavar="SECS",
-            help=f"Delay between auth attempts (default: {default_rate}s)",
+            help=f"Delay between auth attempts (default: {default_delay}s)",
         )
 
     brute_group.add_argument(

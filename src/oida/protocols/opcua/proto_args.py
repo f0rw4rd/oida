@@ -331,7 +331,7 @@ Fuzzing (all require --confirm):
     # spray, so the flag left the client on anonymous auth and changed nothing.
     add_brute_options(
         opcua_parser,
-        default_rate=0.5,
+        default_delay=0.5,
         include_wordlist=False,
         include_brute=False,
         include_default_creds=False,

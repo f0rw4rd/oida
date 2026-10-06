@@ -112,7 +112,7 @@ Examples:
         mqtt_parser,
         include_wordlist=True,
         include_rate=True,
-        default_rate=0.0,
+        default_delay=0.0,
     )
 
     # === Topic Enumeration Options ===
