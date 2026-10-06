@@ -98,6 +98,9 @@ class profinet(RPCMixin, EnumerationMixin, FuzzMixin, CyclicMixin, NetworkConnec
 
     def proto_flow(self):
         """Main protocol execution flow."""
+        # Connect banner first, so every failure path (capability denied,
+        # interface dead) reads like the rest of the fleet (GH #59 / #73).
+        self.logger.info(f"Connecting to {self.host}")
 
         if not _profinet.is_available:
             self.logger.fail("profinet-py not installed (pip install oida-ics[profinet])")
@@ -109,7 +112,18 @@ class profinet(RPCMixin, EnumerationMixin, FuzzMixin, CyclicMixin, NetworkConnec
             # DCP discovery mode - needs raw socket
             has_cap, msg = check_raw_socket_capability()
             if not has_cap:
-                self.logger.fail(msg)
+                self.record_connect_failure("permission", detail=msg or "raw socket required")
+                return
+
+            # Layer-2 interface validation, same path as every capture
+            # protocol (GH #73): the kernel answers before the DCP socket
+            # is opened, so a nonexistent interface reports `interface`
+            # with the Available list instead of a raw errno text.
+            from oida.utils.interface_check import validate_capture_interface
+
+            ok, iface_msg = validate_capture_interface(self.interface)
+            if not ok:
+                self.record_connect_failure("interface", detail=iface_msg, probed=True)
                 return
 
             self.create_conn_obj()

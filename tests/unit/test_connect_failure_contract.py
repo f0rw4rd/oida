@@ -116,6 +116,116 @@ class TestClassifyConnectionFailure(unittest.TestCase):
             self.assertEqual(classify_connection_failure(e), "refused")
 
 
+class TestValidateCaptureInterface(unittest.TestCase):
+    """The shared layer-2 interface validator (GH #73)."""
+
+    def test_loopback_exists(self):
+        """Ground truth: 'lo' exists on every Linux; the kernel answers."""
+        from oida.utils.interface_check import validate_capture_interface
+
+        ok, msg = validate_capture_interface("lo")
+        self.assertTrue(ok)
+        self.assertEqual(msg, "")
+
+    def test_nonexistent_interface_message_lists_available(self):
+        from oida.utils.interface_check import validate_capture_interface
+
+        ok, msg = validate_capture_interface("zz-no-such-if")
+        self.assertFalse(ok)
+        # psutil is installed under the dev extra, so the Available list
+        # renders; the kernel verdict never depends on it.
+        self.assertIn("not found", msg)
+        if "Available:" in msg:
+            self.assertIn("lo", msg)  # loopback is in every list
+
+    def test_empty_name(self):
+        from oida.utils.interface_check import validate_capture_interface
+
+        ok, msg = validate_capture_interface("")
+        self.assertFalse(ok)
+        self.assertIn("no interface given", msg)
+
+
+class TestLayer2Interface(unittest.TestCase):
+    """Every layer-2 runner reports the same canonical failure for a
+    nonexistent interface (GH #73): one line, cause `interface`,
+    success=False, error ``connect interface ...``, and NO TCP probe -
+    a hostname probe is meaningless against an interface name."""
+
+    def _assert_interface_failure(self, obj, cap_patch_target):
+        with (
+            patch(cap_patch_target, return_value=(True, "")),
+            patch("oida.utils.protocol_helpers.probe_connect_failure_cause") as probe,
+        ):
+            obj.proto_flow()
+
+        probe.assert_not_called()
+        self.assertFalse(obj.results["success"])
+        self.assertTrue(
+            obj.results["error"].startswith("connect interface"),
+            f"error was {obj.results['error']!r}",
+        )
+        self.assertIn("not found", obj.results["error"])
+        self.assertEqual(obj.logger.fail.call_count, 1)
+        return obj
+
+    def test_ethercat_nonexistent_interface(self):
+        from oida.protocols.ethercat.cli_runner import ethercat as EtherCATClass
+
+        obj = EtherCATClass.__new__(EtherCATClass)
+        obj.protocol_name = "ETHERCAT"
+        obj.default_port = None
+        obj.conn = None
+        obj.host = obj.ip = "zz-no-such-if"
+        obj.interface = "zz-no-such-if"
+        obj.logger = Mock()
+        obj.results = {"data": {}, "success": None, "port": None}
+        obj.args = Mock()
+        obj.args.timeout = 2
+        self._assert_interface_failure(obj, "oida.utils.permissions.check_raw_socket_capability")
+
+    def test_goose_nonexistent_interface(self):
+        from oida.protocols.goose.cli_runner import goose as GooseClass
+
+        obj = GooseClass.__new__(GooseClass)
+        obj.protocol_name = "GOOSE"
+        obj.default_port = None
+        obj.conn = None
+        obj.host = obj.ip = "zz-no-such-if"
+        obj.interface = "zz-no-such-if"
+        obj.logger = Mock()
+        obj.results = {"data": {}, "success": None, "port": None}
+        obj.args = Mock()
+        obj.args.timeout = 2
+        obj.args.mms_enum = None
+        obj.args.rgoose = False
+        obj.args.gocb_ref = "LD/LLN0$GO$gcb01"
+        self._assert_interface_failure(
+            obj, "oida.protocols.goose.cli_runner.check_raw_socket_capability"
+        )
+
+    def test_profinet_nonexistent_interface(self):
+        from oida.protocols.profinet import profinet as ProfinetClass
+
+        obj = ProfinetClass.__new__(ProfinetClass)
+        obj.protocol_name = "PROFINET"
+        obj.default_port = None
+        obj.conn = None
+        obj.host = obj.ip = "zz-no-such-if"
+        obj.interface = "zz-no-such-if"
+        obj.logger = Mock()
+        obj.results = {"data": {}, "success": None, "port": None}
+        obj.args = Mock()
+        obj.args.timeout = 2
+        obj.rpc_only = False
+        obj._profinet_response_seen = False
+        obj._scan_error = None
+        self._assert_interface_failure(obj, "oida.protocols.profinet.check_raw_socket_capability")
+        # The response gate must not paper over the connect failure with
+        # its own error.
+        self.assertTrue(obj.results["error"].startswith("connect interface"))
+
+
 class TestRecordConnectFailure(unittest.TestCase):
     def _conn(self):
         """Bare concrete connection with just the attributes the method uses."""
