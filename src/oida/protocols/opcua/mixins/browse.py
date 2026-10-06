@@ -11,9 +11,89 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# Default address-space walk bounds. --max-depth/--max-nodes override these;
+# every walker (dump, scan-writable, subscriptions, fuzz discovery, files,
+# history) must read the flags rather than hardcoding its own ceiling
+# (GH issue #79: hardcoded depth-3/50-node caps made --scan-writable report
+# "No writable nodes found" on PLCs whose writable variables live deeper).
+DEFAULT_WALK_MAX_DEPTH = 3
+DEFAULT_WALK_MAX_NODES = 1000
+
 
 class BrowseMixin:
     """Mixin providing OPC UA address space browsing functionality."""
+
+    def _walk_bounds(self):
+        """Resolve --max-depth/--max-nodes with the shared defaults."""
+        max_depth = getattr(self.args, "max_depth", None)
+        if max_depth is None:
+            max_depth = DEFAULT_WALK_MAX_DEPTH
+        max_nodes = getattr(self.args, "max_nodes", None)
+        if max_nodes is None:
+            max_nodes = DEFAULT_WALK_MAX_NODES
+        return max_depth, max_nodes
+
+    async def _walk_address_space(self, on_node, start_node=None):
+        """BFS the address space, calling ``on_node(node, depth, parent)`` per node.
+
+        The single shared walker for every mixin that traverses the tree
+        (scan-writable, subscription discovery, fuzz target discovery, file
+        discovery, historizing discovery). Visits depths 0..max_depth-1
+        (same semantics as the dump: --max-depth N shows N levels), honors
+        --max-depth/--max-nodes, dedupes node ids (cyclic address spaces),
+        and prints a truncation notice when a cap fired. Per-node exceptions
+        are contained (logged at debug) so one unreadable subtree never
+        aborts the walk.
+
+        on_node may return False to stop the entire walk early (e.g. a
+        collector that has enough targets).
+        """
+        max_depth, max_nodes = self._walk_bounds()
+        if start_node is None:
+            start_node = self._client.get_objects_node()
+
+        from collections import deque
+
+        queue = deque([(start_node, 0, None)])
+        visited = set()
+        walked = 0
+        depth_capped = False
+
+        while queue:
+            node, depth, parent = queue.popleft()
+            if depth >= max_depth:
+                # Children of the last visited level exist; the cap is the
+                # only reason they are not walked.
+                depth_capped = True
+                continue
+            node_id_raw = node.nodeid.to_string()
+            if node_id_raw in visited:
+                continue
+            visited.add(node_id_raw)
+            if walked >= max_nodes:
+                break
+            walked += 1
+
+            try:
+                stop = await on_node(node, depth, parent)
+                if stop is False:
+                    queue.clear()
+                    break
+            except Exception as e:
+                self.logger.debug(f"Walk error on {node_id_raw}: {e}")
+
+            try:
+                children = await node.get_children()
+            except Exception as e:
+                self.logger.debug(f"Failed to get children of {node_id_raw}: {e}")
+                children = []
+            for child in children:
+                queue.append((child, depth + 1, node))
+
+        if walked >= max_nodes and queue:
+            self.logger.display(f"... walk truncated at {walked} nodes (--max-nodes)")
+        elif depth_capped:
+            self.logger.display(f"... walk truncated at depth {max_depth} (--max-depth)")
 
     async def _dump_address_space(self, mode: str = "fast"):
         """
@@ -28,8 +108,7 @@ class BrowseMixin:
         from oida.utils.export_utils import export_data
         from oida.protocols.opcua.helpers import _get_asyncua
 
-        max_depth = getattr(self.args, "max_depth", 3)
-        max_nodes = getattr(self.args, "max_nodes", 1000)
+        max_depth, max_nodes = self._walk_bounds()
         include_values = getattr(self.args, "dump_values", False)
 
         # Parse namespace filter (e.g., "2" or "2,3")
@@ -111,7 +190,7 @@ class BrowseMixin:
                 value = ""
 
                 # Get extra details in full/write mode
-                if mode in ["full", "write"]:
+                if mode in ["full", "write"] or include_values:
                     ua = _get_asyncua().ua
                     # DataType only for Variables
                     if class_name == "Variable":
@@ -225,9 +304,19 @@ class BrowseMixin:
                         self.logger.display(f"  ...{len(nodes)} nodes")
                 queue.extend(children)
 
+        # A non-empty remainder means a cap stopped the walk; say so instead
+        # of letting the table end silently (the operator cannot otherwise
+        # tell a complete tree from a truncated one).
+        if queue and len(nodes) >= max_nodes:
+            self.logger.display(f"... walk truncated at {len(nodes)} nodes (--max-nodes)")
+        elif queue:
+            self.logger.display(f"... walk truncated at depth {max_depth} (--max-depth)")
+
         self.results["data"]["nodes"] = nodes
 
-        # Build table based on mode
+        # Build table based on mode. Depth is rendered in every layout so a
+        # --max-depth cap is visible in the output itself (flat BFS order
+        # otherwise hides where the walk stopped).
         if mode == "methods":
             # Fetch method details for all methods
             self.logger.display(f"Fetching details for {len(nodes)} method(s)...")
@@ -241,7 +330,7 @@ class BrowseMixin:
                     n["user_executable"] = details.get("user_executable", False)
                     del n["_node"]  # Remove node reference
 
-            headers = ["NS", "Name", "Desc", "Permissions", "Node ID"]
+            headers = ["NS", "Depth", "Name", "Desc", "Permissions", "Node ID"]
             data = []
             for n in nodes:
                 in_args = self._format_method_args(n.get("input_args", []))
@@ -255,40 +344,29 @@ class BrowseMixin:
                         else f"{desc} | {method_desc}"
                     )
                 perm = "Call" if n.get("user_executable") else "-"
-                data.append([n["namespace"], n["name"], desc, perm, n["node_id"]])
-        elif mode in ["full", "write"]:
+                data.append([n["namespace"], n["depth"], n["name"], desc, perm, n["node_id"]])
+        elif mode in ["full", "write"] or include_values:
+            headers = ["NS", "Depth", "Name", "Class", "DataType", "Access", "Node ID"]
             if include_values:
-                headers = ["NS", "Name", "Class", "DataType", "Access", "Value", "Node ID"]
-                data = [
-                    [
-                        n["namespace"],
-                        n["name"],
-                        n["class"],
-                        n["data_type"],
-                        n["access"],
-                        n["value"],
-                        n["node_id"],
-                    ]
-                    for n in nodes
+                headers.insert(6, "Value")
+            data = [
+                [
+                    n["namespace"],
+                    n["depth"],
+                    n["name"],
+                    n["class"],
+                    n["data_type"],
+                    n["access"],
+                    *([n["value"]] if include_values else []),
+                    n["node_id"],
                 ]
-            else:
-                headers = ["NS", "Name", "Class", "DataType", "Access", "Node ID"]
-                data = [
-                    [
-                        n["namespace"],
-                        n["name"],
-                        n["class"],
-                        n["data_type"],
-                        n["access"],
-                        n["node_id"],
-                    ]
-                    for n in nodes
-                ]
+                for n in nodes
+            ]
             # Show legend
             self.logger.display("Access: R=Read, W=Write, H=History, Call=Method callable")
         else:
-            headers = ["NS", "Name", "Node ID"]
-            data = [[n["namespace"], n["name"], n["node_id"]] for n in nodes]
+            headers = ["NS", "Depth", "Name", "Node ID"]
+            data = [[n["namespace"], n["depth"], n["name"], n["node_id"]] for n in nodes]
 
         # Report writable nodes
         writable_nodes = [n for n in nodes if n.get("writable")]

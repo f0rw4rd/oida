@@ -27,28 +27,17 @@ class SubscriptionsMixin:
 
         try:
             # Get all variable nodes up to a limit
-            objects = self._client.get_objects_node()
             variables = []
 
-            async def find_variables(node, depth=0):
-                if depth > 3 or len(variables) >= 50:
-                    return
+            async def find_variables(node, depth, parent):
                 try:
-                    children = await node.get_children()
-                    for child in children:
-                        try:
-                            nc = await child.read_node_class()
-                            if nc.name == "Variable" and len(variables) < 50:
-                                variables.append(child)
-                            await find_variables(child, depth + 1)
-                        except Exception as e:
-                            self.logger.debug("find variables failed: %s", e)
-                            pass
+                    nc = await node.read_node_class()
+                    if nc.name == "Variable":
+                        variables.append(node)
                 except Exception as e:
                     self.logger.debug("find variables failed: %s", e)
-                    pass
 
-            await find_variables(objects)
+            await self._walk_address_space(find_variables)
 
             if variables:
                 await sub.subscribe_data_change(variables)
