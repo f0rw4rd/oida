@@ -612,6 +612,101 @@ class TestSnap7S7PlusIntegration(BaseProtocolIntegrationTest):
         assert result.returncode in [0, 1], f"scan crashed: {result.stderr}"
 
     # ========================================================================
+    # Category A: DB download (write side, confirm-gated) on the open mock
+    # ========================================================================
+
+    def test_download_db_round_trip(self, cli_runner, target, port, docker_services, tmp_path):
+        """--download-db --confirm writes a file into a DB and it reads back [Category A]
+
+        read_input_bytes() confines the input path to the CLI process CWD
+        (same policy as -O, see test_explore_xml_output_file), so the payload
+        file is created under os.getcwd(). DB3 is scratch: the open mock
+        registers only DB1-3 and no other test asserts on DB3's bytes.
+        """
+        import os
+        import tempfile
+        from pathlib import Path
+
+        payload = b"OIDA-DOWNLOAD-ROUNDTRIP-9"
+        fd, src_name = tempfile.mkstemp(prefix="s7pp_dl_", suffix=".bin", dir=os.getcwd())
+        os.write(fd, payload)
+        os.close(fd)
+        try:
+            result = cli_runner.run(
+                self.protocol_name,
+                MOCK_HOST,
+                "--port",
+                str(OPEN_PORT),
+                "--download-db",
+                src_name,
+                "--db-target",
+                "3",
+                "--confirm",
+                format="json",
+                output=str(tmp_path),
+                json_log=True,
+                expect_json=False,
+                timeout=30,
+            )
+            assert result.success, f"--download-db --confirm failed: {result.stderr}"
+            text = _combined_text(result, result.scan_log)
+            assert "overwrites the live db" in text, (
+                f"expected overwrite warning in output: {text[:500]}"
+            )
+            last = _last_result(tmp_path)
+            s7plus = (last.get("data") or {}).get("s7plus") or {}
+            assert s7plus.get("download") == {
+                "type": "DB",
+                "number": 3,
+                "bytes": len(payload),
+            }, f"download envelope wrong: {s7plus}"
+        finally:
+            Path(src_name).unlink(missing_ok=True)
+
+        # Verify persistence with an independent read (fresh connection).
+        verify_dir = tmp_path / "verify"
+        verify = cli_runner.run(
+            self.protocol_name,
+            MOCK_HOST,
+            "--port",
+            str(OPEN_PORT),
+            "--read-db",
+            f"3:0:{len(payload)}",
+            format="json",
+            output=str(verify_dir),
+            expect_json=False,
+        )
+        assert verify.success, f"verify read failed: {verify.stderr}"
+        read = ((_last_result(verify_dir).get("data") or {}).get("s7plus") or {}).get(
+            "db_read"
+        ) or {}
+        raw = bytes.fromhex(read.get("data", ""))[: len(payload)]
+        assert raw == payload, f"download did not persist: {raw!r}"
+
+    def test_download_db_without_confirm_refused(
+        self, cli_runner, target, port, docker_services, tmp_path
+    ):
+        """--download-db without --confirm refuses without opening a session [Category C]"""
+        cli_runner.run(
+            self.protocol_name,
+            MOCK_HOST,
+            "--port",
+            str(LOCKED_PORT),
+            "--download-db",
+            "whatever.bin",
+            "--db-target",
+            "1",
+            format="json",
+            output=str(tmp_path),
+            json_log=True,
+            expect_json=False,
+        )
+
+        last = _last_result(tmp_path)
+        assert last.get("success") is False, f"refusal must fail the scan: {last}"
+        assert (last.get("data") or {}).get("refused") == "--download-db requires --confirm"
+
+    # ========================================================================
     # Category A: null-password probe (open mock grants sessions with no
     # password; the protection level read is the finding)
     # ========================================================================

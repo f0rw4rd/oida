@@ -441,6 +441,7 @@ class s7(NetworkConnection):
             # blocks
             "upload_db",
             "upload_block",
+            "download_db",
             # symbolic access (OMS object tree)
             "browse",
             "explore_xml",
@@ -488,6 +489,7 @@ class s7(NetworkConnection):
                     "write_counters",
                     "upload_db",
                     "upload_block",
+                    "download_db",
                     "explore_xml",
                 )
             )
@@ -502,7 +504,13 @@ class s7(NetworkConnection):
         # Confirm gates fire BEFORE the session attempt: refusing a write on
         # a locked PLC must report the refusal, not a session error, and must
         # not burn a connect against the device.
-        for attr in ("write_db", "cpu_stop", "cpu_start", *self._S7PLUS_GATED_AREA_ACTIONS):
+        for attr in (
+            "write_db",
+            "download_db",
+            "cpu_stop",
+            "cpu_start",
+            *self._S7PLUS_GATED_AREA_ACTIONS,
+        ):
             if getattr(self.args, attr, None) and not self._require_confirm(attr):
                 return
 
@@ -639,6 +647,47 @@ class s7(NetworkConnection):
                 "db_write": {"db": db_num, "start": start, "bytes": len(payload)}
             }
             self.logger.display(f"S7+ DB{db_num} wrote {len(payload)} bytes at {start}")
+            return
+
+        # DB download (write): mirrors classic --download-db (mixin
+        # block_operations.py:download_db) on the S7+ session path --
+        # scanner.db_write, not the library's experimental download_block()
+        # (SET_VAR_SUBSTREAMED block framing, whose response carries no
+        # per-item result the client parses). Confirm-gated above.
+        if getattr(self.args, "download_db", None) is not None:
+            from oida.utils.common_types import read_input_bytes
+
+            db_num = getattr(self.args, "db_target", None)
+            if db_num is None:
+                self.logger.fail("--db-target NUM required for --download-db")
+                self.results["success"] = False
+                return
+            try:
+                data = read_input_bytes(self.args.download_db)
+            except ValueError as exc:
+                self.logger.fail(f"Unsafe file path: {exc}")
+                self.results["success"] = False
+                return
+            except FileNotFoundError:
+                self.logger.fail(f"File not found: {self.args.download_db}")
+                self.results["success"] = False
+                return
+            self.logger.warning(
+                "Downloading %d bytes to DB%d OVERWRITES the live DB "
+                "(S7+ download writes offset 0 without reading it first)",
+                len(data),
+                db_num,
+            )
+            try:
+                self.scanner.db_write(db_num, 0, data)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ DB{db_num} download failed: {exc}")
+                self.results["success"] = False
+                return
+            self.results["data"]["s7plus"] = {
+                "download": {"type": "DB", "number": db_num, "bytes": len(data)}
+            }
+            self.logger.display(f"S7+ downloaded {len(data)} bytes to DB{db_num}")
             return
 
         state_actions = (

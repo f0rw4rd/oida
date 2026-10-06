@@ -376,6 +376,98 @@ class TestDbZeroActions:
         }
 
 
+class TestDbDownload:
+    """--download-db on the S7+ engine: confirm-gated, db_write at offset 0,
+    overwrite warning before the write. Input files must be CWD-relative
+    (read_input_bytes path policy, same as -O)."""
+
+    def test_download_db_writes_at_offset_zero(self):
+        import os
+        import tempfile
+        from pathlib import Path
+
+        fd, name = tempfile.mkstemp(prefix="s7pp_dl_", dir=os.getcwd())
+        payload = b"\xde\xad\xbe\xef"
+        os.write(fd, payload)
+        os.close(fd)
+        src = Path(name)
+        try:
+            runner = _connected_runner(download_db=name, db_target=7)
+            with patch.object(s7, "_confirm_flag", return_value=True):
+                runner._execute_s7plus_action()
+        finally:
+            src.unlink(missing_ok=True)
+        runner.scanner.db_write.assert_called_once_with(7, 0, payload)
+        assert runner.results["data"]["s7plus"]["download"] == {
+            "type": "DB",
+            "number": 7,
+            "bytes": 4,
+        }
+        runner.logger.warning.assert_called_once()
+
+    def test_download_db_without_confirm_refuses(self):
+        import os
+        import tempfile
+        from pathlib import Path
+
+        fd, name = tempfile.mkstemp(prefix="s7pp_dl_", dir=os.getcwd())
+        os.write(fd, b"\x00")
+        os.close(fd)
+        try:
+            runner = _make_runner(_args(download_db=name, db_target=7))
+            with (
+                patch.object(s7, "_s7plus_connect") as connect,
+                patch.object(s7, "_confirm_flag", return_value=False),
+            ):
+                runner._execute_s7plus_action()
+        finally:
+            Path(name).unlink(missing_ok=True)
+        connect.assert_not_called()
+        assert runner.results["success"] is False
+        assert runner.results["data"]["refused"] == "--download-db requires --confirm"
+
+    def test_download_db_requires_db_target(self):
+        import os
+        import tempfile
+        from pathlib import Path
+
+        fd, name = tempfile.mkstemp(prefix="s7pp_dl_", dir=os.getcwd())
+        os.write(fd, b"\x00")
+        os.close(fd)
+        try:
+            runner = _connected_runner(download_db=name)
+            with patch.object(s7, "_confirm_flag", return_value=True):
+                runner._execute_s7plus_action()
+        finally:
+            Path(name).unlink(missing_ok=True)
+        assert runner.results["success"] is False
+        runner.scanner.db_write.assert_not_called()
+
+    def test_download_db_missing_file_fails(self):
+        runner = _connected_runner(download_db="no_such_db_file.bin", db_target=7)
+        with patch.object(s7, "_confirm_flag", return_value=True):
+            runner._execute_s7plus_action()
+        assert runner.results["success"] is False
+        runner.scanner.db_write.assert_not_called()
+
+    def test_download_db_write_error_fails(self):
+        import os
+        import tempfile
+        from pathlib import Path
+
+        fd, name = tempfile.mkstemp(prefix="s7pp_dl_", dir=os.getcwd())
+        os.write(fd, b"\x01\x02")
+        os.close(fd)
+        try:
+            runner = _connected_runner(download_db=name, db_target=7)
+            runner.scanner.db_write.side_effect = RuntimeError("0x8104")
+            with patch.object(s7, "_confirm_flag", return_value=True):
+                runner._execute_s7plus_action()
+        finally:
+            Path(name).unlink(missing_ok=True)
+        assert runner.results["success"] is False
+
+
 class TestS7PlusDisconnect:
     """cleanup() calls scanner.disconnect(conn) with the classic signature
     (regression: the S7+ override took no arg, TypeError was swallowed, and

@@ -1809,6 +1809,68 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
         )
 
     # ========================================================================
+    def test_download_db_round_trip(self, cli_runner, target, port, docker_services):
+        """--download-db --confirm writes a file into DB1 and it reads back [Category A]
+
+        Same CWD-path policy as test_upload_db_writes_output_file:
+        read_input_bytes() confines the input file to the CLI process CWD,
+        so the payload file is created under os.getcwd(). Writes past the
+        mock's DEADBEEF prefix region (offset 0, full overwrite) and verifies
+        with an independent --read-db on a fresh connection.
+        """
+        import os
+        import tempfile
+        from pathlib import Path
+
+        payload = b"OIDA-CLASSIC-DOWNLOAD-RT"
+        fd, src_name = tempfile.mkstemp(prefix="snap7_dl_", suffix=".bin", dir=os.getcwd())
+        os.write(fd, payload)
+        os.close(fd)
+        try:
+            result = cli_runner.run(
+                self.protocol_name,
+                target,
+                "--port",
+                str(port),
+                "--download-db",
+                src_name,
+                "--db-target",
+                "1",
+                "--confirm",
+                format="json",
+                json_log=True,
+                timeout=20,
+            )
+            assert result.success, f"--download-db --confirm failed: {result.stderr}"
+            text = _combined_text(result, result.scan_log)
+            assert "db1 written" in text, f"expected write confirmation: {text[:500]}"
+        finally:
+            Path(src_name).unlink(missing_ok=True)
+
+        # Independent verify read (fresh connection): DB1 offset 0 now holds
+        # the downloaded payload, not the mock's DEADBEEF prefix.
+        verify = cli_runner.run(
+            self.protocol_name,
+            target,
+            "--port",
+            str(port),
+            "--read-db",
+            f"1:0:{len(payload)}",
+            format="json",
+            json_log=True,
+            timeout=20,
+        )
+        assert verify.success, f"verify read failed: {verify.stderr}"
+        vtext = _combined_text(verify, verify.scan_log)
+        # The hexdump prints one ASCII gutter column per row (breaks
+        # contiguous-hex matching across rows) and the dump rows land only
+        # in stdout -- assert on the first dump row: it carries the 16-byte
+        # prefix as both hex and ASCII.
+        prefix = payload[:16]
+        assert prefix.decode() in vtext or prefix.hex() in vtext.replace(" ", ""), (
+            f"download did not persist; verify output: {vtext[:500]}"
+        )
+
     # Additional Connection Parameter Tests
     # ========================================================================
 
