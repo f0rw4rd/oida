@@ -156,6 +156,35 @@ class TestScalarDecoding:
         m = decode_payload(payload)["metrics"][0]
         assert m["value"] == {"bytes": 3, "hex_preview": "010203"}
 
+    def test_dataset_value_labeled_correctly(self):
+        # Field 17 (dataset_value) is a complex container: the label must
+        # say "DataSet", not the DATATYPE_NAMES entry for id 17 ("Bytes").
+        metric = (
+            _ldelim(1, b"Table") + _ldelim(17, b"\x08\x01\x12\x02\x08\x02")  # nested Dataset msg
+        )
+        payload = _payload(metrics=[metric])
+        m = decode_payload(payload)["metrics"][0]
+        assert m["value"] == {"complex": "DataSet"}
+
+    def test_template_value_labeled_correctly(self):
+        # Field 18 (template_value): "Template", not DATATYPE_NAMES[18]
+        # ("File").
+        metric = _ldelim(1, b"Tmpl") + _ldelim(18, b"\x0a\x02ok")
+        payload = _payload(metrics=[metric])
+        m = decode_payload(payload)["metrics"][0]
+        assert m["value"] == {"complex": "Template"}
+
+    def test_uuid_overlong_length_raises(self):
+        # A uuid whose declared length runs past the payload must raise
+        # DecodeError, not silently decode a truncated value.
+        payload = (
+            _tag(4, 2)
+            + _varint(0xFFFF)  # declared length far past the buffer
+            + b"short"
+        )
+        with pytest.raises(DecodeError, match="uuid"):
+            decode_payload(payload)
+
     def test_is_null_metric_value_none(self):
         payload = _payload(metrics=[_metric(name="Dead", datatype=9, value=1.0, is_null=True)])
         m = decode_payload(payload)["metrics"][0]

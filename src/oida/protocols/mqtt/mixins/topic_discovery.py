@@ -196,11 +196,17 @@ class TopicDiscoveryMixin:
                 metrics = decoded["metrics"]
                 seq = decoded.get("seq")
                 if msg_type in ("NBIRTH", "DBIRTH"):
-                    for alias, name in learn_aliases(msg.payload).items():
-                        alias_maps.setdefault(node_key, {})[alias] = name
+                    fresh = learn_aliases(msg.payload)
                     if msg_type == "NBIRTH":
+                        # A rebirth may renumber or drop aliases (legal per
+                        # spec): REPLACE the node's map, don't merge - a
+                        # merge would keep resolving NDATA aliases to
+                        # obsolete names from the previous birth session.
+                        alias_maps[node_key] = fresh
                         # NBIRTH restarts the node's seq counter.
                         seq_last[node_key] = None
+                    else:
+                        alias_maps.setdefault(node_key, {}).update(fresh)
             except DecodeError:
                 try:
                     payload = json.loads(msg.payload.decode("utf-8"))
@@ -221,8 +227,12 @@ class TopicDiscoveryMixin:
                 }
                 sparkplug["metrics"].append(metric_info)
 
-                # Extract hardware info
-                if name and ("Properties/Hardware" in name or "Properties/Firmware" in name):
+                # Extract hardware info. The JSON fallback's name is
+                # untyped - a non-string would crash the substring check and
+                # kill the paho network loop mid-enumeration.
+                if isinstance(name, str) and (
+                    "Properties/Hardware" in name or "Properties/Firmware" in name
+                ):
                     node = sparkplug["nodes"][node_key]
                     node.setdefault("hardware_info", {})[name] = m.get("value")
 

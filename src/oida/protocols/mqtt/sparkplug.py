@@ -174,6 +174,8 @@ def decode_payload(payload: bytes, alias_map: Optional[Dict[int, str]] = None) -
             out["seq"], pos = _read_varint(payload, pos)
         elif field == _F_UUID and wire == _WIRE_LEN:
             length, pos = _read_varint(payload, pos)
+            if pos + length > len(payload):
+                raise DecodeError("uuid runs past end of payload")
             out["uuid"] = payload[pos : pos + length].decode("utf-8", "replace")[:MAX_STRING]
             pos += length
         elif field == _F_METRICS and wire == _WIRE_LEN:
@@ -277,8 +279,12 @@ def _decode_metric(buf: bytes, aliases: Dict[int, str]) -> Dict[str, Any]:
             pos += length
         elif field in (_F_DATASET_VALUE, _F_TEMPLATE_VALUE) and wire == _WIRE_LEN:
             # Complex containers: decode shallowly - length + type only.
+            # The label keys off the FIELD (17/18), not a datatype id, so
+            # DATATYPE_NAMES (id -> name) must not be indexed with it.
             length, pos = _read_varint(buf, pos)
-            raw_value = {"complex": DATATYPE_NAMES.get(field, str(field))}
+            if pos + length > len(buf):
+                raise DecodeError("complex value runs past end of metric")
+            raw_value = {"complex": "DataSet" if field == _F_DATASET_VALUE else "Template"}
             saw_value = True
             pos += length
         else:
