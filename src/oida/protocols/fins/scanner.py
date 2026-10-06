@@ -253,6 +253,9 @@ class FINSScanner(BaseScanner):
             return self._connect_tcp()
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.settimeout(self.timeout)
+        if self._sock is not None:
+            # Reconnect must not leak the previous socket.
+            self.close()
         self._sock = sock
         # UDP "connect" is proven by the first command round-trip, not by
         # bind() - return the socket, create_conn_obj's probe decides.
@@ -301,11 +304,20 @@ class FINSScanner(BaseScanner):
             )
         self._sock.sendto(frame, (self.host, self.port))
         try:
-            data, _addr = self._sock.recvfrom(MAX_RESPONSE_BYTES)
+            data, addr = self._sock.recvfrom(MAX_RESPONSE_BYTES)
         except socket.timeout:
             raise FinsTimeoutError(
                 f"no FINS answer from {self.host}:{self.port}/udp within {self.timeout:g}s"
             ) from None
+        # FINS/UDP is unauthenticated; the SID is guessable (1, 2, 3...), so a
+        # datagram from ANY other source with the right SID would otherwise be
+        # accepted as the PLC's answer. Only frames from the target itself
+        # count; foreign ones are rejected, not consumed as data.
+        if addr[0] != self.host:
+            raise FinsFramingError(
+                f"FINS answer came from {addr[0]}:{addr[1]}, not {self.host}:{self.port} "
+                "- spoofed or redirected frame, rejected"
+            )
         return parse_fins_response(
             data, expect_sid=sid, expect_mrc=command[0], expect_src=command[1]
         )
@@ -335,7 +347,12 @@ class FINSScanner(BaseScanner):
         chunks: List[bytes] = []
         got = 0
         while got < n:
-            chunk = self._sock.recv(n - got)
+            try:
+                chunk = self._sock.recv(n - got)
+            except socket.timeout:
+                raise FinsTimeoutError(
+                    f"FINS/TCP peer stalled mid-frame ({got}/{n} bytes) within {self.timeout:g}s"
+                ) from None
             if not chunk:
                 raise FinsFramingError(f"FINS/TCP connection closed after {got}/{n} bytes")
             chunks.append(chunk)
@@ -346,8 +363,8 @@ class FINSScanner(BaseScanner):
         if self._sock is not None:
             try:
                 self._sock.close()
-            except OSError:
-                pass
+            except OSError as e:
+                self.logger.debug(f"FINS socket close failed: {e}")
             self._sock = None
 
     def disconnect(self, connection: Any) -> None:
@@ -365,6 +382,11 @@ class FINSScanner(BaseScanner):
     def controller_data(self) -> Dict[str, Any]:
         """0501 CONTROLLER DATA READ -> CPU model + version."""
         payload = self.execute(bytes(CMD_CONTROLLER_DATA_READ))
+        if len(payload) < 40:
+            raise FinsFramingError(
+                f"FINS controller-data payload too short ({len(payload)} bytes, "
+                "expected 40: model + version)"
+            )
         model = payload[0:20].split(b"\x00")[0].decode("ascii", "replace").strip()
         version = payload[20:40].split(b"\x00")[0].decode("ascii", "replace").strip()
         return {"model": model, "version": version}

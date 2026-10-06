@@ -321,6 +321,63 @@ class TestUdpRoundtrip:
             server.close()
             s.close()
 
+    def test_spoofed_source_datagram_is_rejected(self):
+        # FINS/UDP is unauthenticated and the SID is guessable (1, 2, 3...),
+        # so a valid-looking frame from a DIFFERENT source address must be
+        # rejected - otherwise an off-path forger decides what the scan
+        # reports about the target.
+        class _RedirectingServer(MockFinsUdp):
+            def _serve(self):
+                while not self._stop.is_set():
+                    try:
+                        frame, addr = self.sock.recvfrom(2048)
+                    except socket.timeout:
+                        continue
+                    except OSError:
+                        return
+                    # Answer from a different socket: same IP, new source port.
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as imposter:
+                        imposter.sendto(_handle_frame(frame), addr)
+
+        server = _RedirectingServer()
+        s = FINSScanner({"rhost": "127.0.0.1"})
+        s.configure("127.0.0.1", server.port, 3, "udp")
+        try:
+            s.connect()
+            with pytest.raises(FinsFramingError, match="spoofed or redirected"):
+                s.controller_data()
+        finally:
+            server.close()
+            s.close()
+
+    def test_spoofed_source_datagram_is_rejected(self):
+        # FINS/UDP is unauthenticated and the SID is guessable (1, 2, 3...),
+        # so a valid-looking frame from a DIFFERENT source IP must be
+        # rejected - otherwise an off-path forger decides what the scan
+        # reports about the target. A same-IP different-port answer is the
+        # legitimate server behind NAT rebinding, so only the address is
+        # checked.
+        s = FINSScanner({"rhost": "10.0.0.9"})
+        s.configure("10.0.0.9", 9600, 3, "udp")
+        try:
+            s.connect()
+            frame = make_fins_frame(s._next_sid(), b"\x05\x01", da1=0, sa1=1)
+            spoofed = b"\xc0\x00\x02" + b"\x00" * 6 + b"\x01\x02" + b"\x00\x00" + b"X" * 40
+
+            class _FakeSock:
+                def sendto(self, _frame, _peer):
+                    pass
+
+                def recvfrom(self, _n):
+                    return spoofed, ("10.9.9.9", 41000)
+
+            s._sock = _FakeSock()
+            with pytest.raises(FinsFramingError, match="spoofed or redirected"):
+                s.controller_data()
+        finally:
+            s._sock = None
+            s.close()
+
     def test_execute_without_connect(self):
         s = FINSScanner({"rhost": "127.0.0.1"})
         with pytest.raises(FinsError, match="not connected"):
