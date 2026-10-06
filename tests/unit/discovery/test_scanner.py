@@ -89,8 +89,8 @@ class TestDiscoveryScannerConnect:
         """Test interface validation"""
         scanner = scanner_class({"target": "eth0"})
 
-        with patch("scapy.all.get_if_list") as mock_get_if:
-            mock_get_if.return_value = ["eth0", "lo"]
+        with patch("oida.utils.interface_check.validate_capture_interface") as mock_val:
+            mock_val.return_value = (True, "")
 
             result = scanner.connect()
 
@@ -109,8 +109,8 @@ class TestDiscoveryScannerConnect:
         """Test that connect returns interface name"""
         scanner = scanner_class({"target": "eth0"})
 
-        with patch("scapy.all.get_if_list") as mock_get_if:
-            mock_get_if.return_value = ["eth0"]
+        with patch("oida.utils.interface_check.validate_capture_interface") as mock_val:
+            mock_val.return_value = (True, "")
 
             result = scanner.connect()
 

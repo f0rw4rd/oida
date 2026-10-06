@@ -55,14 +55,26 @@ def mock_netifaces():
     object). Its ``AF_INET``/``AF_INET6``/``AF_LINK`` constants are real and
     already match the keys in ``_INTERFACE_ADDRESSES``, so we only need to
     patch the two enumeration functions to avoid touching real interfaces.
+
+    The shared kernel-level validator (interface_check, GH #73) is patched
+    to agree with the fake list: without this, DiscoveryScanner.__init__
+    rejects "eth0" on containers that have no such interface, which is
+    every CI runner.
     """
     mock_nf = _make_mock_netifaces()
 
     from oida.utils import iface_info
 
+    def _validate(name):
+        return (
+            name in _KNOWN_INTERFACES,
+            "" if name in _KNOWN_INTERFACES else f"interface '{name}' not found",
+        )
+
     with (
         patch.object(iface_info, "interfaces", return_value=list(_KNOWN_INTERFACES)),
         patch.object(iface_info, "ifaddresses", side_effect=_mock_ifaddresses),
+        patch("oida.utils.interface_check.validate_capture_interface", side_effect=_validate),
     ):
         yield mock_nf
 
