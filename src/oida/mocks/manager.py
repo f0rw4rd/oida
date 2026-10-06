@@ -943,8 +943,18 @@ def cmd_up(args: argparse.Namespace) -> int:
         return 0 if ok else 1
 
     else:
-        # Treat as protocol group name - delegate to the data-driven group path
-        return _up_proto_impl(stack, quiet_pull=args.quiet_pull, with_cve=args.with_cve)
+        # Treat as protocol group name - delegate to the data-driven group path.
+        # --build / --no-pull must survive into it: the group path used to pull
+        # unconditionally, so a locally built image (an unpushable fix, an
+        # unpublished mock) was silently reverted to registry :latest on the
+        # next `up <group>`.
+        return _up_proto_impl(
+            stack,
+            quiet_pull=args.quiet_pull,
+            with_cve=args.with_cve,
+            build=args.build,
+            no_pull=args.no_pull,
+        )
 
 
 def cmd_down(args: argparse.Namespace) -> int:
@@ -1889,7 +1899,14 @@ def cmd_up_cve(args: argparse.Namespace) -> int:
     return 0
 
 
-def _up_proto_impl(group: str, *, quiet_pull: bool = False, with_cve: bool = False) -> int:
+def _up_proto_impl(
+    group: str,
+    *,
+    quiet_pull: bool = False,
+    with_cve: bool = False,
+    build: bool = False,
+    no_pull: bool = False,
+) -> int:
     """Start every service in an oida.group - core members by default.
 
     CVE members (services carrying an ``oida.cve`` label) are excluded unless
@@ -1953,10 +1970,15 @@ def _up_proto_impl(group: str, *, quiet_pull: bool = False, with_cve: bool = Fal
                 seen_profiles.add(p)
                 profile_args.extend(["--profile", p])
 
-    # Pull pre-built images first, then start (building anything still missing)
-    _pull(compose_args, profiles=tuple(seen_profiles), services=tuple(services), quiet=quiet_pull)
+    # Pull pre-built images first, then start (building anything still missing).
+    # --no-pull / --build skip the pull, as in the core stacks.
+    if not build and not no_pull:
+        _pull(
+            compose_args, profiles=tuple(seen_profiles), services=tuple(services), quiet=quiet_pull
+        )
     _clear_conflicting_containers(config, services=set(services))
-    cmd = _compose_cmd(*compose_args, *profile_args, "up", "-d", *services)
+    build_flag = ["--build"] if build else []
+    cmd = _compose_cmd(*compose_args, *profile_args, "up", "-d", *build_flag, *services)
     _run(cmd)
 
     # Wait for healthchecks

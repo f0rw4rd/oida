@@ -1560,7 +1560,24 @@ class TestUpCommand:
         with patch.object(dev, "_up_proto_impl", return_value=0) as mock_proto:
             result = dev.cmd_up(self._up_args("hart"))
         assert result == 0
-        mock_proto.assert_called_once_with("hart", quiet_pull=False, with_cve=False)
+        mock_proto.assert_called_once_with(
+            "hart", quiet_pull=False, with_cve=False, build=False, no_pull=False
+        )
+
+    def test_up_group_no_pull_threads_through(self, mock_run):
+        """--no-pull must survive into the group path: the group up used to pull
+        unconditionally, silently reverting a locally built image (an unpushable
+        fix, an unpublished mock) to registry :latest."""
+        with patch.object(dev, "_up_proto_impl", return_value=0) as mock_proto:
+            result = dev.cmd_up(self._up_args("ethercat", no_pull=True))
+        assert result == 0
+        assert mock_proto.call_args.kwargs["no_pull"] is True
+
+    def test_up_group_build_threads_through(self, mock_run):
+        with patch.object(dev, "_up_proto_impl", return_value=0) as mock_proto:
+            result = dev.cmd_up(self._up_args("hart", build=True))
+        assert result == 0
+        assert mock_proto.call_args.kwargs["build"] is True
 
     def test_up_returns_1_on_unhealthy(self, mock_run):
         with patch.object(dev, "wait_healthy", return_value=False):
@@ -1639,6 +1656,62 @@ class TestUpProto:
         with patch.object(dev, "_get_compose_config", return_value=config):
             with patch.object(dev, "_wait_service_healthy", return_value=True):
                 result = dev._up_proto_impl("goose")
+
+        assert result == 0
+        # Check that --profile goose-l2 was passed
+        up_call = None
+        for c in mock_run.call_args_list:
+            args = c[0][0]
+            if "up" in args:
+                up_call = args
+                break
+        assert up_call is not None
+        assert "--profile" in up_call
+        assert "goose-l2" in up_call
+
+    def test_up_proto_no_pull_skips_pull(self, mock_run, capsys):
+        """--no-pull must skip _pull in the group path, or a locally built image
+        gets reverted to registry :latest (same contract as the core stacks)."""
+        config = {
+            "services": {
+                "goose-pub": {
+                    "labels": {
+                        "oida.group": "goose",
+                        "oida.ports": "L2",
+                        "oida.description": "GOOSE publisher",
+                    },
+                    "profiles": ["goose-l2"],
+                }
+            }
+        }
+        with patch.object(dev, "_get_compose_config", return_value=config):
+            with patch.object(dev, "_wait_service_healthy", return_value=True):
+                with patch.object(dev, "_pull") as mock_pull:
+                    assert dev._up_proto_impl("goose", no_pull=True) == 0
+        mock_pull.assert_not_called()
+
+    def test_up_proto_build_passes_build_flag(self, mock_run, capsys):
+        """--build skips the pull and asks compose to rebuild."""
+        config = {
+            "services": {
+                "goose-pub": {
+                    "labels": {
+                        "oida.group": "goose",
+                        "oida.ports": "L2",
+                        "oida.description": "GOOSE publisher",
+                    },
+                    "profiles": ["goose-l2"],
+                }
+            }
+        }
+        with patch.object(dev, "_get_compose_config", return_value=config):
+            with patch.object(dev, "_wait_service_healthy", return_value=True):
+                with patch.object(dev, "_pull") as mock_pull:
+                    result = dev._up_proto_impl("goose", build=True)
+        assert result == 0
+        mock_pull.assert_not_called()
+        up_call = next(c[0][0] for c in mock_run.call_args_list if "up" in c[0][0])
+        assert "--build" in up_call
 
         assert result == 0
         # Check that --profile goose-l2 was passed
