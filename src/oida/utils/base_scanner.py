@@ -265,7 +265,12 @@ class BaseScanner(ConfirmGateMixin, ABC):
         line = f"Vulnerability found: {vuln_name} on {host}"
         if description:
             line += f" - {description}"
-        self.logger.warning(line)
+        # security_finding (not logger.warning) so the structured event carries
+        # a finding title: warning() tags events as event_type "security" with
+        # no data payload, which breaks the every-security-event-is-a-finding
+        # contract of the JSON log.
+        title = f"{vuln_name}: {description}" if description else vuln_name
+        self.logger.security_finding(title, line)
         self.results["vulnerabilities"].append({f"{host}:{vuln_name}": info})
 
     def report_credential(self, username: str, password: str, **kwargs):
