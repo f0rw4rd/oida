@@ -412,23 +412,49 @@ class opcua(
         if getattr(self.args, "dump_namespaces", False):
             return
 
-        # Dump mode dispatch (mutually exclusive)
-        dump_mode_map = {
-            "dump": ("fast", self._dump_address_space),
-            "dump_all": ("full", self._dump_address_space),
-            "dump_methods": ("methods", self._dump_address_space),
-            "dump_write": ("write", self._dump_address_space),
-            "dump_history": (None, self._dump_historizing_nodes),
-            "dump_files": (None, self._dump_files),
-        }
+        # Dump mode dispatch. Precedence order, NOT dict-iteration order:
+        # the more specific flag wins. `-D` (`--dump-all`) outranks `--dump`
+        # because "habitual --dump prefix + explicit -D" is the common CLI
+        # pattern and the old dict order made `dump` first, silently
+        # downgrading a full dump to fast mode (GH issue #76). Flags lost to
+        # a higher-precedence one are named in a warning, never dropped
+        # silently.
+        dump_mode_order = [
+            ("dump_all", ("full", self._dump_address_space), "-D/--dump-all"),
+            ("dump_methods", ("methods", self._dump_address_space), "--dump-methods"),
+            ("dump_write", ("write", self._dump_address_space), "--dump-write"),
+            ("dump", ("fast", self._dump_address_space), "-d/--dump"),
+            ("dump_history", (None, self._dump_historizing_nodes), "--dump-history"),
+            ("dump_files", (None, self._dump_files), "--dump-files"),
+        ]
 
-        for flag, (mode, method) in dump_mode_map.items():
-            if getattr(self.args, flag, False):
-                if mode is not None:
-                    await method(mode=mode)
+        set_flags = [
+            label for flag, _entry, label in dump_mode_order if getattr(self.args, flag, False)
+        ]
+        if set_flags:
+            selected = next(
+                (e for flag, e, _label in dump_mode_order if getattr(self.args, flag, False))
+            )
+            mode, method = selected
+            if len(set_flags) > 1:
+                self.logger.warning(
+                    f"Multiple dump flags set ({', '.join(set_flags)}); "
+                    f"running {set_flags[0]} only - the others are ignored"
+                )
+            if getattr(self.args, "dump_values", False):
+                if mode in ("full", "write", "fast"):
+                    # Supported: value reads happen per-variable node during
+                    # the walk (browse.py keys off args.dump_values).
+                    pass
                 else:
-                    await method()
-                break  # Mutually exclusive
+                    self.logger.warning(
+                        "--dump-values has no effect with this dump mode "
+                        "(values are only read for variable dumps)"
+                    )
+            if mode is not None:
+                await method(mode=mode)
+            else:
+                await method()
 
     async def _async_proto_flow(self):
         """Async OPC UA scanning workflow"""
