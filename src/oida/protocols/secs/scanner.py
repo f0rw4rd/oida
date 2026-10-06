@@ -114,15 +114,24 @@ class SecsScanner(BaseScanner):
 
     def _require_handler(self) -> Any:
         """Build+enable the host handler once; bounded timers throughout."""
-        from secsgem.gem import GemHostHandler
-        from secsgem.hsms import DeviceType, HsmsConnectMode, HsmsSettings
+        try:
+            from secsgem.gem import GemHostHandler
+            from secsgem.hsms import DeviceType, HsmsConnectMode, HsmsSettings
+        except ImportError as e:
+            # Route through the lazy proxy so a missing extra raises OIDA's
+            # DependencyError (with the pip install hint) instead of a bare
+            # ModuleNotFoundError.
+            secsgem  # noqa: B018 - the proxy call raises DependencyError
+            raise e
 
         if self._handler is not None:
             return self._handler
 
         # Scale the HSMS timers to the user timeout, but cap every one so a
-        # dead port cannot stretch a scan to minutes (defaults: t3=45, t5=10,
-        # t6=5, t7=8, establish=10).
+        # dead port cannot stretch a scan to minutes (defaults: t2=100,
+        # t3=45, t5=10, t6=5, t7=8, establish=10). t2 included: secsgem's
+        # 100 s protocol-transaction default would let a stalling peer hold
+        # the scan far past --timeout.
         t = self.timeout
         settings = HsmsSettings(
             address=self.host,
@@ -130,6 +139,7 @@ class SecsScanner(BaseScanner):
             connect_mode=HsmsConnectMode.ACTIVE,
             device_type=DeviceType.HOST,
             session_id=self.device_id,
+            t2=min(t, 10.0),
             t3=min(t * 2, 30.0),
             t5=min(t, 10.0),
             t6=min(t, 5.0),
@@ -208,7 +218,9 @@ class SecsScanner(BaseScanner):
         out = _plain(_decoded(raw))
         if not isinstance(out, list):
             raise SecsError(f"S1F11 reply was not a list: {type(out).__name__}")
-        return out
+        # Nonconforming equipment may answer a list of scalars; print_host_info
+        # rows through .get(), so keep only dict rows (list_alarms precedent).
+        return [row for row in out if isinstance(row, dict)]
 
     def read_status_variables(self, svids: List[int]) -> List[Any]:
         """S1F3/F4 status-variable values for the given SVIDs."""
@@ -237,7 +249,7 @@ class SecsScanner(BaseScanner):
         out = _plain(_decoded(raw))
         if not isinstance(out, list):
             raise SecsError(f"S2F29 reply was not a list: {type(out).__name__}")
-        return out
+        return [row for row in out if isinstance(row, dict)]
 
     def read_equipment_constants(self, ecids: List[int]) -> List[Any]:
         """S2F13/F14 equipment-constant values for the given ECIDs."""
