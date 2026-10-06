@@ -90,9 +90,13 @@ class DiscoveryMixin:
                 product_uri = getattr(build_info, "ProductUri", "") or ""
                 build_date = getattr(build_info, "BuildDate", None)
 
-                # Format build date if available
+                # Format build date if available. Vendors ship "unset" dates
+                # as the FILETIME epoch (1601) or the unix epoch (1970-01-01)
+                # - Siemens notably reports 1970 - so anything at or before
+                # 1971 is treated as not configured and omitted rather than
+                # printed as a real build date (GH issue #77).
                 build_date_str = ""
-                if build_date and hasattr(build_date, "year") and build_date.year > 1601:
+                if build_date and hasattr(build_date, "year") and build_date.year > 1971:
                     build_date_str = build_date.strftime("%Y-%m-%d")
 
                 # Display header and fields

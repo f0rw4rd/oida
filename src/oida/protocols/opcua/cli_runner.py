@@ -155,6 +155,7 @@ class opcua(
         self.logger.debug("Starting pre-auth endpoint discovery...")
         try:
             endpoints = await self._client.connect_and_get_server_endpoints()
+            self._store_endpoints(endpoints)
             self.logger.debug(f"Discovered {len(endpoints)} endpoints")
             self.logger.success(f"OPC UA Server: {url}")
             await self._show_endpoints_summary(endpoints)
@@ -557,8 +558,13 @@ class opcua(
                     )
                 return
 
-            # Recreate client for auth
+            # Recreate client for auth. Give the client a recognizable name:
+            # the server echoes it back as SessionName, which lets
+            # _check_server_security() exclude this scan's own session from
+            # the session listing instead of presenting our footprint as a
+            # finding (GH issue #77).
             self._client = Client(url=url, timeout=timeout)
+            self._client.name = "oida-scan"
 
             # Setup secure channel if needed
             requested_mode = getattr(self.args, "mode", "None")
@@ -631,7 +637,7 @@ class opcua(
             await self._check_server_security()
             await self._check_certificate()
 
-            endpoints = await self._client.get_endpoints()
+            endpoints = self._get_cached_endpoints()
             self.results["data"]["endpoints"] = len(endpoints)
 
             # Dispatch flag-based operations

@@ -24,6 +24,28 @@ _cryptography_x509 = lazy_import(
 class SecurityMixin:
     """Mixin providing OPC UA security analysis functionality."""
 
+    def _store_endpoints(self, endpoints):
+        """Cache the endpoint list fetched once per scan (GH issue #77).
+
+        GetEndpoints was issued three times per scan (pre-auth discovery,
+        post-auth count, _check_certificate). The pre-auth fetch stores its
+        result here; later passes reuse it.
+        """
+        self._cached_endpoints = list(endpoints) if endpoints else []
+
+    def _get_cached_endpoints(self):
+        """Return the cached endpoint list, or [] when none was fetched."""
+        return list(getattr(self, "_cached_endpoints", None) or [])
+
+    async def _fetch_endpoints_once(self):
+        """GetEndpoints, via the cache: fetch only on the first call."""
+        cached = self._get_cached_endpoints()
+        if cached:
+            return cached
+        endpoints = await self._client.get_endpoints()
+        self._store_endpoints(endpoints)
+        return self._get_cached_endpoints()
+
     async def _check_server_security(self):
         """Check server security configuration by reading namespace 0 nodes.
 
@@ -123,7 +145,17 @@ class SecurityMixin:
             session_diag_node = self._client.get_node("ns=0;i=3707")
             session_diag = await session_diag_node.read_value()
             if session_diag:
+                # This scan's own session appears in the array; presenting it
+                # as reconnaissance output re-prints our own footprint as if
+                # it were a finding (GH issue #77). The session name echoes
+                # the client name set in cli_runner ("oida-scan SessionN").
+                own_session_prefix = None
+                client_name = getattr(self._client, "name", None)
+                if client_name:
+                    own_session_prefix = client_name
+
                 sessions = []
+                own_session_count = 0
                 for sess in session_diag:
                     session_info = {}
                     # Extract available fields
@@ -147,9 +179,17 @@ class SecurityMixin:
                         session_info["subscriptions"] = sess.CurrentSubscriptionsCount
                     if hasattr(sess, "CurrentMonitoredItemsCount"):
                         session_info["monitored_items"] = sess.CurrentMonitoredItemsCount
-                    sessions.append(session_info)
+
+                    is_own = False
+                    if own_session_prefix and isinstance(session_info.get("session_name"), str):
+                        if session_info["session_name"].startswith(own_session_prefix):
+                            is_own = True
+                            own_session_count += 1
+                    if not is_own:
+                        sessions.append(session_info)
 
                 security_info["sessions"] = sessions
+                security_info["own_sessions_excluded"] = own_session_count
                 if sessions:
                     self.logger.display(f"  Session details ({len(sessions)} active):")
                     for s in sessions:
@@ -158,6 +198,10 @@ class SecurityMixin:
                         self.logger.display(f"    - {name}: {client}")
                         if s.get("connected_since"):
                             self.logger.display(f"      Connected: {s['connected_since']}")
+                elif own_session_count:
+                    self.logger.display(
+                        f"  Session details (0 active, excluding this scan: {own_session_count})"
+                    )
         except Exception as e:
             self.logger.debug(f"Could not read session diagnostics: {e}")
 
@@ -747,30 +791,41 @@ class SecurityMixin:
         return result
 
     async def _check_certificate(self):
-        """Check server certificate for security issues using central checker"""
-        try:
-            from oida.utils.security_findings import display_cert_info
+        """Check server certificate for security issues using central checker.
 
-            endpoints = await self._client.get_endpoints()
+        The certificate block was already displayed pre-auth by
+        ``_show_endpoints_summary`` (DiscoveryMixin), which also runs the
+        central checker's security findings against the same cert and stores
+        the issue list under results["certificate"]["issues"]. Re-running the
+        checker here duplicated ~15 output lines and re-emitted identical
+        findings (GH issue #77); this pass therefore only back-fills the
+        legacy ``certificate_issues`` key from the cached endpoints (no extra
+        GetEndpoints call) and skips re-checking when the pre-auth pass
+        already produced the issue list.
+        """
+        try:
+            existing = self.results.get("data", {}).get("certificate", {}).get("issues")
+            if existing is not None:
+                self.results["data"]["certificate_issues"] = existing
+                return
+
+            endpoints = self._get_cached_endpoints()
+            if not endpoints:
+                return
             target = f"{self.host}:{getattr(self.args, 'port', 4840)}"
 
             for ep in endpoints:
-                cert_bytes = ep.ServerCertificate
+                cert_bytes = getattr(ep, "ServerCertificate", None)
                 if not cert_bytes:
                     continue
 
-                # Use central display function for certificate info and security checks
-                info = display_cert_info(
-                    logger=self.logger,
-                    cert=cert_bytes,
-                    protocol="opcua",
-                    target=target,
-                    verbose=getattr(self, "debug", False),
-                )
+                # Run the security checks without the display half: the
+                # pre-auth pass already displayed this certificate.
+                from oida.utils.security_findings import check_certificate
 
-                # Store issues in results
-                self.results["data"]["certificate_issues"] = info.get("issues", [])
+                issues = check_certificate(self.logger, cert_bytes, "opcua", target)
+                self.results["data"]["certificate_issues"] = issues
                 break  # Only check first certificate
 
         except Exception as e:
-            self.logger.fail(f"Certificate check error: {e}")
+            self.logger.debug(f"Certificate check error: {e}")
