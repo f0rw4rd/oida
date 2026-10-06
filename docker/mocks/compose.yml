@@ -3457,6 +3457,24 @@ services:
       oida.description: "Mitsubishi MELSEC MC PLC (Q06UDVCPU), 3E frame, no auth"
       oida.ports: "5010"
 
+  secs-equipment:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-secs:latest
+    container_name: secs-equipment
+    hostname: secs-equipment
+    ports:
+      - "5510:5000"     # HSMS-SS (SECS-II over TCP, PASSIVE equipment)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - SECS_PORT=5000
+    restart: unless-stopped
+    networks:
+      - ics-network
+    labels:
+      oida.group: "secs"
+      oida.description: "SECS/GEM equipment (secsgem), HSMS PASSIVE, no auth"
+      oida.ports: "5510"
+
 networks:
   ics-network:
     # No subnet/ipam pin: Docker picks a free subnet from its default address
