@@ -1163,7 +1163,13 @@ def cmd_push(args: argparse.Namespace) -> int:
         )
         return 1
 
-    config = _get_compose_config([*_all_args(), "--profile", "vuln-services"])
+    # Full-profile view (as in group resolution): profile-gated L2 groups
+    # (can, profinet, ethercat, goose) must get content tags too. With only
+    # the vuln profiles active, their bake targets existed (bake sees 122)
+    # but had no entry in the tag map (116), so `if tags.get(base)` silently
+    # dropped them - "nothing to push" while the registry lacked their
+    # current source entirely.
+    config = _get_compose_config([*_full_view_args(), "--profile", "vuln-services"])
     tags = _image_tags(config)  # image base ref -> content hash
     if not tags:
         print(f"{RED}[!!]{RST} No buildable images found.")
@@ -1341,7 +1347,9 @@ def cmd_tags(args: argparse.Namespace) -> int:
     image and share a tag.
     """
     _load_dotenv()
-    config = _get_compose_config([*_all_args(), "--profile", "vuln-services"])
+    # Full-profile view, as in push/stale: the L2 groups' images are part of
+    # the answer here too.
+    config = _get_compose_config([*_full_view_args(), "--profile", "vuln-services"])
     specs = _image_specs(config)
     if not specs:
         print(
@@ -1411,7 +1419,11 @@ def _stale_report(
     Returns ``(rows, distinct_count)`` where each row is
     ``{image, tag, status, services}``, or None if there was nothing to check.
     """
-    config = _get_compose_config([*_all_args(), "--profile", "vuln-services"])
+    # Full-profile view, as in push: profile-gated L2 groups (can, profinet,
+    # ethercat, goose) have images too, and a sweep that cannot see them cannot
+    # report them stale either - which is how the registry served a pre-fix
+    # ethercat image while `stale` said OK for every mock.
+    config = _get_compose_config([*_full_view_args(), "--profile", "vuln-services"])
     specs = _image_specs(config)
     if not specs:
         return None
