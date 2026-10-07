@@ -115,9 +115,9 @@ class fins(NetworkConnection):
         self.print_host_info()
 
         if word_specs:
-            self._display_read("words", self.results["data"]["word_reads"], is_bits=False)
+            self._display_read(self.results["data"]["word_reads"], is_bits=False)
         if bit_specs:
-            self._display_read("bits", self.results["data"]["bit_reads"], is_bits=True)
+            self._display_read(self.results["data"]["bit_reads"], is_bits=True)
 
         self._analyze_security()
 
@@ -182,6 +182,7 @@ class fins(NetworkConnection):
     def enum_host_info(self, word_specs=None, bit_specs=None) -> bool:
         if not self.create_conn_obj():
             return False
+        assert self.scanner is not None
         data = self.results["data"]
         # 0601 status read; failure here is a finding, not a dead target.
         try:
@@ -196,6 +197,7 @@ class fins(NetworkConnection):
         return True
 
     def _run_word_read(self, spec: Dict[str, Any]) -> Dict[str, Any]:
+        assert self.scanner is not None
         out = {"area": spec["area"], "address": spec["address"], "words": []}
         try:
             out["words"] = self.scanner.read_words(spec["code"], spec["address"], spec["count"])
@@ -205,6 +207,7 @@ class fins(NetworkConnection):
         return out
 
     def _run_bit_read(self, spec: Dict[str, Any]) -> Dict[str, Any]:
+        assert self.scanner is not None
         out = {"area": spec["area"], "address": spec["address"], "bits": []}
         try:
             out["bits"] = self.scanner.read_bits(
@@ -229,7 +232,7 @@ class fins(NetworkConnection):
             if status.get("non_fatal_error_data"):
                 self.logger.display(f"  Non-fatal err: 0x{status['non_fatal_error_data']:04X}")
 
-    def _display_read(self, label: str, reads: List[Dict[str, Any]], is_bits: bool):
+    def _display_read(self, reads: List[Dict[str, Any]], is_bits: bool):
         for r in reads:
             if "error" in r:
                 continue

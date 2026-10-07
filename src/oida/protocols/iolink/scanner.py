@@ -161,6 +161,10 @@ class IOLinkScanner(BaseScanner):
     def probe(self) -> Dict[str, Any]:
         """Port inventory + per-port device identity + one pdin sample."""
         raw_count = self._read(_PROBE_PATH)
+        if raw_count is None:
+            raise ValueError(
+                f"IO-Link master at {self.base_url} returned no port count for {_PROBE_PATH}"
+            )
         try:
             # Clamp both ends: a hostile count of 0, -3, or 10**9 must not
             # produce an empty walk, a negative export field, or an OverflowError.

@@ -121,6 +121,9 @@ class profinet(RPCMixin, EnumerationMixin, FuzzMixin, CyclicMixin, NetworkConnec
             # with the Available list instead of a raw errno text.
             from oida.utils.interface_check import validate_capture_interface
 
+            # rpc_only mode returned above; here the target was an interface
+            # name, so self.interface is a str.
+            assert self.interface is not None
             ok, iface_msg = validate_capture_interface(self.interface)
             if not ok:
                 self.record_connect_failure("interface", detail=iface_msg, probed=True)
