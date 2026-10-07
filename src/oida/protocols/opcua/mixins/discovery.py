@@ -132,7 +132,9 @@ class DiscoveryMixin:
         self.logger.display("Getting server endpoints...")
 
         try:
-            endpoints = await self._client.get_endpoints()
+            # GH issue #77: reuse the pre-auth fetch instead of issuing
+            # GetEndpoints again - the cache is per-scan and correct.
+            endpoints = await self._fetch_endpoints_once()
 
             if not endpoints:
                 self.logger.display("Endpoints: None available")

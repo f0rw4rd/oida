@@ -98,7 +98,6 @@ class SecsScanner(BaseScanner):
         self.timeout = 10.0
         self.device_id = 0
         self._handler: Any = None
-        self._enabled = False
 
     def configure(
         self,
@@ -152,7 +151,6 @@ class SecsScanner(BaseScanner):
         except Exception as e:
             raise SecsError(f"HSMS enable failed: {e}") from e
         self._handler = handler
-        self._enabled = True
         return handler
 
     def _wait_communicating(self) -> None:
@@ -185,7 +183,6 @@ class SecsScanner(BaseScanner):
                 # the scan's actual result.
                 self.logger.debug(f"HSMS disable failed: {e}")
             self._handler = None
-            self._enabled = False
 
     def discover(self, connection: Any) -> Dict[str, Any]:
         return self.equipment_status()
