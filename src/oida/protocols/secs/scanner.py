@@ -148,7 +148,7 @@ class SecsScanner(BaseScanner):
         handler = GemHostHandler(settings)
         try:
             handler.enable()
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - secsgem raises arbitrary exceptions; wrapped below
             raise SecsError(f"HSMS enable failed: {e}") from e
         self._handler = handler
         return handler
@@ -157,7 +157,7 @@ class SecsScanner(BaseScanner):
         handler = self._require_handler()
         try:
             ok = handler.waitfor_communicating(self.timeout)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - secsgem raises arbitrary exceptions; wrapped below
             raise SecsLinkError(f"HSMS wait failed: {e}") from e
         if not ok:
             state = getattr(handler, "communication_state", None)
@@ -174,17 +174,17 @@ class SecsScanner(BaseScanner):
         self._wait_communicating()
         return self._handler
 
-    def disconnect(self, connection: Any) -> None:
+    def disconnect(self, _connection: Any) -> None:
         if self._handler is not None:
             try:
                 self._handler.disable()
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - best-effort teardown
                 # Teardown is best-effort; a failing disable must not mask
                 # the scan's actual result.
                 self.logger.debug(f"HSMS disable failed: {e}")
             self._handler = None
 
-    def discover(self, connection: Any) -> Dict[str, Any]:
+    def discover(self, _connection: Any) -> Dict[str, Any]:
         return self.equipment_status()
 
     # -- reads --------------------------------------------------------------
@@ -195,7 +195,7 @@ class SecsScanner(BaseScanner):
         self._wait_communicating()
         try:
             raw = handler.are_you_there()
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - secsgem raises arbitrary exceptions; translated below
             self._raise_from_secsgem(e, "S1F1 are-you-there")
         state = getattr(handler, "communication_state", None)
         state_name = getattr(state, "current", state)
@@ -210,7 +210,7 @@ class SecsScanner(BaseScanner):
         self._wait_communicating()
         try:
             raw = handler.list_svs()
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - secsgem raises arbitrary exceptions; translated below
             self._raise_from_secsgem(e, "S1F11 SV namelist")
         out = _plain(_decoded(raw))
         if not isinstance(out, list):
@@ -228,7 +228,7 @@ class SecsScanner(BaseScanner):
         self._wait_communicating()
         try:
             raw = handler.request_svs(ids)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - secsgem raises arbitrary exceptions; translated below
             self._raise_from_secsgem(e, "S1F3 SV values")
         out = _plain(_decoded(raw))
         if not isinstance(out, list):
@@ -241,7 +241,7 @@ class SecsScanner(BaseScanner):
         self._wait_communicating()
         try:
             raw = handler.list_ecs()
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - secsgem raises arbitrary exceptions; translated below
             self._raise_from_secsgem(e, "S2F29 EC namelist")
         out = _plain(_decoded(raw))
         if not isinstance(out, list):
@@ -257,7 +257,7 @@ class SecsScanner(BaseScanner):
         self._wait_communicating()
         try:
             raw = handler.request_ecs(ids)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - secsgem raises arbitrary exceptions; translated below
             self._raise_from_secsgem(e, "S2F13 EC values")
         out = _plain(_decoded(raw))
         if not isinstance(out, list):
@@ -270,7 +270,7 @@ class SecsScanner(BaseScanner):
         self._wait_communicating()
         try:
             raw = handler.list_alarms()
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - secsgem raises arbitrary exceptions; translated below
             self._raise_from_secsgem(e, "S5F5 alarm list")
         out = _plain(_decoded(raw))
         if not isinstance(out, list):
@@ -289,7 +289,7 @@ class SecsScanner(BaseScanner):
         self._wait_communicating()
         try:
             raw = handler.get_process_program_list()
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - secsgem raises arbitrary exceptions; translated below
             self._raise_from_secsgem(e, "S7F19 PP directory")
         out = _decoded(raw)
         if isinstance(out, (bytes, bytearray)):
@@ -313,7 +313,7 @@ class SecsScanner(BaseScanner):
         self._wait_communicating()
         try:
             raw = handler.send_remote_command(rcmd, params or [])
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - secsgem raises arbitrary exceptions; translated below
             self._raise_from_secsgem(e, f"S2F41 remote command {rcmd}")
         return _plain(_decoded(raw))
 

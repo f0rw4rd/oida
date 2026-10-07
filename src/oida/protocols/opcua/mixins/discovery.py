@@ -25,7 +25,7 @@ class DiscoveryMixin:
 
             self.results["data"]["discovered_servers"] = len(servers)
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - asyncua raises arbitrary exceptions; report and move on
             self.logger.debug(f"[OPCUA] find servers failed: {e}")
             self.logger.fail(f"FindServers failed: {e}")
 
@@ -50,7 +50,7 @@ class DiscoveryMixin:
                 finally:
                     try:
                         await gds_client.disconnect()
-                    except Exception as disc_err:
+                    except Exception as disc_err:  # noqa: BLE001 - best-effort teardown
                         self.logger.debug(f"GDS client disconnect failed: {disc_err}")
             else:
                 # Use current client's discovery service
@@ -70,7 +70,7 @@ class DiscoveryMixin:
 
             self.results["data"]["servers_on_network"] = len(servers)
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - asyncua raises arbitrary exceptions; report and move on
             self.logger.debug("find servers on network failed: %s", e)
             self.logger.fail(f"FindServersOnNetwork failed: {e}")
             self.logger.display("Note: GDS/LDS discovery requires a discovery server")
@@ -124,7 +124,7 @@ class DiscoveryMixin:
                     "build_date": build_date_str,
                     "uri": product_uri,
                 }
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - best-effort display; scan continues
             self.logger.debug(f"Could not read server info: {e}")
 
     async def _get_endpoints(self):
@@ -168,7 +168,7 @@ class DiscoveryMixin:
 
             self.results["data"]["endpoints_detail"] = endpoint_list
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - asyncua raises arbitrary exceptions; report and move on
             self.logger.debug("get endpoints failed: %s", e)
             self.logger.fail(f"Failed to get endpoints: {e}")
 
@@ -203,7 +203,7 @@ class DiscoveryMixin:
                 logger=self.logger,
             )
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - best-effort display; scan continues
             self.logger.debug(f"Failed to read namespaces: {e}")
 
     async def _show_endpoints_summary(self, endpoints):
@@ -282,7 +282,7 @@ class DiscoveryMixin:
                     protocol="opcua",
                     results=self.results.get("data"),
                 )
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - best-effort display; scan continues
                 self.logger.debug("show endpoints summary failed: %s", e)
 
         # Collect security issues
