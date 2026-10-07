@@ -94,11 +94,13 @@ def handle_frame(frame: bytes) -> bytes:
         if FLAVOR == "strict":
             length = AREA_LENGTHS.get(area)
             if length is None:
-                end = b"\x11\x01"  # area classification missing
-            elif area in BIT_TO_WORD:
-                # bit codes map onto word areas; bounds at the word level
-                if (addr + 1) * 16 < count or addr >= AREA_LENGTHS.get(BIT_TO_WORD.get(area), 0):
-                    end = b"\x11\x03"  # address range error
+                # Unknown code - but bit codes are valid areas whose bound
+                # lives at the WORD code; check that before rejecting.
+                word = BIT_TO_WORD.get(area)
+                if word is None:
+                    end = b"\x11\x01"  # area classification missing
+                elif addr + (count + 15) // 16 > AREA_LENGTHS.get(word, 0):
+                    end = b"\x11\x03"  # address range error (bit area)
             elif addr + count > length:
                 end = b"\x11\x03"  # address range error
         if end == b"\x00\x00":
