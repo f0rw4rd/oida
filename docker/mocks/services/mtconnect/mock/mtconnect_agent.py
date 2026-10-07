@@ -373,13 +373,22 @@ def _streams_document(body: str, next_seq: int, first: int, last: int) -> str:
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<MTConnectStreams xmlns="urn:mtconnect.org:MTConnectStreams:2.0">\n'
         + _header(next_seq, first, last)
-        + '  <Streams>\n    <DeviceStream name="{}" uuid="{}">\n'.format(
-            DEVICE["name"], DEVICE["uuid"]
-        )
+        + "  <Streams>\n"
         + body
-        + "    </DeviceStream>\n"
-        "  </Streams>\n"
+        + "  </Streams>\n"
         "</MTConnectStreams>\n"
+    )
+
+
+def _simple_streams_document(body: str, next_seq: int, first: int, last: int) -> str:
+    """Simple flavor: one device, the classic wrapped shape."""
+    return _streams_document(
+        '    <DeviceStream name="{}" uuid="{}">\n'.format(DEVICE["name"], DEVICE["uuid"])
+        + body
+        + "    </DeviceStream>\n",
+        next_seq,
+        first,
+        last,
     )
 
 
@@ -403,7 +412,7 @@ def current_xml() -> str:
             + "".join(elems)
             + "      </ComponentStream>\n"
         )
-    return _streams_document("".join(comp_bodies), 21, 1, 20)
+    return _simple_streams_document("".join(comp_bodies), 21, 1, 20)
 
 
 def sample_xml(count: int) -> str:
@@ -427,7 +436,7 @@ def sample_xml(count: int) -> str:
             f'timestamp="{_ts(n - i)}" sequence="{seq}">{exec_hist[i]}</EXECUTION>\n'
         )
     body += "        </Events>\n      </ComponentStream>\n"
-    return _streams_document(body, n + 1, 1, n)
+    return _simple_streams_document(body, n + 1, 1, n)
 
 
 def assets_xml() -> str:
