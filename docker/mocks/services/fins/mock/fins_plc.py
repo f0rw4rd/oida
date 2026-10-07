@@ -12,6 +12,14 @@ Commands implemented (read-only model):
   0601 CONTROLLER STATUS READ - status=run, mode=RUN, zero error words
 
 Anything else answers end code 0401 (undefined command), like a real unit.
+
+FINS_FLAVOR=strict (default permissive): the register map is bounded
+per area like a real CJ2M - DM/EM capped at 5000 words (below the
+scanner's accepted 32768 max, so the CLI can reach the error surface),
+reads that cross the bound answer end code 1103 (address range error)
+instead of silently-zero words, and an unknown area code answers 1101.
+Exercising the scanner's end-code translation requires a peer that
+actually produces the errors.
 """
 
 import os
@@ -21,8 +29,20 @@ import threading
 
 PORT = int(os.environ.get("FINS_PORT", "9600"))
 
+# Variant knob (FINS_FLAVOR): strict exposes real-controller error
+# behavior the permissive default papers over - out-of-range reads get
+# the proper end code instead of silently-zero data.
+FLAVOR = os.environ.get("FINS_FLAVOR", "permissive")
+
 MODEL = b"CJ2M-CPU31"
 VERSION = b"04.10"
+
+# Readable word-address ceiling per area (strict flavor): a read that
+# starts at or crosses the area length is an address-range error,
+# matching a CJ2M's bounded areas instead of an infinite field of zeros.
+# Values deliberately BELOW the scanner's accepted maxima so the
+# out-of-range surface is reachable through the CLI.
+DM_LENGTH = 5000
 
 # Word register map: (area_code, address) -> 16-bit value. Mirrors a small
 # running process: DM100..102 counters, CIO0 bitfield.
@@ -33,6 +53,18 @@ WORDS = {
     (0xB0, 0): 0x0005,  # CIO 0: bits 0 and 2 set
     (0xB1, 0): 0x0102,  # W0
     (0xB2, 0): 0x0304,  # H0
+}
+
+# area_code -> readable word count (strict flavor bounds check).
+# Mirrors the scanner's MEMORY_AREAS maxima: DM/EM 32768 words, CIO 6144,
+# W/H 512, A(AR) 960.
+AREA_LENGTHS = {
+    0x82: DM_LENGTH,  # DM
+    0x98: DM_LENGTH,  # EM (banked in real units; flat here)
+    0xB1: 512,  # W
+    0xB2: 512,  # H
+    0xB0: 6144,  # CIO
+    0xB3: 960,  # AUX/AR
 }
 
 # bit-code -> word-code (FINS bit areas read bits of the parent word).
@@ -56,15 +88,29 @@ def handle_frame(frame: bytes) -> bytes:
     payload = b""
     if (mrc, src) == (0x01, 0x01):  # memory area read
         area, addr, bit, count = struct.unpack(">BHBH", body[:6])
-        if area in BIT_TO_WORD:
-            word_code = BIT_TO_WORD[area]
-            payload = bytes(
-                (WORDS.get((word_code, addr), 0) >> (bit + i)) & 1 for i in range(count)
-            )
-        else:
-            payload = b"".join(
-                struct.pack(">H", WORDS.get((area, addr + i), 0)) for i in range(count)
-            )
+        # Strict flavor: bound the read to the area like a real unit -
+        # permissive answers zeros past the map, which hides the
+        # scanner's end-code translation for bad ranges.
+        if FLAVOR == "strict":
+            length = AREA_LENGTHS.get(area)
+            if length is None:
+                end = b"\x11\x01"  # area classification missing
+            elif area in BIT_TO_WORD:
+                # bit codes map onto word areas; bounds at the word level
+                if (addr + 1) * 16 < count or addr >= AREA_LENGTHS.get(BIT_TO_WORD.get(area), 0):
+                    end = b"\x11\x03"  # address range error
+            elif addr + count > length:
+                end = b"\x11\x03"  # address range error
+        if end == b"\x00\x00":
+            if area in BIT_TO_WORD:
+                word_code = BIT_TO_WORD[area]
+                payload = bytes(
+                    (WORDS.get((word_code, addr), 0) >> (bit + i)) & 1 for i in range(count)
+                )
+            else:
+                payload = b"".join(
+                    struct.pack(">H", WORDS.get((area, addr + i), 0)) for i in range(count)
+                )
     elif (mrc, src) == (0x05, 0x01):  # controller data read
         payload = MODEL.ljust(20, b"\x00") + VERSION.ljust(20, b"\x00")
     elif (mrc, src) == (0x06, 0x01):  # controller status read
@@ -79,7 +125,7 @@ def serve_udp() -> None:
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind(("0.0.0.0", PORT))
     sock.settimeout(0.5)
-    print(f"fins-mock: UDP listening on {PORT}", flush=True)
+    print(f"fins-mock: UDP listening on {PORT} (flavor: {FLAVOR})", flush=True)
     while True:
         try:
             data, addr = sock.recvfrom(4096)

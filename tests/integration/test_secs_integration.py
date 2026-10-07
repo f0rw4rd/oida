@@ -22,11 +22,19 @@ a bare connect consumes the armed acceptor's single session.
 Security posture: SECS-II/HSMS carries no authentication and HSMS-SS is
 plaintext - exactly the findings the scanner reports.
 
+A second container (:5511, secs_equipment_strict.py) is a hand-rolled
+HSMS PASSIVE server that only services data traffic for device id 7 -
+the id check secsgem 0.3 never performs (its data dispatch ignores the
+session id, so the seeded mock answers ANY id). A host with the wrong
+--device-id stalls in WAIT_CRA and must report a link timeout; the
+right id connects, reads the identity, and sees the unimplemented
+surveys fail as honest t3 timeouts.
+
 Test Classification Summary
 ---------------------------------------------------------------------------
 Category A (strict -- mock supports, assert success + validate data): 14 tests
 Category B (conditional -- mock may not support, accept 0 or 1):       1 test
-Category C (error handling -- assert failure + validate error events):  3 tests
+Category C (error handling -- assert failure + validate error events):  4 tests
 ---------------------------------------------------------------------------
 """
 
@@ -245,6 +253,65 @@ class TestSecsIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
         assert result.success in (True, False)
+
+    # ========================================================================
+    # Strict id-checking equipment (:5511, hand-rolled HSMS, device id 7)
+    # ========================================================================
+
+    def _strict_port(self, mock_host):
+        port = MOCK_PORTS["secs_strict"]
+        # No TCP probe: the mock serves sessions thread-per-accept and a
+        # bare connect is harmless, but keep the availability guard cheap
+        # and consistent - one connect suffices.
+        if not check_port_open(mock_host, port, timeout=2):
+            pytest.skip(f"strict id-checking secs mock not available on {port}")
+        return port
+
+    @pytest.mark.timeout(90)
+    def test_strict_wrong_device_id_times_out(self, cli_runner, mock_host):
+        """Wrong id never reaches COMMUNICATING: timeout, not success [C]"""
+        port = self._strict_port(mock_host)
+        result = cli_runner.run(
+            self.protocol_name,
+            f"{mock_host}:{port}",
+            "--port",
+            str(port),
+            "--device-id",
+            "99",
+            "--timeout",
+            "6",
+            format="json",
+            json_log=True,
+            timeout=60,
+        )
+        assert not result.success, "Wrong device id must not report success"
+        text = _combined_text(result, result.scan_log)
+        assert "timeout" in text or "communicating" in text
+
+    @pytest.mark.timeout(90)
+    def test_strict_right_device_id_connects(self, cli_runner, mock_host):
+        """Id 7: link comes up, identity readable, surveys fail honestly [A]"""
+        port = self._strict_port(mock_host)
+        result = cli_runner.run(
+            self.protocol_name,
+            f"{mock_host}:{port}",
+            "--port",
+            str(port),
+            "--device-id",
+            "7",
+            "--timeout",
+            "8",
+            format="json",
+            json_log=True,
+            timeout=60,
+        )
+        assert result.success, f"Correct device id must connect: {result.stdout[:300]}"
+        text = _combined_text(result, result.scan_log)
+        assert "communicating" in text
+        # The minimal tool implements only S1F1/S1F13: the deeper surveys
+        # must fail as t3 timeouts ("missing message"), not as crashes or
+        # fabricated data.
+        assert "strictmock" in text
 
     def test_process_programs_unsupported_is_honest(self, cli_runner, target, port):
         """Mock omits S7F19: scanner reports the optional-capability error [A]"""

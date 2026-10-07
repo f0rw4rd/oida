@@ -13,6 +13,13 @@ Mock agent data:
   Assets:   2 cutting tools (F00-ABC-123, T12-DEF-456)
   Agent:    sender="mock-agent" version="1.7.0.1" instanceId=1730000000
 
+A second container (:5002, MTCONNECT_FLAVOR=rich) serves a device model
+with the shapes real cppagent deployments use and the flat baseline
+never exercises: TWO devices, recursively nested <Components> (Axes >
+Linear/Rotary, Systems > Electric/Hydraulic), a data item bound to a
+Composition, and a proper MTConnectError document on 404. The walker
+must attribute every nested component and both devices' observations.
+
 Security posture: no auth (spec default, always reported), plaintext HTTP.
 
 Test Classification Summary
@@ -28,7 +35,16 @@ from typing import Optional
 import pytest
 
 from tests.integration.base_protocol_test import BaseProtocolIntegrationTest
-from tests.integration.conftest import MOCK_HOST, check_port_open
+from tests.integration.conftest import MOCK_HOST, MOCK_PORTS, check_port_open
+
+
+def _tmp_export(tag: str):
+    """Per-run export dir under pytest's tmp root (isolated, no cleanup of user dirs)."""
+    import tempfile
+    from pathlib import Path
+
+    return Path(tempfile.mkdtemp(prefix=f"oida-mtc-{tag}-"))
+
 
 pytestmark = [pytest.mark.mtconnect, pytest.mark.xdist_group("mtconnect_service")]
 
@@ -337,3 +353,98 @@ class TestMTConnectIntegration(BaseProtocolIntegrationTest):
         assert not result.success, (
             f"Non-MTConnect HTTP server must not report success: {result.stdout[:300]}"
         )
+
+    # ========================================================================
+    # Rich flavor (:5002) - nested/multi-device device model
+    # ========================================================================
+
+    def _rich_port(self, mock_host):
+        port = MOCK_PORTS["mtconnect_rich"]
+        if not check_port_open(mock_host, port, timeout=2):
+            pytest.skip(f"rich-flavor mtconnect mock not available on {port}")
+        return port
+
+    def test_rich_two_devices_discovered(self, cli_runner, mock_host):
+        """Both Device elements appear with their own component counts [A]"""
+        port = self._rich_port(mock_host)
+        result = cli_runner.run(
+            self.protocol_name,
+            f"{mock_host}:{port}",
+            "--port",
+            str(port),
+            "--output",
+            str(_tmp_export("mtc_rich_probe")),
+            "--format",
+            "json",
+            timeout=45,
+        )
+        assert result.success
+        text = _combined_text(result)
+        assert "big mill 3-axis" in text
+        assert "turn lathe 2-axis" in text
+
+    def test_rich_nested_components_attributed(self, cli_runner, mock_host):
+        """Recursive Components walk: Linear/Rotary/Electric/Hydraulic all seen [A]"""
+        import json as _json
+        from pathlib import Path
+
+        port = self._rich_port(mock_host)
+        out_dir = Path(_tmp_export("mtc_rich_nested"))
+        result = cli_runner.run(
+            self.protocol_name,
+            f"{mock_host}:{port}",
+            "--port",
+            str(port),
+            "--output",
+            str(out_dir),
+            "--format",
+            "json",
+            timeout=45,
+        )
+        assert result.success
+        export = next(out_dir.glob("*.json"))
+        rec = _json.loads(export.read_text())[0]
+        devices = rec["data"]["probe"]["devices"]
+        names = {d["name"]: d for d in devices}
+        mill = names["Big Mill 3-axis"]
+        lathe = names["Turn Lathe 2-axis"]
+        # Nested structure: mill has Axes > Linear(x,y) + Controller.
+        mill_comps = {c["component"] for c in mill["components"]}
+        assert {"Axes", "Linear", "Controller"} <= mill_comps
+        # The Linear sub-components carry their own data items (not
+        # double-counted onto Axes).
+        linear = [c for c in mill["components"] if c["component"] == "Linear"]
+        assert sum(len(c["data_items"]) for c in linear) == 2
+        # Lathe: Axes > Rotary + Linear, Systems > Electric + Hydraulic.
+        lathe_comps = {c["component"] for c in lathe["components"]}
+        assert {"Rotary", "Linear", "Electric", "Hydraulic"} <= lathe_comps
+
+    def test_rich_current_both_devices(self, cli_runner, mock_host):
+        """--current observations attributed per DeviceStream [A]"""
+        import json as _json
+        from pathlib import Path
+
+        port = self._rich_port(mock_host)
+        out_dir = Path(_tmp_export("mtc_rich_current"))
+        result = cli_runner.run(
+            self.protocol_name,
+            f"{mock_host}:{port}",
+            "--port",
+            str(port),
+            "--current",
+            "--output",
+            str(out_dir),
+            "--format",
+            "json",
+            timeout=45,
+        )
+        assert result.success
+        export = next(out_dir.glob("*.json"))
+        rec = _json.loads(export.read_text())[0]
+        obs = rec["data"]["current"]["observations"]
+        by_dev = {}
+        for o in obs:
+            by_dev.setdefault(o["device"], set()).add(o["data_item_id"])
+        assert "spindle_speed" in by_dev.get("Big Mill 3-axis", set())
+        assert "t_spindle" in by_dev.get("Turn Lathe 2-axis", set())
+        assert "t_chuck" in by_dev.get("Turn Lathe 2-axis", set())

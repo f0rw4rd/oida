@@ -15,9 +15,12 @@ The container includes mock servers for the following network-based ICS protocol
 | **MMS/IEC 61850** | 102 | Mock Substation | Power system communication protocol |
 | **EtherNet/IP** | 44818 | Mock Industrial Device | Industrial Ethernet protocol |
 | **MTConnect** | 5001 | Mock Agent | CNC data tap: probe/current/sample/assets, no auth by spec |
+| **MTConnect (rich)** | 5002 | Mock Agent | Two devices, recursively nested Components (Axes>Linear/Rotary, Systems>Electric/Hydraulic), Composition-bound data items, MTConnectError 404s - the shapes real cppagent models use |
 | **IO-Link** | 8085/8086 | Mock Master | Port/device inventory over HTTP/JSON; iotcore (POST) dialect on 8085, rest (GET) dialect on 8086, no auth |
 | **Omron FINS** | 9610 | Mock PLC | UDP+TCP on one port: CPU model/status (0501/0601), memory reads (0101), no auth |
+| **Omron FINS (strict)** | 9611 | Mock PLC | Same, but areas are bounded like a real CJ2M: reads crossing an area bound answer FINS end code 1103 (address range error), not silent zeros |
 | **Mitsubishi MC** | 5010 | Mock PLC | MELSEC 3E binary frames: CPU type (Q06UDVCPU), D/M device reads, confirm-gated remote ops recorded in a ledger, no auth |
+| **SECS/GEM (strict)** | 5511 | Mock Equipment | Hand-rolled HSMS (no secsgem): only services device id 7 - the id check secsgem never performs; wrong --device-id stalls in WAIT_CRA and times out |
 | **SECS/GEM** | 5510 | Mock Equipment | Real secsgem equipment (HSMS PASSIVE): S1F1 identity, SV/EC/alarm survey (SVID 7001/ECID 8001/ALID 9001), confirm-gated S2F41 remote commands recorded in a ledger, S7F19 deliberately unsupported, no auth |
 
 ## Features

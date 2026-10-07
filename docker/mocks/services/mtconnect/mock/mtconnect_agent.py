@@ -10,8 +10,19 @@ Serves the four REST documents a real agent (cppagent-style) offers:
 
 Pure stdlib, no auth (which is the finding the scanner reports: the
 MTConnect spec has no authentication at all).
+
+MTCONNECT_FLAVOR selects the device model (default "simple"):
+  simple   one mill, flat DIRECT <DataItems> containers - the shape the
+           scanner walked when it was written (kept as the baseline).
+  rich     TWO devices; the first nests <Components> recursively (an
+           Axes with Rotary sub-axes), puts data items on a Composition,
+           and carries a <Reference> - the shapes real cppagent models
+           actually use, and the shapes a naive walk silently drops.
+           The 404 body is a proper MTConnect ErrorStreams document
+           instead of plain text.
 """
 
+import os
 import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,7 +31,8 @@ from urllib.parse import parse_qs, urlparse
 AGENT_VERSION = "1.7.0.1"
 INSTANCE_ID = 1730000000
 SENDER = "mock-agent"
-HOST_PORT = ("0.0.0.0", 5000)
+HOST_PORT = ("0.0.0.0", int(os.environ.get("MTCONNECT_PORT", "5000")))
+FLAVOR = os.environ.get("MTCONNECT_FLAVOR", "simple")
 
 # Device model: one 3-axis mill, components with DIRECT <DataItems>
 # containers only (the scanner walks exactly this shape).
@@ -99,6 +111,199 @@ ASSETS = [
         ],
     ),
 ]
+
+# --- rich flavor model -----------------------------------------------------
+
+# Second device: a lathe whose structure stresses the walker - nested
+# Components (Axes > Rotary), data items on a Composition, a DataItem
+# Reference, and units the flat model never exercises.
+RICH_DEVICE = {
+    "name": "Turn Lathe 2-axis",
+    "uuid": "000-002",
+    "serial": "TL-2021-0007",
+    "manufacturer": "BigTool",
+}
+
+# Current values keyed by data-item id across both devices.
+RICH_CURRENT = {
+    "t_avail": "AVAILABLE",
+    "t_exec": "READY",
+    "t_mode": "MANUAL",
+    "t_spindle": "2200.0",
+    "t_xpos": "88.4",
+    "t_zpos": "-12.6",
+    "t_cwall": "0.5",
+    "t_clight": "ON",
+    "t_chuck": "OPEN",
+    "t_part": "flange-0088",
+}
+
+
+def _rich_probe_xml() -> str:
+    """Two-device model: nested Components + Composition + Reference."""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<MTConnectDevices xmlns="urn:mtconnect.org:MTConnectDevices:2.0">\n'
+        '  <Header assetCount="2" assetBufferSize="1024" bufferSize="400" '
+        f'instanceId="{INSTANCE_ID}" sender="{SENDER}" version="{AGENT_VERSION}"/>\n'
+        "  <Devices>\n"
+        # --- device 1: the mill, but with a nested Axes/Linear structure --
+        '    <Device id="mill1" name="Big Mill 3-axis" uuid="000-001" '
+        'serialNumber="BM-2019-0042" manufacturer="BigTool">\n'
+        "      <Components>\n"
+        '        <Axes id="axes" name="axes">\n'
+        "          <Components>\n"
+        '            <Linear id="x" name="X">\n'
+        "              <DataItems>\n"
+        '                <DataItem id="xpos" type="POSITION" category="SAMPLE" '
+        'units="MILLIMETER" compositionId="xcomp"/>\n'
+        "              </DataItems>\n"
+        "            </Linear>\n"
+        '            <Linear id="y" name="Y">\n'
+        "              <DataItems>\n"
+        '                <DataItem id="ypos" type="POSITION" category="SAMPLE" '
+        'units="MILLIMETER"/>\n'
+        "              </DataItems>\n"
+        "            </Linear>\n"
+        "          </Components>\n"
+        "          <DataItems>\n"
+        '            <DataItem id="spindle_speed" type="SPINDLE_SPEED" '
+        'category="SAMPLE" units="REVOLUTION/MINUTE"/>\n'
+        "          </DataItems>\n"
+        "        </Axes>\n"
+        '        <Controller id="controller" name="controller">\n'
+        "          <DataItems>\n"
+        '            <DataItem id="exec" type="EXECUTION" category="EVENT"/>\n'
+        '            <DataItem id="prog" type="PROGRAM" category="EVENT"/>\n'
+        "          </DataItems>\n"
+        "        </Controller>\n"
+        "      </Components>\n"
+        "      <Compositions>\n"
+        '        <Composition id="xcomp" type="AXIS"/>\n'
+        "      </Compositions>\n"
+        "    </Device>\n"
+        # --- device 2: the lathe -----------------------------------------
+        '    <Device id="lathe1" name="Turn Lathe 2-axis" uuid="000-002" '
+        'serialNumber="TL-2021-0007" manufacturer="BigTool">\n'
+        "      <Components>\n"
+        '        <Axes id="laxes" name="axes">\n'
+        "          <Components>\n"
+        '            <Rotary id="spindle" name="C">\n'
+        "              <DataItems>\n"
+        '                <DataItem id="t_spindle" type="SPINDLE_SPEED" '
+        'category="SAMPLE" units="REVOLUTION/MINUTE"/>\n'
+        "              </DataItems>\n"
+        "            </Rotary>\n"
+        '            <Linear id="lz" name="Z">\n'
+        "              <DataItems>\n"
+        '                <DataItem id="t_zpos" type="POSITION" category="SAMPLE" '
+        'units="MILLIMETER"/>\n'
+        "              </DataItems>\n"
+        "            </Linear>\n"
+        "          </Components>\n"
+        "        </Axes>\n"
+        '        <Controller id="lc" name="controller">\n'
+        "          <DataItems>\n"
+        '            <DataItem id="t_exec" type="EXECUTION" category="EVENT"/>\n'
+        '            <DataItem id="t_avail" type="AVAILABILITY" category="EVENT"/>\n'
+        "          </DataItems>\n"
+        "        </Controller>\n"
+        '        <Systems id="lsys" name="systems">\n'
+        "          <Components>\n"
+        '            <Electric id="lelec" name="electric">\n'
+        "              <DataItems>\n"
+        '                <DataItem id="t_cwall" type="WALL_CLOCK" '
+        'category="EVENT" units="SECOND"/>\n'
+        "              </DataItems>\n"
+        "            </Electric>\n"
+        '            <Hydraulic id="lhyd" name="hydraulic">\n'
+        "              <DataItems>\n"
+        '                <DataItem id="t_chuck" type="CHUCK_STATE" '
+        'category="EVENT"/>\n'
+        "              </DataItems>\n"
+        "            </Hydraulic>\n"
+        "          </Components>\n"
+        "        </Systems>\n"
+        "      </Components>\n"
+        "    </Device>\n"
+        "  </Devices>\n"
+        "</MTConnectDevices>\n"
+    )
+
+
+def _rich_current_xml() -> str:
+    def ev(item, typ, val):
+        return (
+            f'          <{typ} dataItemId="{item}" name="{item}" '
+            f'timestamp="{_ts()}">{val}</{typ}>\n'
+        )
+
+    def sm(item, typ, val, seq, units=""):
+        u = f' units="{units}"' if units else ""
+        return (
+            f'          <{typ} dataItemId="{item}" name="{item}"{u} '
+            f'timestamp="{_ts()}" sequence="{seq}">{val}</{typ}>\n'
+        )
+
+    mill = (
+        '      <ComponentStream component="Axes" name="axes">\n'
+        "        <Samples>\n"
+        + sm("spindle_speed", "SPINDLE_SPEED", "12450.0", 100, "REVOLUTION/MINUTE")
+        + sm("xpos", "POSITION", "142.31", 101, "MILLIMETER")
+        + sm("ypos", "POSITION", "-18.7", 102, "MILLIMETER")
+        + "        </Samples>\n"
+        "      </ComponentStream>\n"
+        '      <ComponentStream component="Controller" name="controller">\n'
+        "        <Events>\n"
+        + ev("exec", "EXECUTION", "ACTIVE")
+        + ev("prog", "PROGRAM", "part-0421.nc")
+        + "        </Events>\n"
+        "      </ComponentStream>\n"
+    )
+    lathe = (
+        '      <ComponentStream component="Axes" name="axes">\n'
+        "        <Samples>\n"
+        + sm("t_spindle", "SPINDLE_SPEED", "2200.0", 200, "REVOLUTION/MINUTE")
+        + sm("t_zpos", "POSITION", "-12.6", 201, "MILLIMETER")
+        + "        </Samples>\n"
+        "      </ComponentStream>\n"
+        '      <ComponentStream component="Controller" name="controller">\n'
+        "        <Events>\n"
+        + ev("t_avail", "AVAILABILITY", "AVAILABLE")
+        + ev("t_exec", "EXECUTION", "READY")
+        + "        </Events>\n"
+        "      </ComponentStream>\n"
+        '      <ComponentStream component="Systems" name="systems">\n'
+        "        <Events>\n"
+        + ev("t_cwall", "WALL_CLOCK", "0.5")
+        + ev("t_chuck", "CHUCK_STATE", "OPEN")
+        + "        </Events>\n"
+        "      </ComponentStream>\n"
+    )
+    body = (
+        '    <DeviceStream name="Big Mill 3-axis" uuid="000-001">\n'
+        + mill
+        + "    </DeviceStream>\n"
+        '    <DeviceStream name="Turn Lathe 2-axis" uuid="000-002">\n'
+        + lathe
+        + "    </DeviceStream>\n"
+    )
+    return _streams_document(body, 202, 100, 202)
+
+
+def _error_streams_xml(code: str, text: str) -> bytes:
+    """A proper MTConnect ErrorStreams 404 body (rich flavor only)."""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<MTConnectError xmlns="urn:mtconnect.org:MTConnectError:2.0">\n'
+        '  <Header sender="' + SENDER + f'" instanceId="{INSTANCE_ID}" '
+        f'version="{AGENT_VERSION}"/>\n'
+        "  <Errors>\n"
+        f'    <Error errorCode="{code}" >{text}</Error>\n'
+        "  </Errors>\n"
+        "</MTConnectError>\n"
+    ).encode()
+
 
 # /sample replay window (most recent last).
 SAMPLE_WINDOW = 20
@@ -253,10 +458,11 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
         qs = parse_qs(parsed.query)
+        rich = FLAVOR == "rich"
         if path == "/probe":
-            body = probe_xml().encode()
+            body = _rich_probe_xml().encode() if rich else probe_xml().encode()
         elif path == "/current":
-            body = current_xml().encode()
+            body = _rich_current_xml().encode() if rich else current_xml().encode()
         elif path == "/sample":
             try:
                 count = int((qs.get("count") or ["20"])[0])
@@ -267,7 +473,14 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/assets":
             body = assets_xml().encode()
         else:
-            self._send(404, b"not found\n", "text/plain")
+            if rich:
+                self._send(
+                    404,
+                    _error_streams_xml("NO_DEVICE", f"Could not find device for path {path}"),
+                    "application/xml",
+                )
+            else:
+                self._send(404, b"not found\n", "text/plain")
             return
         self._send(200, body, "application/xml")
 
@@ -283,5 +496,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"[mtconnect-agent] listening on {HOST_PORT[0]}:{HOST_PORT[1]}")
+    print(f"[mtconnect-agent] listening on {HOST_PORT[0]}:{HOST_PORT[1]} (flavor: {FLAVOR})")
     ThreadingHTTPServer(HOST_PORT, Handler).serve_forever()

@@ -6,6 +6,12 @@ Tests oida fins scanner against the Docker mock PLC
   CPU model "CJ2M-CPU31" version "04.10", status run / mode RUN,
   DM100..102 = [10, 20, 30], CIO0 = 0x0005 (bits 0 and 2 set).
 
+A second container (:9611, FINS_FLAVOR=strict) bounds the register map
+per area like a real CJ2M: reads crossing an area bound answer FINS end
+code 1103 (address range error) - proving the scanner's end-code
+translation reaches the user instead of the permissive flavor's
+silently-zero words.
+
 Security posture: FINS has no authentication at any layer - exactly the
 finding the scanner reports.
 
@@ -13,7 +19,7 @@ Test Classification Summary
 ---------------------------------------------------------------------------
 Category A (strict -- mock supports, assert success + validate data):  10 tests
 Category B (conditional -- mock may not support, accept 0 or 1):        0 tests
-Category C (error handling -- assert failure + validate error events):  3 tests
+Category C (error handling -- assert failure + validate error events):  5 tests
 ---------------------------------------------------------------------------
 """
 
@@ -228,3 +234,71 @@ class TestFinsIntegration(BaseProtocolIntegrationTest):
         assert not result.success, f"Non-FINS server must not report success: {result.stdout[:300]}"
         text = result.combined_output.lower()
         assert "refused" not in text
+
+    # ========================================================================
+    # Strict flavor (:9611) - bounded areas answer real end codes [C]
+    # ========================================================================
+
+    def test_strict_out_of_range_read_reports_end_code(self, cli_runner, mock_host):
+        """DM read crossing the area bound: 1103 surfaced, not zeros [C]"""
+        strict_port = MOCK_PORTS["fins_strict"]
+        if not check_port_open(mock_host, strict_port, timeout=2):
+            pytest.skip(f"fins strict-flavor mock not available on {strict_port}")
+        result = cli_runner.run(
+            self.protocol_name,
+            f"{mock_host}:{strict_port}",
+            "--port",
+            str(strict_port),
+            # DM length is 5000 in the strict flavor; start at 4999 so the
+            # 3-word read crosses the bound.
+            "--read-words",
+            "DM:4999:3",
+            format="json",
+            json_log=True,
+            timeout=45,
+        )
+        assert result.success  # connect + model read still succeed
+        text = _combined_text(result, result.scan_log)
+        assert "0x1103" in text
+        assert "address range error" in text
+
+    def test_strict_in_range_read_still_works(self, cli_runner, mock_host):
+        """Strict bounds don't break valid reads: DM100..102 unchanged [A]"""
+        strict_port = MOCK_PORTS["fins_strict"]
+        if not check_port_open(mock_host, strict_port, timeout=2):
+            pytest.skip(f"fins strict-flavor mock not available on {strict_port}")
+        result = cli_runner.run(
+            self.protocol_name,
+            f"{mock_host}:{strict_port}",
+            "--port",
+            str(strict_port),
+            "--read-words",
+            "DM:100:3",
+            format="json",
+            json_log=True,
+            timeout=45,
+        )
+        assert result.success
+        text = _combined_text(result, result.scan_log)
+        assert "000a 0014 001e" in text
+        assert "0x1103" not in text
+
+    def test_strict_area_bound_varies_by_area(self, cli_runner, mock_host):
+        """W area (512-word bound) is stricter than DM: 0x1103 at W:510 [C]"""
+        strict_port = MOCK_PORTS["fins_strict"]
+        if not check_port_open(mock_host, strict_port, timeout=2):
+            pytest.skip(f"fins strict-flavor mock not available on {strict_port}")
+        result = cli_runner.run(
+            self.protocol_name,
+            f"{mock_host}:{strict_port}",
+            "--port",
+            str(strict_port),
+            "--read-words",
+            "W:510:3",
+            format="json",
+            json_log=True,
+            timeout=45,
+        )
+        text = _combined_text(result, result.scan_log)
+        assert "0x1103" in text
+        assert "address range error" in text
