@@ -17,7 +17,12 @@ from boofuzz import (
     Word,
 )
 
-from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
+from oida.fuzz.core.base_fuzzer import (
+    BaseFuzzer,
+    EmptySessionError,
+    FuzzRunAborted,
+    RequestInfo,
+)
 from oida.fuzz.core.config import FuzzerConfig, ProtocolType
 from oida.fuzz.core.connections import TCPSocketConnection
 from oida.fuzz.monitors import BaseMonitor
@@ -1642,15 +1647,26 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
             self.state_tracker.register_callbacks()
             self.log.display("TCP state tracking enabled")
 
+        enabled = [entry[0] for entry in self._REQUEST_CATALOG if self.is_request_enabled(entry[0])]
+        if not enabled:
+            # _define_protocol connects every request regardless of filters,
+            # so the base empty-session guard cannot see this case.
+            raise EmptySessionError(
+                "Nothing to fuzz: --enable/--disable filters left no TCP request. "
+                "Widen the filter or check --list-requests."
+            )
+
         try:
-            for name, _desc, _category, _state in self._REQUEST_CATALOG:
-                if not self.is_request_enabled(name):
-                    continue
+            for name in enabled:
                 # Fuzz the request node itself; boofuzz's default strategy
                 # walks into its blocks. One request failing must not abort
                 # the rest of the catalog (#67).
+                # Run-level failures (target unreachable, empty session) are
+                # not per-request: let them end the run with rc=1.
                 try:
                     self.fuzz_node(name)
+                except FuzzRunAborted:
+                    raise
                 except Exception as e:  # noqa: BLE001 - keep fuzzing the rest
                     self.log.fail(f"Request {name} aborted: {e}")
         finally:

@@ -21,6 +21,8 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
+
 from oida.fuzz.core.config import FuzzerConfig, ProtocolType
 from oida.fuzz.core.connections import MockConnectionFactory
 from oida.fuzz.protocols import PROTOCOL_FUZZERS
@@ -122,3 +124,94 @@ def test_first_request_failure_does_not_abort_rest_of_catalog():
         f"fuzz_all stopped early or skipped requests: called={called}, expected all "
         f"{len(names)} catalog entries"
     )
+
+
+def test_target_unreachable_aborts_the_run():
+    """A failed preflight is run-level: it must propagate, not log per request.
+
+    The #67 per-request catch swallowed it, so ``oida fuzz tcp <t> --port 9``
+    printed one "aborted" line per catalog entry and exited 0.
+    """
+    from oida.fuzz.core.base_fuzzer import TargetUnreachableError
+
+    _tcp_fuzzer_class()
+    fuzzer = _make_fuzzer()
+    with (
+        patch.object(type(fuzzer), "_preflight_check", return_value=(False, "dead")) as pre,
+        patch.object(type(fuzzer), "_calibrate_timeouts"),
+        pytest.raises(TargetUnreachableError, match="Target unreachable"),
+    ):
+        fuzzer.fuzz_all()
+    assert pre.call_count == 1, "the run must stop at the first unreachable preflight"
+
+
+def test_target_unreachable_is_still_a_connection_error():
+    """fuzz_cli formats ConnectionError as a clean rc=1 failure."""
+    from oida.fuzz.core.base_fuzzer import EmptySessionError, TargetUnreachableError
+
+    assert issubclass(TargetUnreachableError, ConnectionError)
+    assert issubclass(EmptySessionError, ConnectionError)
+
+
+def test_empty_session_aborts_the_run():
+    """Filters that leave nothing to fuzz must fail the run, not complete it."""
+    from oida.fuzz.core.base_fuzzer import EmptySessionError
+
+    names = _catalog_names()
+    fuzzer = _make_fuzzer(disabled_requests=names)
+    with (
+        patch.object(type(fuzzer), "_preflight_check", return_value=(True, None)),
+        patch.object(type(fuzzer), "_calibrate_timeouts"),
+        pytest.raises(EmptySessionError, match="Nothing to fuzz"),
+    ):
+        fuzzer.fuzz_all()
+
+
+def test_run_level_error_from_fuzz_node_is_not_swallowed():
+    """The per-request catch must let FuzzRunAborted subclasses through."""
+    from oida.fuzz.core.base_fuzzer import EmptySessionError
+
+    names = _catalog_names()
+    fuzzer = _make_fuzzer()
+    called = []
+
+    def fake_fuzz_node(_self, node_path):
+        called.append(node_path)
+        raise EmptySessionError("Nothing to fuzz: test")
+
+    with (
+        patch.object(type(fuzzer), "fuzz_node", autospec=True, side_effect=fake_fuzz_node),
+        patch.object(type(fuzzer), "_calibrate_timeouts"),
+        pytest.raises(EmptySessionError),
+    ):
+        fuzzer.fuzz_all()
+    assert called == names[:1]
+
+
+def test_fuzz_node_does_not_rewrap_the_empty_session_guard():
+    """fuzz_node must keep the guard's type, not wrap it as a per-node ValueError.
+
+    Modbus is the vehicle: its _define_protocol honours the filters, so
+    disabling every family trips the base guard on first session access.
+    """
+    from oida.fuzz.core.base_fuzzer import EmptySessionError
+    from oida.fuzz.protocols.modbus.tcp import ModbusFuzzer
+
+    everything = [d.name for d in ModbusFuzzer.get_request_definitions()]
+    config = FuzzerConfig(
+        target_ip="127.0.0.1",
+        target_port=502,
+        protocol_type=ProtocolType.TCP,
+        enumerate=False,
+    )
+    config.log_session = False
+    config.console_output = False
+    config.skip_pre_send_checks = True
+    config.web_interface = False
+    config.disabled_requests = everything
+    fuzzer = ModbusFuzzer(config=config, connection_factory=MockConnectionFactory())
+    with (
+        patch.object(type(fuzzer), "_preflight_check", return_value=(True, None)),
+        pytest.raises(EmptySessionError, match="Nothing to fuzz"),
+    ):
+        fuzzer.fuzz_node(everything[0])
