@@ -516,6 +516,14 @@ class TestHandleUDSReset:
         inst = _make_conn(confirm=True, uds_target_id="bad")
         inst._handle_uds_reset()
         inst.scanner.uds_ecu_reset.assert_not_called()
+        assert inst.results["success"] is False
+
+    def test_unacknowledged_reset_fails_the_run(self):
+        inst = _make_conn(confirm=True, uds_target_id="0x7E0", uds_reset_type="0x01")
+        inst.scanner.uds_ecu_reset.return_value = False
+        inst._handle_uds_reset()
+        assert inst.results["success"] is False
+        assert "not acknowledged" in inst.results["error"]
 
 
 # ---------------------------------------------------------------------------

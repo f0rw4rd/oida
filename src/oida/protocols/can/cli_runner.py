@@ -727,6 +727,9 @@ class can(ISOTPMixin, SerialConnection):
             "reset_type": f"0x{reset_type:02X}",
             "success": success,
         }
+        if not success:
+            self.results["success"] = False
+            self.results["error"] = f"ECU reset not acknowledged by 0x{req_id:03X}"
 
     def _get_uds_target_id(self) -> Optional[int]:
         """Get the UDS target request arbitration ID from args."""
@@ -736,6 +739,8 @@ class can(ISOTPMixin, SerialConnection):
                 return int(target_id, 0)
             except ValueError:
                 self.logger.fail(f"Invalid --uds-target-id: {target_id}")
+                self.results["success"] = False
+                self.results["error"] = f"invalid --uds-target-id {target_id!r}"
                 return None
 
         # Default to 0x7E0 (ECU #1)

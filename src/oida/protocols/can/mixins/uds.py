@@ -691,8 +691,12 @@ class UDSMixin:
 
         resp = self._recv_uds_response(bus, req_id, timeout=0.5)
         if resp is None:
-            self.logger.display("  No response (ECU may have reset)")
-            return True  # No response can mean successful reset
+            # ISO 14229 has the ECU acknowledge before it resets (unless the
+            # suppress-positive-response bit is set, which we never send), so
+            # silence is no evidence the reset happened: a dead bus, a wrong
+            # request ID or an absent ECU all look the same.
+            self.logger.warning("  No response: ECU reset not confirmed")
+            return False
 
         _, resp_data = resp
         if len(resp_data) >= 1:
