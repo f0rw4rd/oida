@@ -16,6 +16,10 @@ def mocks_args(subparsers: argparse._SubParsersAction, parents: list) -> argpars
     mocks_parser = subparsers.add_parser(
         "mocks",
         help="Manage the mock ICS services (docker compose)",
+        # -h/--help belong to the manager: its parser has the real command
+        # list. With the stub's own help, `oida mocks -h` printed this
+        # stub's one-positional usage instead.
+        add_help=False,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description="""
 Manage the mock ICS services used for testing (docker compose based).
@@ -33,6 +37,15 @@ Examples:
   oida mocks down
 """,
     )
+    # Captured, not acted on: REMAINDER cannot start with a dash, so a bare
+    # leading -h needs its own slot; handle_mocks_command forwards it.
+    mocks_parser.add_argument(
+        "-h",
+        "--help",
+        dest="mock_help",
+        action="store_true",
+        help="Show the manager's command list",
+    )
     mocks_parser.add_argument(
         "mock_args",
         nargs=argparse.REMAINDER,
@@ -44,4 +57,7 @@ Examples:
 
 def handle_mocks_command(args: argparse.Namespace) -> int:
     """Handle 'oida mocks ...' by delegating to the manager's main()."""
-    return _manager_main(getattr(args, "mock_args", None) or [], prog="oida mocks")
+    argv = list(getattr(args, "mock_args", None) or [])
+    if getattr(args, "mock_help", False):
+        argv.insert(0, "-h")
+    return _manager_main(argv, prog="oida mocks")

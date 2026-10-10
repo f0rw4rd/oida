@@ -501,6 +501,24 @@ class TestMainDispatch:
         assert rc == 0
         assert seen["rest"] == []
 
+    @pytest.mark.parametrize("flag", ["-h", "--help"])
+    def test_mocks_help_is_the_managers(self, flag, capsys):
+        """`oida mocks -h` must render the manager's command list, not the
+        stub subparser's one-positional usage."""
+        with pytest.raises(SystemExit) as exc:
+            cli.main(["mocks", flag])
+        assert exc.value.code == 0
+        out = capsys.readouterr().out
+        assert out.startswith("usage: oida mocks ")
+        for cmd in ("up", "down", "status", "stale", "up-cve"):
+            assert cmd in out
+
+    def test_mocks_command_help_still_forwarded(self, capsys):
+        with pytest.raises(SystemExit) as exc:
+            cli.main(["mocks", "up", "-h"])
+        assert exc.value.code == 0
+        assert capsys.readouterr().out.startswith("usage: oida mocks up ")
+
     def test_protocol_scan_routes_to_scan_target(self, monkeypatch):
         rec = []
         _stub_scan(monkeypatch, rec)

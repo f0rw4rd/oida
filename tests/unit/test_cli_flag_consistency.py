@@ -36,6 +36,7 @@ _DEST_WHITELIST = {
     "protocol",  # main parser's subparsers dispatch dest
     "serial_action",  # serial_cli.py's nested subparsers dispatch dest
     "mock_args",  # oida.mocks.cli REMAINDER catch-all, forwarded to the manager's parser
+    "mock_help",  # oida.mocks.cli -h/--help, forwarded to the manager's parser
     "bug",  # handled via a raw sys.argv scan in cli.py before argparse runs
     # --- Known CLI wiring debt, surfaced by this test, triaged for a
     # follow-up pass rather than fixed here (scope-limited per this
