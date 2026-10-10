@@ -7,7 +7,7 @@
 # just delete the line.
 #
 # Format: <path-under-src/oida>:<lineno>
-cli.py:1717
+cli.py:1721
 fuzz/analysis/sampler.py:244
 fuzz/core/database/mock.py:43
 fuzz/monitors/agent.py:102
@@ -27,7 +27,7 @@ pcap/ntp.py:399
 pcap/pyshark_base.py:533
 protocols/ads/ethercat_ops.py:361
 protocols/astm/mixins/framing.py:99
-protocols/astm/mixins/framing.py:251
+protocols/astm/mixins/framing.py:254
 protocols/bacnet/cli_runner.py:395
 protocols/bacnet/mixins/sc.py:241
 protocols/bacnet/mixins/sc.py:347
@@ -55,4 +55,4 @@ protocols/opcua/cli_runner.py:107
 protocols/opcua/mixins/security.py:336
 protocols/pcap/scanner.py:1191
 utils/crash_report.py:154
-utils/socket_helpers.py:44
+utils/socket_helpers.py:46
