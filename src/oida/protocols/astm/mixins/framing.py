@@ -127,9 +127,12 @@ class FramingMixin:
                             self._rx_buffer = buf[frame_end:]
                             break
                 elif buf:
-                    self.logger.debug(f"Unexpected byte in ASTM stream: {buf[:1]!r}")
+                    # A stray byte before STX (line noise, a leftover LF/NUL)
+                    # must not abandon the whole stream: skip it and resync to
+                    # the next STX/EOT instead of dropping every frame behind it.
+                    self.logger.debug(f"Skipping unexpected byte in ASTM stream: {buf[:1]!r}")
                     self._rx_buffer = buf[1:]
-                    return frames
+                    continue
                 try:
                     self._fill_buffer()
                 except TimeoutError:
