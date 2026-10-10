@@ -48,6 +48,9 @@ NETBIOS_SUFFIXES = {
 }
 
 # NBSS message types (hex string keys for XML mode, int keys for EK mode)
+# TCP ports a NetBIOS session server listens on (445 keeps NBSS framing).
+NBSS_SERVER_PORTS = frozenset({139, 445})
+
 NBSS_TYPES = {
     "0x00": "Session Message",
     "0x81": "Session Request",
@@ -299,14 +302,24 @@ class NetBIOSPassiveListener(PySharkListenerBase):
             stream_id=self.get_stream_id(packet),
         )
 
-        # Record name-to-IP mapping
-        if name:
-            self._record_name(name, addr or src_ip, suffix, suffix_name, src_mac)
+        # Record name-to-IP mapping. Only a positive response (answer
+        # address) or a registration/refresh request (the sender claims
+        # the name for itself) binds the name to an IP. A query names the
+        # host being looked for, not the requester.
+        owner_ip = ""
+        if is_response:
+            owner_ip = addr
+        elif msg_type == "Name Registration":
+            owner_ip = addr or src_ip
+        if name and owner_ip:
+            owner_mac = src_mac if owner_ip == src_ip else ""
+            self._record_name(name, owner_ip, suffix, suffix_name, owner_mac)
 
         # Track devices
         if is_valid_discovered_ip(src_ip):
             vendor = lookup_mac_vendor(src_mac) if src_mac else ""
-            device_name = self._strip_suffix(name) if name else ""
+            owns_name = bool(name) and owner_ip == src_ip
+            device_name = self._strip_suffix(name) if owns_name else ""
             self._ensure_device(
                 f"netbios:{src_ip}",
                 src_ip,
@@ -317,7 +330,7 @@ class NetBIOSPassiveListener(PySharkListenerBase):
                 data_attr="netbios_passive_data",
                 protocol_data={
                     "role": "responder" if is_response else "requester",
-                    "names": [name] if name else [],
+                    "names": [name] if owns_name else [],
                     "protocol": "NetBIOS/UDP",
                 },
             )
@@ -357,7 +370,16 @@ class NetBIOSPassiveListener(PySharkListenerBase):
 
         length = str(self.get_field(nbss, "length", "0") or "0")
 
-        is_request = msg_type_str in ("0x81", "129")
+        # Direction follows the sender's role: the session server listens
+        # on 139 (or 445 for direct-hosted SMB, which keeps the NBSS
+        # framing). Session Messages (0x00) and keepalives flow both ways,
+        # so the message type only decides when neither port is a server.
+        if dst_port in NBSS_SERVER_PORTS and src_port not in NBSS_SERVER_PORTS:
+            is_request = True
+        elif src_port in NBSS_SERVER_PORTS and dst_port not in NBSS_SERVER_PORTS:
+            is_request = False
+        else:
+            is_request = msg_type_str in ("0x81", "129")
         direction = "request" if is_request else "response"
         operation = f"NBSS {msg_type_name}"
 
