@@ -423,11 +423,13 @@ jobs:
 
       - name: Sign Windows .exe (SignPath)
         if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
-        # Pinned to the v1 tag's commit (was a mutable @v1 - the only unpinned
-        # action in the repo). Re-resolve on bump: git ls-remote <repo> refs/tags/v1
+        # Pinned to the v3.0 tag's commit. Re-resolve on bump:
+        # git ls-remote <repo> refs/tags/<tag>. connector-url is left at the
+        # action's default (SignPath's hosted GitHub connector); SignPath
+        # documents it as required only for a self-hosted connector, and
+        # app.signpath.io (the web app) is not a connector endpoint.
         uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092  # v3.0
         with:
-          connector-url: https://app.signpath.io
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: oida                       # TODO: your SignPath project slug
