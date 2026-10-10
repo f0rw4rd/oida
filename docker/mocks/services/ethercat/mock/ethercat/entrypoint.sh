@@ -18,7 +18,8 @@
 #      This allows testing without real EtherCAT hardware.
 #
 # Environment variables:
-#   ETHERCAT_INTERFACE   - Network interface for direct mode (default: eth0)
+#   ETHERCAT_INTERFACE   - Network interface for direct mode. Unset: eth0,
+#                          or the default-route interface if there is no eth0.
 #   ETHERCAT_POSITION    - Slave position on the bus (default: 1)
 #   ETHERCAT_VERBOSITY   - Verbosity 0-3 (default: 1)
 #   ETHERCAT_CREATE_VETH - Set to "1" to enable veth-pair mode (default: 0)
@@ -110,10 +111,15 @@ else
     # off cloud images, interfaces carry predictable names (enp9s0, ...),
     # and waiting for a name that cannot appear just burn-loops the
     # container (observed: 4000+ restarts). Fall back to the default-route
-    # interface, the one the host actually scans from. An explicit
-    # ETHERCAT_INTERFACE that exists is always honored unchanged.
-    if ! ip link show "${INTERFACE}" >/dev/null 2>&1; then
-        DEFAULT_IF="$(ip -4 route show default 2>/dev/null | awk '{print $5; exit}')"
+    # interface, the one the host actually scans from. Only when no
+    # interface was configured: an explicit ETHERCAT_INTERFACE is always
+    # honored, including one that is not up yet (the wait loop below gives
+    # it 30s), never swapped for the uplink NIC.
+    if [ -z "${ETHERCAT_INTERFACE}" ] && ! ip link show "${INTERFACE}" >/dev/null 2>&1; then
+        # The word after "dev", not a fixed column: "default dev wg0 scope
+        # link" (no "via") puts "link" in column 5.
+        DEFAULT_IF="$(ip -4 route show default 2>/dev/null \
+            | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i + 1); exit}}')"
         if [ -n "${DEFAULT_IF}" ] && [ "${DEFAULT_IF}" != "${INTERFACE}" ]; then
             echo "Interface ${INTERFACE} not found - using default-route interface ${DEFAULT_IF}"
             INTERFACE="${DEFAULT_IF}"

@@ -2625,7 +2625,6 @@ services:
       - NET_ADMIN
     environment:
       - TZ=UTC
-      - ETHERCAT_INTERFACE=eth0
       - ETHERCAT_POSITION=1
       - ETHERCAT_VERBOSITY=1
       - ETHERCAT_CREATE_VETH=0
