@@ -58,3 +58,37 @@ def test_server_that_rejects_credentials_leaves_success_to_runner():
     h = _run(rejection, ["a"], ["x", "y"])
     assert h.results["data"]["brute_force"]["tested"] == 2
     assert h.results["success"] is None
+
+
+def _parse(argv):
+    import argparse
+    from pathlib import Path
+
+    import oida
+    from oida.loader import ProtocolLoader
+
+    loader = ProtocolLoader(str(Path(oida.__file__).parent / "protocols"))
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="protocol")
+    std = argparse.ArgumentParser(add_help=False)
+    std.add_argument("--debug", action="store_true")
+    loader.load_proto_args("opcua").proto_args(sub, [std])
+    return sub.choices["opcua"].parse_args(argv)
+
+
+def test_wordlist_brute_force_requires_confirm(tmp_path):
+    """A -u/-P file brute force is live logins: refused without --confirm."""
+    from oida.protocols.opcua.cli_runner import opcua
+
+    users = tmp_path / "u"
+    users.write_text("admin\nroot\n")
+    pwds = tmp_path / "p"
+    pwds.write_text("a\nb\n")
+    args = _parse(["127.0.0.1", "-p", "4840", "-u", str(users), "-P", str(pwds)])
+    with patch(
+        "oida.protocols.opcua.mixins.credentials._get_client_class",
+    ) as get_client:
+        result = opcua(args, None, "127.0.0.1").get_results()
+    get_client.assert_not_called()
+    assert result["success"] is False
+    assert "confirm" in (result.get("error") or "").lower()

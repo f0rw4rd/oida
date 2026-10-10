@@ -467,6 +467,15 @@ class opcua(
 
             # Handle brute force mode (early return)
             if u_is_file or p_is_file:
+                # Each attempt is a live login; a wordlist run can lock out
+                # operator accounts on the server, so it is confirm-gated
+                # like every other active operation.
+                if not self.require_confirm(
+                    "credential brute force",
+                    detail="Credential brute force (-u/-P file) requires --confirm "
+                    "(failed logins can lock out OPC UA accounts)",
+                ):
+                    return
                 self.logger.debug(
                     f"Starting credential brute force (users: {len(usernames)}, passwords: {len(passwords)})..."
                 )
