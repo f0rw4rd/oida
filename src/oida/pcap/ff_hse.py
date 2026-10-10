@@ -358,7 +358,10 @@ class FFHSEPassiveListener(PySharkListenerBase):
         if device_id:
             session.device_id = device_id
         if svc_name in FF_WRITE_SERVICES:
-            session.write_count += 1
+            # A confirmed write's response repeats the service id; count the
+            # write once, on the request.
+            if direction == "request":
+                session.write_count += 1
             rw = "write"
         elif "Read" in svc_name or "Identify" in svc_name or "FindTag" in svc_name:
             session.read_count += 1

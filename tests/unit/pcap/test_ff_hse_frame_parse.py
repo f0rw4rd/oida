@@ -407,6 +407,26 @@ def test_format_protocol_columns_matches_details():
     assert "session=5" in cols[3]
 
 
+def test_write_request_and_response_count_one_write():
+    # The response repeats the FMS_Write service id; it used to count again.
+    listener = _make_listener()
+    listener.process_packet(
+        _FakePacket(CLIENT_IP, SERVER_IP, {"hdr_srv_fms_service_id_confirm": "3"})
+    )
+    listener.process_packet(
+        _FakePacket(
+            SERVER_IP,
+            CLIENT_IP,
+            {"hdr_srv_fms_service_id_confirm": "3", "hdr_confirm_msg_type": "1"},
+            src_port=1089,
+            dst_port=49152,
+        )
+    )
+    assert listener.get_write_operations() == [
+        {"client": CLIENT_IP, "server": SERVER_IP, "write_count": 1}
+    ]
+
+
 def test_unconfirmed_device_report_keeps_the_host_session():
     # An FMS InformationReport the device publishes to its host was tagged a
     # request, so the device became the client of a second, reversed session.
