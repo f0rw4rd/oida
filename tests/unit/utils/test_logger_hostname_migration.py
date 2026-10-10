@@ -11,8 +11,11 @@ with the raw hostname and an empty hostname column. One scan, two prefixes.
 
 Two fixes, both pinned here:
 1. ``_convert_args_to_dict()`` must not clobber the resolved ``rhost``.
-2. ``get_logger()`` aliases a raw-host miss onto the migrated logger for the
-   same protocol/port instead of constructing a second instance.
+2. ``update_logger_host()`` keeps the pre-resolution key as an alias of the
+   migrated logger, so a lookup by the raw target string returns the same
+   instance instead of constructing a second one. The alias is the exact,
+   untruncated target: an earlier version matched the 16-char display
+   hostname and merged two targets sharing that prefix into one logger.
 """
 
 from __future__ import annotations
@@ -64,6 +67,48 @@ class TestGetLoggerMigrationAlias(unittest.TestCase):
         modbus_keys = [k for k in _cache_snapshot() if k.startswith("modbus:")]
         instances = {id(_cache_snapshot()[k]) for k in modbus_keys}
         self.assertEqual(len(instances), 1, f"cache holds: {modbus_keys}")
+
+    def test_hostnames_sharing_a_display_prefix_do_not_alias(self):
+        # The display hostname is truncated to 16 chars; both of these
+        # truncate to "plc-building-a-0". Matching the alias on it made B's
+        # lookup return A's logger, wipe A's findings and later rewrite A's
+        # host to B's IP.
+        a, b = "plc-building-a-01.example.com", "plc-building-a-02.example.com"
+        la = get_logger("Modbus", a, 502)
+        update_logger_host("Modbus", a, 502, "10.0.0.1", hostname=a)
+        la.security_finding("from A")
+        lb = get_logger("Modbus", b, 502)
+        self.assertIsNot(lb, la, "B must not alias onto A's logger")
+        self.assertEqual(len(la.findings), 1, "B's lookup wiped A's findings")
+        update_logger_host("Modbus", b, 502, "10.0.0.2", hostname=b)
+        self.assertEqual(la.extra.get("host"), "10.0.0.1", "A's host was rewritten")
+        # The scanner-phase lookups still land on each target's own logger.
+        self.assertIs(get_logger("Modbus", a, 502), la)
+        self.assertIs(get_logger("Modbus", b, 502), lb)
+
+    def test_prefix_sharing_hostnames_on_a_reused_worker_thread(self):
+        # Sweeps reuse pool threads, and the display hostname lives in
+        # per-thread state: A then B on one worker is the collision shape.
+        from concurrent.futures import ThreadPoolExecutor
+
+        targets = [
+            ("plc-building-a-01.example.com", "10.0.0.1"),
+            ("plc-building-a-02.example.com", "10.0.0.2"),
+        ]
+
+        def scan(target):
+            name, ip = target
+            runner = get_logger("Modbus", name, 502)
+            update_logger_host("Modbus", name, 502, ip, hostname=name)
+            scanner = get_logger("Modbus", name, 502)
+            return runner, scanner, scanner.extra.get("host")
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            (ra, sa, host_a), (rb, sb, host_b) = list(pool.map(scan, targets))
+        self.assertIs(sa, ra)
+        self.assertIs(sb, rb)
+        self.assertIsNot(ra, rb)
+        self.assertEqual((host_a, host_b), ("10.0.0.1", "10.0.0.2"))
 
     def test_unrelated_host_still_gets_own_logger(self):
         # Guard against over-eager aliasing: a different host with no

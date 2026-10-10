@@ -254,27 +254,6 @@ def get_logger(
                 logger.verbose = verbose
             return logger
 
-        # Belt and braces for the hostname-target migration (#69): a cache
-        # miss for protocol:<raw host>:<port> where a cached logger for the
-        # same protocol/port was migrated from exactly this host means the
-        # caller still holds the pre-resolution name. Alias the old key to
-        # the migrated logger instead of building a second one, which would
-        # split one scan's output across two prefix styles.
-        proto = protocol.lower()
-        for cached_key, cached in _logger_cache.items():
-            if not cached_key.startswith(f"{proto}:") or cached_key == key:
-                continue
-            if not cached_key.endswith(f":{port}"):
-                continue
-            if cached.extra.get("hostname") == host[:16] or cached.extra.get("host") == host:
-                _logger_cache[key] = cached
-                cached.clear_findings()
-                if hostname:
-                    cached.extra["hostname"] = hostname[:16]
-                if verbose is not None:
-                    cached.verbose = verbose
-                return cached
-
         # Create new logger
         logger = ICSLogger(
             protocol=protocol,
@@ -298,7 +277,9 @@ def update_logger_host(
     Update the host/IP for an existing logger after DNS resolution.
 
     When a connection resolves a hostname to an IP, the logger key changes.
-    This function migrates the cached logger to the new key.
+    This function registers the cached logger under the new key and keeps
+    the old key as an alias, so lookups by either the IP or the original
+    target string return the same instance.
 
     Args:
         protocol: Protocol name
@@ -317,12 +298,18 @@ def update_logger_host(
         if old_key not in _logger_cache:
             return None
 
-        logger = _logger_cache.pop(old_key)
+        logger = _logger_cache[old_key]
         # Update logger's host to resolved IP
         logger.extra["host"] = new_host
         if hostname:
             logger.extra["hostname"] = hostname[:16]
         _logger_cache[new_key] = logger
+        # Keep the pre-resolution key as an alias of the same instance: the
+        # Layer-1 scanner looks its logger up by the operator's target string
+        # (rhost), and must land on this logger rather than build a second
+        # one (#69). The key carries the full, untruncated target, so two
+        # hostnames that share a display prefix never alias onto each other
+        # (matching on the 16-char display hostname did exactly that).
         return logger
 
 
