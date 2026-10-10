@@ -181,6 +181,9 @@ class MMSScanner(NetworkScanner):
         # (--tls-ca / --tls-pin). See _build_tls_config().
         self.tls = parse_bool(args.get("tls", False))
         self.tls_port = safe_int_conversion(args.get("tls-port"), 3782)
+        # The runner sets this when the operator pinned -p; an explicit port
+        # must not be auto-switched to tls_port (port sentinel trap).
+        self.port_explicit = parse_bool(args.get("port-explicit", False))
         self.tls_ca = args.get("tls-ca") or None
         self.tls_pin = args.get("tls-pin") or None
         self.tls_client_cert = args.get("tls-client-cert") or None
@@ -250,7 +253,7 @@ class MMSScanner(NetworkScanner):
         tls_config = self._build_tls_config()
         # MMS-over-TLS listens on 3782 by default; switch to it when --tls is on
         # and the operator did not override the port off the plaintext default.
-        if tls_config is not None and port == self.get_default_port():
+        if tls_config is not None and port == self.get_default_port() and not self.port_explicit:
             port = self.tls_port
 
         try:
