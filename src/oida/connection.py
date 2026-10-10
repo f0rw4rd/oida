@@ -420,15 +420,13 @@ class connection(ConfirmGateMixin, ABC):
             # Map special keys
             if key == "port":
                 result["rport"] = value
-            elif key == "rhost":
-                # Never let the raw Namespace target clobber the resolved IP
-                # seeded above. hostname targets reach the scanner with
-                # args.rhost still the unresolved name; re-stamping it here
-                # makes the Layer-1 logger lookup hit the migrated
-                # modbus:<ip>:<port> key instead of cache-missing into a
-                # second, un-migrated logger (#69).
-                continue
             else:
+                # rhost deliberately overrides the resolved-IP seed: Layer-1
+                # scanners need the operator's hostname for TLS SNI and
+                # hostname verification, endpoint URLs and the report's
+                # target field. Their logger lookup by that hostname lands on
+                # the runner's logger through the alias update_logger_host()
+                # keeps (#69).
                 result[key] = value
         # Cache the produced mapping so run() can surface any typo'd arg-key
         # reads (see undeclared_reads). Overrides mutate this object in place and

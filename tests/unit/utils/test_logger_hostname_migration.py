@@ -9,8 +9,11 @@ Layer-1 scanner's ``_init_logger`` looked up the (now migrated-away)
 ``modbus:<hostname>:<port>`` key, cache-missed, and built a second logger
 with the raw hostname and an empty hostname column. One scan, two prefixes.
 
-Two fixes, both pinned here:
-1. ``_convert_args_to_dict()`` must not clobber the resolved ``rhost``.
+What is pinned here:
+1. ``_convert_args_to_dict()`` hands the scanner the operator's hostname as
+   ``rhost`` (TLS SNI / hostname verification, endpoint URLs and the report
+   target depend on it). An earlier #69 fix swapped in the resolved IP
+   instead, which broke those; the logger split is solved in the cache.
 2. ``update_logger_host()`` keeps the pre-resolution key as an alias of the
    migrated logger, so a lookup by the raw target string returns the same
    instance instead of constructing a second one. The alias is the exact,
@@ -127,8 +130,8 @@ class TestGetLoggerMigrationAlias(unittest.TestCase):
         self.assertIsNot(first, second, "a different port must not alias to one logger")
 
 
-class TestConvertArgsKeepsResolvedHost(unittest.TestCase):
-    """_convert_args_to_dict must keep the resolved IP in rhost."""
+class TestConvertArgsKeepsOperatorHostname(unittest.TestCase):
+    """_convert_args_to_dict must pass the operator's target as rhost."""
 
     @staticmethod
     def _conn(args):
@@ -152,28 +155,92 @@ class TestConvertArgsKeepsResolvedHost(unittest.TestCase):
         conn.ip = "10.0.0.5"  # resolved by __init__ before _convert_args_to_dict
         return conn
 
-    def test_namespace_rhost_does_not_clobber_resolved_ip(self):
-        # Minimal namespace the way scan_target stamps it: rhost still the
+    def test_rhost_is_the_operator_hostname(self):
+        # Minimal namespace the way scan_target stamps it: rhost the
         # unresolved target string; port under the 'port' dest.
         args = Namespace(rhost="plc.example.lan", port=502, timeout=3)
         conn = self._conn(args)
 
         d = conn._convert_args_to_dict()
 
-        self.assertEqual(d["rhost"], "10.0.0.5", "resolved IP must survive the copy loop")
+        self.assertEqual(d["rhost"], "plc.example.lan", "scanner needs the hostname (SNI)")
         self.assertEqual(d["rport"], 502, "port dest must still map to rport")
         self.assertEqual(d["timeout"], 3, "other keys must still copy through")
 
+    def test_resolved_ip_is_the_fallback_without_rhost(self):
+        args = Namespace(port=502)
+        d = self._conn(args)._convert_args_to_dict()
+        self.assertEqual(d["rhost"], "10.0.0.5")
+
     def test_hostname_key_still_copies(self):
-        # Only rhost is special-cased; an unrelated 'hostname' style key on
-        # the namespace must still copy normally.
         args = Namespace(rhost="plc.example.lan", port=502, hostname="alias")
         conn = self._conn(args)
 
         d = conn._convert_args_to_dict()
 
         self.assertEqual(d["hostname"], "alias")
-        self.assertEqual(d["rhost"], "10.0.0.5")
+        self.assertEqual(d["rhost"], "plc.example.lan")
+
+
+class TestScannerSharesRunnerLogger(unittest.TestCase):
+    """End to end: hostname runner -> Layer-1 scanner, one logger."""
+
+    def setUp(self):
+        with ics_logger._logger_cache_lock:
+            self._saved = dict(ics_logger._logger_cache)
+            ics_logger._logger_cache.clear()
+
+    def tearDown(self):
+        with ics_logger._logger_cache_lock:
+            ics_logger._logger_cache.clear()
+            ics_logger._logger_cache.update(self._saved)
+
+    def test_scanner_sees_hostname_and_shares_runner_logger(self):
+        from unittest.mock import patch
+
+        from oida.connection import NetworkConnection
+        from oida.utils.base_scanner import BaseScanner
+
+        class _Runner(NetworkConnection):
+            protocol_name = "modbus"
+            default_port = 502
+
+            def create_conn_obj(self):  # pragma: no cover - never called
+                pass
+
+            def enum_host_info(self):  # pragma: no cover - never called
+                pass
+
+            def proto_flow(self):  # pragma: no cover - never called
+                pass
+
+        class _Scanner(BaseScanner):
+            def get_protocol_name(self):
+                return "modbus"
+
+            def get_default_port(self):
+                return 502
+
+            def check_dependencies(self):  # pragma: no cover
+                return True
+
+            def connect(self):  # pragma: no cover
+                return None
+
+            def disconnect(self, connection):  # pragma: no cover
+                pass
+
+            def discover(self, connection):  # pragma: no cover
+                return {}
+
+        host = "plc.example.lan"
+        with patch.object(_Runner, "_resolve_host", return_value="10.0.0.5"):
+            runner = _Runner(Namespace(rhost=host, port=502), None, host, autostart=False)
+        scanner = _Scanner(runner._convert_args_to_dict())
+
+        self.assertEqual(scanner.get_target_info(), (host, 502))
+        self.assertIs(scanner.logger, runner.logger, "scanner built a second logger")
+        self.assertEqual(scanner.logger.extra.get("host"), "10.0.0.5")
 
 
 if __name__ == "__main__":
