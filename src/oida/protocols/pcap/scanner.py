@@ -203,6 +203,7 @@ class PcapScanner:
 
         if not os.path.isfile(self.pcap_file):
             self.logger.fail(f"PCAP file not found: {self.pcap_file}")
+            self.results["error"] = f"PCAP file not found: {self.pcap_file}"
             return self.results
 
         # Honor -W/--full-width when rendering console tables (e.g. the
@@ -247,7 +248,9 @@ class PcapScanner:
                     break
                 # File format errors - show tshark message, don't retry
                 if "isn't a capture file" in err_msg or "not a capture file" in err_msg:
-                    self.logger.fail(_extract_tshark_error(e))
+                    # Nothing was analyzed: the runner must not report success.
+                    self.results["error"] = _extract_tshark_error(e)
+                    self.logger.fail(self.results["error"])
                     break
                 # Only retry a genuine tshark crash (retcode/crashed). Any other
                 # exception (e.g. an AttributeError/KeyError in our own pipeline)
@@ -263,7 +266,8 @@ class PcapScanner:
                     time.sleep(0.5)
                     continue
                 # Final attempt exhausted - show clean tshark error
-                self.logger.fail(_extract_tshark_error(e))
+                self.results["error"] = _extract_tshark_error(e)
+                self.logger.fail(self.results["error"])
         elapsed = time.time() - scan_start
         self.logger.debug(
             "run_scan: pyshark pipeline completed in %.2fs (%d packets)", elapsed, packet_count
@@ -1641,6 +1645,18 @@ class pcap(SerialConnection):
     def get_results(self) -> ScanResult:
         """Return scan results"""
         if self._scan_results:
+            # PcapScanner.run_scan() stamps "error" when tshark could not read
+            # the file at all (not a capture, repeated crash, missing file);
+            # its results dict is still non-empty, so check the stamp.
+            error = self._scan_results.get("error")
+            if error:
+                return {
+                    "host": self.host,
+                    "protocol": "pcap",
+                    "success": False,
+                    "error": error,
+                    "data": self._scan_results,
+                }
             return {
                 "host": self.host,
                 "protocol": "pcap",
