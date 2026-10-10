@@ -343,8 +343,13 @@ class TestPcapDataExtraction:
         assert _no_traceback(result.combined_output)
         assert result.returncode == 0
         assert "Protocol Interactions" not in result.stdout
-        assert re.search(r"HTTP: \d+ interactions", result.stdout)
-        assert re.search(r"NTLM: \d+ interactions", result.stdout)
+        # Exact counts are pinned by the fixture (40 GET request/response pairs).
+        assert "HTTP: 80 interactions (40 req, 1 client -> 1 server) - GET Request 40" in (
+            result.stdout
+        )
+        assert re.search(
+            r"NTLM: \d+ interactions \(\d+ req, 1 client -> 1 server\) - ", result.stdout
+        )
         exported = list(out_dir.glob("*interactions*.json"))
         assert len(exported) == 1, list(out_dir.iterdir())
         assert _load_json(exported[0]), "--summary must not empty the interactions export"

@@ -53,6 +53,6 @@ protocols/knx/ets.py:140
 protocols/ocpp/mixins/discovery.py:1044
 protocols/opcua/cli_runner.py:107
 protocols/opcua/mixins/security.py:336
-protocols/pcap/scanner.py:1090
+protocols/pcap/scanner.py:1175
 utils/crash_report.py:154
 utils/socket_helpers.py:44

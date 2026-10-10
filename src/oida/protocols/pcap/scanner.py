@@ -56,6 +56,87 @@ def _extract_tshark_error(exc: Exception) -> str:
     return lines[0] if lines else "Unknown error"
 
 
+# Operations shown by name per --summary line before the rest fold into "N other".
+SUMMARY_TOP_OPERATIONS = 3
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def _sum_operation_counts(listener: Any, getter: str, key: str) -> Optional[int]:
+    """Total ``key`` over ``listener.<getter>()``; None when the listener lacks it.
+
+    None means "this listener does not classify writes/control", as opposed
+    to 0, which means it does and saw none.
+    """
+    if not hasattr(listener, getter):
+        return None
+    try:
+        return sum(int(op.get(key, 0) or 0) for op in getattr(listener, getter)())
+    except Exception as e:
+        logger.debug("%s() failed for %s: %s", getter, type(listener).__name__, e)
+        return None
+
+
+def _summarize_interactions(
+    interactions: List[Any],
+    listeners_by_proto: Dict[str, Any],
+    verbose: bool = False,
+) -> List[str]:
+    """One --summary console line per protocol, sorted by count desc then name.
+
+    Shape: ``PROTO: N interactions (R req, C clients -> S servers)
+    - W writes, K control - Op A, Op B, Op C, X other``.
+
+    Peers come from request-direction interactions only (src = client,
+    dst = server); without requests the peer part is dropped and only
+    ``(0 req)`` remains. The operation breakdown counts requests (all
+    interactions when there are none), shows the top
+    SUMMARY_TOP_OPERATIONS and folds the remaining interactions into
+    ``X other``; ``verbose`` lists every operation. The writes/control
+    segment appears only for listeners exposing get_write_operations /
+    get_control_operations; ``listeners_by_proto`` is keyed like
+    ``ProtocolInteraction.protocol`` (PROTOCOL_NAME.upper()).
+    """
+    by_proto: Dict[str, List[Any]] = {}
+    for ix in interactions:
+        by_proto.setdefault(ix.protocol, []).append(ix)
+
+    lines = []
+    for proto, ixs in sorted(by_proto.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        requests = [ix for ix in ixs if ix.direction == "request"]
+        head = f"{proto}: {len(ixs)} interactions ({len(requests)} req"
+        if requests:
+            clients = len({ix.src_ip for ix in requests})
+            servers = len({ix.dst_ip for ix in requests})
+            head += f", {_plural(clients, 'client')} -> {_plural(servers, 'server')}"
+        segments = [head + ")"]
+
+        listener = listeners_by_proto.get(proto)
+        writes = _sum_operation_counts(listener, "get_write_operations", "write_count")
+        controls = _sum_operation_counts(listener, "get_control_operations", "control_count")
+        op_parts = []
+        if writes is not None:
+            op_parts.append(_plural(writes, "write"))
+        if controls is not None:
+            op_parts.append(f"{controls} control")
+        if op_parts:
+            segments.append(", ".join(op_parts))
+
+        ops = Counter(ix.operation or "?" for ix in (requests or ixs))
+        ranked = sorted(ops.items(), key=lambda kv: (-kv[1], kv[0]))
+        shown = ranked if verbose else ranked[:SUMMARY_TOP_OPERATIONS]
+        breakdown = [f"{op} {n}" for op, n in shown]
+        folded = sum(n for _, n in ranked[len(shown) :])
+        if folded:
+            breakdown.append(f"{folded} other")
+        segments.append(", ".join(breakdown))
+
+        lines.append(" - ".join(segments))
+    return lines
+
+
 class PcapScanner:
     """Offline PCAP file analyzer using PyShark pipeline.
 
@@ -806,9 +887,13 @@ class PcapScanner:
                 # real capture and buries everything else; show one count
                 # line per protocol instead. Console only: the table is
                 # still appended to all_tables below for file export.
-                counts = Counter(ix.protocol for ix in all_interactions)
-                for proto, count in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
-                    self.logger.info(f"{proto}: {count} interactions")
+                verbose = (
+                    bool(self.args.get("verbose"))
+                    or bool(self.args.get("debug"))
+                    or bool(getattr(self.logger, "verbose", False))
+                )
+                for line in _summarize_interactions(all_interactions, proto_map, verbose):
+                    self.logger.info(line)
             else:
                 export_data(
                     data=rows,
