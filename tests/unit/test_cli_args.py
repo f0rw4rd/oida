@@ -261,6 +261,33 @@ def test_timeout_is_per_protocol_flag_after_target(monkeypatch):
     assert p.parse_args(["dicom", "127.0.0.1"]).timeout == 10  # dicom default
 
 
+@pytest.mark.parametrize("bad", ["0", "-1", "65536", "99999", "abc"])
+def test_out_of_range_port_is_an_argparse_error(monkeypatch, capsys, bad):
+    """`-p 0` used to parse and then silently scan the default port, and
+    65536+ only failed at connect time (CODE_REVIEW C5)."""
+    argv = ["modbus", "127.0.0.1", "-p", bad]
+    p = _full_parser(monkeypatch, argv)
+    with pytest.raises(SystemExit) as exc:
+        p.parse_args(argv)
+    assert exc.value.code == 2
+    assert "invalid port" in capsys.readouterr().err
+
+
+def test_out_of_range_port_rejected_on_stub_subparser(capsys):
+    """The lightweight stub subparsers carry --port too and must agree."""
+    p = gen_cli_args(["oida", "--help"])
+    with pytest.raises(SystemExit):
+        p.parse_args(["modbus", "127.0.0.1", "--port", "0"])
+    assert "invalid port" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("good", ["1", "502", "65535"])
+def test_valid_port_bounds_accepted(monkeypatch, good):
+    argv = ["modbus", "127.0.0.1", "-p", good]
+    p = _full_parser(monkeypatch, argv)
+    assert p.parse_args(argv).port == int(good)
+
+
 def test_timeout_before_subcommand_is_rejected(monkeypatch):
     """The global --timeout was removed. Placing it before the subcommand is now
     a clean error, not a silently-ignored value (was: clobbered to the subparser
@@ -300,7 +327,9 @@ def test_main_output_present(main_parser):
                 f"--output should keep its -o short flag, got {action.option_strings}"
             )
             assert action.metavar == "DIR"
-            assert action.type is str
+            # Validates the value is not an existing non-directory (C8); a
+            # plain directory string still parses unchanged.
+            assert action.type("a-dir-value") == "a-dir-value"
             return
     pytest.fail("Main parser missing --output")
 
@@ -588,3 +617,30 @@ class TestExportResultsDoesNotMutate:
         export_results(results, str(tmp_path / "b"), "json", protocol_name="pcap")
 
         assert "tables" in results[0]["data"]
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "abc"])
+def test_global_threads_must_be_positive(capsys, bad):
+    """`-t 0` used to crash ThreadPoolExecutor with a traceback (C8)."""
+    parser = gen_cli_args(["oida", "--help"])
+    with pytest.raises(SystemExit) as exc:
+        parser.parse_args(["-t", bad, "modbus", "127.0.0.1"])
+    assert exc.value.code == 2
+    assert "invalid count" in capsys.readouterr().err
+
+
+def test_output_pointing_at_a_file_is_rejected(tmp_path, capsys):
+    """`-o <existing-file>` used to crash Path.mkdir with a traceback (C8)."""
+    f = tmp_path / "afile"
+    f.write_text("x")
+    parser = gen_cli_args(["oida", "--help"])
+    with pytest.raises(SystemExit) as exc:
+        parser.parse_args(["-o", str(f), "modbus", "127.0.0.1"])
+    assert exc.value.code == 2
+    assert "not a directory" in capsys.readouterr().err
+
+
+def test_output_pointing_at_a_directory_is_accepted(tmp_path):
+    parser = gen_cli_args(["oida", "--help"])
+    ns = parser.parse_args(["-o", str(tmp_path), "modbus", "127.0.0.1"])
+    assert ns.output == str(tmp_path)

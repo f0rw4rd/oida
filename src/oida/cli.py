@@ -43,6 +43,7 @@ from oida.fuzz_cli import fuzz_args, handle_fuzz_command
 from oida.mocks.cli import mocks_args, handle_mocks_command
 from oida.utils.ics_logger import get_logger, ICSLogger, buffered_console, emit_buffered
 from oida.utils.export_utils import configure_from_args
+from oida.utils.proto_args_factory import port_number, positive_int, output_directory
 from oida.utils.result_types import ScanResult
 from oida.utils.ics_logger import get_module_logger
 from oida.utils import crash_report
@@ -662,7 +663,7 @@ def gen_cli_args(argv=None):
     parser.add_argument(
         "-t",
         "--threads",
-        type=int,
+        type=positive_int,
         default=10,
         help="Number of concurrent threads (default: 10)",
     )
@@ -683,7 +684,7 @@ def gen_cli_args(argv=None):
     output_group.add_argument(
         "-o",
         "--output",
-        type=str,
+        type=output_directory,
         metavar="DIR",
         help=(
             "Output directory for exported results (<protocol>.json/csv, "
@@ -767,7 +768,7 @@ def gen_cli_args(argv=None):
     )
     post_cmd.add_argument(
         "--output",
-        type=str,
+        type=output_directory,
         default=argparse.SUPPRESS,
         metavar="DIR",
         help=(
@@ -782,7 +783,10 @@ def gen_cli_args(argv=None):
         help="Output format",
     )
     post_cmd.add_argument(
-        "--threads", type=int, default=argparse.SUPPRESS, help="Number of concurrent threads"
+        "--threads",
+        type=positive_int,
+        default=argparse.SUPPRESS,
+        help="Number of concurrent threads",
     )
     post_cmd.add_argument(
         "--full-width",
@@ -829,7 +833,7 @@ def gen_cli_args(argv=None):
         )
         stub.add_argument(
             "--port",
-            type=int,
+            type=port_number,
             help="Target port (protocol default if not specified; a port in the target wins)",
         )
 

@@ -54,6 +54,50 @@ from typing import Optional
 # Re-export from export_utils for convenience
 
 
+def port_number(value: str) -> int:
+    """argparse ``type=`` for a TCP/UDP port: an int in 1-65535.
+
+    A bare ``type=int`` let ``-p 0`` through, and the runners' ``port or
+    default_port`` then silently scanned the default port instead; 65536+
+    only failed later at connect time. Reject both at parse time.
+    """
+    try:
+        port = int(value)
+    except (TypeError, ValueError):
+        raise argparse.ArgumentTypeError(f"invalid port {value!r}: not an integer")
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError(f"invalid port {port}: must be 1-65535")
+    return port
+
+
+def positive_int(value: str) -> int:
+    """argparse ``type=`` for a thread/worker count: an int >= 1.
+
+    ``-t 0`` used to reach ``ThreadPoolExecutor(max_workers=0)`` and crash
+    with an uncaught ``ValueError`` traceback; a negative count did the same.
+    """
+    try:
+        count = int(value)
+    except (TypeError, ValueError):
+        raise argparse.ArgumentTypeError(f"invalid count {value!r}: not an integer")
+    if count < 1:
+        raise argparse.ArgumentTypeError(f"invalid count {count}: must be >= 1")
+    return count
+
+
+def output_directory(value: str) -> str:
+    """argparse ``type=`` for an output directory (``-o``).
+
+    ``-o <existing-file>`` used to crash with a ``FileExistsError`` traceback
+    from ``Path.mkdir`` deep in export setup; reject it at parse time.
+    """
+    import os
+
+    if os.path.exists(value) and not os.path.isdir(value):
+        raise argparse.ArgumentTypeError(f"output path {value!r} exists and is not a directory")
+    return value
+
+
 def create_protocol_parser(
     subparsers,
     name: str,
@@ -171,7 +215,9 @@ def add_network_options(
     if port_help is None:
         port_help = f"Target port (default: {default_port}; a port in the target wins)"
 
-    network_group.add_argument("--port", "-p", type=int, default=default_port, help=port_help)
+    network_group.add_argument(
+        "--port", "-p", type=port_number, default=default_port, help=port_help
+    )
 
     if include_timeout:
         if timeout_help is None:
@@ -301,7 +347,7 @@ def add_output_options(
     output_group.add_argument(
         "-o",
         "--output",
-        type=str,
+        type=output_directory,
         metavar="DIR",
         help="Output directory for exported files (CSV/JSON)",
     )
@@ -465,7 +511,7 @@ def add_scan_options(
         scan_group.add_argument(
             "-t",
             "--threads",
-            type=int,
+            type=positive_int,
             default=default_threads,
             metavar="N",
             help=f"Number of concurrent threads (default: {default_threads})",
