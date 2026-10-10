@@ -223,3 +223,30 @@ class TestSummarizeInteractions:
         ixs = [_ix("B", "op")] * 2 + [_ix("A", "op")] * 2 + [_ix("C", "op")] * 5
         lines = _summarize_interactions(ixs, {})
         assert [ln.split(":")[0] for ln in lines] == ["C", "A", "B"]
+
+    def test_carrier_operations_left_out_of_ranking(self):
+        # ENIP records the encapsulation command and the CIP service it carries
+        # for the same packet; the ranking must show the CIP services.
+        listener = type("L", (), {"SUMMARY_CARRIER_OPERATIONS": frozenset({"SendUnitData"})})()
+        ixs = (
+            _pairs("ENIP", "SendUnitData", 9)
+            + _pairs("ENIP", "Execute_PCCC", 5)
+            + _pairs("ENIP", "Read_Tag", 4)
+        )
+        (line,) = _summarize_interactions(ixs, {"ENIP": listener})
+        assert line == (
+            "ENIP: 36 interactions (18 req, 1 client -> 1 server) - Execute_PCCC 5, Read_Tag 4"
+        )
+
+    def test_carrier_only_protocol_keeps_carriers(self):
+        listener = type("L", (), {"SUMMARY_CARRIER_OPERATIONS": frozenset({"SendUnitData"})})()
+        (line,) = _summarize_interactions(_pairs("ENIP", "SendUnitData", 3), {"ENIP": listener})
+        assert line.endswith(" - SendUnitData 3")
+
+    def test_enip_listener_declares_its_carriers(self):
+        from oida.pcap.enip import EtherNetIPPassiveListener
+
+        assert {
+            "SendUnitData",
+            "SendRRData",
+        } <= EtherNetIPPassiveListener.SUMMARY_CARRIER_OPERATIONS

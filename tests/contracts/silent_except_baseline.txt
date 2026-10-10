@@ -24,7 +24,7 @@ pcap/mms.py:1052
 pcap/nmea0183.py:436
 pcap/nmea0183.py:451
 pcap/ntp.py:399
-pcap/pyshark_base.py:527
+pcap/pyshark_base.py:532
 protocols/ads/ethercat_ops.py:361
 protocols/astm/mixins/framing.py:99
 protocols/astm/mixins/framing.py:251
@@ -53,6 +53,6 @@ protocols/knx/ets.py:140
 protocols/ocpp/mixins/discovery.py:1044
 protocols/opcua/cli_runner.py:107
 protocols/opcua/mixins/security.py:336
-protocols/pcap/scanner.py:1175
+protocols/pcap/scanner.py:1182
 utils/crash_report.py:154
 utils/socket_helpers.py:44

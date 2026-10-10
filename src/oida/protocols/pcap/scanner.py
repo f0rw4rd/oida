@@ -97,7 +97,9 @@ def _summarize_interactions(
     ``X other``; ``verbose`` lists every operation. The writes/control
     segment appears only for listeners exposing get_write_operations /
     get_control_operations; ``listeners_by_proto`` is keyed like
-    ``ProtocolInteraction.protocol`` (PROTOCOL_NAME.upper()).
+    ``ProtocolInteraction.protocol`` (PROTOCOL_NAME.upper()). Operations in
+    the listener's SUMMARY_CARRIER_OPERATIONS are left out of the ranking
+    (and of ``X other``) unless they are all there is.
     """
     by_proto: Dict[str, List[Any]] = {}
     for ix in interactions:
@@ -125,6 +127,11 @@ def _summarize_interactions(
             segments.append(", ".join(op_parts))
 
         ops = Counter(ix.operation or "?" for ix in (requests or ixs))
+        carriers = getattr(listener, "SUMMARY_CARRIER_OPERATIONS", frozenset())
+        if any(op not in carriers for op in ops):
+            # Rank what the envelope carries, not the envelope; a protocol
+            # seen only as carriers keeps them so the breakdown isn't empty.
+            ops = Counter({op: n for op, n in ops.items() if op not in carriers})
         ranked = sorted(ops.items(), key=lambda kv: (-kv[1], kv[0]))
         shown = ranked if verbose else ranked[:SUMMARY_TOP_OPERATIONS]
         breakdown = [f"{op} {n}" for op, n in shown]
