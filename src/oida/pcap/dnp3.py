@@ -395,7 +395,10 @@ class DNP3PassiveListener(PySharkListenerBase):
             return
 
         func_name = DNP3_FUNCTIONS.get(func_code, f"Func 0x{func_code:02x}")
-        is_response = func_code in (0x81, 0x82)
+        # Every function code >= 0x81 is outstation-sent: Response (0x81),
+        # Unsolicited Response (0x82) and the Secure Authentication
+        # Authentication Response (0x83).
+        is_response = func_code >= 0x81
 
         # Confirm (0x00) can be sent by either master or outstation.
         # Use session history to determine if the sender is already known
@@ -1155,7 +1158,7 @@ class DNP3PassiveListener(PySharkListenerBase):
             session.object_groups.add(group)
         if func_code in DNP3_WRITE_FUNCTIONS:
             session.control_count += 1
-        elif func_code and func_code not in (0x81, 0x82):
+        elif func_code and func_code < 0x81:
             session.monitor_count += 1
 
         if is_valid_discovered_ip(outstation_ip):
