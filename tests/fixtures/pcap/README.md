@@ -219,6 +219,7 @@ or, for non-native protocols, kept as a raw fixture for a future parser.
 | `modbus/oida_*` | `oida_` generated (UDP + RTU-over-TCP) | `mbudp` / `mbrtu` (native) | FC1/3/6/16 + exception; RTU unit-ids |
 | `mongodb/oida_mongodb_opmsg_writes.pcap` | `oida_` generated (OP_MSG insert/find/delete + replies) | `mongo` (native, TCP 27017) | 6 OP_MSG, first `mongo.element.name` insert/find/delete |
 | `redis/oida_redis_pipeline.pcap` | `oida_` generated (pipelined SET,SET,DEL + INCRBY/HDEL/UNLINK) | `resp` (native, TCP 6379) | client `resp.array.length` 3,3,2 / 3 / 3 / 2 = 6 commands |
+| `knx/oida_knx_tunnel_both_ways.pcap` | `oida_` generated (tunnel connect, client write, gateway L_Data.ind) | `kip` (native, UDP 3671) | TunnelReq/TunnelAck from both ends, 6 frames |
 
 **Not tshark-native (raw fixtures only - no pyshark drop-in until a raw parser
 or Wireshark plugin is added):**
