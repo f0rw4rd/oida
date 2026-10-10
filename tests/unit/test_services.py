@@ -286,6 +286,31 @@ class TestPushCommand:
         m.assert_not_called()
 
 
+class TestCheckoutOnlyCommands:
+    """push/tags/stale hash build contexts in git; package mode has neither."""
+
+    @pytest.mark.parametrize("cmd", ["push", "tags"])
+    def test_refused_in_package_mode(self, monkeypatch, capsys, cmd):
+        monkeypatch.setattr(dev, "_REPO_ROOT", None)
+        monkeypatch.setattr(dev, "_get_compose_config", lambda *a, **k: pytest.fail("ran"))
+        rc = dev.COMMAND_DISPATCH[cmd](SimpleNamespace(batch=10, force=False))
+        assert rc == 1
+        assert "needs a repo checkout" in capsys.readouterr().err
+
+    def test_dir_digest_refuses_missing_dir(self, tmp_path):
+        with pytest.raises(FileNotFoundError):
+            dev._dir_digest(str(tmp_path / "nope"))
+
+    def test_content_tag_does_not_hash_missing_context(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(
+            dev, "_run", lambda *a, **k: SimpleNamespace(returncode=128, stdout="", stderr="")
+        )
+        spec = {"context": str(tmp_path / "nope"), "dockerfile": "Dockerfile", "args": {}}
+        with pytest.raises(FileNotFoundError):
+            dev._content_tag(spec)
+        assert dev._try_content_tag(spec) is None
+
+
 class TestPushLatestDrift:
     """push must repair a stale `:latest`, not just skip the image as present.
 
@@ -691,6 +716,31 @@ class TestStaleCommand:
         rc, payload = self._run_json(capsys, local=False)
         assert rc == 1
         assert payload["images"][0]["status"] == dev.STALE_DRIFT
+
+    def test_package_mode_cannot_verify(self, monkeypatch, capsys):
+        """No checkout -> no build contexts to hash -> exit 2, never 1.
+
+        Before the guard every image hashed the same missing dir, got one
+        shared bogus tag, and the whole fleet reported outdated (exit 1).
+        """
+        monkeypatch.setattr(dev, "_REPO_ROOT", None)
+        monkeypatch.setattr(dev, "_check_docker", lambda: pytest.fail("must not reach docker"))
+        rc = dev.cmd_stale(SimpleNamespace(json=True, verbose=False, local=False))
+        assert rc == 2
+        assert "needs a repo checkout" in capsys.readouterr().err
+
+    def test_missing_context_is_skipped_not_hashed(self, monkeypatch, capsys):
+        self._setup(monkeypatch, ["m", "gone"], probe=self._both_present)
+
+        def tag(spec):
+            if spec["context"].endswith("gone"):
+                raise FileNotFoundError(spec["context"])
+            return self.HASH
+
+        monkeypatch.setattr(dev, "_content_tag", tag)
+        rc, payload = self._run_json(capsys, local=False)
+        assert rc == 0
+        assert [r["image"].rsplit("/", 1)[-1] for r in payload["images"]] == ["m"]
 
     def test_probe_error_exits_two_not_one(self, monkeypatch, capsys):
         """Unreadable registry is 'cannot verify' (skip), never 'outdated' (abort)."""

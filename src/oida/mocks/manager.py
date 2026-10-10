@@ -96,6 +96,7 @@ MOCK_HOST = os.environ.get("MOCK_HOST", "127.0.0.1")
 # OIDA_REGISTRY is unset so a fresh clone can `up`/`pull` with zero config;
 # override via docker/mocks/.env to push/pull your own registry.
 DEFAULT_REGISTRY = "ghcr.io/f0rw4rd"
+_CHECKOUT_URL = "https://github.com/f0rw4rd/oida"
 
 WAIT_HEALTHY_TIMEOUT = 90
 WAIT_HEALTHY_INTERVAL = 3
@@ -312,9 +313,16 @@ def _git_dirty_services(contexts: dict[str, str]) -> set[str]:
 
 def _dir_digest(path: str) -> str:
     """SHA-256 over a directory's file paths + contents (fallback when the
-    context isn't in git HEAD, e.g. never committed)."""
-    h = hashlib.sha256()
+    context isn't in git HEAD, e.g. never committed).
+
+    Raises FileNotFoundError for a missing directory: ``rglob`` over one
+    yields nothing, so every missing context used to hash to the same
+    empty-input digest and every image got the same (bogus) tag.
+    """
     root = Path(path)
+    if not root.is_dir():
+        raise FileNotFoundError(f"build context not found: {path}")
+    h = hashlib.sha256()
     for p in sorted(root.rglob("*")):
         if p.is_file():
             h.update(p.relative_to(root).as_posix().encode())
@@ -369,7 +377,9 @@ def _content_tag(spec: dict) -> str:
     tag, so ``push`` treats the image as unchanged and skips it - commit the
     change first (see ``_context_is_dirty``, which warns about exactly this).
     Falls back to an on-disk digest only when the context isn't tracked in HEAD
-    at all (a brand-new, never-committed directory).
+    at all (a brand-new, never-committed directory). Raises FileNotFoundError
+    when it is in neither (see ``_dir_digest``); ``_try_content_tag`` turns
+    that into None for callers that skip such images.
     """
     ctx = spec["context"]
     relpath = os.path.relpath(ctx, PROJECT_ROOT)
@@ -385,9 +395,41 @@ def _content_tag(spec: dict) -> str:
     return h.hexdigest()[:12]
 
 
+def _try_content_tag(spec: dict) -> str | None:
+    """``_content_tag``, or None when the build context exists nowhere."""
+    try:
+        return _content_tag(spec)
+    except FileNotFoundError:
+        return None
+
+
 def _image_tags(config: dict) -> dict[str, str]:
-    """Map image base ref -> computed content tag for every buildable image."""
-    return {base: _content_tag(spec) for base, spec in _image_specs(config).items()}
+    """Map image base ref -> computed content tag for every buildable image.
+
+    Images whose build context is missing are left out (push skips those
+    targets anyway; they cannot be built).
+    """
+    tags = {base: _try_content_tag(spec) for base, spec in _image_specs(config).items()}
+    return {base: tag for base, tag in tags.items() if tag is not None}
+
+
+def _require_checkout(command: str) -> bool:
+    """True in a repo checkout; otherwise explain why *command* can't run.
+
+    Content tags hash the build contexts at git HEAD. Package mode (wheel
+    install) ships the compose files but neither the build contexts nor a
+    git tree, so every tag it could compute would be fiction.
+    """
+    if _REPO_ROOT is not None:
+        return True
+    print(
+        f"{RED}[!!]{RST} '{command}' needs a repo checkout: image content tags are\n"
+        f"    computed from the mock build contexts in git, which an installed\n"
+        f"    package does not ship. Run it as `python services.py {command}` in a\n"
+        f"    clone of {_CHECKOUT_URL}.",
+        file=sys.stderr,
+    )
+    return False
 
 
 def _context_is_dirty(ctx: str) -> bool:
@@ -1184,6 +1226,8 @@ def cmd_push(args: argparse.Namespace) -> int:
     - Work is split into small sequential batches so buildkit isn't swamped by
       100+ concurrent compiles + remote pushes (which drops jobs and aborts).
     """
+    if not _require_checkout("push"):
+        return 1
     _load_dotenv()
     registry = os.environ.get("OIDA_REGISTRY")
     if not registry:
@@ -1376,6 +1420,8 @@ def cmd_tags(args: argparse.Namespace) -> int:
     `push`/`up` use them. Services that share a build context collapse to one
     image and share a tag.
     """
+    if not _require_checkout("tags"):
+        return 1
     _load_dotenv()
     # Full-profile view, as in push/stale: the L2 groups' images are part of
     # the answer here too.
@@ -1394,11 +1440,12 @@ def cmd_tags(args: argparse.Namespace) -> int:
     )
     for base in sorted(specs):
         spec = specs[base]
-        tag = _content_tag(spec)
+        tag = _try_content_tag(spec)
         name = base.rsplit("/", 1)[-1]
         svcs = sorted(spec["services"])
         shared = f"  {DIM}<- {', '.join(svcs)}{RST}" if len(svcs) > 1 else ""
-        print(f"  {name:<42} {GREEN}:{tag}{RST}{shared}")
+        shown = f"{GREEN}:{tag}{RST}" if tag else f"{YELLOW}(build context missing){RST}"
+        print(f"  {name:<42} {shown}{shared}")
     return 0
 
 
@@ -1458,8 +1505,20 @@ def _stale_report(
     if not specs:
         return None
 
+    maybe_tags = {base: _try_content_tag(spec) for base, spec in specs.items()}
+    no_ctx = sorted(b for b, t in maybe_tags.items() if t is None)
+    if no_ctx:
+        # Same skip as push: no source on disk or in HEAD, nothing to compare.
+        print(
+            f"{YELLOW}[~~]{RST} Skipping {len(no_ctx)} image(s) with a missing build "
+            f"context: {', '.join(b.rsplit('/', 1)[-1] for b in no_ctx)}",
+            file=sys.stderr,  # stdout may be the --json payload
+        )
+        specs = {b: s for b, s in specs.items() if maybe_tags[b] is not None}
+        if not specs:
+            return None
+    tags = {base: tag for base, tag in maybe_tags.items() if tag is not None}
     dirty = _dirty_contexts([s["context"] for s in specs.values()])
-    tags = {base: _content_tag(spec) for base, spec in specs.items()}
 
     # Uncommitted contexts are classified without a probe: their HEAD-based tag
     # describes a source state that is NOT the working tree, so whatever the
@@ -1594,8 +1653,11 @@ def cmd_stale(args: argparse.Namespace) -> int:
     elsewhere in the sweep.
 
     Exit: 0 = registry serves the committed source, 1 = something is outdated,
-    2 = could not check (no docker, no compose config, registry unreadable).
+    2 = could not check (no docker, no compose config, registry unreadable,
+    or package mode: no build contexts to hash, see ``_require_checkout``).
     """
+    if not _require_checkout("stale"):
+        return 2
     _load_dotenv()
     if not _check_docker():
         return 2
