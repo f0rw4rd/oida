@@ -8,6 +8,7 @@ observable result. No docker, no network.
 
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 import shutil
@@ -98,3 +99,68 @@ class TestPytestLogParsing:
             "tests/integration/test_broken.py",
             "tests/integration/test_broken2.py",
         ]
+
+
+def _stale_json(*statuses: tuple[str, str]) -> str:
+    return json.dumps({"images": [{"image": i, "status": s} for i, s in statuses]})
+
+
+NEED_MOCKS_STUBS = """
+docker() { echo mock-server; }
+uv() {
+    case "$*" in
+        *"stale --local --json"*)
+            n=$(cat "$CALLS" 2>/dev/null || echo 0); echo $((n + 1)) > "$CALLS"
+            if [[ $n -eq 0 ]]; then printf '%s' "$FIRST"; return "$FIRST_RC"; fi
+            printf '%s' "$SECOND"; return "$SECOND_RC" ;;
+        *"up core"*) echo UP-CALLED; return "$UP_RC" ;;
+    esac
+}
+need_mocks; echo "rc=$?"
+"""
+
+
+class TestNeedMocksStaleDecision:
+    def _need_mocks(self, tmp_path, first, first_rc, second="", second_rc=0, up_rc=0):
+        return _run(
+            tmp_path,
+            NEED_MOCKS_STUBS,
+            env={
+                "CALLS": str(tmp_path / "calls"),
+                "FIRST": first,
+                "FIRST_RC": str(first_rc),
+                "SECOND": second,
+                "SECOND_RC": str(second_rc),
+                "UP_RC": str(up_rc),
+            },
+        )
+
+    def test_local_stale_refreshed_despite_nonzero_stale_rc(self, tmp_path):
+        """stale exits 1 for a MISSING image; the LOCAL-STALE one still refreshes."""
+        report = _stale_json(("a", "LOCAL-STALE"), ("b", "MISSING"))
+        res = self._need_mocks(tmp_path, report, 1)
+        assert "UP-CALLED" in res.stdout and "rc=0" in res.stdout, res.stdout
+
+    def test_unreadable_report_only_warns(self, tmp_path):
+        res = self._need_mocks(tmp_path, "", 2)
+        assert "UP-CALLED" not in res.stdout
+        assert "Could not verify" in res.stdout and "rc=0" in res.stdout
+
+    def test_failed_recheck_is_not_success(self, tmp_path):
+        """up fails and the recheck yields no JSON: refuse, don't call it current."""
+        res = self._need_mocks(
+            tmp_path, _stale_json(("a", "LOCAL-STALE")), 0, second="", second_rc=2, up_rc=1
+        )
+        assert "rc=1" in res.stdout, res.stdout
+        assert "images are current" not in res.stdout
+
+    def test_clean_recheck_after_health_timeout_continues(self, tmp_path):
+        res = self._need_mocks(
+            tmp_path,
+            _stale_json(("a", "LOCAL-STALE")),
+            0,
+            second=_stale_json(("a", "OK"), ("b", "PROBE-ERROR")),
+            second_rc=2,
+            up_rc=1,
+        )
+        assert "images are current" in res.stdout and "rc=0" in res.stdout, res.stdout
