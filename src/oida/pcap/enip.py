@@ -181,7 +181,7 @@ class EtherNetIPPassiveListener(PySharkListenerBase):
     PROTOCOL_COLUMNS = ("operation", "path", "status", "data")
     # Each CIP-carrying packet records both the encapsulation command and the
     # CIP service; rank the CIP service in --summary.
-    SUMMARY_CARRIER_OPERATIONS = frozenset({"SendUnitData", "SendRRData"})
+    SUMMARY_SKIP_OPERATIONS = frozenset({"SendUnitData", "SendRRData"})
 
     def __init__(
         self,

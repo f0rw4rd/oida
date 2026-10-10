@@ -123,11 +123,12 @@ class PySharkListenerBase(ABC):
     # listener (defaults to PROTOCOL_NAME when empty).
     SERVER_PORTS: Tuple[int, ...] = ()
     DISSECTOR_NAMES: Tuple[str, ...] = ()
-    # Operations that only carry another operation the listener also records
-    # (ENIP SendUnitData/SendRRData wrapping a CIP service). `pcap --summary`
-    # leaves them out of the per-operation ranking so the payload operations
-    # show instead of the envelope; they still count toward the totals.
-    SUMMARY_CARRIER_OPERATIONS: frozenset = frozenset()
+    # Operations the pcap summary leaves out of its per-operation ranking:
+    # envelopes that only carry another operation the listener also records
+    # (ENIP SendUnitData/SendRRData around a CIP service) and link
+    # bookkeeping (IEC 104 S-frame ACKs, TESTFR keepalives). They still count
+    # toward the totals, and show when they are all a protocol has.
+    SUMMARY_SKIP_OPERATIONS: frozenset = frozenset()
 
     def __init__(
         self,

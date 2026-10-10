@@ -238,10 +238,10 @@ class TestSummarizeInteractions:
         lines = _summarize_interactions(ixs, {})
         assert [ln.split(":")[0] for ln in lines] == ["C", "A", "B"]
 
-    def test_carrier_operations_left_out_of_ranking(self):
+    def test_skip_operations_left_out_of_ranking(self):
         # ENIP records the encapsulation command and the CIP service it carries
         # for the same packet; the ranking must show the CIP services.
-        listener = type("L", (), {"SUMMARY_CARRIER_OPERATIONS": frozenset({"SendUnitData"})})()
+        listener = type("L", (), {"SUMMARY_SKIP_OPERATIONS": frozenset({"SendUnitData"})})()
         ixs = (
             _pairs("ENIP", "SendUnitData", 9)
             + _pairs("ENIP", "Execute_PCCC", 5)
@@ -252,15 +252,22 @@ class TestSummarizeInteractions:
             "ENIP: 36 interactions (18 req, 1 client -> 1 server) - Execute_PCCC 5, Read_Tag 4"
         )
 
-    def test_carrier_only_protocol_keeps_carriers(self):
-        listener = type("L", (), {"SUMMARY_CARRIER_OPERATIONS": frozenset({"SendUnitData"})})()
+    def test_skip_only_protocol_keeps_them(self):
+        listener = type("L", (), {"SUMMARY_SKIP_OPERATIONS": frozenset({"SendUnitData"})})()
         (line,) = _summarize_interactions(_pairs("ENIP", "SendUnitData", 3), {"ENIP": listener})
         assert line.endswith(" - SendUnitData 3")
 
-    def test_enip_listener_declares_its_carriers(self):
+    def test_enip_listener_skips_its_envelopes(self):
         from oida.pcap.enip import EtherNetIPPassiveListener
 
         assert {
             "SendUnitData",
             "SendRRData",
-        } <= EtherNetIPPassiveListener.SUMMARY_CARRIER_OPERATIONS
+        } <= EtherNetIPPassiveListener.SUMMARY_SKIP_OPERATIONS
+
+    def test_iec104_listener_skips_link_bookkeeping(self):
+        from oida.pcap.iec104 import IEC104PassiveListener
+
+        skip = IEC104PassiveListener.SUMMARY_SKIP_OPERATIONS
+        assert {"S-frame (ACK)", "TESTFR act", "TESTFR con"} <= skip
+        assert not {"STARTDT act", "STOPDT act"} & skip

@@ -104,6 +104,10 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
         "value",
         "quality",
     )
+    # Link bookkeeping, not operations: S-frames acknowledge received
+    # I-frames and TESTFR is the keepalive. STARTDT/STOPDT stay ranked since
+    # they switch data transfer on and off.
+    SUMMARY_SKIP_OPERATIONS = frozenset({"S-frame (ACK)", "TESTFR act", "TESTFR con"})
 
     def __init__(
         self,
