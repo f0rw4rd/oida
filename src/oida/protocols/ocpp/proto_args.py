@@ -457,7 +457,9 @@ WebSocket Path Discovery:
         "--raw-message",
         type=str,
         metavar="JSON",
-        help=('Send arbitrary OCPP-J message (JSON array). Example: \'[2,"id","Heartbeat",{}]\''),
+        help=(
+            'Send arbitrary OCPP-J message (JSON array, requires --confirm). Example: \'[2,"id","Heartbeat",{}]\''
+        ),
     )
 
     # === Listen Mode ===

@@ -536,6 +536,17 @@ class ocpp(DiscoveryMixin, SecurityMixin, ChargingMixin, MessagesMixin, NetworkC
         if not raw or not self.conn:
             return
 
+        # A raw OCPP-J CALL is arbitrary active traffic: it can carry Reset,
+        # UnlockConnector, ChangeConfiguration and other state-changing
+        # actions, so it must be confirm-gated like the other probes.
+        if not self.require_confirm(
+            "--raw-message",
+            detail="--raw-message sends an arbitrary OCPP-J message to the target "
+            "(can carry Reset/Unlock/ChangeConfiguration) - requires --confirm",
+        ):
+            self.results["data"]["refused"] = "--raw-message requires --confirm"
+            return
+
         self.logger.debug(f"Parsing raw message ({len(raw)} bytes)")
 
         # Validate JSON structure
