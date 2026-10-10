@@ -1,6 +1,6 @@
 """Contract: silent exception swallows are ratcheted to zero.
 
-``except ...: pass`` (handler body reduces to pass / a docstring only)
+``except ...: pass`` (handler body reduces to pass, ``...`` or a docstring)
 swallows a failure and reports nothing to anyone: not the operator, not the
 debug log, not the scan result. The fleet has 49 of them as of this
 baseline; each one is either a deliberate best-effort probe (discovery's
@@ -44,16 +44,37 @@ def _collect_silent_handlers() -> set[tuple[str, int]]:
         for node in ast.walk(tree):
             if not isinstance(node, ast.ExceptHandler):
                 continue
-            # A docstring (constant expression) is the only statement that
-            # may accompany pass without making the handler non-silent.
-            body = [
-                s
-                for s in node.body
-                if not (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant))
-            ]
-            if len(body) == 1 and isinstance(body[0], ast.Pass):
+            if _is_silent_body(node.body):
                 found.add((rel, node.lineno))
     return found
+
+
+def _is_silent_body(stmts: list[ast.stmt]) -> bool:
+    """True when a handler body does nothing: pass or ``...``, plus docstrings.
+
+    Only string constants are dropped as docstrings. ``...`` is an
+    Ellipsis constant too, and dropping every constant made
+    ``except Exception: ...`` reduce to an empty body that never matched.
+    """
+    body = [
+        s
+        for s in stmts
+        if not (
+            isinstance(s, ast.Expr)
+            and isinstance(s.value, ast.Constant)
+            and isinstance(s.value.value, str)
+        )
+    ]
+    if not body:  # docstring-only handler
+        return True
+    return len(body) == 1 and (
+        isinstance(body[0], ast.Pass)
+        or (
+            isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and body[0].value.value is Ellipsis
+        )
+    )
 
 
 def _load_baseline() -> set[tuple[str, int]]:
@@ -93,6 +114,41 @@ class TestSilentExceptRatchet(unittest.TestCase):
             msg.extend(f"  - {rel}:{ln}" for rel, ln in sorted(removed))
         if msg:
             self.fail("\n".join(msg))
+
+
+class TestSilentBodyDetector(unittest.TestCase):
+    """The detector itself: which handler bodies count as silent."""
+
+    @staticmethod
+    def _handler_body(src: str) -> list[ast.stmt]:
+        tree = ast.parse(src)
+        handler = next(n for n in ast.walk(tree) if isinstance(n, ast.ExceptHandler))
+        return handler.body
+
+    def test_ellipsis_body_is_silent(self):
+        body = self._handler_body("try:\n    f()\nexcept Exception:\n    ...\n")
+        self.assertTrue(_is_silent_body(body))
+
+    def test_pass_body_is_silent(self):
+        body = self._handler_body("try:\n    f()\nexcept Exception:\n    pass\n")
+        self.assertTrue(_is_silent_body(body))
+
+    def test_docstring_plus_ellipsis_is_silent(self):
+        body = self._handler_body('try:\n    f()\nexcept Exception:\n    "why"\n    ...\n')
+        self.assertTrue(_is_silent_body(body))
+
+    def test_docstring_only_is_silent(self):
+        body = self._handler_body('try:\n    f()\nexcept Exception:\n    "why"\n')
+        self.assertTrue(_is_silent_body(body))
+
+    def test_other_constant_is_not_silent_shape(self):
+        # A bare non-string constant is odd but not the pass/... idiom.
+        body = self._handler_body("try:\n    f()\nexcept Exception:\n    0\n")
+        self.assertFalse(_is_silent_body(body))
+
+    def test_logging_body_is_not_silent(self):
+        body = self._handler_body("try:\n    f()\nexcept Exception as e:\n    log.debug(e)\n")
+        self.assertFalse(_is_silent_body(body))
 
 
 if __name__ == "__main__":
