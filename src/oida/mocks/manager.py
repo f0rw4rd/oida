@@ -48,11 +48,24 @@ PACKAGE_COMPOSE_DIR = MODULE_DIR / "compose"
 PACKAGE_ASSETS_DIR = MODULE_DIR / "assets"
 
 
-def _find_repo_root() -> Path | None:
-    """Walk up from CWD looking for docker/mocks/compose.yml (checkout case)."""
-    for candidate in [Path.cwd(), *Path.cwd().parents]:
-        if (candidate / "docker" / "mocks" / "compose.yml").exists():
-            return candidate
+def _find_repo_root(module_dir: Path = MODULE_DIR) -> Path | None:
+    """The checkout this module lives in, or None in package mode.
+
+    Keyed on the module's own location, never the CWD: in a checkout the
+    module is ``<repo>/src/oida/mocks/manager.py`` (the ``services.py`` shim
+    puts ``<repo>/src`` first on sys.path, and an editable install points
+    there too), so ``<repo>`` is three levels up and is a checkout iff it
+    holds ``docker/mocks/compose.yml``. A wheel install lives in
+    site-packages and gets None, so it runs its own shipped compose copies
+    wherever it is started from; point it at a checkout explicitly with
+    ``OIDA_MOCKS_DIR``. (A CWD walk-up used to stand in here, which made
+    ``cd /tmp && python <repo>/services.py`` silently run in package mode,
+    and an installed copy run inside a checkout pick up that checkout's
+    compose files.)
+    """
+    candidate = module_dir.parents[2]
+    if (candidate / "docker" / "mocks" / "compose.yml").is_file():
+        return candidate
     return None
 
 
@@ -62,8 +75,9 @@ _REPO_ROOT = _find_repo_root()
 def _compose_dir() -> Path:
     """Locate the compose directory.
 
-    Resolution order: ``OIDA_MOCKS_DIR`` env > repo checkout (walk up from
-    CWD) > the package-data copies shipped inside ``oida/mocks/compose/``.
+    Resolution order: ``OIDA_MOCKS_DIR`` env > the checkout this module lives
+    in (see ``_find_repo_root``) > the package-data copies shipped inside
+    ``oida/mocks/compose/``.
     """
     env = os.environ.get("OIDA_MOCKS_DIR")
     if env:
@@ -265,12 +279,20 @@ def _git_dirty_services(contexts: dict[str, str]) -> set[str]:
     reports tracked changes or untracked files anywhere under its build context.
     Returns an empty set outside a git work tree (graceful no-op).
     """
-    probe = _run(["git", "rev-parse", "--is-inside-work-tree"], check=False, capture=True)
+    probe = _run(
+        ["git", "-C", str(PROJECT_ROOT), "rev-parse", "--is-inside-work-tree"],
+        check=False,
+        capture=True,
+    )
     if probe.returncode != 0:
         return set()
     dirty: set[str] = set()
     for name, ctx in contexts.items():
-        st = _run(["git", "status", "--porcelain", "--", ctx], check=False, capture=True)
+        st = _run(
+            ["git", "-C", str(PROJECT_ROOT), "status", "--porcelain", "--", ctx],
+            check=False,
+            capture=True,
+        )
         if st.returncode == 0 and st.stdout.strip():
             dirty.add(name)
     return dirty
@@ -351,7 +373,9 @@ def _content_tag(spec: dict) -> str:
     """
     ctx = spec["context"]
     relpath = os.path.relpath(ctx, PROJECT_ROOT)
-    tree = _run(["git", "rev-parse", f"HEAD:{relpath}"], check=False, capture=True)
+    tree = _run(
+        ["git", "-C", str(PROJECT_ROOT), "rev-parse", f"HEAD:{relpath}"], check=False, capture=True
+    )
     seed = tree.stdout.strip() if tree.returncode == 0 and tree.stdout.strip() else _dir_digest(ctx)
     h = hashlib.sha256()
     h.update(seed.encode())
@@ -376,7 +400,11 @@ def _context_is_dirty(ctx: str) -> bool:
     tag until added + committed anyway).
     """
     relpath = os.path.relpath(ctx, PROJECT_ROOT)
-    res = _run(["git", "status", "--porcelain", "-uno", "--", relpath], check=False, capture=True)
+    res = _run(
+        ["git", "-C", str(PROJECT_ROOT), "status", "--porcelain", "-uno", "--", relpath],
+        check=False,
+        capture=True,
+    )
     return res.returncode == 0 and bool(res.stdout.strip())
 
 
@@ -388,7 +416,9 @@ def _dirty_contexts(contexts: list[str]) -> set[str]:
     per-context probes. Same semantics as ``_context_is_dirty`` (tracked files
     only - untracked ones can't move a HEAD-based tag until committed).
     """
-    res = _run(["git", "status", "--porcelain", "-uno"], check=False, capture=True)
+    res = _run(
+        ["git", "-C", str(PROJECT_ROOT), "status", "--porcelain", "-uno"], check=False, capture=True
+    )
     if res.returncode != 0:
         return set()
     changed: list[str] = []

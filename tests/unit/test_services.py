@@ -2402,6 +2402,47 @@ class TestRepoShim:
         assert "usage:" in res.stdout
         assert "stale" in res.stdout
 
+    def test_repo_root_ignores_cwd(self, tmp_path):
+        """`cd /tmp && python <repo>/services.py ...` must still run against
+        the checkout, not silently fall into package mode."""
+        code = (
+            "import sys; sys.path.insert(0, sys.argv[1]);"
+            "import oida.mocks.manager as m; print(m._REPO_ROOT); print(m.COMPOSE_DIR)"
+        )
+        res = subprocess.run(  # noqa: S603
+            [sys.executable, "-I", "-S", "-c", code, str(_REPO / "src")],
+            cwd=tmp_path,
+            env={"PATH": os.environ.get("PATH", "")},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert res.returncode == 0, res.stderr
+        root, compose_dir = res.stdout.splitlines()
+        assert Path(root) == _REPO
+        assert Path(compose_dir) == _REPO / "docker" / "mocks"
+
+    def test_find_repo_root_keys_on_module_location(self, tmp_path):
+        repo = tmp_path / "repo"
+        (repo / "docker" / "mocks").mkdir(parents=True)
+        (repo / "docker" / "mocks" / "compose.yml").write_text("services: {}\n")
+        assert dev._find_repo_root(repo / "src" / "oida" / "mocks") == repo
+        site = tmp_path / "venv" / "lib" / "site-packages" / "oida" / "mocks"
+        assert dev._find_repo_root(site) is None
+
+    def test_git_runs_against_project_root(self, monkeypatch):
+        """git calls pin -C PROJECT_ROOT so relpaths resolve from any CWD."""
+        seen = []
+
+        def fake_run(cmd, **kw):
+            seen.append(cmd)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        monkeypatch.setattr(dev, "_run", fake_run)
+        dev._dirty_contexts([str(dev.PROJECT_ROOT / "docker/mocks/services/knx")])
+        dev._context_is_dirty(str(dev.PROJECT_ROOT / "docker/mocks/services/knx"))
+        assert seen and all(c[:3] == ["git", "-C", str(dev.PROJECT_ROOT)] for c in seen)
+
     def test_lazy_package_exports_still_resolve(self):
         import oida
         from oida.utils.base_scanner import BaseScanner
