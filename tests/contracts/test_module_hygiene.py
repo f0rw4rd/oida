@@ -59,12 +59,14 @@ PYPROJECT = REPO_ROOT / "pyproject.toml"
 # not things a protocol module would lazily import at scan time.
 _NON_PROTOCOL_EXTRAS = {"dev", "test", "all", "coverage", "fuzz", "docs", "astm", "serial"}
 
-# Distribution name (PEP 503 normalized) -> actual import root. Only listed
-# where they differ after normalization. Verified against the imports in
-# src/oida/protocols/** (e.g. `from can import ...`, `import snap7`).
-_DIST_TO_IMPORT = {
+# Distribution name (PEP 503 normalized) -> actual import root(s). Only listed
+# where they differ after normalization (case is folded at comparison, so
+# BAC0 / DTLSSocket need no entry). Verified against each installed dist's
+# top-level packages; TestHeavyRoots re-checks that against the env.
+_DIST_TO_IMPORT: dict[str, str | tuple[str, ...]] = {
     "python-can": "can",
-    "python-snap7": "snap7",
+    "python-snap7": ("snap7", "s7"),
+    "yadnp3": "opendnp3",
     "oida-pyshark": "pyshark",
     "hartip-py": "hartip",
     "profinet-py": "profinet",
@@ -80,22 +82,38 @@ _DIST_TO_IMPORT = {
 _CORE_IMPORTS = {"tqdm", "manuf", "manuf2", "serial", "termcolor"}
 
 
-def _heavy_roots() -> set[str]:
-    """Import roots of every library shipped in a protocol extra."""
+def _normalize_dist(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _dist_import_roots(name: str) -> tuple[str, ...]:
+    """Import roots a distribution provides, per _DIST_TO_IMPORT or its name."""
+    normalized = _normalize_dist(name)
+    mapped = _DIST_TO_IMPORT.get(normalized, normalized.replace("-", "_"))
+    return (mapped,) if isinstance(mapped, str) else mapped
+
+
+def _protocol_extra_dists() -> set[str]:
+    """Distribution names declared in the protocol extras of pyproject."""
     with PYPROJECT.open("rb") as fh:
         extras = tomllib.load(fh)["project"]["optional-dependencies"]
-    roots: set[str] = set()
+    dists: set[str] = set()
     for extra, reqs in extras.items():
         if extra in _NON_PROTOCOL_EXTRAS:
             continue
         for req in reqs:
-            if not isinstance(req, str):
-                continue
-            name = re.split(r"[;<>=!~\[]", req)[0].strip()
-            if not name:
-                continue
-            normalized = re.sub(r"[-_.]+", "-", name).lower()
-            roots.add(_DIST_TO_IMPORT.get(normalized, normalized.replace("-", "_")))
+            if isinstance(req, str):
+                name = re.split(r"[;<>=!~\[]", req)[0].strip()
+                if name:
+                    dists.add(name)
+    return dists
+
+
+def _heavy_roots() -> set[str]:
+    """Import roots of every library shipped in a protocol extra."""
+    roots: set[str] = set()
+    for name in _protocol_extra_dists():
+        roots.update(_dist_import_roots(name))
     roots -= _CORE_IMPORTS
     # TODO(#70): bacpypes3 rides in transitively via BAC0 and is not listed
     # in any extra, so it is not derived here. sc_link.py imports it at
@@ -232,6 +250,60 @@ class TestHeavyRoots(unittest.TestCase):
             self.assertIn(expected, roots, f"pyproject-derived heavy set lost {expected!r}")
         for absent in ("tqdm", "serial", "termcolor", "boofuzz", "sqlalchemy", "sphinx"):
             self.assertNotIn(absent, roots, f"{absent!r} should not be heavy")
+
+    def test_dist_import_roots_match_installed_top_levels(self):
+        """Every installed extra dist's import roots must be in the heavy set.
+
+        A dist whose import name differs from its distribution name and has
+        no _DIST_TO_IMPORT entry (yadnp3 installs ``opendnp3``) derives a
+        root nothing imports, so a module-scope import of the real name
+        passes the guard. Read each installed dist's top-level packages and
+        require them all. Uninstalled extras are skipped, not failed.
+        """
+        from importlib.metadata import PackageNotFoundError, distribution
+
+        roots = _heavy_roots() | _CORE_IMPORTS
+        missing: list[str] = []
+        checked = 0
+        for name in sorted(_protocol_extra_dists()):
+            try:
+                dist = distribution(name)
+            except PackageNotFoundError:
+                continue
+            top = (dist.read_text("top_level.txt") or "").split()
+            if not top:
+                top = sorted(
+                    {
+                        f.parts[0].removesuffix(".py")
+                        for f in dist.files or []
+                        if f.parts
+                        and f.parts[0] not in ("..", "__pycache__")
+                        and not f.parts[0].endswith((".dist-info", ".data", ".pth", ".libs"))
+                    }
+                )
+            checked += 1
+            for mod in top:
+                if mod.startswith("_") or "." in mod:
+                    continue  # private C helpers (_yaml), vendored libs dirs
+                if mod.lower() not in roots:
+                    missing.append(f"{name} provides {mod!r}")
+        if not checked:
+            self.skipTest("no protocol extra installed")
+        self.assertEqual(missing, [], "add these to _DIST_TO_IMPORT")
+
+    def test_guard_flags_a_synthetic_opendnp3_import(self):
+        """Negative check: a module-scope ``import opendnp3`` must be flagged."""
+        import tempfile
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            init = root / "__init__.py"
+            init.write_text("import opendnp3\n", encoding="utf-8")
+            with patch(f"{__name__}.REPO_ROOT", root):
+                findings = _unguarded_chain_findings(init, _heavy_roots())
+        self.assertEqual(len(findings), 1, findings)
+        self.assertIn("'opendnp3'", findings[0])
 
 
 class TestNoUnguardedHeavyChain(unittest.TestCase):
