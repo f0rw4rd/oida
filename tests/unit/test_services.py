@@ -2107,6 +2107,27 @@ class TestRestartCommand:
 # ---------------------------------------------------------------------------
 
 
+class TestComposeFailureExit:
+    """M4: a failing compose call ends in a message and exit 1, not a traceback."""
+
+    def test_failed_down_returns_1_with_message(self, capsys):
+        def run_side_effect(cmd, **kwargs):
+            if "down" in cmd:
+                if kwargs.get("check"):
+                    raise subprocess.CalledProcessError(1, cmd)
+                return subprocess.CompletedProcess(args=cmd, returncode=1)
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+        with patch.object(dev, "_check_docker", return_value=True):
+            with patch.object(dev, "_check_compose_file", return_value=True):
+                with patch("subprocess.run", side_effect=run_side_effect):
+                    rc = dev.main(["down"])
+        assert rc == 1
+        out = capsys.readouterr().out
+        assert "Command failed (exit 1)" in out
+        assert "down" in out
+
+
 class TestUpCveCommand:
     SMTP_CONFIG = {
         "services": {

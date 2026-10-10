@@ -2427,7 +2427,14 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         if not _check_compose_file():
             return 1
 
-    return handler(args)
+    try:
+        return handler(args)
+    except subprocess.CalledProcessError as exc:
+        # docker/compose already printed its own error on stderr; a Python
+        # traceback on top only buries it.
+        cmd = " ".join(str(c) for c in exc.cmd) if isinstance(exc.cmd, list) else exc.cmd
+        print(f"{RED}[!!]{RST} Command failed (exit {exc.returncode}): {cmd}")
+        return 1
 
 
 if __name__ == "__main__":
