@@ -21,8 +21,35 @@ else:
 class DiagnosticsMixin(_ScannerBase):
     """Mixin providing Modbus diagnostics operations (FC 8)."""
 
+    # Subfunctions that change device state; each needs --confirm.
+    _MUTATING_DIAG = {
+        "clear": (
+            "--diag clear runs subfunction 0x0A (Clear Counters and Diagnostic "
+            "Register) which mutates device state - requires --confirm"
+        ),
+        "restart": (
+            "--diag restart runs subfunction 0x01 (Restart Communications) "
+            "which resets device state - requires --confirm"
+        ),
+    }
+
     def _handle_diagnostics(self, tests: str):
         """Handle diagnostics (FC 8)"""
+        # Gate the mutating subfunctions here, on the runner, so a refusal is
+        # stamped on the result (the scanner-side guard only logged, and the
+        # run reported success). Refused subtests are dropped; the read-only
+        # ones still run.
+        if tests and tests != "all":
+            kept = []
+            for test in tests.split(","):
+                if test in self._MUTATING_DIAG and not self.require_confirm(
+                    f"--diag {test}", detail=self._MUTATING_DIAG[test]
+                ):
+                    continue
+                kept.append(test)
+            if not kept:
+                return
+            tests = ",".join(kept)
         self.logger.display(f"Running diagnostics: {tests}...")
         diag_data = getattr(self.args, "diag_data", None)
         diag_results = self.scanner._run_diagnostics(self.conn, tests, diag_data=diag_data)
