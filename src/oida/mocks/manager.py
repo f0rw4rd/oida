@@ -700,6 +700,13 @@ def check_port(port: int, label: str, *, udp: bool = False, host: str | None = N
     return ok
 
 
+# A bare ``{{.State.Health.Status}}`` makes docker exit non-zero with a
+# nil-pointer template error on a container that has no healthcheck (most
+# CVE mocks), which the wait loops read as "not found yet" and retry until
+# the timeout. Guard on ``.State.Health`` so those report ``none``.
+_HEALTH_FORMAT = "{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}"
+
+
 def wait_healthy(compose_args: list[str], *, timeout: int = WAIT_HEALTHY_TIMEOUT) -> bool:
     """Wait for all compose services to report healthy.
 
@@ -724,7 +731,7 @@ def wait_healthy(compose_args: list[str], *, timeout: int = WAIT_HEALTHY_TIMEOUT
                 "docker",
                 "inspect",
                 "--format",
-                "{{.State.Health.Status}}",
+                _HEALTH_FORMAT,
                 name,
             ]
             health_result = _run(health_cmd, capture=True, check=False)
@@ -2128,7 +2135,7 @@ def _wait_service_healthy(service: str, compose_args: list[str], *, timeout: int
             "docker",
             "inspect",
             "--format",
-            "{{.State.Health.Status}}",
+            _HEALTH_FORMAT,
             container_id,
         ]
         health_result = _run(health_cmd, capture=True, check=False)

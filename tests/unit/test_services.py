@@ -1322,6 +1322,50 @@ class TestWaitServiceHealthy:
         assert result is True
 
 
+def _docker_without_healthcheck(cmd, **kwargs):
+    """Fake docker for a running container that defines no healthcheck.
+
+    Real docker evaluates ``{{.State.Health.Status}}`` against a nil
+    ``.State.Health`` and exits 1 with a nil-pointer template error; only a
+    format guarded by ``{{if .State.Health}}`` renders.
+    """
+    if "ps" in cmd and "-q" in cmd:
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="abc123\n", stderr="")
+    if "ps" in cmd and "--format" in cmd:
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="svc-a\n", stderr="")
+    if "inspect" in cmd:
+        fmt = cmd[cmd.index("--format") + 1]
+        if "{{if .State.Health}}" not in fmt:
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=1,
+                stdout="",
+                stderr='template: :1:15: executing "" at <.State.Health.Status>: '
+                "nil pointer evaluating *container.Health.Status",
+            )
+        out = fmt.replace("{{if .State.Health}}{{.State.Health.Status}}{{else}}", "")
+        out = out.replace("{{end}}", "").replace("{{.State.Status}}", "running")
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=out + "\n", stderr="")
+    return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+
+class TestNoHealthcheckContainer:
+    """M5: a container without a healthcheck must count as up, not time out."""
+
+    def test_wait_service_healthy_accepts_no_healthcheck(self):
+        with patch("subprocess.run", side_effect=_docker_without_healthcheck):
+            with patch("time.sleep"):
+                with patch("time.time", side_effect=iter([0, 1, 2, 3, 100])):
+                    result = dev._wait_service_healthy("svc-a", ["-f", "c.yml"], timeout=60)
+        assert result is True
+
+    def test_wait_healthy_accepts_no_healthcheck(self):
+        with patch("subprocess.run", side_effect=_docker_without_healthcheck):
+            with patch("time.sleep"):
+                result = dev.wait_healthy(["-f", "c.yml"], timeout=6)
+        assert result is True
+
+
 # ---------------------------------------------------------------------------
 # list command Tests
 # ---------------------------------------------------------------------------
