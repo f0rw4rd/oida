@@ -334,6 +334,25 @@ jobs:
           uv build --wheel
           ls -1 dist/*.whl
 
+      - name: Matrix-interpreter venv
+        # setup-uv's python-version only steers uv itself; a bare `python`
+        # is still the runner's system interpreter, which made every
+        # per-Python check below run on the same Python. Put a venv on the
+        # matrix interpreter first on PATH for the remaining steps: seeded,
+        # because the script shells out to `python -m pip`; tomli because
+        # the script reads pyproject and 3.10 has no stdlib tomllib.
+        env:
+          PY: ${{ matrix.python-version }}
+        run: |
+          uv venv --seed --python "$PY" "$RUNNER_TEMP/install-venv"
+          echo "$RUNNER_TEMP/install-venv/bin" >> "$GITHUB_PATH"
+          uv pip install --python "$RUNNER_TEMP/install-venv/bin/python" "tomli; python_version < '3.11'"
+
+      - name: Verify the matrix interpreter is active
+        env:
+          PY: ${{ matrix.python-version }}
+        run: python -c "import os, sys; v = '%d.%d' % sys.version_info[:2]; print(sys.executable, v); sys.exit(v != os.environ['PY'])"
+
       - name: Wheel resolution check (wheels only)
         # Dry-run every user-facing extra (all but dtls/dev/docs/all, derived
         # from pyproject at run time) with pip --only-binary :all: against

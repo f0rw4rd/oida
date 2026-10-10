@@ -183,3 +183,39 @@ class TestMatrixCoversSupportedPythons:
             f"test matrix {sorted(test_pythons)}; every supported Python "
             "needs the wheel-install check"
         )
+
+
+class TestRunsOnTheMatrixInterpreter:
+    def test_bare_python_is_the_matrix_interpreter(self):
+        """The script steps call bare `python`; it must be the matrix one.
+
+        setup-uv's `python-version` only steers uv, so without a venv on
+        PATH (or `activate-environment: true`) `python` is the runner's
+        system interpreter and the per-Python check is the same check five
+        times over.
+        """
+        job = _install_job()
+        steps = job.get("steps") or []
+        setup = next(s for s in steps if "setup-uv" in (s.get("uses") or ""))
+        activated = str((setup.get("with") or {}).get("activate-environment")).lower() == "true"
+        runs = [(s.get("run") or "", s.get("env") or {}) for s in steps]
+        venv_on_path = any(
+            "uv venv" in run
+            and "GITHUB_PATH" in run
+            and ("matrix.python-version" in run or "matrix.python-version" in str(env))
+            for run, env in runs
+        )
+        assert activated or venv_on_path, (
+            "install job runs bare `python` without putting a matrix-interpreter "
+            "venv on PATH; the check would run on the runner's system Python"
+        )
+        assert any("--seed" in run for run, _ in runs) or activated, (
+            "the venv needs pip: ci_install_check.py shells out to `python -m pip`"
+        )
+
+    def test_script_imports_on_python_310(self):
+        """3.10 is in the matrix and has no stdlib tomllib."""
+        src = CHECK_SCRIPT.read_text()
+        assert "import tomli as tomllib" in src, (
+            "ci_install_check.py needs the tomli fallback for Python 3.10"
+        )
