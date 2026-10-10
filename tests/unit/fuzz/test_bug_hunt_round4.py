@@ -48,3 +48,91 @@ class TestZ1DeadSocketRecvIsAReset:
         with pytest.raises(bz.BoofuzzTargetConnectionReset):
             conn.recv(1024)
         assert conn.last_recv_was_reset is True
+
+
+class _BoomRawSock:
+    """Raw socket whose sendto/recvfrom raise a chosen OSError."""
+
+    def __init__(self, err=errno.ENETUNREACH):
+        self.err = err
+
+    def sendto(self, data, addr):
+        raise OSError(self.err, "synthetic")
+
+    def recvfrom(self, n):
+        raise OSError(self.err, "synthetic")
+
+
+class TestZ3RawSocketMapsToBoofuzz:
+    """Z3: a transport error on the raw socket (dead target, ENETUNREACH)
+    escaped as a builtin ConnectionError, which boofuzz's session does not
+    catch, so the campaign aborted. It must map to a boofuzz connection
+    exception, as udp.py does."""
+
+    def _conn(self):
+        from oida.fuzz.core.connections.raw_socket import RawSocketConnection
+
+        c = RawSocketConnection("127.0.0.1", protocol="raw")
+        c._sock = _BoomRawSock()
+        return c
+
+    def test_send_error_maps(self):
+        with pytest.raises(bz.BoofuzzTargetConnectionAborted):
+            self._conn().send(b"x")
+
+    def test_recv_error_maps(self):
+        with pytest.raises(bz.BoofuzzTargetConnectionAborted):
+            self._conn().recv()
+
+    def test_send_without_socket_maps(self):
+        from oida.fuzz.core.connections.raw_socket import RawSocketConnection
+
+        with pytest.raises(bz.BoofuzzTargetConnectionAborted):
+            RawSocketConnection("127.0.0.1").send(b"x")
+
+
+class _BoomSerial:
+    is_open = True
+
+    def write(self, data):
+        import serial
+
+        raise serial.SerialException("device disconnected")
+
+    def read(self, n):
+        import serial
+
+        raise serial.SerialException("device disconnected")
+
+    def flush(self):
+        pass
+
+
+class TestZ3SerialMapsToBoofuzz:
+    """Z3: a SerialException (target unplugged / power-cycled) escaped as a
+    builtin exception and aborted the campaign. Map it like udp.py."""
+
+    def _conn(self):
+        from oida.fuzz.core.connections.serial import SerialConnection
+
+        c = SerialConnection("/dev/null")
+        c._log = _FakeLog()
+        c._serial = _BoomSerial()
+        return c
+
+    def test_send_error_maps(self):
+        with pytest.raises(bz.BoofuzzTargetConnectionAborted):
+            self._conn().send(b"x")
+
+    def test_recv_error_maps(self):
+        with pytest.raises(bz.BoofuzzTargetConnectionAborted):
+            self._conn().recv()
+
+    def test_send_without_port_maps(self):
+        from oida.fuzz.core.connections.serial import SerialConnection
+
+        c = SerialConnection("/dev/null")
+        c._log = _FakeLog()
+        c._serial = None
+        with pytest.raises(bz.BoofuzzTargetConnectionAborted):
+            c.send(b"x")
