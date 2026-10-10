@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import time
+from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -800,13 +801,22 @@ class PcapScanner:
                         json_row[k] = v
                 json_rows.append(json_row)
             title = f"Protocol Interactions ({len(rows)})"
-            export_data(
-                data=rows,
-                headers=["#", "Protocol", "Src", "Dst", "Operation", "Details"],
-                output_format="console",
-                title=title,
-                logger=self.logger,
-            )
+            if self.args.get("summary"):
+                # --summary: the full table runs to thousands of rows on a
+                # real capture and buries everything else; show one count
+                # line per protocol instead. Console only: the table is
+                # still appended to all_tables below for file export.
+                counts = Counter(ix.protocol for ix in all_interactions)
+                for proto, count in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+                    self.logger.info(f"{proto}: {count} interactions")
+            else:
+                export_data(
+                    data=rows,
+                    headers=["#", "Protocol", "Src", "Dst", "Operation", "Details"],
+                    output_format="console",
+                    title=title,
+                    logger=self.logger,
+                )
             all_tables.append(
                 {
                     "headers": ["#", "Protocol", "Src", "Dst", "Operation", "Details"],

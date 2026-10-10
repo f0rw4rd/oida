@@ -79,9 +79,9 @@ directly in the assertions below, not just this docstring):
   instead of the exit code.
 
 Test classification summary: Category A (drivable, validates real
-extracted data) = 9, Category B (degenerate: parses/accepted, effect not
+extracted data) = 10, Category B (degenerate: parses/accepted, effect not
 independently distinguishable against these fixtures) = 3, Category C
-(hostile/negative paths) = 12. Total = 24.
+(hostile/negative paths) = 12. Total = 25.
 
 Flag coverage matrix (14/14 of scripts/flag_coverage.py's "missing" pcap
 flags, plus the load-bearing globals --output/--format/--json-log/--threads):
@@ -101,6 +101,7 @@ flags, plus the load-bearing globals --output/--format/--json-log/--threads):
 | ``--extract-dir``             | A     | test_extract_files_carves_real_files_from_http      |
 | ``--extract-protocols``       | A     | test_extract_protocols_narrows_extraction_scope     |
 | ``--hashcat``                 | A     | test_hashcat_flag_writes_netntlmv2_hash             |
+| ``--summary``                 | A     | test_summary_drops_interactions_table_but_keeps_export |
 | ``--decode-as``               | B     | test_decode_as_accepted_and_preserves_normal_parse  |
 
 No flag from ``oida pcap -h`` was classified untestable-here: pcap needs no
@@ -110,6 +111,7 @@ dependency of the pcap extra used throughout ``tests/integration/pcap/``).
 
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -325,6 +327,27 @@ class TestPcapDataExtraction:
         assert not non_http_dirs, (
             f"--extract-protocols http leaked other protocols: {non_http_dirs}"
         )
+
+    def test_summary_drops_interactions_table_but_keeps_export(self, cli_runner, tmp_path):
+        out_dir = tmp_path / "out"
+        result = cli_runner.run(
+            "pcap",
+            str(HTTP_NTLM_PCAP),
+            "--protocols",
+            "http,ntlm",
+            "--summary",
+            output=str(out_dir),
+            format="json",
+            expect_json=False,
+        )
+        assert _no_traceback(result.combined_output)
+        assert result.returncode == 0
+        assert "Protocol Interactions" not in result.stdout
+        assert re.search(r"HTTP: \d+ interactions", result.stdout)
+        assert re.search(r"NTLM: \d+ interactions", result.stdout)
+        exported = list(out_dir.glob("*interactions*.json"))
+        assert len(exported) == 1, list(out_dir.iterdir())
+        assert _load_json(exported[0]), "--summary must not empty the interactions export"
 
 
 # ---------------------------------------------------------------------------
