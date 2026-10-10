@@ -237,6 +237,11 @@ class EPLPassiveListener(PySharkListenerBase):
         dst_node = self._parse_int(self.get_field(epl, "dest"), None)
 
         if src_node is None or dst_node is None:
+            # EPL over UDP (port 3819) carries no source/destination node
+            # fields; like Wireshark, take the node ID from the last octet
+            # of the IPv4 address (192.168.100.<node>).
+            src_node, dst_node = self._udp_node_ids(packet, src_node, dst_node)
+        if src_node is None or dst_node is None:
             return
 
         # Determine node roles
@@ -452,6 +457,23 @@ class EPLPassiveListener(PySharkListenerBase):
                 parts.append(f"ABORT=0x{abort_code:08x}")
 
         return " ".join(parts), rw
+
+    def _udp_node_ids(
+        self, packet, src_node: Optional[int], dst_node: Optional[int]
+    ) -> Tuple[Optional[int], Optional[int]]:
+        """Node IDs of an EPL-over-UDP frame from the IPv4 address last octets."""
+        if not hasattr(packet, "ip"):
+            return src_node, dst_node
+        src_ip, dst_ip = self.get_ip_info(packet)
+        ids = []
+        for node, ip in ((src_node, src_ip), (dst_node, dst_ip)):
+            if node is None and ip:
+                try:
+                    node = int(ip.rsplit(".", 1)[1])
+                except (IndexError, ValueError):
+                    node = None
+            ids.append(node)
+        return ids[0], ids[1]
 
     def _ensure_node(self, node_id: int, role: str, mac: str, now: str) -> EPLNode:
         """Ensure a node entry exists and return it."""
