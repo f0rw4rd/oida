@@ -716,6 +716,7 @@ class TestCANCliIntegration:
             "0x03",
             "--seed-count",
             "2",
+            "--confirm",
             "--timeout",
             "8",
             timeout=45,

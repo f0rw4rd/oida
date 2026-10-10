@@ -462,7 +462,7 @@ class TestHandleUDSDids:
 
 class TestHandleUDSSeeds:
     def test_seeds_serializes(self):
-        inst = _make_conn(uds_target_id="0x7E0", seed_level="0x01", seed_count=2)
+        inst = _make_conn(confirm=True, uds_target_id="0x7E0", seed_level="0x01", seed_count=2)
         inst.scanner.uds_security_seed_collect.return_value = [b"\x11\x22", b"\x33\x44"]
         inst._handle_uds_seeds()
         out = inst.results["data"]["uds_seeds"]
@@ -474,10 +474,24 @@ class TestHandleUDSSeeds:
         )
 
     def test_seeds_integer_level(self):
-        inst = _make_conn(uds_target_id="0x7E0", seed_level=3, seed_count=1)
+        inst = _make_conn(confirm=True, uds_target_id="0x7E0", seed_level=3, seed_count=1)
         inst.scanner.uds_security_seed_collect.return_value = [b"\xaa"]
         inst._handle_uds_seeds()
         assert inst.results["data"]["uds_seeds"]["security_level"] == "0x03"
+
+    def test_seeds_require_confirm(self):
+        """SecurityAccess requests are gated (G1)."""
+        inst = _make_conn(confirm=False, uds_target_id="0x7E0", seed_count=2)
+        inst._handle_uds_seeds()
+        inst.scanner.uds_security_seed_collect.assert_not_called()
+        assert "--confirm" in inst.logger.fail.call_args.args[0]
+
+    @pytest.mark.parametrize("count", [0, 257, 100000])
+    def test_seed_count_is_capped(self, count):
+        inst = _make_conn(confirm=True, uds_target_id="0x7E0", seed_count=count)
+        inst._handle_uds_seeds()
+        inst.scanner.uds_security_seed_collect.assert_not_called()
+        assert inst.results["success"] is False
 
 
 class TestHandleUDSRoutines:

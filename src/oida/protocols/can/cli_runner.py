@@ -22,6 +22,7 @@ from oida.protocols.can.constants import (
     CAN_STD_ID_MAX,
     CANOPEN_OD_ENTRIES,
     DEFAULT_BAUDRATE,
+    MAX_UDS_SEED_COUNT,
     OBD2_PIDS,
     OBD2_REQUEST_ID,
     OBD2_RESPONSE_RANGE,
@@ -663,17 +664,32 @@ class can(ISOTPMixin, SerialConnection):
         }
 
     def _handle_uds_seeds(self) -> None:
-        """Handle UDS SecurityAccess seed collection."""
+        """Handle UDS SecurityAccess seed collection (requires --confirm)."""
+        # Repeated requestSeed traffic can trip an ECU's SecurityAccess
+        # attempt counter / delay timer and lock out legitimate tester
+        # access, so it is gated like the other active UDS probes and the
+        # request count is capped.
+        if not self.require_confirm(
+            "--uds-seeds",
+            detail="--uds-seeds sends repeated SecurityAccess (0x27) requests, which can "
+            "trigger the ECU's security lockout - requires --confirm",
+        ):
+            return
+
+        count = int(getattr(self.args, "seed_count", 10))
+        if not 1 <= count <= MAX_UDS_SEED_COUNT:
+            self.logger.fail(f"--seed-count must be between 1 and {MAX_UDS_SEED_COUNT}")
+            self.results["success"] = False
+            self.results["error"] = f"--seed-count {count} out of range 1-{MAX_UDS_SEED_COUNT}"
+            return
+
         req_id = self._get_uds_target_id()
         if req_id is None:
             return
 
         level = getattr(self.args, "seed_level", 0x01)
-        count = getattr(self.args, "seed_count", 10)
-
         if isinstance(level, str):
             level = int(level, 0)
-        count = int(count)
 
         seeds = self.scanner.uds_security_seed_collect(
             self.conn,
