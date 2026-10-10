@@ -196,6 +196,14 @@ class goose(SerialConnection):
         scan_results = self.scanner.discover(self.conn)
         self.results["data"]["scan_results"] = scan_results
 
+        # discover() reports a capture that never listened (subscriber failed
+        # to start, raised) or a discovery exception in "error"; without this
+        # the run kept success=None -> True with nothing captured.
+        if scan_results and scan_results.get("error"):
+            self.results["success"] = False
+            self.results["error"] = scan_results["error"]
+            return
+
         # Positive result: GOOSE frames were actually captured on the wire.
         # GOOSE (IEC 61850) is plaintext-by-design with no native encryption
         # or authentication, so confirmed captured frames are the finding.

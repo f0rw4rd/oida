@@ -144,6 +144,9 @@ class GOOSEScanner(SerialScanner):
 
         # Active GooseSubscriber for cleanup
         self._goose_subscriber = None
+        # Why the last capture never listened (no GoCB ref, subscriber failed
+        # to start or raised); discover() lifts it into results["error"].
+        self._capture_error: str | None = None
 
         # Seconds the last MMS connect consumed (pyiec61850 collapses refused
         # and timeout into one message; elapsed is the discriminator).
@@ -333,6 +336,8 @@ class GOOSEScanner(SerialScanner):
             if conn_type == "goose_receiver":
                 results["goose_messages"] = self._capture_goose(connection)
                 results["goose_sources"] = dict(self.goose_sources)
+                if self._capture_error:
+                    results["error"] = self._capture_error
 
             elif conn_type == "mms_connection":
                 results["gocb_info"] = self._enumerate_gocbs(connection)
@@ -355,8 +360,10 @@ class GOOSEScanner(SerialScanner):
         interface = connection.get("interface", self.interface)
         gocb_ref = connection.get("gocb_ref", self.gocb_ref)
 
+        self._capture_error = None
         if not gocb_ref:
-            self.logger.fail("No gocb-ref specified for GOOSE capture")
+            self._capture_error = "No gocb-ref specified for GOOSE capture"
+            self.logger.fail(self._capture_error)
             return []
 
         messages: List[Dict[str, Any]] = []
@@ -436,6 +443,7 @@ class GOOSEScanner(SerialScanner):
             self.logger.debug(f"GooseSubscriber is_running={sub.is_running}")
 
             if not sub.is_running:
+                self._capture_error = f"GooseSubscriber failed to start on '{interface}'"
                 self.logger.fail(
                     f"GooseSubscriber failed to start on '{interface}'. "
                     "Check: (1) interface exists, (2) running as root or CAP_NET_RAW."
@@ -466,7 +474,8 @@ class GOOSEScanner(SerialScanner):
             )
 
         except Exception as e:
-            self.logger.fail(f"GOOSE capture error: {e}")
+            self._capture_error = f"GOOSE capture error: {e}"
+            self.logger.fail(self._capture_error)
             if self._goose_subscriber:
                 try:
                     self._goose_subscriber.stop()
