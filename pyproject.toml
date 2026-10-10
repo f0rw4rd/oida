@@ -286,6 +286,15 @@ ignore_missing_imports = true
 module = "scapy.*"
 follow_imports = "skip"
 
+[tool.pyright]
+# For the LSP the agents use (Claude Code seed-lsp, omp). build/, dist/ and
+# nuitka-build/ hold full copies of src/, which tripled every reference
+# count (722 refs for PySharkListenerBase, 470 of them from build/ + dist/).
+# Setting exclude replaces pyright's defaults, hence the first three.
+exclude = ["**/node_modules", "**/__pycache__", "**/.*", "**/build", "**/dist", "**/nuitka-build"]
+venvPath = "."
+venv = ".venv"
+
 [tool.pytest.ini_options]
 minversion = "6.0"
 addopts = "-ra -q --strict-markers --strict-config -m 'not network' --tb=line"
