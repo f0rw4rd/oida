@@ -67,3 +67,34 @@ class TestReplayLog:
             "release_check.sh must replay through replay_log (original stdout), "
             "never cat the log onto its own teed stdout"
         )
+
+
+PYTEST_LOG = """\
+tests/integration/test_a.py ..F.E
+=========================== short test summary info ============================
+\x1b[31mFAILED\x1b[0m tests/integration/test_a.py::test_one@modbus - assert 1 == 2
+ERROR tests/integration/test_a.py::test_two - fixture 'mock' timed out
+ERROR    oida.scanner:scanner.py:12 log line captured from a test
+ERROR tests/integration/test_broken.py - ImportError: no module named x
+ERROR tests/integration/test_broken2.py
+"""
+
+
+class TestPytestLogParsing:
+    def test_rerun_ids_include_fixture_errors(self, tmp_path):
+        log = tmp_path / "p1.log"
+        log.write_text(PYTEST_LOG)
+        res = _run(tmp_path, f'pytest_rerun_ids "{log}"')
+        assert res.stdout.split() == [
+            "tests/integration/test_a.py::test_one",
+            "tests/integration/test_a.py::test_two",
+        ]
+
+    def test_collection_errors_are_reported_separately(self, tmp_path):
+        log = tmp_path / "p1.log"
+        log.write_text(PYTEST_LOG)
+        res = _run(tmp_path, f'pytest_collection_errors "{log}"')
+        assert res.stdout.split() == [
+            "tests/integration/test_broken.py",
+            "tests/integration/test_broken2.py",
+        ]

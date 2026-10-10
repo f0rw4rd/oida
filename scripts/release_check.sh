@@ -336,16 +336,19 @@ elif $FULL; then
             # the nodeid - pytest cannot collect it, and under `if` the
             # collection error reads as a pass. That let a run report
             # "green serially" while re-running only a subset of pass 1's
-            # failures. Strip the suffix and pass nodeids.
-            mapfile -t RERUN_IDS < <(
-                sed 's/\x1b\[[0-9;]*m//g' "$PASS1_LOG" \
-                    | sed -n 's/^FAILED \([^ ]*::[^ ]*\).*/\1/p' \
-                    | sed 's/@[^@]*$//' \
-                    | sort -u
-            )
+            # failures. Strip the suffix and pass nodeids. ERROR lines
+            # (setup/fixture errors) re-run too; collection errors have no
+            # nodeid and fail outright (pytest_rerun_ids /
+            # pytest_collection_errors in run-all-tests.sh).
+            mapfile -t RERUN_IDS < <(pytest_rerun_ids "$PASS1_LOG")
+            mapfile -t COLLECT_ERRS < <(pytest_collection_errors "$PASS1_LOG")
             rm -f "$PASS1_LOG"
-            if [[ ${#RERUN_IDS[@]} -eq 0 ]]; then
-                echo -e "${RED}Parallel pass failed but no FAILED nodeid could be parsed - this is a bug in this script, not a flake${RESET}"
+            if [[ ${#COLLECT_ERRS[@]} -gt 0 ]]; then
+                echo -e "${RED}Collection errors in the parallel pass (not a flake): ${COLLECT_ERRS[*]}${RESET}"
+                record "Integration tests" "fail"
+                INTEG_STATUS=fail
+            elif [[ ${#RERUN_IDS[@]} -eq 0 ]]; then
+                echo -e "${RED}Parallel pass failed but no FAILED/ERROR nodeid could be parsed - this is a bug in this script, not a flake${RESET}"
                 record "Integration tests" "fail"
                 INTEG_STATUS=fail
             else

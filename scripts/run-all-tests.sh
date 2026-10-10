@@ -96,6 +96,28 @@ replay_log() {
     cat "$OIDA_LOG_FILE" >&"$OIDA_LOG_ORIG_FD"
 }
 
+# Nodeids to re-run, from a pytest log's short summary: every `FAILED <id>`
+# AND every `ERROR <id>` naming a test (setup/fixture/teardown errors print as
+# ERROR, not FAILED; dropping them let a re-run of the rest read as a flake).
+# The xdist_group display suffix (`::test@group`) is not part of the nodeid -
+# pytest cannot collect it - so it is stripped.
+pytest_rerun_ids() {
+    sed 's/\x1b\[[0-9;]*m//g' "$1" \
+        | sed -n 's/^\(FAILED\|ERROR\) \([^ ]*::[^ ]*\).*/\2/p' \
+        | sed 's/@[^@]*$//' \
+        | sort -u
+}
+
+# Collection errors in a pytest log: `ERROR <file>` with no `::` (a module
+# that failed to import). There is no test to re-run and a green re-run of
+# the other failures says nothing about them, so callers treat any hit as a
+# hard failure, never as a flake.
+pytest_collection_errors() {
+    sed 's/\x1b\[[0-9;]*m//g' "$1" \
+        | sed -n '/^ERROR [^ ]*::/d; s/^ERROR \([^ ][^ ]*\)\( - .*\)\{0,1\}$/\1/p' \
+        | sort -u
+}
+
 # Sourced by scripts/release_check.sh so the release gate and the daily lanes
 # agree on integration parallelism and mock availability. They had drifted:
 # -n 8 vs core-clamped workers, compose-project vs container-name mock
