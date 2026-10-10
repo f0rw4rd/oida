@@ -13,6 +13,9 @@ from oida.protocols.mms import MMSScanner, _Lib, _pyiec61850, _write_under_fc
 class mms(NetworkConnection):
     """NXC-style MMS scanner (callable)"""
 
+    # Class default so harnesses that bypass __init__ behave like an unset -p.
+    _user_port = None
+
     def __init__(self, args, db, host):
         self.protocol_name = "IEC 61850 MMS"
         self.default_port = 102
@@ -28,7 +31,7 @@ class mms(NetworkConnection):
         args_dict = self._convert_args_to_dict()
         # Tell the scanner whether the operator pinned the port, so its own
         # TLS-port switch respects an explicit "-p 102" (port sentinel trap).
-        args_dict["port-explicit"] = self._user_port is not None
+        args_dict["_port_explicit"] = self._user_port is not None
         self.scanner = MMSScanner(args_dict)
         self.create_conn_obj()
         if not self.conn:

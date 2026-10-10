@@ -183,7 +183,7 @@ class MMSScanner(NetworkScanner):
         self.tls_port = safe_int_conversion(args.get("tls-port"), 3782)
         # The runner sets this when the operator pinned -p; an explicit port
         # must not be auto-switched to tls_port (port sentinel trap).
-        self.port_explicit = parse_bool(args.get("port-explicit", False))
+        self.port_explicit = parse_bool(args.get("_port_explicit", False))
         self.tls_ca = args.get("tls-ca") or None
         self.tls_pin = args.get("tls-pin") or None
         self.tls_client_cert = args.get("tls-client-cert") or None
