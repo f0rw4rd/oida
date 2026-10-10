@@ -623,11 +623,41 @@ class PROFINETPassiveListener(PySharkListenerBase):
         # Fallback: the error_code field is present only on the response side.
         return raw_error_code is not None
 
+    def _ek_pn_io_view(self, layer) -> Any:
+        """Re-key an EK ``pn_io_device``/``pn_io_controller`` layer as ``pn_io``.
+
+        Over DCE/RPC tshark emits the PNIO-CM fields under the
+        ``pn_io_device`` (or ``pn_io_controller``) layer but keeps their
+        ``pn_io.*`` names, so the EK keys read ``pn_io_pn_io_opnum``. PyShark's
+        EkLayer only resolves keys prefixed with its own layer name, so every
+        field (opnum included) looked absent and every PNIO-CM packet became
+        ``Op-1``. Status fields are keyed ``pn_rt_pn_io_*``; fold them in too.
+
+        Returns None when the layer is not an EK layer (XML mode, fakes).
+        """
+        try:
+            fields = object.__getattribute__(layer, "_fields_dict")
+        except AttributeError:
+            return None
+        if not isinstance(fields, dict):
+            return None
+        from pyshark.packet.layers.ek_layer import EkLayer
+
+        remapped = dict(fields)
+        for key, value in fields.items():
+            if key.startswith("pn_rt_pn_io_"):
+                remapped.setdefault("pn_io_" + key[len("pn_rt_") :], value)
+        return EkLayer("pn_io", remapped)
+
     def _process_io(self, packet, src_mac: str, dst_mac: str, layer_name: str = "pn_io") -> None:
         """Process a PROFINET IO packet (DCE/RPC-based acyclic services)."""
         io_layer = getattr(packet, layer_name)
         # pn_io_device layer uses pn_io_ prefix on all field names
         pfx = "pn_io_" if layer_name == "pn_io_device" else ""
+        if layer_name != "pn_io":
+            ek_view = self._ek_pn_io_view(io_layer)
+            if ek_view is not None:
+                io_layer, pfx = ek_view, ""
 
         opnum = self._parse_int(self.get_field(io_layer, f"{pfx}opnum"), -1)
         op_name = OPNUM_NAMES.get(opnum, f"Op{opnum}")
@@ -712,12 +742,15 @@ class PROFINETPassiveListener(PySharkListenerBase):
 
             # Track operation stats
             session.operations[op_name] = session.operations.get(op_name, 0) + 1
-            if opnum == OPNUM_READ:
-                session.read_count += 1
-            elif opnum == OPNUM_WRITE:
-                session.write_count += 1
-            elif opnum in _CONTROL_OPNUMS:
-                session.control_count += 1
+            # Count each service once: the device's response echoes the
+            # opnum of the controller's request.
+            if not is_response:
+                if opnum == OPNUM_READ:
+                    session.read_count += 1
+                elif opnum == OPNUM_WRITE:
+                    session.write_count += 1
+                elif opnum in _CONTROL_OPNUMS:
+                    session.control_count += 1
             if opnum == OPNUM_CONNECT:
                 session.connect_seen = True
             elif opnum == OPNUM_RELEASE:
