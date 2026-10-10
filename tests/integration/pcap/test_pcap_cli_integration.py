@@ -79,9 +79,9 @@ directly in the assertions below, not just this docstring):
   instead of the exit code.
 
 Test classification summary: Category A (drivable, validates real
-extracted data) = 10, Category B (degenerate: parses/accepted, effect not
+extracted data) = 11, Category B (degenerate: parses/accepted, effect not
 independently distinguishable against these fixtures) = 3, Category C
-(hostile/negative paths) = 12. Total = 25.
+(hostile/negative paths) = 12. Total = 26.
 
 Flag coverage matrix (14/14 of scripts/flag_coverage.py's "missing" pcap
 flags, plus the load-bearing globals --output/--format/--json-log/--threads):
@@ -102,6 +102,7 @@ flags, plus the load-bearing globals --output/--format/--json-log/--threads):
 | ``--extract-protocols``       | A     | test_extract_protocols_narrows_extraction_scope     |
 | ``--hashcat``                 | A     | test_hashcat_flag_writes_netntlmv2_hash             |
 | ``--summary``                 | A     | test_summary_drops_interactions_table_but_keeps_export |
+| ``--interactions``            | A     | test_interactions_prints_the_full_table |
 | ``--decode-as``               | B     | test_decode_as_accepted_and_preserves_normal_parse  |
 
 No flag from ``oida pcap -h`` was classified untestable-here: pcap needs no
@@ -328,7 +329,22 @@ class TestPcapDataExtraction:
             f"--extract-protocols http leaked other protocols: {non_http_dirs}"
         )
 
+    def test_interactions_prints_the_full_table(self, cli_runner):
+        result = cli_runner.run(
+            "pcap",
+            str(HTTP_NTLM_PCAP),
+            "--protocols",
+            "http,ntlm",
+            "--interactions",
+            expect_json=False,
+        )
+        assert _no_traceback(result.combined_output)
+        assert result.returncode == 0
+        assert "Protocol Interactions (" in result.stdout
+        assert "HTTP: 80 interactions" not in result.stdout
+
     def test_summary_drops_interactions_table_but_keeps_export(self, cli_runner, tmp_path):
+        # Summary is the default; --summary is kept as an accepted no-op.
         out_dir = tmp_path / "out"
         result = cli_runner.run(
             "pcap",

@@ -1,6 +1,7 @@
-"""--summary: per-protocol interaction counts replace the console table.
+"""Summary by default: per-protocol interaction lines replace the console table.
 
-The flag is console-only: the Protocol Interactions table must still reach
+--interactions restores the full table; --summary is accepted as a no-op so
+existing commands keep working. The switch is console-only: the Protocol Interactions table must still reach
 results["tables"] and the file export, and the other console output
 (-s/--stats, -A/--assets, per-listener device lines) must be unaffected.
 """
@@ -38,13 +39,14 @@ def _interaction_table(results):
 
 
 class TestSummaryArg:
-    def test_summary_parses_and_defaults_off(self):
+    def test_interactions_opt_in_and_summary_still_parses(self):
         import argparse
 
         parser = argparse.ArgumentParser()
         sub = parser.add_subparsers(dest="protocol")
         proto_args(sub, [])
-        assert parser.parse_args(["pcap", "x.pcap"]).summary is False
+        assert parser.parse_args(["pcap", "x.pcap"]).interactions is False
+        assert parser.parse_args(["pcap", "x.pcap", "--interactions"]).interactions is True
         assert parser.parse_args(["pcap", "x.pcap", "--summary"]).summary is True
 
 
@@ -63,10 +65,22 @@ class TestSummaryConsole:
         assert m.group(6).endswith(", 17 other")
         assert "modbus: 2 devices" in out
 
-    def test_without_summary_table_is_printed(self, capsys):
-        _, out = _run(capsys, MODBUS_PCAP, protocols="modbus")
+    def test_summary_is_the_default(self, capsys):
+        results, out = _run(capsys, MODBUS_PCAP, protocols="modbus")
+        assert "Protocol Interactions" not in out
+        assert f"MODBUS: {len(_interaction_table(results)['rows'])} interactions" in out
+
+        assert "Full interactions table: --interactions" in out
+
+    def test_interactions_flag_prints_the_table(self, capsys):
+        _, out = _run(capsys, MODBUS_PCAP, protocols="modbus", interactions=True)
         assert "Protocol Interactions (" in out
         assert not _COUNT_LINE.search(out)
+        assert "Full interactions table: --interactions" not in out
+
+    def test_interactions_wins_over_summary(self, capsys):
+        _, out = _run(capsys, MODBUS_PCAP, protocols="modbus", interactions=True, summary=True)
+        assert "Protocol Interactions (" in out
 
     def test_summary_lines_sorted_by_count_desc(self, capsys):
         results, out = _run(capsys, HTTP_NTLM_PCAP, protocols="http,ntlm", summary=True)

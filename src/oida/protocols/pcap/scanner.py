@@ -56,7 +56,7 @@ def _extract_tshark_error(exc: Exception) -> str:
     return lines[0] if lines else "Unknown error"
 
 
-# Operations shown by name per --summary line before the rest fold into "N other".
+# Operations shown by name per summary line before the rest fold into "N other".
 SUMMARY_TOP_OPERATIONS = 3
 
 
@@ -84,7 +84,7 @@ def _summarize_interactions(
     listeners_by_proto: Dict[str, Any],
     verbose: bool = False,
 ) -> List[str]:
-    """One --summary console line per protocol, sorted by count desc then name.
+    """One summary console line per protocol, sorted by count desc then name.
 
     Shape: ``PROTO: N interactions (R req, C clients -> S servers)
     - W writes, K control - Op A, Op B, Op C, X other``.
@@ -889,11 +889,12 @@ class PcapScanner:
                         json_row[k] = v
                 json_rows.append(json_row)
             title = f"Protocol Interactions ({len(rows)})"
-            if self.args.get("summary"):
-                # --summary: the full table runs to thousands of rows on a
-                # real capture and buries everything else; show one count
-                # line per protocol instead. Console only: the table is
-                # still appended to all_tables below for file export.
+            if not self.args.get("interactions"):
+                # Summary by default: the full table runs to thousands of rows
+                # on a real capture and buries everything else, so show one
+                # line per protocol; --interactions restores the table.
+                # Console only: the table is still appended to all_tables
+                # below for file export. --summary is accepted as a no-op.
                 verbose = (
                     bool(self.args.get("verbose"))
                     or bool(self.args.get("debug"))
@@ -901,6 +902,9 @@ class PcapScanner:
                 )
                 for line in _summarize_interactions(all_interactions, proto_map, verbose):
                     self.logger.info(line)
+                self.logger.info(
+                    "Full interactions table: --interactions (file exports keep every row)"
+                )
             else:
                 export_data(
                     data=rows,
