@@ -6,8 +6,6 @@ rows. Without an explicit --session, the CLI now derives a per-target name
 so each target keeps its own crash history.
 """
 
-import os
-import tempfile
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -41,29 +39,31 @@ def _manager(session_filename, ip, proto):
     return TestCaseManager(SimpleNamespace(config=cfg, log=MagicMock(), _session=None))
 
 
-def test_per_target_default_isolates_crash_rows():
+def test_per_target_default_isolates_crash_rows(tmp_path, monkeypatch):
     """Two targets using the derived default names keep each crash. With the
     pre-fix shared constant they would land in one file and target B's
     case-50 crash would overwrite target A's."""
-    with tempfile.TemporaryDirectory() as d:
-        os.chdir(d)
-        na = default_session_name("modbus", "10.0.0.1", 502)
-        nb = default_session_name("modbus", "10.0.0.2", 502)
-        assert na != nb
+    # monkeypatch.chdir restores the cwd; a bare os.chdir leaked into later
+    # tests on the same xdist worker (relative-path tests like the uv.lock
+    # contract then failed).
+    monkeypatch.chdir(tmp_path)
+    na = default_session_name("modbus", "10.0.0.1", 502)
+    nb = default_session_name("modbus", "10.0.0.2", 502)
+    assert na != nb
 
-        a = _manager(na, "10.0.0.1", "modbus")
-        for i in range(1, 61):
-            a.record_test_case(
-                i, "req", b"A%d" % i, "crash" if i == 50 else "pass", crash_info="A crashed"
-            )
-        a.save_session_progress(final=True)
+    a = _manager(na, "10.0.0.1", "modbus")
+    for i in range(1, 61):
+        a.record_test_case(
+            i, "req", b"A%d" % i, "crash" if i == 50 else "pass", crash_info="A crashed"
+        )
+    a.save_session_progress(final=True)
 
-        b = _manager(nb, "10.0.0.2", "modbus")
-        for i in range(1, 61):
-            b.record_test_case(
-                i, "req", b"B%d" % i, "crash" if i == 50 else "pass", crash_info="B crashed"
-            )
-        b.save_session_progress(final=True)
+    b = _manager(nb, "10.0.0.2", "modbus")
+    for i in range(1, 61):
+        b.record_test_case(
+            i, "req", b"B%d" % i, "crash" if i == 50 else "pass", crash_info="B crashed"
+        )
+    b.save_session_progress(final=True)
 
-        assert a.database.get_crash(50).payload == b"A50"
-        assert b.database.get_crash(50).payload == b"B50"
+    assert a.database.get_crash(50).payload == b"A50"
+    assert b.database.get_crash(50).payload == b"B50"
