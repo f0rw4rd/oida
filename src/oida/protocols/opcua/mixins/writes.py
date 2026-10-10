@@ -75,34 +75,46 @@ class WritesMixin:
         try:
             dt_lower = data_type.lower()
 
-            # Boolean
+            # Boolean. Only accept recognized tokens: anything else (e.g. a
+            # typo'd "ture") used to fall through to False and silently write
+            # the WRONG value on a --confirm-gated live write.
             if dt_lower == "boolean":
-                return value_str.lower() in ("true", "1", "yes", "on")
+                token = value_str.strip().lower()
+                if token in ("true", "1", "yes", "on"):
+                    return ua.Variant(True, ua.VariantType.Boolean)
+                if token in ("false", "0", "no", "off"):
+                    return ua.Variant(False, ua.VariantType.Boolean)
+                self.logger.fail(f"Value {value_str!r} is not a valid boolean")
+                return None
 
             # Integer types (range-checked so an out-of-range value fails
             # loudly here instead of wrapping mod 2ⁿ deep in UA encoding on a
-            # --confirm-gated live write).
+            # --confirm-gated live write). Each is wrapped in a ua.Variant with
+            # the node's own VariantType: a bare Python int makes asyncua infer
+            # Int64, so an Int32/UInt16 node would be written as the wrong type.
             int_ranges = {
-                "sbyte": (-(2**7), 2**7 - 1),
-                "int16": (-(2**15), 2**15 - 1),
-                "int32": (-(2**31), 2**31 - 1),
-                "int64": (-(2**63), 2**63 - 1),
-                "byte": (0, 2**8 - 1),
-                "uint16": (0, 2**16 - 1),
-                "uint32": (0, 2**32 - 1),
-                "uint64": (0, 2**64 - 1),
+                "sbyte": (-(2**7), 2**7 - 1, "SByte"),
+                "int16": (-(2**15), 2**15 - 1, "Int16"),
+                "int32": (-(2**31), 2**31 - 1, "Int32"),
+                "int64": (-(2**63), 2**63 - 1, "Int64"),
+                "byte": (0, 2**8 - 1, "Byte"),
+                "uint16": (0, 2**16 - 1, "UInt16"),
+                "uint32": (0, 2**32 - 1, "UInt32"),
+                "uint64": (0, 2**64 - 1, "UInt64"),
             }
             if dt_lower in int_ranges:
                 ival = int(value_str)
-                lo, hi = int_ranges[dt_lower]
+                lo, hi, vt_name = int_ranges[dt_lower]
                 if not (lo <= ival <= hi):
                     self.logger.fail(f"Value {ival} out of range for {data_type} [{lo}, {hi}]")
                     return None
-                return ival
+                return ua.Variant(ival, getattr(ua.VariantType, vt_name))
 
-            # Float types
+            # Float types - carry the node's own VariantType so a Float node is
+            # not promoted to Double by asyncua's default inference.
             if dt_lower in ("float", "double"):
-                return float(value_str)
+                vt_name = "Float" if dt_lower == "float" else "Double"
+                return ua.Variant(float(value_str), getattr(ua.VariantType, vt_name))
 
             # String
             if dt_lower == "string":
