@@ -975,6 +975,12 @@ class can(ISOTPMixin, SerialConnection):
             self.results["success"] = False
             self.results["data"]["refused"] = "--send requires --confirm"
             return
+        if not self._send_frame(spec):
+            self.results["success"] = False
+            self.results["error"] = f"CAN frame not sent: {spec}"
+
+    def _send_frame(self, spec: str) -> bool:
+        """Parse one ID#HEXDATA spec and send it. Returns True only if sent."""
         try:
             parts = spec.split("#", 1)
             arb_id = int(parts[0].strip(), 0)
@@ -982,20 +988,21 @@ class can(ISOTPMixin, SerialConnection):
             data = bytes.fromhex(data_hex.replace(" ", ""))
         except (ValueError, IndexError) as e:
             self.logger.fail(f"Invalid send format (expected ID#HEXDATA): {e}")
-            self.results["success"] = False
-            return
+            return False
 
         is_ext = arb_id > CAN_STD_ID_MAX
         success = self.scanner.send_message(self.conn, arb_id, data, is_extended=is_ext)
+        if not success:
+            return False
 
-        if success:
-            id_fmt = f"0x{arb_id:08X}" if is_ext else f"0x{arb_id:03X}"
-            self.logger.success(f"Sent: ID={id_fmt} Data={' '.join(f'{b:02X}' for b in data)}")
+        id_fmt = f"0x{arb_id:08X}" if is_ext else f"0x{arb_id:03X}"
+        self.logger.success(f"Sent: ID={id_fmt} Data={' '.join(f'{b:02X}' for b in data)}")
 
-            # Listen for response
-            resp_msg = self.scanner.recv_message(self.conn, timeout=1.0)
-            if resp_msg:
-                self.logger.display(f"  Response: ID={resp_msg.id_hex} Data={resp_msg.data_hex}")
+        # Listen for response
+        resp_msg = self.scanner.recv_message(self.conn, timeout=1.0)
+        if resp_msg:
+            self.logger.display(f"  Response: ID={resp_msg.id_hex} Data={resp_msg.data_hex}")
+        return True
 
     def _handle_send_file(self, filepath: str) -> None:
         """Handle sending CAN frames from a file."""
@@ -1017,14 +1024,22 @@ class can(ISOTPMixin, SerialConnection):
             return
 
         sent = 0
+        failed = 0
         for line in lines:
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            self._handle_send(line)
-            sent += 1
+            if self._send_frame(line):
+                sent += 1
+            else:
+                failed += 1
 
         self.logger.display(f"  Sent {sent} frames from {filepath}")
+        self.results["data"]["send_file"] = {"sent": sent, "failed": failed}
+        if failed:
+            self.logger.fail(f"  {failed} line(s) not sent (invalid or send error)")
+            self.results["success"] = False
+            self.results["error"] = f"{failed} of {sent + failed} frames not sent"
 
     def _handle_replay(self, filepath: str) -> None:
         """Handle replaying CAN traffic from a log file."""

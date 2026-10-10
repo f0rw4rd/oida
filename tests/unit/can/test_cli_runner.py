@@ -760,6 +760,35 @@ class TestHandleModbusGateway:
 
 
 class TestHandleSend:
+    def test_send_file_counts_only_frames_actually_sent(self, tmp_path):
+        """Invalid or unsent lines must not be counted as sent (S12)."""
+        path = tmp_path / "frames.txt"
+        path.write_text("# comment\n0x123#DEADBEEF\nnot-a-frame\n0x124#00\n")
+        inst = _make_conn(confirm=True)
+        inst.scanner.send_message.side_effect = [True, False]
+        inst.scanner.recv_message.return_value = None
+        inst._handle_send_file(str(path))
+        assert inst.results["data"]["send_file"] == {"sent": 1, "failed": 2}
+        assert inst.results["success"] is False
+        sent_lines = [c.args[0] for c in inst.logger.display.call_args_list]
+        assert any("Sent 1 frames" in line for line in sent_lines)
+
+    def test_send_file_all_sent_keeps_success(self, tmp_path):
+        path = tmp_path / "frames.txt"
+        path.write_text("0x123#DEADBEEF\n0x124#00\n")
+        inst = _make_conn(confirm=True)
+        inst.scanner.send_message.return_value = True
+        inst.scanner.recv_message.return_value = None
+        inst._handle_send_file(str(path))
+        assert inst.results["data"]["send_file"] == {"sent": 2, "failed": 0}
+        assert "success" not in inst.results
+
+    def test_send_unsent_frame_fails(self):
+        inst = _make_conn(confirm=True)
+        inst.scanner.send_message.return_value = False
+        inst._handle_send("0x123#DEADBEEF")
+        assert inst.results["success"] is False
+
     def test_send_requires_confirm(self):
         inst = _make_conn(confirm=False)
         inst._handle_send("0x123#DEADBEEF")
