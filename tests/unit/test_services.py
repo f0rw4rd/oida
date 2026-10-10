@@ -1550,6 +1550,55 @@ class TestPortsCommand:
         captured = capsys.readouterr()
         assert "9999" in captured.out
 
+    def _probes(self, container: dict) -> list[tuple[int, bool]]:
+        ps_json = self._make_ps_json([container])
+
+        def run_side_effect(cmd, **kwargs):
+            out = ps_json if "ps" in cmd else "knx" if "inspect" in cmd else ""
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=out, stderr="")
+
+        probes: list[tuple[int, bool]] = []
+        with (
+            patch.object(dev, "_run", side_effect=run_side_effect),
+            patch.object(dev, "check_port", lambda p, n, udp=False: probes.append((p, udp))),
+        ):
+            dev.cmd_ports(SimpleNamespace(command="ports"))
+        return sorted(probes)
+
+    def test_tcp_and_udp_on_one_port_probe_both(self):
+        """knx publishes 3671 on tcp and udp: one probe each, not one UDP probe
+        (where a timeout counts as open) standing in for both."""
+        ports = "0.0.0.0:3671->3671/tcp, 0.0.0.0:3671->3671/udp"
+        container = {
+            "Name": "knx",
+            "State": "running",
+            "Health": "healthy",
+            # Publishers without a Protocol field (some compose versions).
+            "Publishers": [
+                {"PublishedPort": 3671, "TargetPort": 3671},
+                {"PublishedPort": 3671, "TargetPort": 3671},
+            ],
+            "Ports": ports,
+        }
+        assert self._probes(container) == [(3671, False), (3671, True)]
+        container["Publishers"] = [
+            {"PublishedPort": 3671, "TargetPort": 3671, "Protocol": "tcp"},
+            {"PublishedPort": 3671, "TargetPort": 3671, "Protocol": "udp"},
+        ]
+        assert self._probes(container) == [(3671, False), (3671, True)]
+        container["Publishers"] = []
+        assert self._probes(container) == [(3671, False), (3671, True)]
+
+    def test_udp_only_port_probes_udp(self):
+        container = {
+            "Name": "bacnet",
+            "State": "running",
+            "Health": "",
+            "Publishers": [{"PublishedPort": 47808, "TargetPort": 47808}],
+            "Ports": "0.0.0.0:47808->47808/udp",
+        }
+        assert self._probes(container) == [(47808, True)]
+
 
 # ---------------------------------------------------------------------------
 # up command Tests

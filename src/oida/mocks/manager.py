@@ -1866,13 +1866,44 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _published_ports(container: dict) -> list[tuple[int, str]]:
+    """``(host_port, "tcp"|"udp")`` pairs a ``compose ps`` JSON row publishes.
+
+    Prefers the Publishers array; its Protocol field is missing on some
+    compose versions, so then the transports come from the parallel Ports
+    string ("0.0.0.0:3671->3671/tcp, 0.0.0.0:3671->3671/udp") - every one
+    listed for that host port, not just whether any is udp. With no
+    Publishers at all, the Ports string is the whole source.
+    """
+    ports_str = container.get("Ports", "") or ""
+    from_str: dict[int, list[str]] = {}
+    for m in re.finditer(r"0\.0\.0\.0:(\d+)->\S*?/(tcp|udp)", ports_str):
+        protos = from_str.setdefault(int(m.group(1)), [])
+        if m.group(2) not in protos:
+            protos.append(m.group(2))
+
+    publishers = container.get("Publishers") or []
+    if not publishers:
+        return [(port, proto) for port, protos in from_str.items() for proto in protos]
+    out: list[tuple[int, str]] = []
+    for pub in publishers:
+        host_port = int(pub.get("PublishedPort") or 0)
+        if host_port == 0:
+            continue
+        proto = str(pub.get("Protocol") or "").lower()
+        for p in [proto] if proto in ("tcp", "udp") else from_str.get(host_port, ["tcp"]):
+            if (host_port, p) not in out:
+                out.append((host_port, p))
+    return out
+
+
 def cmd_ports(args: argparse.Namespace) -> int:
     """Show port mappings of currently running containers."""
     _ = args
 
     print(f"{BOLD}{CYAN}=== Running Service Ports ==={RST}")
-    print(f"  {BOLD}{'PORT':<8} {'PROTOCOL':<20} {'SERVICE':<30} {'STATUS'}{RST}")
-    print(f"  {DIM}{'---':<8} {'---':<20} {'---':<30} {'---'}{RST}")
+    print(f"  {BOLD}{'PORT':<10} {'PROTOCOL':<20} {'SERVICE':<30} {'STATUS'}{RST}")
+    print(f"  {DIM}{'---':<10} {'---':<20} {'---':<30} {'---'}{RST}")
 
     # (#5) Use JSON output from docker compose ps
     ps_cmd = _compose_cmd(*_all_args(), "ps", "--format", "json")
@@ -1899,8 +1930,8 @@ def cmd_ports(args: argparse.Namespace) -> int:
         return 0
 
     found = 0
-    seen: set[str] = set()
-    published: list[tuple[int, str, bool]] = []
+    seen: set[tuple[int, str, str]] = set()
+    published: list[tuple[int, str, str]] = []  # (host port, tcp|udp, container)
 
     for container in sorted(containers, key=lambda c: c.get("Name", "")):
         name = container.get("Name", "")
@@ -1929,53 +1960,23 @@ def cmd_ports(args: argparse.Namespace) -> int:
         if not proto or proto == "<no value>":
             proto = "unknown"
 
-        # Extract host port mappings from Publishers array or fall back to Ports string
-        publishers = container.get("Publishers", [])
-        if publishers:
-            # Publishers carries no Proto field on this compose version; the
-            # parallel Ports string does ("0.0.0.0:47808->47808/udp"), so use
-            # it to pick the right probe for both branches below.
-            ports_str = container.get("Ports", "")
-
-            def _is_udp(host_port: str) -> bool:
-                return bool(re.search(rf"0\.0\.0\.0:{host_port}->\S*/udp", ports_str))
-
-            for pub in publishers:
-                host_port = str(pub.get("PublishedPort", 0))
-                if host_port == "0":
-                    continue
-                key = f"{host_port}:{name}"
-                if key in seen:
-                    continue
-                seen.add(key)
-
-                if state in ("healthy", "running"):
-                    status = f"{GREEN}{state}{RST}"
-                else:
-                    status = f"{RED}{state}{RST}"
-
-                published.append((int(host_port), name, _is_udp(host_port)))
-                print(f"  {host_port:<8} {proto:<20} {name:<30} {status}")
-                found += 1
+        if state in ("healthy", "running"):
+            status = f"{GREEN}{state}{RST}"
         else:
-            # Fallback: parse Ports string
-            ports_str = container.get("Ports", "")
-            for match in re.finditer(r"0\.0\.0\.0:(\d+)->(\S+)", ports_str):
-                host_port = match.group(1)
-                is_udp = match.group(2).endswith("/udp")
-                key = f"{host_port}:{name}"
-                if key in seen:
-                    continue
-                seen.add(key)
+            status = f"{RED}{state}{RST}"
 
-                if state in ("healthy", "running"):
-                    status = f"{GREEN}{state}{RST}"
-                else:
-                    status = f"{RED}{state}{RST}"
-
-                published.append((int(host_port), name, is_udp))
-                print(f"  {host_port:<8} {proto:<20} {name:<30} {status}")
-                found += 1
+        # One entry per (host port, transport): a port published as both
+        # tcp and udp (knx 3671, hart 5100/5102, ...) is two services and
+        # gets two probes. Keying on the port alone collapsed them into one
+        # UDP probe, where a timeout counts as open.
+        for host_port, transport in _published_ports(container):
+            key = (host_port, transport, name)
+            if key in seen:
+                continue
+            seen.add(key)
+            published.append((host_port, transport, name))
+            print(f"  {f'{host_port}/{transport}':<10} {proto:<20} {name:<30} {status}")
+            found += 1
 
     if found == 0:
         print(f"  {DIM}No running services. Start with: {INVOKED_AS} up{RST}")
@@ -1986,8 +1987,8 @@ def cmd_ports(args: argparse.Namespace) -> int:
     # published port is unreachable (host firewall, stale mapping), so probe
     # each published host port after the table.
     print()
-    for port, name, is_udp in sorted(published):
-        check_port(port, name, udp=is_udp)
+    for port, transport, name in sorted(published):
+        check_port(port, f"{name} ({transport})", udp=transport == "udp")
 
     print()
     return 0
