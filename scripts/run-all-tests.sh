@@ -78,8 +78,22 @@ start_log() {
     # Sweep stale logs from previous runs (7 days); ignore failures: a read-only
     # /tmp or a filename pattern outside our prefix must not kill the run.
     find /tmp -maxdepth 1 -name 'oida-*-*.log' -mtime +7 -delete 2>/dev/null || true
+    # Keep the pre-tee stdout on a spare fd: replay_log must write there, not
+    # through the tee. Anything printed to the teed stdout is appended to the
+    # log, so a `cat "$OIDA_LOG_FILE"` on it reads its own output back forever
+    # and fills /tmp.
+    exec {OIDA_LOG_ORIG_FD}>&1
     exec > >(tee -a "$OIDA_LOG_FILE") 2>&1
     echo -e "${BLUE}Logging to ${OIDA_LOG_FILE}${NC}"
+}
+
+# Print the log started by start_log to the ORIGINAL terminal stdout (the fd
+# start_log saved), bypassing the tee so the replay is not logged again. No-op
+# when logging is off (/dev/null, or start_log never ran in this shell).
+replay_log() {
+    [[ -n "${OIDA_LOG_ORIG_FD:-}" && -n "${OIDA_LOG_FILE:-}" ]] || return 0
+    [[ "$OIDA_LOG_FILE" == "/dev/null" ]] && return 0
+    cat "$OIDA_LOG_FILE" >&"$OIDA_LOG_ORIG_FD"
 }
 
 # Sourced by scripts/release_check.sh so the release gate and the daily lanes

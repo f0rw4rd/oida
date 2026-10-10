@@ -420,10 +420,8 @@ fi
 # Print the full log at the end, after the verdict - a failed gate's evidence
 # scrolls by otherwise. No `wait` on the tee process substitution: its stdin
 # is this script's own stdout, which closes only at exit, so waiting on it
-# deadlocks. The log is written synchronously line-by-line; the last line
-# ("RELEASE CHECK ...") flushing before this point is already in the file,
-# verified by test. cat then replays it.
-if [[ -n "$LOG_FILE" && "$LOG_FILE" != "/dev/null" ]]; then
-    cat "$LOG_FILE"
-fi
+# deadlocks. replay_log (run-all-tests.sh) writes to the stdout saved before
+# the tee: a plain `cat "$LOG_FILE"` here went through the tee, appended the
+# log to itself and never reached EOF (an endless replay filling /tmp).
+replay_log
 exit $FINAL_RC
