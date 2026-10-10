@@ -225,10 +225,10 @@ need_mocks() {
 # interpreter - and the tests - do not have, and vice versa. Also probe
 # euid directly, matching permissions.py's root check.
 need_unprivileged() {
-    if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
-        return 1
-    fi
-    if ! uv run --quiet python -c "import socket; socket.socket(socket.AF_PACKET, socket.SOCK_RAW).close()" 2>/dev/null; then
+    # Root is privileged without probing; it still falls through to the
+    # OIDA_ALLOW_PRIVILEGED override and the explanation below.
+    if [[ ${EUID:-$(id -u)} -ne 0 ]] \
+        && ! uv run --quiet python -c "import socket; socket.socket(socket.AF_PACKET, socket.SOCK_RAW).close()" 2>/dev/null; then
         return 0
     fi
     if [[ -n "${OIDA_ALLOW_PRIVILEGED:-}" ]]; then

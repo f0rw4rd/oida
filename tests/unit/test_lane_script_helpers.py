@@ -164,3 +164,27 @@ class TestNeedMocksStaleDecision:
             up_rc=1,
         )
         assert "images are current" in res.stdout and "rc=0" in res.stdout, res.stdout
+
+
+class TestNeedUnprivileged:
+    # `uv` stub succeeding = the AF_PACKET probe opened a raw socket (privileged).
+    def test_privileged_refusal_explains_itself(self, tmp_path):
+        res = _run(tmp_path, "uv() { return 0; }\nneed_unprivileged; echo rc=$?")
+        assert "rc=1" in res.stdout and "OIDA_ALLOW_PRIVILEGED" in res.stdout
+
+    def test_override_honored(self, tmp_path):
+        res = _run(
+            tmp_path,
+            "uv() { return 0; }\nneed_unprivileged; echo rc=$?",
+            env={"OIDA_ALLOW_PRIVILEGED": "1"},
+        )
+        assert "rc=0" in res.stdout
+
+    def test_root_reaches_the_override(self):
+        """Root used to `return 1` before the override check, silently."""
+        src = LANES.read_text()
+        body = src[src.index("need_unprivileged() {") :]
+        body = body[: body.index("\n}\n")]
+        assert "-eq 0 ]]; then\n        return 1" not in body, (
+            "need_unprivileged must not refuse root before honoring OIDA_ALLOW_PRIVILEGED"
+        )
