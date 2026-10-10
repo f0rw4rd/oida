@@ -283,12 +283,15 @@ class ConnectionHelper:
 
     @staticmethod
     def create_tcp_socket(host: str, port: int, timeout: int = 5) -> socket.socket:
-        """Create and connect a TCP socket"""
+        """Create and connect a TCP socket.
+
+        Uses ``socket.create_connection`` so the address family is chosen from
+        ``getaddrinfo`` - an IPv6 target (or an AAAA-only hostname) connects
+        over AF_INET6 instead of raising, which the old hardcoded AF_INET
+        socket did (IPv6 ICS endpoints exist, e.g. link-local BACnet/IP).
+        """
         try:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            sock.settimeout(timeout)
-            sock.connect((host, port))
-            return sock
+            return socket.create_connection((host, port), timeout=timeout)
         except Exception as e:
             _logger.debug(f"TCP connection to {host}:{port} failed: {e}")
             raise
