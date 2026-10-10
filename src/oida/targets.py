@@ -120,8 +120,17 @@ def parse_targets(target_spec: str, _visited_files: Optional[set] = None) -> Lis
 
         >>> parse_targets('2001:db8::/126')
         ['2001:db8::1', '2001:db8::2']
+
+    Duplicates are dropped (first occurrence wins, order kept): an
+    overlapping spec such as ``10.0.0.1-5,10.0.0.3`` must not scan the same
+    target twice, concurrently.
     """
-    targets = []
+    return list(dict.fromkeys(_expand_targets(target_spec, _visited_files)))
+
+
+def _expand_targets(target_spec: str, _visited_files: Optional[set] = None) -> List[str]:
+    """Expand *target_spec* without deduplication; see parse_targets()."""
+    targets: List[str] = []
 
     # An empty or whitespace-only spec expands to nothing, not to one empty
     # target: socket connects to "" land on 127.0.0.1, so a stray comma or a
