@@ -2108,13 +2108,51 @@ class TestRestartCommand:
 
 
 class TestUpCveCommand:
+    SMTP_CONFIG = {
+        "services": {
+            "smtp-cve-a": {"profiles": ["vuln-services", "vuln-smtp"]},
+            "smtp-cve-b": {"profiles": ["vuln-services", "vuln-smtp"]},
+        }
+    }
+
     def test_up_cve_uses_profile(self, mock_run, capsys):
-        dev.cmd_up_cve(SimpleNamespace(proto="smtp"))
+        with patch.object(dev, "_get_compose_config", return_value=self.SMTP_CONFIG):
+            with patch.object(dev, "_pull"):
+                with patch.object(dev, "_wait_service_healthy", return_value=True):
+                    rc = dev.cmd_up_cve(SimpleNamespace(proto="smtp"))
+        assert rc == 0
         call_args = mock_run.call_args_list[0][0][0]
         assert "--profile" in call_args
         assert "vuln-smtp" in call_args
+        assert "up" in call_args
         captured = capsys.readouterr()
         assert "vuln-smtp" in captured.out
+
+    def test_unknown_profile_exits_non_zero_without_up(self, mock_run, capsys):
+        """M2: `up-cve bogus` must fail instead of starting nothing and exiting 0."""
+        _seed_profiles(["--profile", "vuln-services", "--profile", "vuln-smtp"])
+        with patch.object(dev, "_get_compose_config", return_value=self.SMTP_CONFIG):
+            with patch.object(dev, "_pull") as pull:
+                rc = dev.cmd_up_cve(SimpleNamespace(proto="bogus"))
+        assert rc == 1
+        pull.assert_not_called()
+        assert not any("up" in c[0][0] for c in mock_run.call_args_list)
+        out = capsys.readouterr().out
+        assert "vuln-bogus" in out
+        assert "smtp" in out
+
+    def test_unhealthy_cve_service_exits_non_zero(self, mock_run, capsys):
+        """M2: up-cve waits for its services and fails on an unhealthy one."""
+        with patch.object(dev, "_get_compose_config", return_value=self.SMTP_CONFIG):
+            with patch.object(dev, "_pull"):
+                with patch.object(
+                    dev,
+                    "_wait_service_healthy",
+                    side_effect=lambda svc, *a, **k: svc != "smtp-cve-b",
+                ):
+                    rc = dev.cmd_up_cve(SimpleNamespace(proto="smtp"))
+        assert rc == 1
+        assert "smtp-cve-b (not healthy)" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------

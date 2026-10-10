@@ -2029,11 +2029,37 @@ def cmd_ports(args: argparse.Namespace) -> int:
 def cmd_up_cve(args: argparse.Namespace) -> int:
     """Start specific CVE protocol group."""
     proto = args.proto
-    print(f"{BLUE}=== Starting CVE services: vuln-{proto} ==={RST}")
+    profile = f"vuln-{proto}"
     _load_dotenv()  # runtime env before any compose run (see cmd_up)
-    _pull(_all_args(), profiles=(f"vuln-{proto}",))
-    _run(_compose_cmd(*_all_args(), "--profile", f"vuln-{proto}", "up", "-d"))
-    return 0
+    compose_args = _all_args()
+    # compose silently starts nothing for an undefined profile, so resolve
+    # the members first: an unknown name must fail, not exit 0.
+    config = _get_compose_config([*compose_args, "--profile", profile])
+    services = sorted(
+        name
+        for name, svc_def in (config.get("services") or {}).items()
+        if profile in (svc_def.get("profiles") or [])
+    )
+    if not services:
+        print(f"{RED}[!!]{RST} No services found for profile '{profile}'")
+        known = _full_profile_args(compose_args)[1::2]
+        available = sorted(p[len("vuln-") :] for p in known if p.startswith("vuln-"))
+        if available:
+            print(f"    Available: {', '.join(p for p in available if p != 'services')}")
+        return 1
+
+    print(f"{BLUE}=== Starting CVE services: {profile} ==={RST}")
+    _pull(compose_args, profiles=(profile,))
+    _run(_compose_cmd(*compose_args, "--profile", profile, "up", "-d"))
+
+    print(f"{YELLOW}[*]{RST} Waiting for healthchecks...")
+    failed = [svc for svc in services if not _wait_service_healthy(svc, compose_args, timeout=60)]
+    for svc in services:
+        if svc in failed:
+            print(f"  {RED}[!!]{RST} {svc} (not healthy)")
+        else:
+            print(f"  {GREEN}[OK]{RST} {svc}")
+    return 1 if failed else 0
 
 
 def _up_proto_impl(
