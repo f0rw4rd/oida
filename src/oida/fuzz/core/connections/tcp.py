@@ -18,6 +18,10 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# recv errnos that mean the connection is gone. ECONNRESET/ENETRESET are what
+# boofuzz itself maps; ENOTCONN/EPIPE appear once the socket is already dead.
+_RECV_RESET_ERRNOS = (errno.ECONNRESET, errno.ENETRESET, errno.ENOTCONN, errno.EPIPE)
+
 
 class ResilientTCPConnection(TCPSocketConnection):
     """TCP connection with automatic reconnection on connection reset.
@@ -644,7 +648,11 @@ class ResilientTCPConnection(TCPSocketConnection):
             # Connection errors - only reconnect if resilient
             self._log.debug(f"Socket error during recv: {self._errno_name(err_no)}")
 
-            if err_no in [errno.ECONNRESET, errno.ENETRESET]:
+            # ENOTCONN/EPIPE: the socket is already dead (e.g. a reconnect
+            # after the target died failed and left it unconnected). boofuzz
+            # maps none of these, so a raw OSError would abort the campaign
+            # instead of recording the dead target as a crash.
+            if err_no in _RECV_RESET_ERRNOS:
                 self._eff_recv_error(reset=True)
                 if not self.resilient:
                     raise boofuzz_exception.BoofuzzTargetConnectionReset().with_traceback(
@@ -703,7 +711,7 @@ class ResilientTCPConnection(TCPSocketConnection):
                 return b""
             except socket.error as e:
                 err_no = e.errno
-                if err_no in [errno.ECONNRESET, errno.ENETRESET]:
+                if err_no in _RECV_RESET_ERRNOS:
                     self._eff_recv_error(reset=True)
                     if not self.resilient:
                         raise boofuzz_exception.BoofuzzTargetConnectionReset().with_traceback(
