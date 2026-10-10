@@ -221,6 +221,7 @@ or, for non-native protocols, kept as a raw fixture for a future parser.
 | `redis/oida_redis_pipeline.pcap` | `oida_` generated (pipelined SET,SET,DEL + INCRBY/HDEL/UNLINK) | `resp` (native, TCP 6379) | client `resp.array.length` 3,3,2 / 3 / 3 / 2 = 6 commands |
 | `knx/oida_knx_tunnel_both_ways.pcap` | `oida_` generated (tunnel connect, client write, gateway L_Data.ind) | `kip` (native, UDP 3671) | TunnelReq/TunnelAck from both ends, 6 frames |
 | `amqp/oida_amqp_broker_ack_close.pcap` | `oida_` generated (publish, broker Basic.Ack, broker Channel.Close) | `amqp` (native, TCP 5672) | Publish/Close-Ok from client, Ack/Close from broker |
+| `hl7/oida_hl7_adt_ack.pcap` | `oida_` generated (MLLP ADT^A01, ACK, two ADTs in one segment) | `hl7` (native, TCP 2575) | 4 messages, `hl7.message.type` ADT/ACK/ADT,ADT |
 | `ibmmq/oida_ibmmq_heartbeat_both_ways.pcap` | `oida_` generated (TSH-only HEARTBEAT from each end) | `mq` (native, TCP 1414) | 4 HEARTBEAT, CtlFlag1 0x01 request / 0x00 reply |
 
 **Not tshark-native (raw fixtures only - no pyshark drop-in until a raw parser
