@@ -55,6 +55,13 @@ class ethercat(SerialConnection):
         self.print_host_info()
         self._execute_scan()
 
+        # The scanner hands back an open master even when config_init()
+        # found no slave, so a bare segment would otherwise default to
+        # success with nothing discovered.
+        if not self.results["data"].get("device_info", {}).get("slave_count", 0):
+            self.results["success"] = False
+            self.results["error"] = f"no EtherCAT slave answered on {self.interface}"
+
     def create_conn_obj(self) -> None:
         """Create Ethercat connection"""
         self.conn = self.scanner.connect()
