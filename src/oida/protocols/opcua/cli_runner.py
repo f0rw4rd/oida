@@ -471,7 +471,10 @@ class opcua(
                     f"Starting credential brute force (users: {len(usernames)}, passwords: {len(passwords)})..."
                 )
                 await self._brute_force_credentials(usernames, passwords)
-                self.results["success"] = True
+                # _brute_force_credentials stamps failure itself when nothing
+                # could be tested; only fill in success when it did not.
+                if self.results.get("success") is None:
+                    self.results["success"] = True
                 return
 
             # Setup client and suppress logging. asyncua reads `timeout` only

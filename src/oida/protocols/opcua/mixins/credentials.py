@@ -56,6 +56,8 @@ class CredentialsMixin:
             )
         else:
             self.logger.fail("No credentials to test")
+            self.results["success"] = False
+            self.results["error"] = "No credentials to test"
             return
 
         valid_creds = []
@@ -144,6 +146,15 @@ class CredentialsMixin:
             "connection_errors": connection_errors,
             "aborted": aborted,
         }
+        # A brute force that never reached authentication (unreachable
+        # server) or was cut short tested nothing or only part of the list;
+        # reporting it as a successful run reads as "no valid credentials".
+        if (aborted or tested == 0) and not valid_creds:
+            self.results["success"] = False
+            self.results["error"] = (
+                f"brute force incomplete: {tested} of {len(credentials)} credentials "
+                f"tested ({connection_errors} connection errors)"
+            )
 
     async def _test_rbac(self, url: str, usernames: list, passwords: list):
         """
