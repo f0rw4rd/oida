@@ -112,7 +112,7 @@ class SCLinkLayer(Server):
         except Exception as e:
             # best-effort close on an already-broken link; still surface it
             # for post-mortem instead of discarding it entirely
-            logging.getLogger(__name__).debug("websocket close failed: %e", e)
+            logging.getLogger(__name__).debug("websocket close failed: %s", e)
 
 
 class SCConnection:
