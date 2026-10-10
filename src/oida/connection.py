@@ -297,24 +297,31 @@ class connection(ConfirmGateMixin, ABC):
         # the real cause - same fallback the modbus/iec104 runners already do.
         # Callers that already ran probe_connect_failure_cause() themselves pass
         # probed=True so the rescue does not connect a second time.
-        if cause == "unknown" and not probed:
+        port = self.results.get("port") or getattr(self, "default_port", 0) or 0
+        # The rescue is a TCP connect, so it only means something for a real
+        # TCP port. Port 0/None (layer-2 and raw-socket buses) and serial
+        # transports must never be probed: on Linux a connect to port 0 fails
+        # with ECONNREFUSED, which turned a layer-2 failure into a bogus
+        # "refused", and a serial device path is not a port at all.
+        probeable = (
+            not isinstance(self, SerialConnection)
+            and isinstance(port, int)
+            and not isinstance(port, bool)
+            and 0 < port <= 65535
+        )
+        if cause == "unknown" and not probed and probeable:
             from oida.utils.protocol_helpers import probe_connect_failure_cause
 
             try:
                 timeout = float(getattr(self.args, "timeout", 2) or 2)
             except (TypeError, ValueError):
                 timeout = 2.0
-            probed = probe_connect_failure_cause(
-                self.ip,
-                self.results.get("port") or getattr(self, "default_port", 0) or 0,
-                timeout=timeout,
-            )
+            probed = probe_connect_failure_cause(self.ip, port, timeout=timeout)
             if probed:
                 cause = probed
 
         # Portless transports (raw-socket buses) have no port to show: print
         # the bare host instead of a misleading "host:None" / "host:0".
-        port = self.results.get("port") or getattr(self, "default_port", 0) or 0
         target = f"{self.host}:{port}" if port else str(self.host)
         suffix = f" ({detail})" if detail else ""
         if exc is not None and str(exc) and str(exc) != cause:

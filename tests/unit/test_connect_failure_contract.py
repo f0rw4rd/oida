@@ -130,6 +130,8 @@ class TestRecordConnectFailure(unittest.TestCase):
         obj.logger = Mock()
         obj.results = {"success": None, "data": {}, "port": 502}
         obj.host = "127.0.0.1"
+        obj.ip = "127.0.0.1"
+        obj.args = Mock(timeout=1)
         return obj
 
     def test_stamps_success_and_error(self):
@@ -155,6 +157,55 @@ class TestRecordConnectFailure(unittest.TestCase):
         """exc=str 'refused' equals the cause; error stays 'connect refused'."""
         obj = self._conn()
         obj.record_connect_failure("refused", exc=ValueError("refused"))
+        self.assertEqual(obj.results["error"], "connect refused")
+
+    def test_unknown_on_port_zero_is_not_probed(self):
+        """Port 0 (layer-2 / portless) must never reach the TCP rescue
+        probe: Linux refuses a connect to port 0, which used to turn a
+        layer-2 failure into a bogus "refused" (CODE_REVIEW C2)."""
+        for port in (0, None):
+            obj = self._conn()
+            obj.results["port"] = port
+            obj.default_port = 0
+            with patch(
+                "oida.utils.protocol_helpers.probe_connect_failure_cause",
+                return_value="refused",
+            ) as probe:
+                obj.record_connect_failure("unknown")
+            probe.assert_not_called()
+            self.assertEqual(obj.results["error"], "connect unknown")
+            obj.logger.fail.assert_called_once_with("Connect failed: unknown (127.0.0.1)")
+
+    def test_unknown_on_serial_transport_is_not_probed(self):
+        from oida.connection import SerialConnection
+
+        class _Serial(SerialConnection):
+            proto_flow = None
+            create_conn_obj = None
+            enum_host_info = None
+
+        obj = _Serial.__new__(_Serial)
+        obj.logger = Mock()
+        obj.results = {"success": None, "data": {}, "port": "/dev/ttyUSB0"}
+        obj.host = "/dev/ttyUSB0"
+        obj.ip = "/dev/ttyUSB0"
+        obj.args = Mock(timeout=1)
+        with patch(
+            "oida.utils.protocol_helpers.probe_connect_failure_cause",
+            return_value="refused",
+        ) as probe:
+            obj.record_connect_failure("unknown")
+        probe.assert_not_called()
+        self.assertEqual(obj.results["error"], "connect unknown")
+
+    def test_unknown_on_tcp_port_is_probed(self):
+        obj = self._conn()
+        with patch(
+            "oida.utils.protocol_helpers.probe_connect_failure_cause",
+            return_value="refused",
+        ) as probe:
+            obj.record_connect_failure("unknown")
+        probe.assert_called_once_with("127.0.0.1", 502, timeout=1.0)
         self.assertEqual(obj.results["error"], "connect refused")
 
 
