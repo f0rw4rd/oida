@@ -22,3 +22,15 @@ def test_epl_over_udp_is_not_dropped(capsys):
     assert "EPL: 64 interactions (8 req, 1 client -> 1 server)" in out
     assert "EPL WRITE: node:4 -> EPL network (3 writes)" in out
     assert "epl: 2 devices" in out
+
+
+@requires_pyshark
+def test_sdo_response_is_not_a_second_write(capsys):
+    # Node 32's response to WriteByIndex (epl.asnd.sdo.cmd.response 1)
+    # repeats the command ID and counted as a write of its own: "4 writes"
+    # and a WRITE alert for node 32. tshark: 3 write requests, all node 4.
+    _skip_unless_exists(SDO_UDP_PCAP)
+    PcapScanner(str(SDO_UDP_PCAP), args={"protocols": "epl"}).run_scan()
+    out = capsys.readouterr().out
+    assert "- 3 writes, 0 control -" in out
+    assert "node:32 -> EPL network" not in out

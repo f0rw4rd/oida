@@ -433,14 +433,19 @@ class EPLPassiveListener(PySharkListenerBase):
         subindex_raw = self.get_field(epl, "asnd_sdo_cmd_data_subindex")
         subindex_val = self._parse_int(subindex_raw, None)
 
+        # The server's response repeats the command ID; count a transfer once,
+        # on the client's request.
+        is_response = bool(self._parse_int(self.get_field(epl, "asnd_sdo_cmd_response"), 0))
         rw = ""
         if cmd_id is not None:
             if cmd_id in SDO_WRITE_COMMANDS:
                 rw = "write"
-                node.sdo_write_count += 1
+                if not is_response:
+                    node.sdo_write_count += 1
             else:
                 rw = "read"
-                node.sdo_read_count += 1
+                if not is_response:
+                    node.sdo_read_count += 1
 
         parts = [cmd_name] if cmd_name else ["SDO"]
         if index_val is not None:
