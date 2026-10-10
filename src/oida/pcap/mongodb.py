@@ -66,6 +66,24 @@ OPCODE_NAMES = {
 
 # Operations that modify data (security-relevant)
 WRITE_OPCODES = {"OP_UPDATE", "OP_INSERT", "OP_DELETE"}
+# OP_MSG (MongoDB 3.6+) carries the command as the first element of the body
+# document; these command names (lowercased) modify data or schema.  Without
+# this map an OP_MSG insert/delete, the only form modern drivers send, was
+# never counted as a write.
+OPMSG_WRITE_COMMANDS = {
+    "insert",
+    "update",
+    "delete",
+    "findandmodify",
+    "bulkwrite",
+    "drop",
+    "dropdatabase",
+    "create",
+    "createindexes",
+    "dropindexes",
+    "renamecollection",
+    "collmod",
+}
 # An OP_REPLY returning more documents than this is a possible exfiltration
 # (bulk dump) and is reported once per (client, server) pair.
 LARGE_RESULT_THRESHOLD = 1000
@@ -162,7 +180,8 @@ class MongoDBPassiveListener(WriteOpsHarvestMixin, PySharkListenerBase):
         # is legacy; in MongoDB 3.6+ OP_MSG carries both commands and responses,
         # and a server->client OP_MSG response has a non-zero response_to.
         response_to = self.get_field(mongo, "response_to", "")
-        responds_to_request = bool(response_to) and str(response_to) != "0"
+        # Parsed as an int so a hex-rendered "0x00000000" is not a reply.
+        responds_to_request = self._parse_int(response_to, 0) != 0
 
         # Determine direction via the shared cascade.  OP_REPLY and an OP_MSG
         # carrying a non-zero response_to are authoritative, port-independent
@@ -308,14 +327,31 @@ class MongoDBPassiveListener(WriteOpsHarvestMixin, PySharkListenerBase):
             stream_id=stream_id,
         )
 
-        # Track write operations
-        if opcode_name in WRITE_OPCODES:
+        # Track write operations.  Legacy opcodes are writes by opcode; an
+        # OP_MSG is a write when the client's command (first body element)
+        # is a write command.  OP_MSG replies are never writes.
+        write_op = opcode_name if opcode_name in WRITE_OPCODES else ""
+        if opcode_name == "OP_MSG" and not is_reply:
+            command, cmd_collection, cmd_db = self._opmsg_command(mongo)
+            if command:
+                details["command"] = command
+            if cmd_collection and not collection_name:
+                details["collection"] = cmd_collection
+            if cmd_db and not database_name:
+                details["database"] = cmd_db
+                self.databases_seen.add(cmd_db)
+            if command.lower() in OPMSG_WRITE_COMMANDS:
+                write_op = f"OP_MSG {command}"
+                if cmd_db and cmd_collection and not full_collection:
+                    full_collection = f"{cmd_db}.{cmd_collection}"
+                    self.collections_seen.add(full_collection)
+        if write_op:
             self._write_ops.append(
                 {
                     "client": client_ip,
                     "server": server_ip,
                     "write_count": 1,
-                    "operation": opcode_name,
+                    "operation": write_op,
                     "collection": full_collection,
                 }
             )
@@ -323,6 +359,35 @@ class MongoDBPassiveListener(WriteOpsHarvestMixin, PySharkListenerBase):
         # Ensure both endpoint devices exist
         self._ensure_server_device(server_ip, server_port, server_mac)
         self._ensure_client_device(client_ip, server_ip, client_mac)
+
+    def _opmsg_command(self, mongo) -> Tuple[str, str, str]:
+        """Return (command, collection, database) from an OP_MSG body.
+
+        tshark lists every BSON element name of the message; the first one is
+        the command name.  ``element_value_string`` only holds the values of
+        string-typed (0x02) elements, so string values are aligned to names
+        through ``element_type``.
+        """
+        names = self.get_field_values(mongo, "element_name", None) or []
+        if not names:
+            return "", "", ""
+        types = self.get_field_values(mongo, "element_type", None) or []
+        strings = self.get_field_values(mongo, "element_value_string", None) or []
+        command = str(names[0])
+        collection = ""
+        database = ""
+        if len(types) == len(names):
+            string_idx = 0
+            for idx, (name, etype) in enumerate(zip(names, types)):
+                if self._parse_int(etype, -1) != 0x02:
+                    continue
+                value = strings[string_idx] if string_idx < len(strings) else ""
+                string_idx += 1
+                if idx == 0:
+                    collection = str(value)
+                elif name == "$db" and not database:
+                    database = str(value)
+        return command, collection, database
 
     def _record_auth_attempt(
         self, client_ip: str, server_ip: str, server_port: int, method: str, value: str
