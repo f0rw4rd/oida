@@ -459,6 +459,50 @@ class TestMergeConfigWithArgs:
         merge_config_with_args(args, {"enable-x": True}, parser=p)
         assert args.enable_x is True
 
+    def test_explicit_flag_equal_to_default_beats_config(self):
+        """`--port 502` typed on the CLI must win over config `port: 5020`
+        even though 502 is also the default (CODE_REVIEW C3)."""
+        from oida.cli import merge_config_with_args
+
+        p, args = self._make_parser_and_args(port=502)
+        argv = ["--port", "502"]
+        merge_config_with_args(args, {"port": 5020, "verbose": 2}, parser=p, argv=argv)
+        assert args.port == 502
+        assert args.verbose == 2
+        # The re-parse must not leave marker defaults behind.
+        assert p.parse_args([]).port == 502
+        assert p.parse_args([]).verbose == 0
+
+    def test_explicit_flags_win_on_full_parser(self):
+        from oida.cli import gen_cli_args, merge_config_with_args
+
+        argv = ["-t", "10", "modbus", "127.0.0.1", "-p", "502"]
+        p = gen_cli_args(["oida", *argv])
+        args = p.parse_args(argv)
+        merge_config_with_args(args, {"port": 5020, "threads": 50, "timeout": 9}, p, argv=argv)
+        assert (args.port, args.threads, args.timeout) == (502, 10, 9)
+        fresh = p.parse_args(["modbus", "127.0.0.1"])
+        assert fresh.port == 502 and fresh.protocol == "modbus"
+
+    def test_main_passes_argv_so_explicit_port_wins(self, tmp_path, monkeypatch):
+        import oida.cli as cli
+
+        cfg = tmp_path / "c.json"
+        cfg.write_text('{"port": 5020}')
+        seen = {}
+
+        class _Stop(Exception):
+            pass
+
+        def _capture(args):
+            seen["port"] = args.port
+            raise _Stop
+
+        monkeypatch.setattr(cli, "setup_logging", _capture)
+        with pytest.raises(_Stop):
+            cli._main(["-c", str(cfg), "modbus", "127.0.0.1", "-p", "502"])
+        assert seen["port"] == 502
+
 
 import contextlib
 import logging as _logging
