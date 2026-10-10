@@ -267,6 +267,13 @@ class hart(NetworkConnection):
                     device_info_dict["is_wireless"] = True
 
             self.results["data"]["device_info"] = device_info_dict
+        else:
+            # Every HART field device must answer command 0; no identity
+            # means no HART device was reached (a UDP "connect" proves
+            # nothing), so the run must not default to success.
+            self.logger.fail("No HART identity response (command 0)")
+            self.results["success"] = False
+            self.results["error"] = "no HART identity response (command 0)"
 
     def print_host_info(self):
         """Display HART device information"""
@@ -591,10 +598,13 @@ class hart(NetworkConnection):
                     )
             else:
                 self.logger.warning("No devices found on polled addresses")
+                self.results["success"] = False
+                self.results["error"] = f"no HART device answered on poll addresses {start}-{end}"
 
         except ValueError as e:
             self.logger.fail(f"Invalid address range: {range_str}")
-            self.results["error"] = str(e)
+            self.results["success"] = False
+            self.results["error"] = f"invalid address range {range_str!r}: {e}"
 
     def _handle_enumerate_commands(self):
         """Handle command enumeration"""
