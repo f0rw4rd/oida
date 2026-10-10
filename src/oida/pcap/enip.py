@@ -513,8 +513,8 @@ class EtherNetIPPassiveListener(PySharkListenerBase):
         try:
             if ipaddress.ip_address(dst_ip).is_multicast:
                 return "response"
-        except ValueError:
-            pass
+        except ValueError as e:
+            self.logger.debug(f"ENIP I/O: destination {dst_ip!r} is not an IP address: {e}")
         pair_key = flow_id or "<->".join(sorted((src_ip, dst_ip)))
         return self.resolve_direction(
             None,
