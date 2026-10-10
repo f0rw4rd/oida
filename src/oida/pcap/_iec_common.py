@@ -169,14 +169,10 @@ CONTROL_TYPE_IDS = {
     111,
     112,
     113,  # Parameter commands
-    120,
-    121,
-    122,
-    123,
-    124,
-    125,
-    126,
-    127,  # File transfer
+    # File transfer (120-127) is not here: it runs in both directions (the
+    # outstation sends file ready, section ready, segments and directories
+    # with COT 13), so counting it as control made every file upload from an
+    # RTU look like control commands. classify_rw still tags it "file".
 }
 
 # Write commands - types that actually modify process state

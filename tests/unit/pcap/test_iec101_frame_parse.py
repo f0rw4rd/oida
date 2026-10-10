@@ -1520,6 +1520,20 @@ class TestDirectionBySenderRole:
         assert list(listener.sessions) == [(m, s)]
         assert listener.sessions[(m, s)].control_count == 1
 
+    def test_file_transfer_is_not_control(self):
+        # CODE_REVIEW W7: an outstation's file upload (F_FR_NA_1, F_SR_NA_1,
+        # F_SG_NA_1, F_DR_TA_1 with COT 13) is not a control command.
+        listener = _make_listener()
+        m, s = CONTROLLING_IP, CONTROLLED_IP
+        for typeid in ("120", "121", "125", "126"):
+            ix = _feed_from(listener, s, m, "0", typeid, "13")
+            assert ix.details["rw"] == "file"
+            assert ix.summary.startswith("MON ")
+        session = listener.sessions[(m, s)]
+        assert session.control_count == 0
+        assert session.monitor_count == 4
+        assert listener.get_control_operations() == []
+
     def test_balanced_mode_outstation_prm1_is_still_controlled(self):
         # Balanced mode: the outstation is a primary station too (PRM=1), so
         # PRM alone would make it the controlling station.
