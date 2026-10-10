@@ -153,9 +153,15 @@ class ModbusPassiveListener(PySharkListenerBase):
         super().__init__(interface, timeout, nxc_logger)
         # Track sessions by (client_ip, server_ip) tuple
         self.sessions: Dict[Tuple[str, str], ModbusSession] = {}
-        # FIFO queues of request address info per connection for correlating
-        # with responses (pop when a response without address info arrives).
-        self._req_addr_q: Dict[Tuple[str, str], Deque[Tuple[int, int]]] = {}
+        # Outstanding request address info, keyed by (client, client port,
+        # server, unit, function code, MBAP transaction id). Every response
+        # pops its own request, so write responses (which echo the address)
+        # and exceptions no longer leave stale entries behind for the next
+        # read response to pick up.
+        self._pending_by_tid: Dict[Tuple[Any, ...], Optional[Tuple[int, int]]] = {}
+        # Without a transaction id (RTU framing) fall back to a FIFO per
+        # connection; every response consumes one request.
+        self._pending_fifo: Dict[Tuple[Any, ...], Deque[Optional[Tuple[int, int]]]] = {}
         # Transport of the packet currently being processed (stamped onto the
         # session so device data reports TCP / UDP / RTU correctly).
         self._current_transport = "Modbus/TCP"
@@ -286,6 +292,44 @@ class ModbusPassiveListener(PySharkListenerBase):
     # ------------------------------------------------------------------
     # Per-PDU processing
     # ------------------------------------------------------------------
+
+    # Upper bound on unanswered requests remembered for pairing.
+    _MAX_PENDING = 4096
+
+    def _correlate_request(
+        self,
+        is_request: bool,
+        address_info: Optional[Tuple[int, int]],
+        client_ip: str,
+        server_ip: str,
+        client_port: int,
+        unit_id: int,
+        function_code: int,
+        trans_id: Optional[int],
+    ) -> Optional[Tuple[int, int]]:
+        """Record a request's address info or return the one a response answers.
+
+        Modbus/TCP pairs a response with its request by MBAP transaction id
+        (on the same connection, unit and function code). A response always
+        consumes its request, whether or not it carries addresses itself.
+        """
+        if trans_id is not None:
+            key = (client_ip, client_port, server_ip, unit_id, function_code, trans_id)
+            if is_request:
+                self._pending_by_tid.pop(key, None)
+                self._pending_by_tid[key] = address_info
+                if len(self._pending_by_tid) > self._MAX_PENDING:
+                    del self._pending_by_tid[next(iter(self._pending_by_tid))]
+                return None
+            return self._pending_by_tid.pop(key, None)
+
+        conn_key = (client_ip, client_port, server_ip, unit_id)
+        if is_request:
+            q = self._pending_fifo.setdefault(conn_key, deque(maxlen=self._MAX_PENDING))
+            q.append(address_info)
+            return None
+        q = self._pending_fifo.get(conn_key)
+        return q.popleft() if q else None
 
     def _process_single_pdu(
         self,
@@ -430,14 +474,19 @@ class ModbusPassiveListener(PySharkListenerBase):
         if modbus_layer is not None:
             address_info = self._extract_address_info(modbus_layer, function_code)
 
-        # Correlate: queue request addresses, dequeue for responses
-        conn_key = (client_ip, server_ip)
-        if is_request and address_info:
-            self._req_addr_q.setdefault(conn_key, deque()).append(address_info)
-        elif not is_request and not address_info:
-            q = self._req_addr_q.get(conn_key)
-            if q:
-                address_info = q.popleft()
+        # Correlate: remember each request, let its own response consume it
+        req_addr = self._correlate_request(
+            is_request,
+            address_info,
+            client_ip,
+            server_ip,
+            src_port if is_request else dst_port,
+            unit_id,
+            function_code,
+            trans_id,
+        )
+        if not is_request and not address_info:
+            address_info = req_addr
 
         # Extract register/coil values when meaningful:
         #   - Responses to read FCs (1-4): carry read-back values
