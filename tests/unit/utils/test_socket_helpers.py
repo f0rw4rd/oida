@@ -40,13 +40,14 @@ class TestBuildTLSContext:
         assert isinstance(ctx, ssl.SSLContext)
 
     def test_with_client_cert_missing_file(self, mock_logger):
-        """Test TLS context with non-existent client cert logs failure."""
-        ctx = build_tls_context(
-            {"tls-cert": "/nonexistent/cert.pem", "tls-key": "/nonexistent/key.pem"},
-            logger=mock_logger,
-        )
+        """A non-existent client cert must abort, not silently skip mTLS."""
+        from oida.utils.exceptions import ConfigurationError
 
-        assert isinstance(ctx, ssl.SSLContext)
+        with pytest.raises(ConfigurationError):
+            build_tls_context(
+                {"tls-cert": "/nonexistent/cert.pem", "tls-key": "/nonexistent/key.pem"},
+                logger=mock_logger,
+            )
         mock_logger.fail.assert_called_once()
 
     def test_empty_cert_key(self, mock_logger):
@@ -67,11 +68,16 @@ class TestBuildTLSContext:
         # CA load is skipped entirely, so no failure is logged for the bad path.
         mock_logger.fail.assert_not_called()
 
-    def test_ca_missing_file_logs_failure(self, mock_logger):
-        """A --tls-ca pointing at a missing file logs a failure and stays insecure."""
-        ctx = build_tls_context({"tls-ca": "/nonexistent/ca.pem"}, logger=mock_logger)
+    def test_ca_missing_file_aborts(self, mock_logger):
+        """A --tls-ca pointing at a missing file must abort, not fail open (C6).
 
-        assert ctx.verify_mode == ssl.CERT_NONE
+        The operator asked to verify against this CA; silently returning a
+        CERT_NONE context would open an unverified session (MITM window).
+        """
+        from oida.utils.exceptions import ConfigurationError
+
+        with pytest.raises(ConfigurationError):
+            build_tls_context({"tls-ca": "/nonexistent/ca.pem"}, logger=mock_logger)
         mock_logger.fail.assert_called_once()
 
     def test_ca_enables_server_verification(self, tmp_path, mock_logger):
