@@ -60,3 +60,45 @@ def test_layer1_results_without_envelope_are_not_touched():
     runner = _Runner(results={"hosts": [], "services": []})
     runner.require_confirm("--x")
     assert runner.results == {"hosts": [], "services": []}
+
+
+def test_layer1_refusal_reaches_the_runner_through_the_shared_logger():
+    # A Layer-1 scanner refuses; it shares the runner's logger, not its
+    # envelope. connection.run() must apply the refusal after proto_flow.
+    from oida.connection import connection
+    from oida.utils.ics_logger import ICSLogger
+
+    logger = ICSLogger(protocol="test", host="10.0.0.1", port=1)
+    scanner = _Runner(results={"hosts": []})
+    scanner.logger = logger
+
+    class _Fake:
+        def __init__(self):
+            self.logger = logger
+            self.results = {"success": None, "error": None, "data": {}}
+            self.args = SimpleNamespace()
+            self.host = "10.0.0.1"
+
+        def proto_flow(self):
+            scanner.require_confirm("--cpu-stop")
+
+        def cleanup(self):
+            pass
+
+        def get_results(self):
+            return self.results
+
+    fake = _Fake()
+    result = connection.run(fake)
+    assert result["success"] is False
+    assert result["data"]["refused"] == "--cpu-stop requires --confirm (dangerous operation)"
+
+
+def test_clear_findings_resets_refusals():
+    from oida.utils.ics_logger import ICSLogger
+
+    logger = ICSLogger(protocol="test", host="10.0.0.1", port=1)
+    logger.record_refusal("x")
+    assert logger.refusals == ["x"]
+    logger.clear_findings()
+    assert logger.refusals == []

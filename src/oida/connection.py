@@ -14,7 +14,7 @@ from typing import Any, Dict, Optional, cast
 
 from oida.utils import crash_report
 from oida.utils.args_dict import ArgsDict
-from oida.utils.confirm_gate import ConfirmGateMixin
+from oida.utils.confirm_gate import ConfirmGateMixin, stamp_refusal
 from oida.utils.result_types import ScanResult
 
 
@@ -130,6 +130,10 @@ class connection(ConfirmGateMixin, ABC):
         """
         try:
             self.proto_flow()
+            # A Layer-1 scanner refused a gated operation: it shares the
+            # logger, not this envelope, so apply its refusal here.
+            for reason in getattr(self.logger, "refusals", None) or []:
+                stamp_refusal(self.results, reason)
             # Only set success if proto_flow didn't explicitly set it
             if self.results.get("success") is None:
                 self.results["success"] = True

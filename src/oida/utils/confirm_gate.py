@@ -83,16 +83,28 @@ class ConfirmGateMixin:
 
         Callers return right after a refusal; without this the result kept its
         optimistic ``success=None`` and ``run()`` reported the refused run as a
-        success with exit code 0. Only the Layer-2 result envelope (it carries
-        ``success``) is stamped; the first refusal's reason is kept.
+        success with exit code 0. A Layer-2 runner's envelope is stamped
+        directly. A Layer-1 scanner has no envelope, so the refusal is noted
+        on the shared logger and ``connection.run()`` applies it.
         """
-        results = getattr(self, "results", None)
-        if not isinstance(results, dict) or "success" not in results:
-            return
-        results["success"] = False
-        results.setdefault("error", None)
-        if not results["error"]:
-            results["error"] = f"refused: {reason}"
-        data = results.setdefault("data", {})
-        if isinstance(data, dict):
-            data.setdefault("refused", reason)
+        record = getattr(self.logger, "record_refusal", None)
+        if callable(record):
+            record(reason)
+        stamp_refusal(getattr(self, "results", None), reason)
+
+
+def stamp_refusal(results: Any, reason: str) -> None:
+    """Stamp a refusal on a Layer-2 result envelope (no-op for anything else).
+
+    ``success`` becomes False, ``error`` becomes "refused: <reason>" unless an
+    earlier error is already set, and ``data["refused"]`` keeps the first
+    refusal's reason.
+    """
+    if not isinstance(results, dict) or "success" not in results:
+        return
+    results["success"] = False
+    if not results.get("error"):
+        results["error"] = f"refused: {reason}"
+    data = results.setdefault("data", {})
+    if isinstance(data, dict):
+        data.setdefault("refused", reason)

@@ -720,9 +720,29 @@ class ICSLogger:
         """Convert all findings to list of dicts for JSON/CSV export."""
         return list(self._findings)
 
+    def record_refusal(self, reason: str) -> None:
+        """Note an operation refused for lack of --confirm.
+
+        Layer-1 scanners share this logger with their runner but not its
+        result envelope; ``connection.run()`` reads these back and fails the
+        run, so a refusal deep in a scanner is not reported as a success.
+        Per-thread, like findings.
+        """
+        refusals = getattr(self._findings_local, "refusals", None)
+        if refusals is None:
+            refusals = []
+            self._findings_local.refusals = refusals
+        refusals.append(reason)
+
+    @property
+    def refusals(self) -> List[str]:
+        """Refusals recorded on this thread since the last clear_findings()."""
+        return list(getattr(self._findings_local, "refusals", None) or [])
+
     def clear_findings(self) -> None:
         """Reset the findings list for a new scan on this logger instance."""
         self._findings_local.items = []
+        self._findings_local.refusals = []
 
 
 # =============================================================================
