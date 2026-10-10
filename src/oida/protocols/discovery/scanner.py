@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from datetime import datetime
 from typing import Any, Dict, Optional
 
@@ -1054,7 +1055,11 @@ class DiscoveryScanner(SerialScanner):
                                 self.logger.success(f"ARP: {len(devices)} hosts found")
                         except Exception as e:
                             logger.debug(f"{task_name}: {e}")
-                except TimeoutError:
+                except (TimeoutError, FutureTimeoutError):
+                    # as_completed(timeout=...) raises concurrent.futures.
+                    # TimeoutError, which is NOT a builtin TimeoutError on
+                    # py3.10 (they were unified in 3.11); catching only the
+                    # builtin let it escape uncaught on a supported version.
                     logger.debug(f"Tasks timed out after {task_timeout}s")
             return task_results
 
