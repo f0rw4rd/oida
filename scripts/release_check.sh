@@ -286,14 +286,20 @@ rm -rf "$DIST_DIR"
 step 11 "Integration tests (Docker mocks)"
 INTEG_STATUS=skip
 INTEG_FLAKES=0
-if [[ "${STALE_RC:-0}" == "1" ]]; then
+if ! $FULL; then
+    # Quick mode never runs integration, so it records a skip even when step 5
+    # found outdated mocks (step 5 already failed for that): a FAIL here would
+    # make .release-evidence.json claim integration ran.
+    echo -e "${YELLOW}Skipped (use --full to include)${RESET}"
+    record "Integration tests" "skip"
+elif [[ "${STALE_RC:-0}" == "1" ]]; then
     # Refuse rather than mislead: the mocks in the registry are behind the committed
     # source (step 5), so a pass here would certify images this release doesn't ship.
     echo -e "${RED}Skipped - mock images are outdated (step 5).${RESET}"
     echo -e "${RED}Testing against them would certify stale mocks; run: python services.py push${RESET}"
     record "Integration tests" "fail"
     INTEG_STATUS=fail
-elif $FULL; then
+else
     # Mock availability via the shared lane helper: container-name detection
     # (not compose-project) plus auto-start of the core group, so --full is
     # self-contained - no remembered prerequisite step. need_unprivileged
@@ -367,9 +373,6 @@ elif $FULL; then
             fi
         fi
     fi
-else
-    echo -e "${YELLOW}Skipped (use --full to include)${RESET}"
-    record "Integration tests" "skip"
 fi
 
 # ── Summary ──────────────────────────────────────────────────────────────

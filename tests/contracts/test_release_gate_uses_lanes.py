@@ -109,3 +109,19 @@ def test_release_gate_mock_detection_is_container_name_based():
         "stack started from another worktree; need_mocks (container-name "
         "detection) is the shared, correct check"
     )
+
+
+def test_stale_mock_refusal_only_applies_to_full_runs():
+    """Step 11's outdated-mock refusal must sit behind the --full check.
+
+    It used to run in quick mode too, recording an Integration FAIL and
+    writing .release-evidence.json with "integration": "fail" for a run
+    that never touched the integration suite.
+    """
+    src = _release_src()
+    step11 = src[src.index('step 11 "') :]
+    full_gate = step11.index("if ! $FULL; then")
+    refusal = step11.index('"${STALE_RC:-0}" == "1"')
+    assert full_gate < refusal, (
+        "the STALE_RC refusal in step 11 must be reached only on --full runs"
+    )
