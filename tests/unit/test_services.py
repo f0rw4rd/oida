@@ -1822,6 +1822,24 @@ class TestUpProto:
         assert "modbus" in captured.out
         assert "hart" in captured.out
 
+    def test_up_proto_returns_1_when_a_service_is_unhealthy(self, mock_run, capsys):
+        """M1: one unhealthy service must fail `up <group>`, naming it."""
+        config = {
+            "services": {
+                "a-mock": {"labels": {"oida.group": "g"}, "profiles": []},
+                "b-mock": {"labels": {"oida.group": "g"}, "profiles": []},
+            }
+        }
+        with patch.object(dev, "_get_compose_config", return_value=config):
+            with patch.object(
+                dev, "_wait_service_healthy", side_effect=lambda svc, *a, **k: svc == "a-mock"
+            ):
+                result = dev._up_proto_impl("g", no_pull=True)
+        assert result == 1
+        out = capsys.readouterr().out
+        assert "a-mock" in out
+        assert "b-mock" in out and "not healthy" in out
+
     def test_up_proto_activates_profiles(self, mock_run, capsys):
         """Services with profiles should have --profile args."""
         config = {

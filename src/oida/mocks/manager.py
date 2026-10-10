@@ -2120,23 +2120,21 @@ def _up_proto_impl(
 
     # Wait for healthchecks
     print(f"{YELLOW}[*]{RST} Waiting for healthchecks...")
-    all_ok = True
-    for svc in services:
-        if not _wait_service_healthy(svc, compose_args, timeout=60):
-            all_ok = False
+    failed = {svc for svc in services if not _wait_service_healthy(svc, compose_args, timeout=60)}
 
-    # Show results
+    # Show results. A service that never got healthy fails the command:
+    # callers (release_check, CI scripts) gate on the exit code.
     for svc in services:
         svc_def = config.get("services", {}).get(svc, {})
         labels = svc_def.get("labels", {})
         ports = labels.get("oida.ports", "L2")
         desc = labels.get("oida.description", "")
-        if all_ok:
-            print(f"  {GREEN}[OK]{RST} {svc} ({ports}) - {desc}")
+        if svc in failed:
+            print(f"  {RED}[!!]{RST} {svc} ({ports}) - {desc} (not healthy)")
         else:
-            print(f"  {YELLOW}[??]{RST} {svc} ({ports}) - {desc}")
+            print(f"  {GREEN}[OK]{RST} {svc} ({ports}) - {desc}")
 
-    return 0
+    return 1 if failed else 0
 
 
 def _wait_service_healthy(service: str, compose_args: list[str], *, timeout: int = 60) -> bool:
