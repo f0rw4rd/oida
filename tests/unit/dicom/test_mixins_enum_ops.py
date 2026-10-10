@@ -20,7 +20,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tests.service_gate import require_import
 
@@ -1094,6 +1094,9 @@ class _BruteAEInstance:
             assoc.send_c_echo.return_value = _status(0x0000 if verdict == "ok" else 0xA700)
         else:
             assoc.is_established = False
+            # "reject": the peer answered A-ASSOCIATE-RJ; "silent": the
+            # transport never reached a DICOM peer.
+            assoc.is_rejected = verdict == "reject"
         assoc.release.return_value = None
         return assoc
 
@@ -1162,6 +1165,42 @@ class TestAETBruteForce(unittest.TestCase):
 
         self.assertGreater(len(scanner.results["data"]["aet_brute"]["valid"]), 5)
         self.assertIn("No authentication", _finding_titles(scanner))
+
+    def _run_all(self, verdict):
+        import oida.protocols.dicom as pkg
+        from oida.protocols.dicom.cli_runner import DEFAULT_AET_WORDLIST
+
+        fake_ae = BruteAE({a: verdict for a in DEFAULT_AET_WORDLIST})
+        scanner = _make_dicom_instance(
+            _args(confirm=True, aet_brute=True, ae_wordlist=None, common_ae=True)
+        )
+        scanner.logger = Mock()
+        scanner.called_aet = "ANY"
+        orig = pkg.AE
+        pkg.AE = fake_ae
+        try:
+            with patch(
+                "oida.utils.protocol_helpers.probe_connect_failure_cause",
+                return_value="refused",
+            ):
+                scanner._aet_brute_force()
+        finally:
+            pkg.AE = orig
+        return scanner
+
+    def test_unreachable_server_is_a_connect_failure_not_rejections(self):
+        """Closed port: every associate() fails in transport. That is not
+        "0 valid, N rejected" on a successful run."""
+        for verdict in ("raise", "silent"):
+            scanner = self._run_all(verdict)
+            self.assertIs(scanner.results["success"], False, verdict)
+            self.assertIn("refused", scanner.results["error"])
+            self.assertEqual(scanner.results["data"]["aet_brute"]["rejected_count"], 0)
+
+    def test_peer_rejecting_every_aet_is_still_a_completed_scan(self):
+        scanner = self._run_all("reject")
+        self.assertNotEqual(scanner.results.get("success"), False)
+        self.assertGreater(scanner.results["data"]["aet_brute"]["rejected_count"], 0)
 
     def test_custom_wordlist_file_loaded(self):
         import oida.protocols.dicom as pkg
