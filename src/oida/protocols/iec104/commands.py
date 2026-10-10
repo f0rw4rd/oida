@@ -57,6 +57,7 @@ class CommandMixin:
         # Safety: require --confirm for write operations
         if not self.confirm_dangerous:
             self.logger.fail("Write operations require --confirm flag")
+            self.logger.record_refusal("Write operations require --confirm flag")
             result["error"] = "Missing --confirm"
             return result
 
@@ -288,6 +289,7 @@ class CommandMixin:
 
         if not self.confirm_dangerous:
             self.logger.fail("--reset-process requires --confirm flag")
+            self.logger.record_refusal("--reset-process requires --confirm flag")
             result["error"] = "Missing --confirm"
             return result
 
@@ -363,6 +365,7 @@ class CommandMixin:
 
         if not self.confirm_dangerous:
             self.logger.fail("Parameter commands require --confirm flag")
+            self.logger.record_refusal("Parameter commands require --confirm flag")
             result["error"] = "Missing --confirm"
             return result
 
@@ -511,6 +514,9 @@ class CommandMixin:
 
         if not self.confirm_dangerous:
             self.logger.fail("--test-commands requires --confirm flag (transmits live commands)")
+            self.logger.record_refusal(
+                "--test-commands requires --confirm flag (transmits live commands)"
+            )
             result["error"] = "Missing --confirm"
             return result
 
@@ -598,6 +604,7 @@ class CommandMixin:
         # Check confirmation
         if not self.confirm_dangerous:
             self.logger.fail("--fuzz requires --confirm flag (sends commands to device)")
+            self.logger.record_refusal("--fuzz requires --confirm flag (sends commands to device)")
             return results
 
         self.logger.fail(

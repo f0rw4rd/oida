@@ -195,6 +195,9 @@ class MMSScanner(NetworkScanner):
                 self.logger.fail(
                     "--test-write requires --confirm flag (DANGEROUS: issues live writes)"
                 )
+                self.logger.record_refusal(
+                    "--test-write requires --confirm flag (DANGEROUS: issues live writes)"
+                )
                 self.test_write = False
 
         # Internal state
@@ -725,6 +728,9 @@ class MMSScanner(NetworkScanner):
 
         if not self.confirm:
             self.logger.fail("--test-write requires --confirm flag (DANGEROUS: issues live writes)")
+            self.logger.record_refusal(
+                "--test-write requires --confirm flag (DANGEROUS: issues live writes)"
+            )
             return write_results
 
         # Objects only carry a value if a prior read pass ran (--read-values /

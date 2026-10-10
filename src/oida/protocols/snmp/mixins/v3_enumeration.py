@@ -376,6 +376,10 @@ class V3EnumerationMixin(_ScannerBase):
                 f"SNMP v3 enum: phase 2 would brute-force {len(passwords)} passwords "
                 f"x {len(auth_protos)} protocols -- add --confirm to proceed"
             )
+            self.logger.record_refusal(
+                f"SNMP v3 enum: phase 2 would brute-force {len(passwords)} passwords "
+                f"x {len(auth_protos)} protocols -- add --confirm to proceed"
+            )
             return {"valid_users": valid_users, "credentials": credentials}
 
         phase2_label = "testing" if is_single_auth else "brute-forcing"
@@ -486,6 +490,10 @@ class V3EnumerationMixin(_ScannerBase):
             )
             if not is_single_priv and not self.confirm_brute:
                 self.logger.fail(
+                    f"SNMP v3 enum: phase 3 would brute-force priv for {len(priv_needed)} user(s) "
+                    f"-- add --confirm to proceed"
+                )
+                self.logger.record_refusal(
                     f"SNMP v3 enum: phase 3 would brute-force priv for {len(priv_needed)} user(s) "
                     f"-- add --confirm to proceed"
                 )

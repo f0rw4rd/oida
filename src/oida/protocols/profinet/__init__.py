@@ -459,6 +459,9 @@ class profinet(RPCMixin, EnumerationMixin, FuzzMixin, CyclicMixin, NetworkConnec
             self.logger.fail(
                 "DCP write operations require --confirm (set-name, set-ip, reset-factory)"
             )
+            self.logger.record_refusal(
+                "DCP write operations require --confirm (set-name, set-ip, reset-factory)"
+            )
             return
 
         try:

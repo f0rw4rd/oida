@@ -837,10 +837,12 @@ class EtherNetIPScanner(
 
         if self.test_write and not self.read_only:
             if not getattr(self, "confirm", False):
-                self.logger.error(
+                msg = (
                     "--write issues live Set_Attribute_Single writes to PLC "
                     "attributes (may cause DoS) - requires --confirm"
                 )
+                self.logger.error(msg)
+                self.logger.record_refusal(msg)
             else:
                 results["write_test_results"] = self._test_write_access(results["attributes"])
 
@@ -848,9 +850,9 @@ class EtherNetIPScanner(
             # --fuzz writes random/edge-case values to writable attributes
             # discovered by --write - destructive on a live device.
             if not getattr(self, "confirm", False):
-                self.logger.error(
-                    "--fuzz writes mutating values to PLC attributes - requires --confirm"
-                )
+                msg = "--fuzz writes mutating values to PLC attributes - requires --confirm"
+                self.logger.error(msg)
+                self.logger.record_refusal(msg)
             elif results.get("write_test_results"):
                 results["fuzz_results"] = self._fuzz_attributes(
                     connection, results["attributes"], results["write_test_results"]
@@ -873,6 +875,7 @@ class EtherNetIPScanner(
         if self.cpu_stop:
             if not self.confirm:
                 self.logger.error("CPU STOP requires --confirm flag")
+                self.logger.record_refusal("CPU STOP requires --confirm flag")
                 self.logger.warning("This will HALT PLC execution - use with extreme caution!")
                 results["attacks"]["cpu_stop"] = {"error": "Missing --confirm"}
             else:
@@ -884,6 +887,7 @@ class EtherNetIPScanner(
         if self.crash_ethernet:
             if not self.confirm:
                 self.logger.error("CRASH ETHERNET requires --confirm flag")
+                self.logger.record_refusal("CRASH ETHERNET requires --confirm flag")
                 self.logger.warning("This will DISCONNECT the device - use with extreme caution!")
                 results["attacks"]["crash_ethernet"] = {"error": "Missing --confirm"}
             else:
@@ -895,6 +899,7 @@ class EtherNetIPScanner(
         if self.crash_cpu:
             if not self.confirm:
                 self.logger.error("CRASH CPU requires --confirm flag")
+                self.logger.record_refusal("CRASH CPU requires --confirm flag")
                 self.logger.warning(
                     "This may crash the PLC CPU (power cycle to recover) - use with extreme caution!"
                 )
@@ -912,6 +917,7 @@ class EtherNetIPScanner(
             # consistently on --confirm.
             if not self.confirm:
                 self.logger.error("RESET ETHERNET requires --confirm flag")
+                self.logger.record_refusal("RESET ETHERNET requires --confirm flag")
                 self.logger.warning(
                     "This will reset the device communications stack - use with extreme caution!"
                 )

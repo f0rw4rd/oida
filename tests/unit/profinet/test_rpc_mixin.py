@@ -36,6 +36,9 @@ class MockLogger:
     def fail(self, msg):
         self.messages.append(("fail", msg))
 
+    def record_refusal(self, reason):
+        self.messages.append(("refusal", reason))
+
     def warning(self, msg):
         self.messages.append(("warning", msg))
 

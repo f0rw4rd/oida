@@ -157,6 +157,9 @@ class MemoryMixin:
         if not self.args.get("confirm"):
             result["error"] = "Missing --confirm flag"
             self.logger.fail("--memory-write requires --confirm flag (DANGEROUS operation)")
+            self.logger.record_refusal(
+                "--memory-write requires --confirm flag (DANGEROUS operation)"
+            )
             return result
 
         try:
@@ -270,6 +273,7 @@ class MemoryMixin:
         if not self.args.get("confirm"):
             result["error"] = "Missing --confirm flag"
             self.logger.fail("--restart requires --confirm flag (device will reboot)")
+            self.logger.record_refusal("--restart requires --confirm flag (device will reboot)")
             return result
 
         try:
@@ -321,6 +325,7 @@ class MemoryMixin:
         if not self.args.get("confirm"):
             result["error"] = "Missing --confirm flag"
             self.logger.fail("--master-reset requires --confirm flag (DANGEROUS)")
+            self.logger.record_refusal("--master-reset requires --confirm flag (DANGEROUS)")
             return result
 
         # Resolve mode name or raw erase code.

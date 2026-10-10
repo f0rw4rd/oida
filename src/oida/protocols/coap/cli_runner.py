@@ -444,30 +444,21 @@ class coap(NetworkConnection):
                 )
 
         # Write operations (require --confirm)
-        confirm = self._confirm_flag()
-
         put_args = getattr(self.args, "put", None)
-        if put_args:
-            if not confirm:
-                self.logger.fail("--put requires --confirm flag")
-            else:
-                path, value = put_args
-                self._do_write("PUT", path, value)
+        if put_args and self.require_confirm("--put", detail="--put requires --confirm flag"):
+            path, value = put_args
+            self._do_write("PUT", path, value)
 
         post_args = getattr(self.args, "post", None)
-        if post_args:
-            if not confirm:
-                self.logger.fail("--post requires --confirm flag")
-            else:
-                path, value = post_args
-                self._do_write("POST", path, value)
+        if post_args and self.require_confirm("--post", detail="--post requires --confirm flag"):
+            path, value = post_args
+            self._do_write("POST", path, value)
 
         delete_path = getattr(self.args, "delete", None)
-        if delete_path:
-            if not confirm:
-                self.logger.fail("--delete requires --confirm flag")
-            else:
-                self._do_write("DELETE", delete_path, "")
+        if delete_path and self.require_confirm(
+            "--delete", detail="--delete requires --confirm flag"
+        ):
+            self._do_write("DELETE", delete_path, "")
 
         # FETCH (RFC 8132) -- read-only, does not require --confirm
         fetch_args = getattr(self.args, "fetch", None)
@@ -478,21 +469,17 @@ class coap(NetworkConnection):
 
         # PATCH (RFC 8132) -- requires --confirm
         patch_args = getattr(self.args, "patch", None)
-        if patch_args:
-            if not confirm:
-                self.logger.fail("--patch requires --confirm flag")
-            else:
-                path, value = patch_args
-                self._do_write("PATCH", path, value)
+        if patch_args and self.require_confirm("--patch", detail="--patch requires --confirm flag"):
+            path, value = patch_args
+            self._do_write("PATCH", path, value)
 
         # iPATCH (RFC 8132) -- requires --confirm
         ipatch_args = getattr(self.args, "ipatch", None)
-        if ipatch_args:
-            if not confirm:
-                self.logger.fail("--ipatch requires --confirm flag")
-            else:
-                path, value = ipatch_args
-                self._do_write("IPATCH", path, value)
+        if ipatch_args and self.require_confirm(
+            "--ipatch", detail="--ipatch requires --confirm flag"
+        ):
+            path, value = ipatch_args
+            self._do_write("IPATCH", path, value)
 
     def _try_dtls_cert(self, cert_path, key_path, ca_path):
         """Attempt DTLS connection with certificate authentication."""

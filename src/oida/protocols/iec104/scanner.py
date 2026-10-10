@@ -830,6 +830,7 @@ class IEC104Scanner(ListenMixin, CommandMixin, IEC101Mixin, NetworkScanner):
             if not self.args.get("confirm", False):
                 reason = "--clock-read issues a clock-sync write (C_CS_NA_1) - requires --confirm"
                 self.logger.fail(reason)
+                self.logger.record_refusal(reason)
                 # Record it. This is one phase of a larger scan, so the scan's
                 # overall success still reflects the other phases - but a refusal
                 # that leaves no trace in results is indistinguishable downstream

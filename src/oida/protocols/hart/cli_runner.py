@@ -659,9 +659,7 @@ class hart(NetworkConnection):
         if not self.scanner:
             return
 
-        confirm = self._confirm_flag()
-        if not confirm:
-            self.logger.fail("--fuzz requires --confirm flag")
+        if not self.require_confirm("--fuzz", detail="--fuzz requires --confirm flag"):
             return
 
         iterations = getattr(self.args, "fuzz_iterations", 20)
@@ -759,9 +757,9 @@ class hart(NetworkConnection):
         if not self.scanner:
             return
 
-        confirm = self._confirm_flag()
-        if not confirm:
-            self.logger.fail("--bruteforce-lock requires --confirm flag")
+        if not self.require_confirm(
+            "--bruteforce-lock", detail="--bruteforce-lock requires --confirm flag"
+        ):
             return
 
         wordlist = getattr(self.args, "bruteforce_lock", None)
@@ -790,13 +788,9 @@ class hart(NetworkConnection):
         if not self.scanner:
             return
 
-        confirm = self._confirm_flag()
-
         unlock_code = getattr(self.args, "unlock", None)
         if unlock_code is not None:
-            if not confirm:
-                self.logger.fail("--unlock requires --confirm flag")
-            else:
+            if self.require_confirm("--unlock", detail="--unlock requires --confirm flag"):
                 self.logger.display("Attempting to unlock device...")
                 if self.scanner.try_unlock(unlock_code):
                     self.logger.success("Device unlocked successfully")
@@ -805,9 +799,7 @@ class hart(NetworkConnection):
 
         lock_code = getattr(self.args, "lock", None)
         if lock_code is not None:
-            if not confirm:
-                self.logger.fail("--lock requires --confirm flag")
-            else:
+            if self.require_confirm("--lock", detail="--lock requires --confirm flag"):
                 self.logger.display("Locking device...")
                 if self.scanner.try_lock(lock_code):
                     self.logger.success("Device locked successfully")
@@ -819,13 +811,11 @@ class hart(NetworkConnection):
         if not self.scanner:
             return
 
-        confirm = self._confirm_flag()
-
         new_addr = getattr(self.args, "write_poll_addr", None)
         if new_addr is not None:
-            if not confirm:
-                self.logger.fail("--write-poll-addr requires --confirm flag")
-            else:
+            if self.require_confirm(
+                "--write-poll-addr", detail="--write-poll-addr requires --confirm flag"
+            ):
                 self.logger.display(f"Writing new poll address: {new_addr}")
                 if self.scanner.write_poll_address(new_addr):
                     self.logger.success(f"Poll address changed to {new_addr}")
@@ -834,9 +824,7 @@ class hart(NetworkConnection):
 
         new_tag = getattr(self.args, "write_tag", None)
         if new_tag is not None:
-            if not confirm:
-                self.logger.fail("--write-tag requires --confirm flag")
-            else:
+            if self.require_confirm("--write-tag", detail="--write-tag requires --confirm flag"):
                 # argparse sets write_descriptor to None when --write-descriptor
                 # is absent, so the getattr default never applies; write_tag()
                 # declares `descriptor: str = ""` and packs it as ASCII.
@@ -849,9 +837,9 @@ class hart(NetworkConnection):
 
         new_message = getattr(self.args, "write_message", None)
         if new_message is not None:
-            if not confirm:
-                self.logger.fail("--write-message requires --confirm flag")
-            else:
+            if self.require_confirm(
+                "--write-message", detail="--write-message requires --confirm flag"
+            ):
                 self.logger.display(f"Writing message: {new_message}")
                 if self.scanner.write_message(new_message):
                     self.logger.success("Message written successfully")
@@ -859,9 +847,9 @@ class hart(NetworkConnection):
                     self.logger.fail("Failed to write message")
 
         if getattr(self.args, "reset_config_flag", False):
-            if not confirm:
-                self.logger.fail("--reset-config-flag requires --confirm flag")
-            else:
+            if self.require_confirm(
+                "--reset-config-flag", detail="--reset-config-flag requires --confirm flag"
+            ):
                 self.logger.display("Resetting configuration changed flag...")
                 if self.scanner.reset_config_flag():
                     self.logger.success("Configuration flag reset successfully")
@@ -869,9 +857,7 @@ class hart(NetworkConnection):
                     self.logger.fail("Failed to reset configuration flag")
 
         if getattr(self.args, "self_test", False):
-            if not confirm:
-                self.logger.fail("--self-test requires --confirm flag")
-            else:
+            if self.require_confirm("--self-test", detail="--self-test requires --confirm flag"):
                 self.logger.display("Performing device self-test...")
                 if self.scanner.perform_self_test():
                     self.logger.success("Self-test completed successfully")
@@ -879,9 +865,9 @@ class hart(NetworkConnection):
                     self.logger.fail("Self-test failed")
 
         if getattr(self.args, "master_reset", False):
-            if not confirm:
-                self.logger.fail("--master-reset requires --confirm flag")
-            else:
+            if self.require_confirm(
+                "--master-reset", detail="--master-reset requires --confirm flag"
+            ):
                 self.logger.warning("Performing master reset...")
                 if self.scanner.perform_master_reset():
                     self.logger.success("Device reset successfully")

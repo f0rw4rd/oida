@@ -95,6 +95,9 @@ class PropertiesMixin:
             # Safety check
             if not self.args.get("confirm"):
                 self.logger.fail("--property-write requires --confirm flag (DANGEROUS operation)")
+                self.logger.record_refusal(
+                    "--property-write requires --confirm flag (DANGEROUS operation)"
+                )
                 result["error"] = "Missing --confirm flag"
                 return result
 
@@ -150,6 +153,9 @@ class PropertiesMixin:
 
             if not self.args.get("confirm"):
                 self.logger.fail("--fuzz-property requires --confirm flag (DANGEROUS operation)")
+                self.logger.record_refusal(
+                    "--fuzz-property requires --confirm flag (DANGEROUS operation)"
+                )
                 result["error"] = "Missing --confirm flag"
                 return result
 

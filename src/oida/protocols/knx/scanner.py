@@ -380,6 +380,9 @@ class KNXScanner(
                     results["group_write"] = await self._write_group_value(knx, ga, value)
                 else:
                     self.logger.fail("--group-write requires --confirm flag (DANGEROUS operation)")
+                    self.logger.record_refusal(
+                        "--group-write requires --confirm flag (DANGEROUS operation)"
+                    )
                     results["group_write"] = {"error": "Missing --confirm flag"}
 
             # Device restart
@@ -558,6 +561,9 @@ class KNXScanner(
                     )
                 else:
                     self.logger.fail("--key-write requires --confirm flag (DANGEROUS operation)")
+                    self.logger.record_refusal(
+                        "--key-write requires --confirm flag (DANGEROUS operation)"
+                    )
                     results["key_write"] = {"error": "Missing --confirm flag"}
 
             if self.test_routing:
