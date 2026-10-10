@@ -200,25 +200,27 @@ def _ensure_runtime_dirs() -> None:
 
     Docker auto-creates missing host dirs for bind mounts, but under a pip
     install the auto-created dir would land wherever compose resolves the
-    relative path (often root-owned or inside site-packages). We also ship a
-    channels/ dir that is empty by design (Mirth writes it), which wheels
-    cannot carry - so create both explicitly, before any compose run.
+    relative path (often root-owned or inside site-packages), so create the
+    user state dir explicitly, before any compose run.
 
-    On a read-only site-packages (system pip installs) the channels dir
-    cannot be created; that mount is ``:ro`` and Mirth writes inside the
-    container, so skipping it is safe - only the user state dir is required.
+    The mirth channels/ mount source is empty by design; the wheel carries
+    it via its ``.gitkeep`` (an explicit package-data glob, since ``**/*``
+    skips dotfiles). The mkdir below only repairs an install that lost it.
     """
     if _REPO_ROOT is None:
+        channels = PACKAGE_ASSETS_DIR / "services" / "hl7" / "mock" / "mirth" / "channels"
         try:
-            (PACKAGE_ASSETS_DIR / "services" / "hl7" / "mock" / "mirth" / "channels").mkdir(
-                parents=True, exist_ok=True
-            )
+            channels.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
+            # Short-syntax bind mounts do NOT fall back to the image's copy:
+            # the docker daemon creates a missing source dir itself (as
+            # root) or, where it cannot, refuses to start the container.
             print(
                 f"{YELLOW}[~~]{RST} {exc}\n"
-                f"    Cannot create the mirth channels/ dir next to the installed\n"
-                f"    package (read-only site-packages?). The HL7 mock mounts it\n"
-                f"    read-only, so it will use whatever is shipped in the image."
+                f"    The installed package is missing {channels}\n"
+                f"    and it cannot be created. At `up`, docker will try to create it\n"
+                f"    as root; if that fails too, hl7-mirth will not start. Reinstall\n"
+                f"    oida to restore the shipped directory."
             )
     _state_logs_dir().mkdir(parents=True, exist_ok=True)
 

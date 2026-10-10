@@ -151,9 +151,10 @@ class TestVolumeSourcesResolve:
     def test_only_empty_dir_mount_is_channels(self):
         """The mirth channels dir is the one empty-by-design mount.
 
-        Wheels cannot carry empty directories, so _ensure_runtime_dirs()
-        recreates it at run time. If another ./assets/ mount ever becomes an
-        empty tree, it needs the same treatment (or real content).
+        Wheels cannot carry empty directories, so it ships a .gitkeep under
+        an explicit package-data glob (``**/*`` skips dotfiles). If another
+        ./assets/ mount ever becomes an empty tree, it needs the same
+        treatment (or real content).
         """
         channels = PKG_ASSETS / "services" / "hl7" / "mock" / "mirth" / "channels"
         assert channels.is_dir()
@@ -178,6 +179,11 @@ class TestWheelContainsTheAssets:
         The glob tests below are static analysis; this is the ground truth -
         if setuptools drops an asset despite matching globs, only the real
         wheel catches it.
+
+        Built the way release does (``uv build``: sdist, then the wheel from
+        the unpacked sdist), not ``--wheel`` from the tree: setuptools never
+        cleans ``build/lib``, so an in-tree build reuses whatever an earlier
+        build left there and can ship a file the current globs drop.
         """
         import subprocess
         import tempfile
@@ -189,7 +195,7 @@ class TestWheelContainsTheAssets:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"
             res = subprocess.run(
-                [uv, "build", "--wheel", "-o", str(out)],
+                [uv, "build", "-o", str(out)],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
@@ -205,8 +211,9 @@ class TestWheelContainsTheAssets:
         """Every ./assets/... source in the shipped compose copies is in the wheel.
 
         Directory mounts count as resolved when the wheel carries at least one
-        file under them. The mirth channels dir is the sanctioned exception:
-        empty by design, recreated at run time by _ensure_runtime_dirs().
+        file under them - the empty-by-design mirth channels dir included,
+        via its .gitkeep: docker does not fall back to the image for a missing
+        bind source, it creates it as root or fails the container.
         """
         missing = []
         for name in ("compose.yml", "compose.cve.yml"):
@@ -216,8 +223,6 @@ class TestWheelContainsTheAssets:
                 prefix = "oida/mocks/" + src.removeprefix("./").rstrip("/")
                 if any(n == prefix or n.startswith(prefix + "/") for n in wheel_names):
                     continue
-                if src == "./assets/services/hl7/mock/mirth/channels":
-                    continue
                 missing.append(f"{name}: {src}")
         assert not missing, f"wheel is missing mount sources: {missing}"
 
@@ -226,8 +231,17 @@ class TestWheelContainsTheAssets:
             assert name in wheel_names, f"{name} not in wheel"
 
     def test_package_data_covers_every_asset(self, package_data_globs):
-        """Every file under assets/ matches a package-data glob (else no wheel)."""
+        """Every file under assets/ matches a package-data glob (else no wheel).
+
+        fnmatch lets ``*`` match a leading dot; setuptools' glob does not, so
+        a dotfile only counts as covered by a pattern that spells the dot.
+        """
         import fnmatch
+
+        def covered(rel: Path, pat: str) -> bool:
+            if rel.name.startswith(".") and not Path(pat).name.startswith("."):
+                return False
+            return fnmatch.fnmatch(str(rel), pat)
 
         patterns = [p for p in package_data_globs if p.startswith("mocks/")]
         assert patterns, "mocks/* package-data globs missing from pyproject.toml"
@@ -235,9 +249,7 @@ class TestWheelContainsTheAssets:
             str(f.relative_to(ROOT / "src" / "oida"))
             for f in sorted(PKG_ASSETS.rglob("*"))
             if f.is_file()
-            and not any(
-                fnmatch.fnmatch(f.relative_to(ROOT / "src" / "oida"), pat) for pat in patterns
-            )
+            and not any(covered(f.relative_to(ROOT / "src" / "oida"), pat) for pat in patterns)
         ]
         assert not unmatched, f"asset files not covered by package-data globs: {unmatched}"
 

@@ -189,6 +189,9 @@ oida = [
     "protocols/opcua/data/*.txt",
     "mocks/compose/*.yml",
     "mocks/assets/**/*",
+    # `*` skips dotfiles; this keeps the empty-by-design mirth channels/
+    # bind-mount source in the wheel.
+    "mocks/assets/**/.gitkeep",
 ]
 
 [tool.setuptools.dynamic]
