@@ -30,6 +30,7 @@ from oida.protocols.iec104.constants import (
     VSQ_SINGLE_OBJECT,
     IEC101_CA_OCTETS,
     IEC101_IOA_OCTETS,
+    INFO_ELEMENT_SIZES,
 )
 
 
@@ -222,6 +223,12 @@ class IEC101Mixin:
                 result["control"] = user_data[0]
                 result["address"] = user_data[1]
                 result["asdu"] = user_data[2:]
+
+        if result["valid"]:
+            # A checksummed FT1.2 frame is proof of an IEC 101 peer; the
+            # runner keys its success verdict on this flag (the IEC 104 path
+            # sets it from the c104 callbacks, which never fire on serial).
+            self._apdu_received = True
 
         return result
 
@@ -419,13 +426,13 @@ class IEC101Mixin:
         ca_off = 3  # type_id(1) + vsq(1) + cot(1)
         ioa_off = ca_off + IEC101_CA_OCTETS
         type_id = asdu[0]
-        _cot = _decode_cot_value(asdu[2])  # noqa: F841 - reserved for future multi-object parsing
+        vsq = asdu[1]
+        _cot = _decode_cot_value(asdu[2])  # noqa: F841 - reserved for future use
         ca = int.from_bytes(asdu[ca_off : ca_off + IEC101_CA_OCTETS], "little")
-        ioa = (
-            int.from_bytes(asdu[ioa_off : ioa_off + IEC101_IOA_OCTETS], "little")
-            if len(asdu) >= ioa_off + IEC101_IOA_OCTETS
-            else 0
-        )
+        if len(asdu) < ioa_off + IEC101_IOA_OCTETS:
+            ioas = [0]
+        else:
+            ioas = self._asdu_101_ioas(asdu, type_id, vsq, ioa_off)
 
         type_info = IEC104_TYPE_IDS.get(type_id, (f"TYPE_{type_id}", "Unknown"))
         type_name = type_info[0]
@@ -436,12 +443,45 @@ class IEC101Mixin:
             if type_id not in IEC104_TYPE_IDS:
                 self._custom_type_ids.add(type_id)
 
-            self._discovered_points[ioa] = {
-                "type": type_name,
-                "type_id": type_id,
-                "station_ca": ca,
-                "timestamp": datetime.now().isoformat(),
-            }
+            for ioa in ioas:
+                self._discovered_points[ioa] = {
+                    "type": type_name,
+                    "type_id": type_id,
+                    "station_ca": ca,
+                    "timestamp": datetime.now().isoformat(),
+                }
+
+    @staticmethod
+    def _asdu_101_ioas(asdu: bytes, type_id: int, vsq: int, ioa_off: int) -> list:
+        """Return every IOA carried by an IEC 101 ASDU.
+
+        VSQ bit 7 (SQ) set: one IOA followed by N packed elements, so the
+        objects are IOA, IOA+1, ... SQ clear: N (IOA, element) pairs, which
+        needs the element size to step; for a type with no known size only
+        the first IOA can be located. Objects that run past the buffer end
+        are dropped.
+        """
+        width = IEC101_IOA_OCTETS
+        count = vsq & 0x7F
+        first = int.from_bytes(asdu[ioa_off : ioa_off + width], "little")
+        if count <= 1:
+            return [first]
+        size = INFO_ELEMENT_SIZES.get(type_id)
+        if vsq & 0x80:
+            if size is not None:
+                fit = (len(asdu) - ioa_off - width) // size
+                count = min(count, max(fit, 1))
+            return [first + i for i in range(count)]
+        if size is None:
+            return [first]
+        ioas = []
+        off = ioa_off
+        for _ in range(count):
+            if off + width + size > len(asdu):
+                break
+            ioas.append(int.from_bytes(asdu[off : off + width], "little"))
+            off += width + size
+        return ioas or [first]
 
     # =========================================================================
     # IEC 101 Listen Mode
