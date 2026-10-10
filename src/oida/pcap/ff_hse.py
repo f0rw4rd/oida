@@ -158,6 +158,10 @@ LAN_UNCONFIRMED_SERVICES = {
     1: "LR_DiagnosticMsg",
 }
 
+# Unconfirmed services a host (client) sends; every other unconfirmed
+# service is published by a device.
+FF_UNCONFIRMED_REQUESTS = {"SM_FindTagQuery"}
+
 # Write/control services (security-relevant), named by the tables above.
 FF_WRITE_SERVICES = {
     "FMS_Write",
@@ -283,6 +287,10 @@ class FFHSEPassiveListener(PySharkListenerBase):
         msg_type_raw = self.get_field(ff, "hdr_confirm_msg_type")
         msg_type_int = self._parse_int(msg_type_raw, 0)
         is_response = msg_type_int in (1, 2)  # 1=Response, 2=Error
+        if not is_confirmed and not is_error and proto_name != "FF":
+            # Unconfirmed services have no request/response message type;
+            # the sender's role decides (see _unconfirmed_is_response).
+            is_response = self._unconfirmed_is_response(src_ip, dst_ip, svc_name)
         direction = "response" if is_response else "request"
 
         # Extract trailer info
@@ -397,6 +405,21 @@ class FFHSEPassiveListener(PySharkListenerBase):
 
         # Update discovered devices
         self._update_devices(src_ip, dst_ip, src_mac, dst_mac, session)
+
+    def _unconfirmed_is_response(self, src_ip: str, dst_ip: str, svc_name: str) -> bool:
+        """Whether an unconfirmed service was sent by the device (server) side.
+
+        Unconfirmed services carry no message type. Use the session the pair
+        already has; otherwise only SM_FindTagQuery is a host's query, the
+        rest (FindTagReply, DeviceAnnunciation, InformationReport,
+        UnsolicitedStatus, EventNotification, LR_DiagnosticMsg) are
+        published by the device.
+        """
+        if (src_ip, dst_ip) in self.sessions:
+            return False
+        if (dst_ip, src_ip) in self.sessions:
+            return True
+        return svc_name not in FF_UNCONFIRMED_REQUESTS
 
     def _identify_service(self, ff) -> Tuple[str, str, bool, bool]:
         """Identify the FF protocol and service.
