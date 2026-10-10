@@ -703,8 +703,29 @@ def check_port(port: int, label: str, *, udp: bool = False, host: str | None = N
 # A bare ``{{.State.Health.Status}}`` makes docker exit non-zero with a
 # nil-pointer template error on a container that has no healthcheck (most
 # CVE mocks), which the wait loops read as "not found yet" and retry until
-# the timeout. Guard on ``.State.Health`` so those report ``none``.
-_HEALTH_FORMAT = "{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}"
+# the timeout. Guard on ``.State.Health`` so those report ``none``. The
+# container state rides along: an exited container keeps its last health
+# status (or ``none``), so health alone would pass a crashed mock.
+_HEALTH_FORMAT = "{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}"
+_DEAD_STATES = frozenset({"exited", "dead"})
+
+
+def _inspect_health(ref: str) -> str | None:
+    """Health of one container: healthy/unhealthy/starting/none, or ``exited``.
+
+    Returns None when ``docker inspect`` fails (container not there yet).
+    ``exited`` covers both exited and dead containers, which never recover.
+    """
+    result = _run(["docker", "inspect", "--format", _HEALTH_FORMAT, ref], capture=True, check=False)
+    if result.returncode != 0:
+        return None
+    parts = result.stdout.split()
+    if len(parts) >= 2:
+        state, health = parts[0], parts[1]
+        if state in _DEAD_STATES:
+            return "exited"
+        return health
+    return parts[0] if parts else ""
 
 
 def wait_healthy(compose_args: list[str], *, timeout: int = WAIT_HEALTHY_TIMEOUT) -> bool:
@@ -714,8 +735,9 @@ def wait_healthy(compose_args: list[str], *, timeout: int = WAIT_HEALTHY_TIMEOUT
     """
     print(f"{YELLOW}[*]{RST} Waiting for services to be healthy (timeout: {timeout}s)...")
 
-    # Get running container names
-    cmd = _compose_cmd(*compose_args, "ps", "--format", "{{.Name}}")
+    # All container names, exited included: without -a a mock that crashed
+    # on start is simply absent and the remaining ones read as all healthy.
+    cmd = _compose_cmd(*compose_args, "ps", "-a", "--format", "{{.Name}}")
     result = _run(cmd, capture=True, check=False)
     services = sorted(result.stdout.strip().split("\n")) if result.stdout.strip() else []
 
@@ -726,26 +748,21 @@ def wait_healthy(compose_args: list[str], *, timeout: int = WAIT_HEALTHY_TIMEOUT
     elapsed = 0
     while elapsed < timeout:
         all_healthy = True
+        exited: list[str] = []
         for name in services:
-            health_cmd = [
-                "docker",
-                "inspect",
-                "--format",
-                _HEALTH_FORMAT,
-                name,
-            ]
-            health_result = _run(health_cmd, capture=True, check=False)
+            health = _inspect_health(name)
 
             # (#13) Differentiate "not found" from "no healthcheck"
-            if health_result.returncode != 0:
+            if health is None:
                 # Container not found or inspect failed
                 all_healthy = False
                 continue
 
-            health = health_result.stdout.strip()
-
             if health in ("healthy", "none"):
                 continue
+            elif health == "exited":
+                exited.append(name)
+                all_healthy = False
             elif health == "unhealthy":
                 print(f"  {RED}[!!]{RST} {name} unhealthy")
                 all_healthy = False
@@ -763,6 +780,12 @@ def wait_healthy(compose_args: list[str], *, timeout: int = WAIT_HEALTHY_TIMEOUT
             )
             _run(table_cmd, check=False)
             return True
+
+        if exited:
+            # Exited containers do not come back (CVE mocks run restart: "no").
+            print(f"{RED}[!!]{RST} Exited: {', '.join(exited)}. Current status:")
+            _run(_compose_cmd(*compose_args, "ps", "-a"), check=False)
+            return False
 
         print(f"\r{YELLOW}[*]{RST} Waiting... {elapsed}/{timeout}s", end="", flush=True)
         time.sleep(WAIT_HEALTHY_INTERVAL)
@@ -2124,29 +2147,23 @@ def _wait_service_healthy(service: str, compose_args: list[str], *, timeout: int
     deadline = time.time() + timeout
     while time.time() < deadline:
         # Get container ID
-        id_cmd = _compose_cmd(*compose_args, "ps", "-q", service)
+        id_cmd = _compose_cmd(*compose_args, "ps", "-a", "-q", service)
         id_result = _run(id_cmd, capture=True, check=False)
         container_id = id_result.stdout.strip()
         if not container_id:
             time.sleep(2)
             continue
 
-        health_cmd = [
-            "docker",
-            "inspect",
-            "--format",
-            _HEALTH_FORMAT,
-            container_id,
-        ]
-        health_result = _run(health_cmd, capture=True, check=False)
+        health = _inspect_health(container_id)
 
         # (#13) Non-zero return = container not found
-        if health_result.returncode != 0:
+        if health is None:
             time.sleep(2)
             continue
 
-        health = health_result.stdout.strip()
-
+        if health == "exited":
+            print(f"  {RED}[!!]{RST} {service} exited")
+            return False
         if health == "healthy":
             return True
         elif health == "none":

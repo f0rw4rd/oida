@@ -1366,6 +1366,45 @@ class TestNoHealthcheckContainer:
         assert result is True
 
 
+def _docker_with_crashed_mock(cmd, **kwargs):
+    """Fake docker: `good` runs healthy, `crashed` exited on start.
+
+    Mirrors docker: ``compose ps`` without ``-a`` hides exited containers,
+    and an exited container without a healthcheck still renders ``none``.
+    """
+    if "ps" in cmd and "-q" in cmd:
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="cid-crashed\n")
+    if "ps" in cmd and "--format" in cmd and "{{.Name}}" in cmd:
+        names = "good\ncrashed\n" if "-a" in cmd else "good\n"
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=names, stderr="")
+    if "inspect" in cmd:
+        ref = cmd[-1]
+        state = "running" if ref == "good" else "exited"
+        health = "healthy" if ref == "good" else "none"
+        fmt = cmd[cmd.index("--format") + 1]
+        out = health if fmt.startswith("{{if") else f"{state} {health}"
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=out + "\n", stderr="")
+    return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+
+class TestExitedContainers:
+    """M3: a mock that exited on start must fail the health wait."""
+
+    def test_wait_healthy_sees_exited_container(self, capsys):
+        with patch("subprocess.run", side_effect=_docker_with_crashed_mock):
+            with patch("time.sleep"):
+                result = dev.wait_healthy(["-f", "c.yml"], timeout=6)
+        assert result is False
+        assert "crashed" in capsys.readouterr().out
+
+    def test_wait_service_healthy_fails_on_exited(self, capsys):
+        with patch("subprocess.run", side_effect=_docker_with_crashed_mock):
+            with patch("time.sleep"):
+                result = dev._wait_service_healthy("crashed", ["-f", "c.yml"], timeout=60)
+        assert result is False
+        assert "exited" in capsys.readouterr().out
+
+
 # ---------------------------------------------------------------------------
 # list command Tests
 # ---------------------------------------------------------------------------
