@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -2366,6 +2367,48 @@ class TestConstants:
         assert dev.WAIT_HEALTHY_TIMEOUT > 0
         assert dev.WAIT_HEALTHY_INTERVAL > 0
         assert dev.PORT_CHECK_TIMEOUT > 0
+
+
+# ---------------------------------------------------------------------------
+# Repo-root services.py shim
+# ---------------------------------------------------------------------------
+
+_REPO = Path(__file__).resolve().parents[2]
+_SHIM = _REPO / "services.py"
+
+
+def _run_shim(*argv: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+    """Run the shim with a bare stdlib interpreter.
+
+    ``-I`` drops PYTHONPATH/user site and ``-S`` drops site-packages, so the
+    installed (or editable) ``oida`` and every third-party dep are invisible:
+    the fresh-clone-without-``uv sync`` situation the shim must survive.
+    """
+    return subprocess.run(  # noqa: S603
+        [sys.executable, "-I", "-S", str(_SHIM), *argv],
+        cwd=cwd,
+        env={"PATH": os.environ.get("PATH", ""), "NO_COLOR": "1"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+@pytest.mark.skipif(not _SHIM.exists(), reason="repo checkout only")
+class TestRepoShim:
+    def test_help_runs_without_installed_package(self, tmp_path):
+        res = _run_shim("--help", cwd=tmp_path)
+        assert res.returncode == 0, res.stderr
+        assert "usage:" in res.stdout
+        assert "stale" in res.stdout
+
+    def test_lazy_package_exports_still_resolve(self):
+        import oida
+        from oida.utils.base_scanner import BaseScanner
+
+        assert oida.BaseScanner is BaseScanner
+        with pytest.raises(AttributeError):
+            oida.NoSuchThing  # noqa: B018
 
 
 # ---------------------------------------------------------------------------
