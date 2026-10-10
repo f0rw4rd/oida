@@ -139,6 +139,7 @@ class HL7Interface:
     segments_seen: Set[str] = field(default_factory=set)
     message_count: int = 0
     phi_segments_seen: bool = False
+    phi_message_count: int = 0
     first_seen: str = ""
     last_seen: str = ""
 
@@ -486,6 +487,7 @@ class HL7PassiveListener(PySharkListenerBase):
         iface.segments_seen.update(segments)
         if has_phi:
             iface.phi_segments_seen = True
+            iface.phi_message_count += 1
 
     def _update_devices(
         self,
@@ -569,7 +571,7 @@ class HL7PassiveListener(PySharkListenerBase):
                             f"HL7 PHI EXPOSURE: {iface.sending_app or iface.client_ip} -> "
                             f"{iface.receiving_app or iface.server_ip} "
                             f"({iface.client_ip} -> {iface.server_ip}) "
-                            f"PHI segments in {iface.message_count} message(s)"
+                            f"PHI segments in {iface.phi_message_count} message(s)"
                         ),
                     }
                 )

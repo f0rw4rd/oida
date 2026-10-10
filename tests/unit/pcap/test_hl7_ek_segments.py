@@ -23,3 +23,12 @@ def test_msh_is_parsed_from_ek_segments(capsys):
     assert "HL7: 4 interactions (3 req, 1 client -> 1 server)" in out
     assert "ADT^A01 3" in out
     assert "HL7 PHI EXPOSURE: APP1 -> APP2 (10.0.0.1 -> 10.0.0.2)" in out
+
+
+@requires_pyshark
+def test_phi_alert_counts_only_messages_with_phi(capsys):
+    # 3 ADT^A01 carry a PID segment; the ACK does not. The alert said 4.
+    _skip_unless_exists(ADT_PCAP)
+    PcapScanner(str(ADT_PCAP), args={"protocols": "hl7"}).run_scan()
+    out = capsys.readouterr().out
+    assert "PHI segments in 3 message(s)" in out
