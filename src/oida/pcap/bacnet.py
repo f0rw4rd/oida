@@ -659,7 +659,10 @@ class BACnetPassiveListener(PySharkListenerBase):
             session.last_seen = now
             session.services.add(svc_name)
             if direction == "request":
-                if svc_code is not None and svc_code in BACNET_WRITE_SERVICES:
+                # BACNET_WRITE_SERVICES are confirmed-service choices; the
+                # unconfirmed table reuses the numbers (Who-Is is 8, the
+                # same as AddListElement), so only a confirmed request counts.
+                if apdu_type == 0 and svc_code is not None and svc_code in BACNET_WRITE_SERVICES:
                     session.write_count += 1
                 else:
                     session.read_count += 1
