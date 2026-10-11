@@ -223,6 +223,7 @@ or, for non-native protocols, kept as a raw fixture for a future parser.
 | `amqp/oida_amqp_broker_ack_close.pcap` | `oida_` generated (publish, broker Basic.Ack, broker Channel.Close) | `amqp` (native, TCP 5672) | Publish/Close-Ok from client, Ack/Close from broker |
 | `hl7/oida_hl7_adt_ack.pcap` | `oida_` generated (MLLP ADT^A01, ACK, two ADTs in one segment) | `hl7` (native, TCP 2575) | 4 messages, `hl7.message.type` ADT/ACK/ADT,ADT |
 | `http/oida_http_concurrent_pipelined.pcap` | `oida_` generated (two connections, then two pipelined GETs) | `http` (native, TCP 80) | /a 200, /b 404, /p1 301, /p2 500 |
+| `pcom/oida_pcom_ascii_commands.pcap` | `oida_` generated (16 PCOM/TCP ASCII requests to unit "01": ST RU RST INI SW SB SF SD UP DP GF ID RW RE RD RNH) | `pcomtcp`/`pcomascii` (native, TCP 20256) | `pcomascii.unitid` 0x3031; `command_code` only for SW SB SF GF ID RW RE RNH, the rest in `pcomascii.command` |
 | `ibmmq/oida_ibmmq_heartbeat_both_ways.pcap` | `oida_` generated (TSH-only HEARTBEAT from each end) | `mq` (native, TCP 1414) | 4 HEARTBEAT, CtlFlag1 0x01 request / 0x00 reply |
 
 **Not tshark-native (raw fixtures only - no pyshark drop-in until a raw parser

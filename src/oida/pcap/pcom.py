@@ -329,9 +329,15 @@ class PCOMPassiveListener(PySharkListenerBase):
         now: str,
     ) -> None:
         """Process PCOM ASCII mode packet."""
-        unit_id = self._parse_int(self.get_field(ascii_layer, "unitid", None), 0, base=16)
+        unit_id = self._ascii_unit_id(self.get_field(ascii_layer, "unitid", None))
         cmd_code = str(self.get_field(ascii_layer, "command_code", "") or "").strip()
         command_str = str(self.get_field(ascii_layer, "command", "") or "").strip()
+        if not cmd_code and command_str:
+            # tshark only fills pcomascii.command_code for the commands its
+            # dissector knows (SC, RC, SW, ...); for the rest (RU, ST, RST,
+            # INI, UP, DP, SD, RD, ...) the whole text, code included, lands
+            # in pcomascii.command.
+            cmd_code = self._ascii_code_prefix(command_str)
         address = str(self.get_field(ascii_layer, "address", "") or "").strip()
         length = str(self.get_field(ascii_layer, "length", "") or "").strip()
         address_value = str(self.get_field(ascii_layer, "address_value", "") or "").strip()
@@ -397,6 +403,33 @@ class PCOMPassiveListener(PySharkListenerBase):
             now,
         )
         self._update_devices(client_ip, plc_ip, client_mac, plc_mac)
+
+    @staticmethod
+    def _ascii_code_prefix(command: str) -> str:
+        """Longest known ASCII command code that ``command`` starts with."""
+        upper = command.upper()
+        for code in sorted(PCOM_ASCII_COMMANDS, key=len, reverse=True):
+            if upper.startswith(code):
+                return code
+        return ""
+
+    @classmethod
+    def _ascii_unit_id(cls, raw: Any) -> int:
+        """Decode the ASCII unit ID.
+
+        On the wire it is two hex digits ("01"); tshark exposes the two
+        bytes as one FT_UINT16, so "01" arrives as 0x3031.
+        """
+        value = cls._parse_int(raw, None)
+        if value is None:
+            return 0
+        if value > 0xFF:
+            text = bytes([(value >> 8) & 0xFF, value & 0xFF]).decode("ascii", "replace")
+            try:
+                return int(text, 16)
+            except ValueError:
+                return value
+        return value
 
     def _process_binary(
         self,
