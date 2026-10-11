@@ -23,7 +23,7 @@ pcap/mms.py:1052
 pcap/nmea0183.py:436
 pcap/nmea0183.py:451
 pcap/ntp.py:399
-pcap/pyshark_base.py:533
+pcap/pyshark_base.py:555
 protocols/ads/ethercat_ops.py:361
 protocols/astm/mixins/framing.py:99
 protocols/astm/mixins/framing.py:325
