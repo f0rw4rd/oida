@@ -58,11 +58,19 @@ def _has_assertion(fn: ast.AST) -> bool:
         if isinstance(node, ast.Call):
             func = node.func
             if isinstance(func, ast.Attribute):
-                if func.attr.startswith(ASSERT_METHODS):
+                if func.attr.lstrip("_").startswith(ASSERT_METHODS):
                     return True
                 if func.attr == "raises":
                     return True
-            elif isinstance(func, ast.Name) and func.id.startswith(ASSERT_METHODS):
+                if (
+                    func.attr == getattr(fn, "name", None)
+                    and isinstance(func.value, ast.Call)
+                    and isinstance(func.value.func, ast.Name)
+                    and func.value.func.id == "super"
+                ):
+                    # super().test_x(...) runs the parent's assertions.
+                    return True
+            elif isinstance(func, ast.Name) and func.id.lstrip("_").startswith(ASSERT_METHODS):
                 return True
         if isinstance(node, ast.withitem):
             item = node.context_expr
