@@ -1,24 +1,24 @@
 """
 IO-Link Protocol Integration Tests
 
-Tests oida iolink scanner against the two Docker mock masters
-(docker/mocks/services/iolink/mock/iolink_master.py):
-- iotcore dialect on :8085 (ifm IoT Core POST style)
-- rest dialect on :8086 (Balluff/Turck GET style)
+Tests oida iolink scanner against the Docker mock master
+(docker/mocks/services/iolink/mock/iolink_master.py), which follows the
+ifm IoT Core API from the ifm AL1331 operating instructions, on :8085.
 
-Mock master data (both dialects share the resolver):
-  Ports: 4 (port 1 distance sensor, port 3 pressure sensor, 2/4 empty)
-  Port 1 device: vendorid=260 "VVB001 distance sensor" serial=2024-AB-0117
-  Port 3 device: vendorid=278 "BNI0057 pressure sensor" serial=B-773411
+Mock master data:
+  Master: ifm AL1350, applicationtag "line3-cell2-master"
+  Ports: 4 (gettree), devices on port 1 and 3, ports 2/4 answer 503
+  Port 1 device: vendorid=310 deviceid=1342 "VVB001" serial=000008512993
+  Port 3 device: vendorid=310 deviceid=1046 "TN2531" serial=000174210147
 
 Security posture: no auth, plaintext HTTP (engineering interface in the
 field ships exactly like this - the finding the scanner reports).
 
 Test Classification Summary
 ---------------------------------------------------------------------------
-Category A (strict -- mock supports, assert success + validate data):  10 tests
+Category A (strict -- mock supports, assert success + validate data):   8 tests
 Category B (conditional -- mock may not support, accept 0 or 1):        0 tests
-Category C (error handling -- assert failure + validate error events):  3 tests
+Category C (error handling -- assert failure + validate error events):  2 tests
 ---------------------------------------------------------------------------
 """
 
@@ -76,11 +76,11 @@ class TestIOLinkIntegration(BaseProtocolIntegrationTest):
         return f"{host}:{actual_port}"
 
     # ========================================================================
-    # Basic Connectivity (iotcore dialect, auto-detect)
+    # Basic Connectivity
     # ========================================================================
 
-    def test_basic_scan_autodetect(self, cli_runner, target, port):
-        """Auto-detect connects and reports the master + devices [Category A]"""
+    def test_basic_scan(self, cli_runner, target, port):
+        """Connects and reports the master + devices [Category A]"""
         result = cli_runner.run(
             self.protocol_name,
             target,
@@ -95,67 +95,13 @@ class TestIOLinkIntegration(BaseProtocolIntegrationTest):
         _assert_log_event_structure(result.scan_log)
 
         text = _combined_text(result, result.scan_log)
-        assert "iotcore" in text, f"Expected auto-detect to pin iotcore: {text[:500]}"
+        assert "iotcore" in text, f"Expected the iotcore dialect: {text[:500]}"
+        assert "al1350" in text, f"Expected master productcode: {text[:500]}"
         assert "vvb001" in text, f"Expected port 1 device: {text[:500]}"
-        assert "bni0057" in text, f"Expected port 3 device: {text[:500]}"
+        assert "tn2531" in text, f"Expected port 3 device: {text[:500]}"
 
     def test_service_is_available(self, mock_host, mock_ports):
         assert check_port_open(mock_host, mock_ports["iolink"])
-        assert check_port_open(mock_host, mock_ports["iolink_rest"])
-
-    # ========================================================================
-    # Dialect handling
-    # ========================================================================
-
-    def test_pinned_iotcore(self, cli_runner, mock_host):
-        """--flavor iotcore against the iotcore mock [Category A]"""
-        result = cli_runner.run(
-            self.protocol_name,
-            f"{mock_host}:{MOCK_PORTS['iolink']}",
-            "--port",
-            str(MOCK_PORTS["iolink"]),
-            "--flavor",
-            "iotcore",
-            format="json",
-            json_log=True,
-            timeout=45,
-        )
-        assert result.success
-        text = _combined_text(result, result.scan_log)
-        assert "iotcore" in text
-
-    def test_rest_dialect(self, cli_runner, mock_host):
-        """--flavor rest against the rest mock [Category A]"""
-        result = cli_runner.run(
-            self.protocol_name,
-            f"{mock_host}:{MOCK_PORTS['iolink_rest']}",
-            "--port",
-            str(MOCK_PORTS["iolink_rest"]),
-            "--flavor",
-            "rest",
-            format="json",
-            json_log=True,
-            timeout=45,
-        )
-        assert result.success
-        text = _combined_text(result, result.scan_log)
-        assert "rest" in text
-        assert "vvb001" in text
-
-    def test_rest_autodetect_falls_through(self, cli_runner, mock_host):
-        """Auto against the rest mock: POST 405 -> fall through to GET [A]"""
-        result = cli_runner.run(
-            self.protocol_name,
-            f"{mock_host}:{MOCK_PORTS['iolink_rest']}",
-            "--port",
-            str(MOCK_PORTS["iolink_rest"]),
-            format="json",
-            json_log=True,
-            timeout=45,
-        )
-        assert result.success
-        text = _combined_text(result, result.scan_log)
-        assert "vvb001" in text, f"Autodetect must reach the rest walk: {text[:500]}"
 
     # ========================================================================
     # Device inventory
@@ -174,8 +120,8 @@ class TestIOLinkIntegration(BaseProtocolIntegrationTest):
         )
         assert result.success
         text = _combined_text(result, result.scan_log)
-        assert "2024-ab-0117" in text
-        assert "b-773411" in text
+        assert "000008512993" in text
+        assert "000174210147" in text
 
     def test_device_detail_flag(self, cli_runner, mock_host):
         """--device-detail prints the per-port status table [Category A]"""
@@ -285,7 +231,7 @@ class TestIOLinkIntegration(BaseProtocolIntegrationTest):
 
     def test_wrong_shape_target(self, cli_runner, mock_host):
         """Live non-IO-Link JSON server fails without refused vocabulary [C]"""
-        # mtconnect-agent (5001) is live HTTP but has no /iolinkmaster tree.
+        # mtconnect-agent (5001) is live HTTP but answers no IoT Core envelope.
         result = cli_runner.run(
             self.protocol_name,
             f"{mock_host}:{MOCK_PORTS['mtconnect']}",
@@ -297,17 +243,3 @@ class TestIOLinkIntegration(BaseProtocolIntegrationTest):
         assert not result.success, (
             f"Non-IO-Link HTTP server must not report success: {result.stdout[:300]}"
         )
-
-    def test_wrong_dialect_pinned(self, cli_runner, mock_host):
-        """--flavor iotcore pinned against the rest mock fails cleanly [C]"""
-        result = cli_runner.run(
-            self.protocol_name,
-            f"{mock_host}:{MOCK_PORTS['iolink_rest']}",
-            "--port",
-            str(MOCK_PORTS["iolink_rest"]),
-            "--flavor",
-            "iotcore",
-            format="json",
-            timeout=45,
-        )
-        assert not result.success

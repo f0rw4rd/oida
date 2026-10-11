@@ -3388,9 +3388,10 @@ services:
       oida.ports: "5002"
 
   # ============================================================================
-  # IO-Link masters (MOCK) - the HTTP/JSON engineering interface, both field
-  # dialects from one script: iotcore (ifm IoT Core POST style) and rest
-  # (Balluff/Turck GET style). 4 ports, 2 devices, no auth. Issue #71.
+  # IO-Link master (MOCK) - ifm IoT Core HTTP/JSON interface as documented
+  # in the ifm AL1331 operating instructions (POST / envelope + GET
+  # /datapoint/getdata, gettree, 503 = no device). 4 ports, 2 devices,
+  # no auth. Issue #71.
   # ============================================================================
 
   iolink-iotcore-master:
@@ -3398,50 +3399,24 @@ services:
     container_name: iolink-iotcore-master
     hostname: iolink-iotcore-master
     ports:
-      - "8085:8080"     # IO-Link master HTTP interface (iotcore dialect)
+      - "8085:8080"     # IO-Link master ifm IoT Core HTTP interface
     environment:
       - TZ=UTC
       - PYTHONUNBUFFERED=1
-      - IO_DIALECT=iotcore
       - IO_PORT=8080
     restart: unless-stopped
     networks:
       - ics-network
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/', timeout=2)"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/deviceinfo/productcode/getdata', timeout=2)"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
     labels:
       oida.group: "iolink"
-      oida.description: "IO-Link master, iotcore (ifm POST) dialect, 4 ports 2 devices, no auth"
+      oida.description: "IO-Link master, ifm IoT Core API, 4 ports 2 devices, no auth"
       oida.ports: "8085"
-
-  iolink-rest-master:
-    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-iolink:latest
-    container_name: iolink-rest-master
-    hostname: iolink-rest-master
-    ports:
-      - "8086:8080"     # IO-Link master HTTP interface (rest dialect)
-    environment:
-      - TZ=UTC
-      - PYTHONUNBUFFERED=1
-      - IO_DIALECT=rest
-      - IO_PORT=8080
-    restart: unless-stopped
-    networks:
-      - ics-network
-    healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/iolinkmaster/port/count', timeout=2)"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-    labels:
-      oida.group: "iolink"
-      oida.description: "IO-Link master, rest (Balluff/Turck GET) dialect, 4 ports 2 devices, no auth"
-      oida.ports: "8086"
 
   fins-plc:
     image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-fins:latest
