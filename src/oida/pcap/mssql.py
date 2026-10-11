@@ -145,6 +145,8 @@ class MSSQLPassiveListener(PySharkListenerBase):
     PROTOCOL_NAME = "mssql"
     DISPLAY_FILTER = "tds"
     REQUIRED_LAYERS = ("tds",)
+    # Pre-Login is type 18 both ways, so its direction comes from the port.
+    SERVER_PORTS = (1433,)
 
     PROTOCOL_COLUMNS = ("type", "operation", "details")
 
@@ -1195,11 +1197,22 @@ class MSSQLPassiveListener(PySharkListenerBase):
 
         summary = "Pre-Login " + " ".join(summary_parts) if summary_parts else "Pre-Login"
 
+        # The server answers a Pre-Login with a Pre-Login (tds.type 18 both
+        # ways), so the sender's role decides the direction, not the type.
+        d = self.resolve_direction(
+            None,
+            native=None,
+            src_ip=src_ip,
+            dst_ip=dst_ip,
+            src_port=src_port,
+            dst_port=dst_port,
+            flow_id=flow_id,
+        )
         self._record_interaction(
             now,
             src_ip,
             dst_ip,
-            "request",
+            d.direction,
             "Pre-Login",
             details,
             summary,
@@ -1209,9 +1222,9 @@ class MSSQLPassiveListener(PySharkListenerBase):
             stream_id=stream_id,
         )
 
-        # Track devices (prelogin goes client->server)
-        self._update_client_device(src_ip, dst_ip, src_mac)
-        self._update_server_device(dst_ip, dst_port, dst_mac)
+        client_mac, server_mac = (src_mac, dst_mac) if d.is_request else (dst_mac, src_mac)
+        self._update_client_device(d.client_ip, d.server_ip, client_mac)
+        self._update_server_device(d.server_ip, d.server_port, server_mac)
 
         # Alert if encryption is OFF
         if encryption_name == "OFF":
