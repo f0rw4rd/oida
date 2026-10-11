@@ -447,7 +447,7 @@ class TestCANCliIntegration:
             timeout=20,
             json_log=True,
         )
-        assert result.returncode == 0
+        assert result.returncode == 1  # refused --confirm -> success False -> exit 1
         assert "Traceback" not in result.combined_output
         errors = result.scan_log.get_errors()
         assert any("confirm" in e.get("message", "").lower() for e in errors)
@@ -588,7 +588,7 @@ class TestCANCliIntegration:
             timeout=15,
             json_log=True,
         )
-        assert result.returncode == 0
+        assert result.returncode == 1  # refused --confirm -> success False -> exit 1
         assert "Traceback" not in result.combined_output
         assert any("confirm" in e.get("message", "").lower() for e in result.scan_log.get_errors())
 
@@ -681,7 +681,7 @@ class TestCANCliIntegration:
             timeout=15,
             json_log=True,
         )
-        assert without.returncode == 0
+        assert without.returncode == 1  # refused --confirm -> success False -> exit 1
         assert any("confirm" in e.get("message", "").lower() for e in without.scan_log.get_errors())
 
         confirmed = cli_runner.run(
@@ -738,7 +738,7 @@ class TestCANCliIntegration:
             timeout=15,
             json_log=True,
         )
-        assert without.returncode == 0
+        assert without.returncode == 1  # refused --confirm -> success False -> exit 1
         assert any("confirm" in e.get("message", "").lower() for e in without.scan_log.get_errors())
 
         confirmed = cli_runner.run(

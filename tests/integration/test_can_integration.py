@@ -569,7 +569,7 @@ class TestUDSScan:
         messages = [tester_present_resp] + [None] * 200  # Many Nones for other IDs
 
         mock_bus = _make_mock_bus(messages)
-        args = _make_args(no_sniff=True, uds_scan=True)
+        args = _make_args(no_sniff=True, uds_scan=True, confirm=True)
         instance = _instantiate_can_nxc(args, mock_bus)
 
         assert instance.results["success"] is True
@@ -646,7 +646,7 @@ class TestUDSScan:
     def test_uds_target_id(self):
         """Verify --uds-target-id is used for enhanced UDS features [Category A]"""
         mock_bus = _make_mock_bus([None] * 100)
-        args = _make_args(no_sniff=True, uds_sessions=True, uds_target_id="0x7E2")
+        args = _make_args(no_sniff=True, uds_sessions=True, uds_target_id="0x7E2", confirm=True)
         instance = _instantiate_can_nxc(args, mock_bus)
 
         assert instance.results["success"] is True
@@ -728,8 +728,9 @@ class TestUDSScan:
         args = _make_args(no_sniff=True, uds_reset=True, confirm=False)
         instance = _instantiate_can_nxc(args, mock_bus)
 
-        # Overall scan succeeds, but the reset operation is blocked
-        assert instance.results["success"] is True
+        # A refused --confirm stamps the scan failed and records the refusal.
+        assert instance.results["success"] is False
+        assert instance.results["data"].get("refused")
         # Without --confirm, uds_reset should not execute (warning logged)
         uds_reset = instance.results["data"].get("uds_reset")
         assert uds_reset is None, "UDS reset should be blocked without --confirm"
@@ -789,7 +790,7 @@ class TestIDScan:
         # Respond to probe on ID 0x100 with a UDS response
         resp = _make_can_message(0x108, b"\x02\x7e\x00\x00\x00\x00\x00\x00")
         mock_bus = _make_mock_bus([resp] + [None] * 2048)
-        args = _make_args(no_sniff=True, id_scan=True, id_scan_range="0x100-0x103")
+        args = _make_args(no_sniff=True, id_scan=True, id_scan_range="0x100-0x103", confirm=True)
         instance = _instantiate_can_nxc(args, mock_bus)
 
         assert instance.results["success"] is True
@@ -799,7 +800,7 @@ class TestIDScan:
     def test_id_scan_custom_range(self):
         """Verify --id-scan-range limits scan scope [Category A]"""
         mock_bus = _make_mock_bus([None] * 100)
-        args = _make_args(no_sniff=True, id_scan=True, id_scan_range="0x7E0-0x7E3")
+        args = _make_args(no_sniff=True, id_scan=True, id_scan_range="0x7E0-0x7E3", confirm=True)
         instance = _instantiate_can_nxc(args, mock_bus)
 
         assert instance.results["success"] is True
@@ -809,7 +810,7 @@ class TestIDScan:
     def test_id_scan_invalid_range(self):
         """Verify invalid --id-scan-range is handled gracefully [Category C]"""
         mock_bus = _make_mock_bus([None] * 10)
-        args = _make_args(no_sniff=True, id_scan=True, id_scan_range="invalid")
+        args = _make_args(no_sniff=True, id_scan=True, id_scan_range="invalid", confirm=True)
         instance = _instantiate_can_nxc(args, mock_bus)
 
         # Should not crash, may log error
@@ -939,8 +940,9 @@ class TestXCPScan:
         )
         instance = _instantiate_can_nxc(args, mock_bus)
 
-        # Overall scan succeeds, but the memory read operation is blocked
-        assert instance.results["success"] is True
+        # A refused --confirm stamps the scan failed and records the refusal.
+        assert instance.results["success"] is False
+        assert instance.results["data"].get("refused")
         mem_data = instance.results["data"].get("xcp_memory_read")
         assert mem_data is None, "XCP memory read should be blocked without --confirm"
 
@@ -1005,6 +1007,7 @@ class TestCCPScan:
             ccp_scan=True,
             ccp_cro_id="0x600",
             ccp_dto_id="0x601",
+            confirm=True,
         )
         instance = _instantiate_can_nxc(args, mock_bus)
 
@@ -1562,8 +1565,9 @@ class TestFuzzing:
         )
         instance = _instantiate_can_nxc(args, mock_bus)
 
-        # Overall scan succeeds, but fuzzing is blocked without --confirm
-        assert instance.results["success"] is True
+        # A refused --confirm stamps the scan failed and records the refusal.
+        assert instance.results["success"] is False
+        assert instance.results["data"].get("refused")
         fuzz_results = instance.results["data"].get("fuzz_results")
         assert fuzz_results is None, "Fuzzing should be blocked without --confirm"
 
