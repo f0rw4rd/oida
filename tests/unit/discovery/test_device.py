@@ -495,7 +495,7 @@ class TestNormalizeIPv6:
 
     def test_normalize_ipv6_removes_leading_zeros(self):
         """Test that leading zeros are removed from IPv6 segments"""
-        from oida.protocols.discovery.core import normalize_ipv6
+        from oida.protocols.discovery.netutil import normalize_ipv6
 
         # Standard case with leading zeros
         assert normalize_ipv6("fe80::0280:f4ff:fe0c:7be0") == "fe80::280:f4ff:fe0c:7be0"
@@ -505,14 +505,14 @@ class TestNormalizeIPv6:
 
     def test_normalize_ipv6_strips_zone_id(self):
         """Test that zone IDs are stripped"""
-        from oida.protocols.discovery.core import normalize_ipv6
+        from oida.protocols.discovery.netutil import normalize_ipv6
 
         assert normalize_ipv6("fe80::1%eth0") == "fe80::1"
         assert normalize_ipv6("fe80::280:f4ff:fe0c:7be0%enp0s12u1c2") == "fe80::280:f4ff:fe0c:7be0"
 
     def test_normalize_ipv6_passthrough_invalid(self):
         """Test that invalid IPv6 addresses are returned unchanged"""
-        from oida.protocols.discovery.core import normalize_ipv6
+        from oida.protocols.discovery.netutil import normalize_ipv6
 
         assert normalize_ipv6("not-an-ip") == "not-an-ip"
         assert normalize_ipv6("192.168.1.1") == "192.168.1.1"  # IPv4 returned as-is
@@ -521,7 +521,7 @@ class TestNormalizeIPv6:
 
     def test_normalize_ipv6_already_normalized(self):
         """Test that already normalized addresses are unchanged"""
-        from oida.protocols.discovery.core import normalize_ipv6
+        from oida.protocols.discovery.netutil import normalize_ipv6
 
         assert normalize_ipv6("fe80::1") == "fe80::1"
         assert normalize_ipv6("2001:db8::1") == "2001:db8::1"
@@ -529,7 +529,7 @@ class TestNormalizeIPv6:
 
     def test_normalize_ipv6_full_expansion(self):
         """Test normalization of fully expanded addresses"""
-        from oida.protocols.discovery.core import normalize_ipv6
+        from oida.protocols.discovery.netutil import normalize_ipv6
 
         assert (
             normalize_ipv6("fe80:0000:0000:0000:0280:f4ff:fe0c:7be0") == "fe80::280:f4ff:fe0c:7be0"

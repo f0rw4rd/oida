@@ -15,8 +15,8 @@ import ipaddress
 from datetime import datetime
 from typing import Dict, Optional
 
-from oida.protocols.discovery.core import (
-    DiscoveredDevice,
+from oida.protocols.discovery.model import DiscoveredDevice
+from oida.protocols.discovery.netutil import (
     get_interface_network,
     validate_interface,
     validate_timeout,

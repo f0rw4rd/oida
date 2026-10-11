@@ -56,7 +56,7 @@ def _hostile_arp_packet():
 
 def test_normalize_mac_survives_bytes_hwsrc():
     """normalize_mac() must not raise on a raw-bytes hwsrc from a bad ARP."""
-    from oida.protocols.discovery.core import is_valid_mac, normalize_mac
+    from oida.protocols.discovery.netutil import is_valid_mac, normalize_mac
 
     raw_hwsrc = _hostile_arp_packet()[ARP].hwsrc
 
@@ -101,7 +101,7 @@ def test_arp_active_scan_survives_bad_hwlen_reply():
 
 def test_normalize_mac_control_well_formed_inputs():
     """Pin the existing behaviour for well-formed input (no semantic change)."""
-    from oida.protocols.discovery.core import is_valid_mac, normalize_mac
+    from oida.protocols.discovery.netutil import is_valid_mac, normalize_mac
 
     assert normalize_mac("00:11:22:33:44:55") == "00:11:22:33:44:55"
     assert normalize_mac("00-11-22-33-44-55") == "00:11:22:33:44:55"

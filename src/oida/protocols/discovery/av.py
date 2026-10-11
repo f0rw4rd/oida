@@ -24,8 +24,8 @@ import time
 from datetime import datetime
 from typing import Any, Dict, Optional
 
-from oida.protocols.discovery.core import (
-    DiscoveredDevice,
+from oida.protocols.discovery.model import DiscoveredDevice
+from oida.protocols.discovery.netutil import (
     create_udp_socket,
     get_all_broadcast_addresses,
     validate_interface,

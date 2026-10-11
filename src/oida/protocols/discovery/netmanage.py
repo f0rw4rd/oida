@@ -47,7 +47,8 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from oida.protocols.discovery.base import PassiveListenerBase
-from oida.protocols.discovery.core import DiscoveredDevice, validate_interface, validate_timeout
+from oida.protocols.discovery.model import DiscoveredDevice
+from oida.protocols.discovery.netutil import validate_interface, validate_timeout
 from oida.utils.rate_limiter import sendto
 from oida.utils.ics_logger import get_module_logger
 

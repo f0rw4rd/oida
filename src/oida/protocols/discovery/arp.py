@@ -14,8 +14,8 @@ import time
 from datetime import datetime
 from typing import Callable, Dict, Optional
 
-from oida.protocols.discovery.core import (
-    DiscoveredDevice,
+from oida.protocols.discovery.model import DiscoveredDevice
+from oida.protocols.discovery.netutil import (
     get_interface_network,
     is_interface_up,
     is_valid_mac,
@@ -260,7 +260,7 @@ class ARPPassiveListener:
         timeout: int = 30,
         nxc_logger=None,
     ):
-        from oida.protocols.discovery.core import validate_interface, validate_timeout
+        from oida.protocols.discovery.netutil import validate_interface, validate_timeout
 
         _scapy_all()  # Ensure scapy is available
         self.interface = validate_interface(interface)
@@ -387,7 +387,7 @@ class EthernetPassiveListener:
         timeout: int = 30,
         nxc_logger=None,
     ):
-        from oida.protocols.discovery.core import validate_interface, validate_timeout
+        from oida.protocols.discovery.netutil import validate_interface, validate_timeout
 
         _scapy_all()  # Ensure scapy is available
         self.interface = validate_interface(interface)

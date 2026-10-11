@@ -923,7 +923,7 @@ class TestPCAnywhereScannerParseResponse:
 
         scanner = PCAnywhereScanner(interface="eth0")
         # Set up a discovered device first
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         scanner.discovered_devices["192.168.1.90"] = DiscoveredDevice(
             ip_addresses=["192.168.1.90"],
@@ -940,7 +940,7 @@ class TestPCAnywhereScannerParseResponse:
         from oida.protocols.discovery.infra import PCAnywhereScanner
 
         scanner = PCAnywhereScanner(interface="eth0")
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         scanner.discovered_devices["10.0.0.1"] = DiscoveredDevice(
             ip_addresses=["10.0.0.1"],
@@ -969,7 +969,7 @@ class TestInfraDataFields:
     """Test that all 9 new data fields exist on DiscoveredDevice"""
 
     def test_all_infra_fields_exist(self):
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         device = DiscoveredDevice()
         for field in [
@@ -987,7 +987,7 @@ class TestInfraDataFields:
             assert getattr(device, field) is None
 
     def test_field_assignment(self):
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         device = DiscoveredDevice(
             hid_data={"mac_address": "00:11:22:33:44:55"},
@@ -1004,7 +1004,7 @@ class TestInfraMerge:
     """Test merge_from logic for all 9 infra data fields"""
 
     def test_merge_infra_fields_from_empty(self):
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         device1 = DiscoveredDevice(ip_addresses=["192.168.1.1"])
         device2 = DiscoveredDevice(
@@ -1036,7 +1036,7 @@ class TestInfraMerge:
         assert device1.jenkins_data == {"version": "2.400"}
 
     def test_merge_infra_fields_no_overwrite(self):
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         device1 = DiscoveredDevice(
             ip_addresses=["10.0.0.1"],
@@ -1170,13 +1170,13 @@ class TestInfraScannerRegistry:
 
 
 # ---------------------------------------------------------------------------
-# Protocol field mapping in core.py
+# Protocol field mapping in model.py
 # ---------------------------------------------------------------------------
 class TestInfraFieldMapping:
     """Test that protocol->field mapping works for infra scanners"""
 
     def test_create_device_with_protocol_data(self):
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         # Verify all infra fields can be set via constructor
         for proto, field in [

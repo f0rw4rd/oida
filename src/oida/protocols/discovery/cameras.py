@@ -42,12 +42,8 @@ except ImportError as _cam_xml_err:  # pragma: no cover - release-checked dep
         "attacks on untrusted device responses. Install with: pip install oida-ics[discovery]"
     ) from _cam_xml_err
 
-from oida.protocols.discovery.core import (
-    DiscoveredDevice,
-    create_udp_socket,
-    validate_interface,
-    validate_timeout,
-)
+from oida.protocols.discovery.model import DiscoveredDevice
+from oida.protocols.discovery.netutil import create_udp_socket, validate_interface, validate_timeout
 from oida.utils.rate_limiter import sendto
 from oida.utils.ics_logger import get_module_logger
 

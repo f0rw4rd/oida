@@ -119,11 +119,16 @@ _LAZY_IMPORTS = {
 }
 
 # Core utilities - loaded eagerly as they're lightweight and commonly used
-from oida.protocols.discovery.core import (
+from oida.protocols.discovery.model import (
     DiscoveredDevice,
+    classify_device_type,
+    MDNS_SERVICE_TYPES,
+    SSDP_DEVICE_TYPES,
+    WSD_DEVICE_TYPES,
+)
+from oida.protocols.discovery.netutil import (
     InterfaceCapabilities,
     check_interface_capabilities,
-    classify_device_type,
     compute_network_cidr,
     get_interface_ipv6,
     get_interface_network,
@@ -132,12 +137,9 @@ from oida.protocols.discovery.core import (
     normalize_ipv6,
     IPV6_ALL_NODES,
     IPV6_ALL_ROUTERS,
-    MDNS_SERVICE_TYPES,
-    SSDP_DEVICE_TYPES,
     SSDP_MULTICAST_ADDR,
     SSDP_MX,
     SSDP_PORT,
-    WSD_DEVICE_TYPES,
 )
 
 

@@ -81,7 +81,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import lookup_mac_vendor
+from oida.protocols.discovery.netutil import lookup_mac_vendor
 
 
 # EtherCAT datagram command codes (ETG.1000.4)

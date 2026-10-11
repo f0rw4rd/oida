@@ -42,7 +42,7 @@ from datetime import datetime
 from typing import Any, List
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import lookup_mac_vendor, normalize_mac
+from oida.protocols.discovery.netutil import lookup_mac_vendor, normalize_mac
 
 
 # STP constants

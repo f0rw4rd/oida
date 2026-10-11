@@ -369,7 +369,7 @@ class TestDiscoveredDeviceRoutingDataFields:
 
     def test_routing_data_fields_exist(self):
         """Test that all routing protocol data fields exist on DiscoveredDevice."""
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         device = DiscoveredDevice()
 
@@ -391,7 +391,7 @@ class TestDiscoveredDeviceRoutingDataFields:
 
     def test_merge_routing_data_fields(self):
         """Test merging devices with routing protocol data."""
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         device1 = DiscoveredDevice(
             mac_address="00:11:22:33:44:55",

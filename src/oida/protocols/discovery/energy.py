@@ -25,12 +25,8 @@ import time
 from datetime import datetime
 from typing import Any, Dict, Optional
 
-from oida.protocols.discovery.core import (
-    DiscoveredDevice,
-    create_udp_socket,
-    validate_interface,
-    validate_timeout,
-)
+from oida.protocols.discovery.model import DiscoveredDevice
+from oida.protocols.discovery.netutil import create_udp_socket, validate_interface, validate_timeout
 from oida.utils.rate_limiter import sendto
 from oida.utils.ics_logger import get_module_logger
 

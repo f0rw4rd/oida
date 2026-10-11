@@ -23,12 +23,11 @@ except ImportError as _ssdp_xml_err:  # pragma: no cover - release-checked dep
     ) from _ssdp_xml_err
 
 from oida.protocols.discovery.base import PassiveListenerBase
-from oida.protocols.discovery.core import (
-    DiscoveredDevice,
+from oida.protocols.discovery.model import DiscoveredDevice, classify_device_type
+from oida.protocols.discovery.netutil import (
     SSDP_MULTICAST_ADDR,
     SSDP_PORT,
     SSDP_MX,
-    classify_device_type,
     create_udp_socket,
     validate_interface,
     validate_timeout,

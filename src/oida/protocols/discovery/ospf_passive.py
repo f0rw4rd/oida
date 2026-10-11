@@ -19,7 +19,7 @@ from datetime import datetime
 from typing import Dict
 
 from oida.protocols.discovery.base import PassiveListenerBase
-from oida.protocols.discovery.core import DiscoveredDevice
+from oida.protocols.discovery.model import DiscoveredDevice
 from oida.shared.ospf_constants import (  # noqa: F401 - re-exported
     OSPF_AUTH_TYPES,
     OSPF_MULTICAST_ALL_ROUTERS,

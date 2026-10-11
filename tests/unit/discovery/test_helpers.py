@@ -168,14 +168,14 @@ class TestValidateTimeout:
 
     def test_valid_positive_timeout(self):
         """Test that positive timeout is accepted"""
-        from oida.protocols.discovery.core import validate_timeout
+        from oida.protocols.discovery.netutil import validate_timeout
 
         result = validate_timeout(5.0)
         assert result == 5.0
 
     def test_valid_integer_timeout(self):
         """Test that integer timeout is converted to float"""
-        from oida.protocols.discovery.core import validate_timeout
+        from oida.protocols.discovery.netutil import validate_timeout
 
         result = validate_timeout(10)
         assert result == 10.0
@@ -183,42 +183,42 @@ class TestValidateTimeout:
 
     def test_small_positive_timeout(self):
         """Test that small positive timeout is accepted"""
-        from oida.protocols.discovery.core import validate_timeout
+        from oida.protocols.discovery.netutil import validate_timeout
 
         result = validate_timeout(0.1)
         assert result == 0.1
 
     def test_zero_timeout_raises_error(self):
         """Test that zero timeout raises ValueError"""
-        from oida.protocols.discovery.core import validate_timeout
+        from oida.protocols.discovery.netutil import validate_timeout
 
         with pytest.raises(ValueError, match="must be positive"):
             validate_timeout(0)
 
     def test_negative_timeout_raises_error(self):
         """Test that negative timeout raises ValueError"""
-        from oida.protocols.discovery.core import validate_timeout
+        from oida.protocols.discovery.netutil import validate_timeout
 
         with pytest.raises(ValueError, match="must be positive"):
             validate_timeout(-5)
 
     def test_none_timeout_raises_error(self):
         """Test that None timeout raises ValueError"""
-        from oida.protocols.discovery.core import validate_timeout
+        from oida.protocols.discovery.netutil import validate_timeout
 
         with pytest.raises(ValueError, match="cannot be None"):
             validate_timeout(None)
 
     def test_very_large_timeout_warns(self):
         """Test that very large timeout logs warning but is accepted"""
-        from oida.protocols.discovery.core import validate_timeout
+        from oida.protocols.discovery.netutil import validate_timeout
 
         result = validate_timeout(7200)  # 2 hours
         assert result == 7200.0
 
     def test_custom_parameter_name_in_error(self):
         """Test that custom parameter name appears in error message"""
-        from oida.protocols.discovery.core import validate_timeout
+        from oida.protocols.discovery.netutil import validate_timeout
 
         with pytest.raises(ValueError, match="scan_timeout"):
             validate_timeout(-1, name="scan_timeout")
@@ -229,63 +229,63 @@ class TestValidateSubnet:
 
     def test_valid_cidr_subnet(self):
         """Test that valid CIDR notation is accepted"""
-        from oida.protocols.discovery.core import validate_subnet
+        from oida.protocols.discovery.netutil import validate_subnet
 
         result = validate_subnet("192.168.1.0/24")
         assert result == "192.168.1.0/24"
 
     def test_valid_subnet_with_host_bits(self):
         """Test that subnet with host bits is normalized"""
-        from oida.protocols.discovery.core import validate_subnet
+        from oida.protocols.discovery.netutil import validate_subnet
 
         result = validate_subnet("192.168.1.100/24")
         assert result == "192.168.1.0/24"
 
     def test_valid_slash_32(self):
         """Test that /32 subnet is accepted"""
-        from oida.protocols.discovery.core import validate_subnet
+        from oida.protocols.discovery.netutil import validate_subnet
 
         result = validate_subnet("10.0.0.1/32")
         assert result == "10.0.0.1/32"
 
     def test_valid_slash_8(self):
         """Test that /8 subnet is accepted"""
-        from oida.protocols.discovery.core import validate_subnet
+        from oida.protocols.discovery.netutil import validate_subnet
 
         result = validate_subnet("10.0.0.0/8")
         assert result == "10.0.0.0/8"
 
     def test_none_subnet_returns_none(self):
         """Test that None subnet returns None"""
-        from oida.protocols.discovery.core import validate_subnet
+        from oida.protocols.discovery.netutil import validate_subnet
 
         result = validate_subnet(None)
         assert result is None
 
     def test_empty_subnet_returns_none(self):
         """Test that empty string subnet returns None"""
-        from oida.protocols.discovery.core import validate_subnet
+        from oida.protocols.discovery.netutil import validate_subnet
 
         result = validate_subnet("")
         assert result is None
 
     def test_invalid_subnet_raises_error(self):
         """Test that invalid subnet raises ValueError"""
-        from oida.protocols.discovery.core import validate_subnet
+        from oida.protocols.discovery.netutil import validate_subnet
 
         with pytest.raises(ValueError, match="Invalid subnet"):
             validate_subnet("not-a-subnet")
 
     def test_invalid_cidr_prefix_raises_error(self):
         """Test that invalid CIDR prefix raises ValueError"""
-        from oida.protocols.discovery.core import validate_subnet
+        from oida.protocols.discovery.netutil import validate_subnet
 
         with pytest.raises(ValueError, match="Invalid subnet"):
             validate_subnet("192.168.1.0/33")
 
     def test_ipv6_subnet_raises_error(self):
         """Test that IPv6 subnet raises ValueError"""
-        from oida.protocols.discovery.core import validate_subnet
+        from oida.protocols.discovery.netutil import validate_subnet
 
         with pytest.raises(ValueError, match="Invalid subnet"):
             validate_subnet("fe80::/64")
@@ -296,42 +296,42 @@ class TestValidateInterface:
 
     def test_valid_interface_name(self):
         """Test that valid interface name is accepted"""
-        from oida.protocols.discovery.core import validate_interface
+        from oida.protocols.discovery.netutil import validate_interface
 
         result = validate_interface("eth0")
         assert result == "eth0"
 
     def test_valid_interface_with_numbers(self):
         """Test that interface with numbers is accepted"""
-        from oida.protocols.discovery.core import validate_interface
+        from oida.protocols.discovery.netutil import validate_interface
 
         result = validate_interface("enp0s3")
         assert result == "enp0s3"
 
     def test_valid_loopback_interface(self):
         """Test that loopback interface is accepted"""
-        from oida.protocols.discovery.core import validate_interface
+        from oida.protocols.discovery.netutil import validate_interface
 
         result = validate_interface("lo")
         assert result == "lo"
 
     def test_empty_interface_raises_error(self):
         """Test that empty interface raises ValueError"""
-        from oida.protocols.discovery.core import validate_interface
+        from oida.protocols.discovery.netutil import validate_interface
 
         with pytest.raises(ValueError, match="cannot be empty"):
             validate_interface("")
 
     def test_none_interface_raises_error(self):
         """Test that None interface raises ValueError"""
-        from oida.protocols.discovery.core import validate_interface
+        from oida.protocols.discovery.netutil import validate_interface
 
         with pytest.raises(ValueError, match="cannot be empty"):
             validate_interface(None)
 
     def test_too_long_interface_raises_error(self):
         """Test that too long interface name raises ValueError"""
-        from oida.protocols.discovery.core import validate_interface
+        from oida.protocols.discovery.netutil import validate_interface
 
         with pytest.raises(ValueError, match="too long"):
             validate_interface("a" * 100)
@@ -342,7 +342,7 @@ class TestMacToEui64:
 
     def test_valid_mac_conversion(self):
         """Test valid MAC to EUI-64 conversion"""
-        from oida.protocols.discovery.core import mac_to_eui64
+        from oida.protocols.discovery.netutil import mac_to_eui64
 
         result = mac_to_eui64("00:11:22:33:44:55")
         assert result is not None
@@ -350,28 +350,28 @@ class TestMacToEui64:
 
     def test_empty_mac_returns_none(self):
         """Test that empty MAC returns None"""
-        from oida.protocols.discovery.core import mac_to_eui64
+        from oida.protocols.discovery.netutil import mac_to_eui64
 
         result = mac_to_eui64("")
         assert result is None
 
     def test_none_mac_returns_none(self):
         """Test that None MAC returns None"""
-        from oida.protocols.discovery.core import mac_to_eui64
+        from oida.protocols.discovery.netutil import mac_to_eui64
 
         result = mac_to_eui64(None)
         assert result is None
 
     def test_invalid_mac_returns_none(self):
         """Test that invalid MAC returns None"""
-        from oida.protocols.discovery.core import mac_to_eui64
+        from oida.protocols.discovery.netutil import mac_to_eui64
 
         result = mac_to_eui64("invalid")
         assert result is None
 
     def test_mac_with_dashes(self):
         """Test MAC with dash separators"""
-        from oida.protocols.discovery.core import mac_to_eui64
+        from oida.protocols.discovery.netutil import mac_to_eui64
 
         result = mac_to_eui64("00-11-22-33-44-55")
         assert result is not None
@@ -383,14 +383,14 @@ class TestClassifyDeviceType:
 
     def test_ssdp_media_renderer(self):
         """Test SSDP media renderer classification"""
-        from oida.protocols.discovery.core import classify_device_type
+        from oida.protocols.discovery.model import classify_device_type
 
         result = classify_device_type(["urn:schemas-upnp-org:device:MediaRenderer:1"], "ssdp")
         assert result[0] == "Media Renderer"
 
     def test_ssdp_internet_gateway(self):
         """Test SSDP internet gateway classification"""
-        from oida.protocols.discovery.core import classify_device_type
+        from oida.protocols.discovery.model import classify_device_type
 
         result = classify_device_type(
             ["urn:schemas-upnp-org:device:InternetGatewayDevice:1"], "ssdp"
@@ -399,21 +399,21 @@ class TestClassifyDeviceType:
 
     def test_wsd_camera(self):
         """Test WSD camera classification"""
-        from oida.protocols.discovery.core import classify_device_type
+        from oida.protocols.discovery.model import classify_device_type
 
         result = classify_device_type(["dn:NetworkVideoTransmitter"], "wsd")
         assert result[0] == "Camera"
 
     def test_unknown_type(self):
         """Test unknown type classification"""
-        from oida.protocols.discovery.core import classify_device_type
+        from oida.protocols.discovery.model import classify_device_type
 
         result = classify_device_type(["unknown:type"], "ssdp")
         assert result[0] == "Unknown"
 
     def test_empty_types_list(self):
         """Test empty types list"""
-        from oida.protocols.discovery.core import classify_device_type
+        from oida.protocols.discovery.model import classify_device_type
 
         result = classify_device_type([], "ssdp")
         assert result[0] == "Unknown"

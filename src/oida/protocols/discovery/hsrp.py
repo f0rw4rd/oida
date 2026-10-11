@@ -31,7 +31,8 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 
 from oida.protocols.discovery.base import PassiveListenerBase
-from oida.protocols.discovery.core import DiscoveredDevice, is_valid_discovered_ip, normalize_mac
+from oida.protocols.discovery.model import DiscoveredDevice
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, normalize_mac
 from oida.shared.hsrp_constants import (  # noqa: F401 - re-exported
     HSRP_OPCODES,
     HSRP_PORT,

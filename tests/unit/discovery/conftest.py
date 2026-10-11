@@ -50,7 +50,7 @@ def _make_mock_netifaces():
 def mock_netifaces():
     """Mock interface enumeration for all discovery tests.
 
-    Since the netifaces2 migration, core.py and scanner.py both bind
+    Since the netifaces2 migration, netutil.py and scanner.py both bind
     ``from ...utils import iface_info as _netifaces`` (the same module
     object). Its ``AF_INET``/``AF_INET6``/``AF_LINK`` constants are real and
     already match the keys in ``_INTERFACE_ADDRESSES``, so we only need to

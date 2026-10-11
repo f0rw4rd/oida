@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Dict, Optional
 
-from oida.protocols.discovery.core import DiscoveredDevice
+from oida.protocols.discovery.model import DiscoveredDevice
 from oida.utils.ics_logger import get_module_logger
 from oida.utils.lazy_import import lazy_import
 from oida.utils.rate_limiter import rate_limit

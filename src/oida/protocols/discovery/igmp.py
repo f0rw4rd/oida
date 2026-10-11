@@ -27,8 +27,8 @@ from datetime import datetime
 from typing import Dict, Optional, Set
 
 from oida.protocols.discovery.base import PassiveListenerBase
-from oida.protocols.discovery.core import (
-    DiscoveredDevice,
+from oida.protocols.discovery.model import DiscoveredDevice
+from oida.protocols.discovery.netutil import (
     is_valid_discovered_ip,
     validate_interface,
     validate_timeout,

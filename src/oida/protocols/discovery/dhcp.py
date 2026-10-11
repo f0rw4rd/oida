@@ -12,8 +12,8 @@ import time
 from datetime import datetime
 from typing import Dict, Set
 
-from oida.protocols.discovery.core import (
-    DiscoveredDevice,
+from oida.protocols.discovery.model import DiscoveredDevice
+from oida.protocols.discovery.netutil import (
     compute_network_cidr,
     get_interface_networks,
     is_valid_discovered_ip,

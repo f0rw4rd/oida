@@ -19,7 +19,7 @@ E1 -- ``lookup_mac_vendor`` raised on hostile MACs. manuf2 raises
 
 import unittest
 
-from oida.protocols.discovery.core import lookup_mac_vendor
+from oida.protocols.discovery.netutil import lookup_mac_vendor
 from oida.protocols.discovery.lldp import LLDPDevice, LLDPScanner
 
 

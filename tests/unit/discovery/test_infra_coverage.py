@@ -146,7 +146,7 @@ class TestBJNP:
 
     def test_query_identity_handles_socket_error(self):
         scanner = infra.BJNPScanner(interface="eth0")
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         device = DiscoveredDevice(ip_addresses=["1.2.3.4"], bjnp_data={})
         with patch("socket.socket") as id_sock_cls:
@@ -358,7 +358,7 @@ class TestPCAnywhere:
 
     def test_st_busy_status(self):
         scanner = infra.PCAnywhereScanner(interface="eth0")
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         # Seed a device, then apply a Busy ST response
         scanner.discovered_devices["10.0.0.101"] = DiscoveredDevice(

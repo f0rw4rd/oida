@@ -11,7 +11,7 @@ from oida.protocols.discovery.enrich import (
     NetBIOSEnrichScanner,
     MDNSEnrichScanner,
 )
-from oida.protocols.discovery.core import DiscoveredDevice
+from oida.protocols.discovery.model import DiscoveredDevice
 
 
 def make_device(mac: str, ips: list, name: str = "") -> DiscoveredDevice:

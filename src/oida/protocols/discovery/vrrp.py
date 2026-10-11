@@ -18,7 +18,8 @@ import time
 from datetime import datetime
 from typing import Dict, Iterator
 
-from oida.protocols.discovery.core import DiscoveredDevice, validate_interface, validate_timeout
+from oida.protocols.discovery.model import DiscoveredDevice
+from oida.protocols.discovery.netutil import validate_interface, validate_timeout
 from oida.utils.ics_logger import get_module_logger
 from oida.utils.lazy_import import lazy_import
 

@@ -12,8 +12,8 @@ from datetime import datetime
 from typing import Dict
 
 from oida.protocols.discovery.base import PassiveListenerBase
-from oida.protocols.discovery.core import (
-    DiscoveredDevice,
+from oida.protocols.discovery.model import DiscoveredDevice
+from oida.protocols.discovery.netutil import (
     get_interface_ipv6,
     IPV6_ALL_NODES,
     IPV6_ALL_ROUTERS,

@@ -16,7 +16,7 @@ class TestComputeNetworkCidr:
 
     def test_valid_inputs(self):
         """Test with valid IP and netmask."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr("10.0.0.50", "255.255.255.0") == "10.0.0.0/24"
         assert compute_network_cidr("192.168.1.100", "255.255.255.0") == "192.168.1.0/24"
@@ -25,25 +25,25 @@ class TestComputeNetworkCidr:
 
     def test_edge_case_host_mask(self):
         """Test with /32 host mask."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr("192.168.1.1", "255.255.255.255") == "192.168.1.1/32"
 
     def test_empty_ip(self):
         """Test with empty IP address."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr("", "255.255.255.0") is None
 
     def test_empty_netmask(self):
         """Test with empty netmask."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr("10.0.0.1", "") is None
 
     def test_none_inputs(self):
         """Test with None inputs."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr(None, "255.255.255.0") is None
         assert compute_network_cidr("10.0.0.1", None) is None
@@ -51,14 +51,14 @@ class TestComputeNetworkCidr:
 
     def test_invalid_ip(self):
         """Test with invalid IP address."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr("not.an.ip.address", "255.255.255.0") is None
         assert compute_network_cidr("256.256.256.256", "255.255.255.0") is None
 
     def test_invalid_netmask(self):
         """Test with invalid netmask."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr("10.0.0.1", "not.a.mask") is None
         assert compute_network_cidr("10.0.0.1", "256.256.256.0") is None

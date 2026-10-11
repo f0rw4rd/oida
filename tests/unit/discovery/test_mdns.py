@@ -333,7 +333,7 @@ class TestMDNSServiceTypeCoverage:
     """
 
     def test_opcua_and_ot_service_types_present(self):
-        from oida.protocols.discovery.core import MDNS_SERVICE_TYPES
+        from oida.protocols.discovery.model import MDNS_SERVICE_TYPES
 
         assert "_opcua-tcp._tcp.local." in MDNS_SERVICE_TYPES
         # A few other OT/IoT types we rely on staying present.

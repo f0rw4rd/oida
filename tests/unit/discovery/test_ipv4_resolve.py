@@ -6,7 +6,7 @@ from unittest.mock import patch, MagicMock
 from datetime import datetime
 
 from oida.protocols.discovery.ipv4_resolve import IPv4ResolveScanner
-from oida.protocols.discovery.core import DiscoveredDevice
+from oida.protocols.discovery.model import DiscoveredDevice
 
 
 class TestIPv4ResolveScanner:

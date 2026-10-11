@@ -40,10 +40,12 @@ from oida.protocols.discovery.fins import FINSScanner, FINSPassiveListener
 from oida.protocols.discovery.hsrp import HSRPPassiveListener
 from oida.protocols.discovery.igmp import IGMPPassiveListener
 from oida.protocols.discovery.dhcpv6 import DHCPv6PassiveListener, DHCPv6ServerScanner
-from oida.protocols.discovery.core import (
+from oida.protocols.discovery.model import (
     DiscoveredDevice,
     OutOfScopeWarning,
     build_device_description,
+)
+from oida.protocols.discovery.netutil import (
     check_ip_in_network_scope,
     get_interface_network,
     get_interface_networks,
@@ -566,7 +568,7 @@ class DiscoveryScanner(SerialScanner):
         Returns empty InterfaceCapabilities on error.
         Errors during capability detection should not prevent the scanner from running.
         """
-        from oida.protocols.discovery.core import (
+        from oida.protocols.discovery.netutil import (
             check_interface_capabilities,
             InterfaceCapabilities,
         )
@@ -677,7 +679,7 @@ class DiscoveryScanner(SerialScanner):
 
         try:
             from scapy.all import AsyncSniffer, conf
-            from oida.protocols.discovery.core import is_interface_up
+            from oida.protocols.discovery.netutil import is_interface_up
             import os
 
             # Check interface is up before starting
@@ -744,7 +746,7 @@ class DiscoveryScanner(SerialScanner):
 
         try:
             from scapy.all import wrpcap
-            from oida.protocols.discovery.core import is_interface_up
+            from oida.protocols.discovery.netutil import is_interface_up
 
             # Check if interface is currently down
             if not is_interface_up(self.interface):
@@ -2495,7 +2497,7 @@ class DiscoveryScanner(SerialScanner):
     def _build_device_description(self, device: Dict[str, Any]) -> str:
         """Build a rich description from all available protocol data.
 
-        Delegates to the shared build_device_description() in core.py.
+        Delegates to the shared build_device_description() in model.py.
         """
         return build_device_description(device, verbose=self.debug)
 

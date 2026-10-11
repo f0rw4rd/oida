@@ -124,7 +124,7 @@ class TestRouterSolicitationSnifferCleanup:
 class TestPingMulticastSnifferCleanup:
     def test_sniffer_stopped_when_send_raises(self, ipv6_scanner):
         """sniffer.stop() must run even if scapy_sendp raises after start()."""
-        from oida.protocols.discovery.core import IPV6_ALL_NODES
+        from oida.protocols.discovery.netutil import IPV6_ALL_NODES
 
         fake = _FakeSniffer()
         patches = _patched_scapy(fake)
@@ -150,7 +150,7 @@ class TestPingMulticastSnifferCleanup:
 
     def test_sniffer_stopped_on_keyboard_interrupt(self, ipv6_scanner):
         """KeyboardInterrupt (not an Exception) must still trigger cleanup."""
-        from oida.protocols.discovery.core import IPV6_ALL_NODES
+        from oida.protocols.discovery.netutil import IPV6_ALL_NODES
 
         fake = _FakeSniffer()
         patches = _patched_scapy(fake)

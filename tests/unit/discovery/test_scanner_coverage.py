@@ -627,7 +627,7 @@ class TestPcapCapture:
         s = scanner_class({"target": "eth0", "pcap": True})
         with (
             patch("scapy.all.AsyncSniffer"),
-            patch("oida.protocols.discovery.core.is_interface_up", return_value=False),
+            patch("oida.protocols.discovery.netutil.is_interface_up", return_value=False),
         ):
             assert s._start_pcap_capture("/tmp") is False
 
@@ -636,7 +636,7 @@ class TestPcapCapture:
         sniffer = MagicMock()
         with (
             patch("scapy.all.AsyncSniffer", return_value=sniffer),
-            patch("oida.protocols.discovery.core.is_interface_up", return_value=True),
+            patch("oida.protocols.discovery.netutil.is_interface_up", return_value=True),
         ):
             assert s._start_pcap_capture("/tmp") is True
         sniffer.start.assert_called_once()
@@ -652,7 +652,7 @@ class TestPcapCapture:
 
         with (
             patch("scapy.all.wrpcap") as mock_wrpcap,
-            patch("oida.protocols.discovery.core.is_interface_up", return_value=True),
+            patch("oida.protocols.discovery.netutil.is_interface_up", return_value=True),
         ):
             out = s._stop_pcap_capture()
 
@@ -670,7 +670,7 @@ class TestPcapCapture:
         s._pcap_last_packet_time = __import__("time").time()
         with (
             patch("scapy.all.wrpcap") as mock_wrpcap,
-            patch("oida.protocols.discovery.core.is_interface_up", return_value=True),
+            patch("oida.protocols.discovery.netutil.is_interface_up", return_value=True),
         ):
             assert s._stop_pcap_capture() is None
         mock_wrpcap.assert_not_called()

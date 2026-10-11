@@ -1058,7 +1058,7 @@ class PcapScanner:
         MAC address (fallback: IP address for MAC-less devices), keep the
         richest device as the primary, and merge_from() the rest.
         """
-        from oida.protocols.discovery.core import normalize_ipv6
+        from oida.protocols.discovery.netutil import normalize_ipv6
 
         devices = self.discovered_devices
         original_count = len(devices)
@@ -1378,11 +1378,8 @@ class PcapScanner:
         2. Endpoint tracker (IP->MAC from every packet)
         3. Stats open ports (per-IP service detection)
         """
-        from oida.protocols.discovery.core import (
-            DiscoveredDevice,
-            build_device_description,
-            lookup_mac_vendor,
-        )
+        from oida.protocols.discovery.model import DiscoveredDevice, build_device_description
+        from oida.protocols.discovery.netutil import lookup_mac_vendor
 
         # ── Merge stats IP->MAC into endpoint tracker ──
         # Stats collects IP->MAC from conversations; merge so endpoint tracker
@@ -1487,7 +1484,8 @@ class PcapScanner:
         Only writes when -o / --output provides an output directory.
         Reuses the same format as the discovery scanner for consistency.
         """
-        from oida.protocols.discovery.core import build_device_description, lookup_mac_vendor
+        from oida.protocols.discovery.model import build_device_description
+        from oida.protocols.discovery.netutil import lookup_mac_vendor
 
         output_dir = self.args.get("output") or self.args.get("output_dir")
         if not output_dir:
