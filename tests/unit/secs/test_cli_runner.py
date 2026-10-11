@@ -23,7 +23,12 @@ from oida.protocols.secs.scanner import (
 
 pytestmark = pytest.mark.core
 
-STATUS = {"communication_state": "COMMUNICATING", "are_you_there": "OK"}
+STATUS = {
+    "communication_state": "COMMUNICATING",
+    "are_you_there": ["ETCH-200", "4.2.1"],
+    "mdln": "ETCH-200",
+    "softrev": "4.2.1",
+}
 
 
 def _make_conn(**arg_overrides):
@@ -302,3 +307,24 @@ class TestCleanup:
         conn.scanner = None
         conn.cleanup()
         assert conn.scanner is None
+
+
+class TestIdentityDisplay:
+    def test_mdln_and_softrev_displayed(self):
+        conn = _make_conn()
+        conn.results["data"]["status"] = STATUS
+        conn.print_host_info()
+        lines = [c.args[0] for c in conn.logger.display.call_args_list]
+        assert any("MDLN" in line and "ETCH-200" in line for line in lines)
+        assert any("SOFTREV" in line and "4.2.1" in line for line in lines)
+
+    def test_identity_error_displayed(self):
+        conn = _make_conn()
+        conn.results["data"]["status"] = {
+            "communication_state": "COMMUNICATING",
+            "are_you_there": None,
+            "identity_error": "no S1F2 reply to S1F1",
+        }
+        conn.print_host_info()
+        lines = [c.args[0] for c in conn.logger.display.call_args_list]
+        assert any("no S1F2 reply" in line for line in lines)

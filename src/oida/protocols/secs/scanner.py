@@ -199,10 +199,36 @@ class SecsScanner(BaseScanner):
             self._raise_from_secsgem(e, "S1F1 are-you-there")
         state = getattr(handler, "communication_state", None)
         state_name = getattr(state, "current", state)
-        return {
-            "communication_state": str(state_name),
-            "are_you_there": _plain(_decoded(raw)),
-        }
+        status: Dict[str, Any] = {"communication_state": str(state_name)}
+        status.update(self._s1f2_identity(handler, raw))
+        return status
+
+    @staticmethod
+    def _s1f2_identity(handler: Any, raw: Any) -> Dict[str, Any]:
+        """Decode the S1F2 reply into MDLN / SOFTREV.
+
+        secsgem's are_you_there() hands back the raw HSMS message (unlike
+        list_svs & co it never decodes), so decode it here. Equipment
+        answers S1F2 as L,2 <MDLN A> <SOFTREV A> (SEMI E5); an empty list
+        is the host-form reply and carries no identity.
+        """
+        if raw is None:
+            return {"are_you_there": None, "identity_error": "no S1F2 reply to S1F1"}
+        try:
+            value = _decoded(handler.settings.streams_functions.decode(raw))
+        except Exception as e:  # noqa: BLE001 - malformed SECS-II from the peer
+            return {
+                "are_you_there": None,
+                "identity_error": f"S1F2 reply could not be decoded: {e}",
+            }
+        plain = _plain(value)
+        out: Dict[str, Any] = {"are_you_there": plain}
+        if isinstance(plain, list) and len(plain) == 2 and all(isinstance(v, str) for v in plain):
+            out["mdln"] = plain[0].strip()
+            out["softrev"] = plain[1].strip()
+        else:
+            out["identity_error"] = "S1F2 reply carried no MDLN/SOFTREV"
+        return out
 
     def list_status_variables(self) -> List[Dict[str, Any]]:
         """S1F11/F12 status-variable namelist."""

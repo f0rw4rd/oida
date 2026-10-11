@@ -8,6 +8,8 @@ translation. The real wire round-trip is covered by the integration suite
 against the secsgem mock equipment.
 """
 
+from types import SimpleNamespace
+
 import pytest
 
 from oida.protocols.secs.scanner import (
@@ -91,10 +93,18 @@ def _scanner(fake, timeout=5):
 
 class TestReads:
     def test_equipment_status(self):
-        s = _scanner(FakeHost(ayt="OK"))
-        st = s.equipment_status()
+        functions = pytest.importorskip("secsgem.secs.functions")
+        # are_you_there() returns the raw HSMS message; the scanner decodes it.
+        reply = SimpleNamespace(
+            header=SimpleNamespace(stream=1, function=2),
+            data=functions.SecsS01F02(["ETCH-200", "4.2.1"]).encode(),
+        )
+        fake = FakeHost(ayt=reply)
+        fake.settings = SimpleNamespace(streams_functions=functions.StreamsFunctions())
+        st = _scanner(fake).equipment_status()
         assert st["communication_state"]
-        assert st["are_you_there"] == "OK"
+        assert st["mdln"] == "ETCH-200"
+        assert st["softrev"] == "4.2.1"
 
     def test_list_svs(self):
         rows = [{"SVID": 7001, "SVNAME": "ChamberTemp", "UNITS": "degC"}]

@@ -217,9 +217,11 @@ class secs(NetworkConnection):
         status = self.results["data"].get("status") or {}
         if status:
             self.logger.display(f"  Communication state: {status.get('communication_state', '')}")
-        ayt = status.get("are_you_there")
-        if ayt is not None:
-            self.logger.display(f"  Are-you-there (S1F2): {ayt}")
+        if status.get("mdln") is not None:
+            self.logger.display(f"  Model (MDLN):         {status['mdln']}")
+            self.logger.display(f"  Software (SOFTREV):   {status.get('softrev', '')}")
+        elif status.get("identity_error"):
+            self.logger.display(f"  Identity (S1F2):      {status['identity_error']}")
         svs = self.results["data"].get("status_variables")
         if isinstance(svs, list):
             self.logger.display(f"  Status variables:     {len(svs)}")

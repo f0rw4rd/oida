@@ -78,21 +78,24 @@ def _read_msg(conn: socket.socket):
     return session_id, stream_w & 0x7F, function, s_type, system, data[10:]
 
 
-# Minimal SECS-II body encoders (format codes per SEMI E5).
+# Minimal SECS-II body encoders (SEMI E5 item header): one format byte,
+# (format code << 2) | number of length bytes, then the length. Every item
+# here fits one length byte: LIST 0o00 -> 0x01, BINARY 0o10 -> 0x21,
+# ASCII 0o20 -> 0x41. A list's length is its item count, not bytes.
 
 
 def _l(*items: bytes) -> bytes:
     assert len(items) <= 255
-    return b"\x00\x01" + bytes((len(items),)) + b"".join(items)  # LIST
+    return bytes((0x01, len(items))) + b"".join(items)  # LIST
 
 
 def _a(text: str) -> bytes:
     raw = text.encode()[:100]
-    return b"\x00\x40" + bytes((len(raw),)) + raw  # ASCII
+    return bytes((0x41, len(raw))) + raw  # ASCII
 
 
 def _b(value: int) -> bytes:
-    return b"\x00\x21" + b"\x00\x01" + bytes((value,))  # BINARY, 1 byte
+    return bytes((0x21, 1, value))  # BINARY, 1 byte
 
 
 def _s1f2() -> bytes:

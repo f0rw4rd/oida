@@ -128,7 +128,9 @@ class TestSecsIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log is not None
         text = _combined_text(result, result.scan_log)
         assert "communicating" in text
-        assert "are-you-there" in text
+        # The secsgem equipment's S1F2 identity (GemHandler defaults).
+        assert "model (mdln): secsgem" in text
+        assert "software (softrev): 0.3.0" in text
 
     def test_service_is_available(self, mock_host, mock_ports):
         assert check_port_open(mock_host, mock_ports["secs"])
@@ -299,8 +301,11 @@ class TestSecsIntegration(BaseProtocolIntegrationTest):
             str(port),
             "--device-id",
             "7",
+            # The mock leaves the four survey requests unanswered, each one
+            # waits out t3 = 2 x timeout: 4 keeps that at 32 s (8 took 64 s,
+            # past the 60 s run budget).
             "--timeout",
-            "8",
+            "4",
             format="json",
             json_log=True,
             timeout=60,
@@ -308,10 +313,13 @@ class TestSecsIntegration(BaseProtocolIntegrationTest):
         assert result.success, f"Correct device id must connect: {result.stdout[:300]}"
         text = _combined_text(result, result.scan_log)
         assert "communicating" in text
-        # The minimal tool implements only S1F1/S1F13: the deeper surveys
-        # must fail as t3 timeouts ("missing message"), not as crashes or
-        # fabricated data.
-        assert "strictmock" in text
+        # Unimplemented streams fail as surveys, not as crashes or data.
+        assert "status_variables survey failed" in text
+        # The identity must come from the decoded S1F2 items the strict
+        # mock serves (L[A "STRICTMOCK", A "1.0.0"]), not from a raw-message
+        # repr that happens to contain the bytes.
+        assert "model (mdln): strictmock" in text
+        assert "software (softrev): 1.0.0" in text
 
     def test_process_programs_unsupported_is_honest(self, cli_runner, target, port):
         """Mock omits S7F19: scanner reports the optional-capability error [A]"""
@@ -457,6 +465,8 @@ class TestSecsIntegration(BaseProtocolIntegrationTest):
         assert rec["success"] is True
         data = rec.get("data") or {}
         assert "COMMUNICATING" in data["status"]["communication_state"]
+        assert data["status"]["mdln"] == "secsgem"
+        assert data["status"]["softrev"] == "0.3.0"
         assert any(row.get("SVID") == 7001 for row in data["status_variables"])
 
     # ========================================================================
