@@ -117,6 +117,8 @@ class TLSPassiveListener(PySharkListenerBase):
             4843,  # OPC UA / OPC UA TLS
         }
     )
+    # Same set feeds resolve_direction() tier 2 (known server port).
+    SERVER_PORTS = tuple(sorted(_SERVER_PORTS))
     PROTOCOL_COLUMNS = ("message", "version", "detail", "info")
 
     def __init__(
@@ -253,12 +255,24 @@ class TLSPassiveListener(PySharkListenerBase):
                 # Pick a label from the first content type present
                 first_ct = ct_str.split(",")[0].strip() if ct_str else ""
                 label = ct_label.get(first_ct, f"TLS({first_ct})" if first_ct else "TLS")
+                # Encrypted records carry no request/response marker of their
+                # own; either peer sends them, so the sender's role (server
+                # port, else the lower-port / first-seen heuristic) decides.
+                d = self.resolve_direction(
+                    packet,
+                    native=None,
+                    src_ip=src_ip,
+                    dst_ip=dst_ip,
+                    src_port=src_port,
+                    dst_port=dst_port,
+                    flow_id=flow_id,
+                )
                 now = datetime.now().isoformat()
                 self._record_interaction(
                     now,
                     src_ip,
                     dst_ip,
-                    "response",
+                    d.direction,
                     f"TLS {label}",
                     {"content_type": ct_str},
                     f"TLS {label}",
