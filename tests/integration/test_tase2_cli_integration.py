@@ -496,7 +496,8 @@ class TestTase2CLIIntegration:
         assert "traceback (most recent call last)" not in lower, (
             f"scanner crashed on malformed target: {result.combined_output[:1500]}"
         )
-        assert result.returncode != -1, "process hung on malformed target"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unknown" in result.combined_output
         assert not result.success, "malformed target should not report success"
 
     def test_max_points_non_numeric_rejected(self, cli_runner):
