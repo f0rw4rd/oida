@@ -162,3 +162,23 @@ def test_write_operations_count_only_writes():
     ops = listener.get_write_operations()
     assert len(ops) == 1
     assert ops[0]["write_count"] == 2
+
+
+# ---------------------------------------------------------------------------
+# get_control_operations() counts NM commands sent, not distinct names
+# ---------------------------------------------------------------------------
+
+
+def test_control_count_is_commands_sent():
+    listener = _listener()
+    sender = listener._ensure_node(1, 1, "", "now")
+    for _ in range(50):
+        listener._process_nm(_Lon(nm="1", code="0x61"), sender, 1, 2, "now")
+    listener._process_nm(_Lon(nm="1", code="0x6e"), sender, 1, 2, "now")
+    # A response code (0x21, QueryID success) is not a command.
+    responder = listener._ensure_node(1, 2, "", "now")
+    listener._process_nm(_Lon(nm="1", code="0x21"), responder, 1, 1, "now")
+    # Was 2: the number of distinct command names the node sent.
+    assert listener.get_control_operations() == [
+        {"controlling": "node:1/1", "controlled": "LON network", "control_count": 51}
+    ]

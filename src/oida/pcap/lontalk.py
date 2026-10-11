@@ -205,6 +205,7 @@ class LONNode:
     nv_selectors: Set[int] = field(default_factory=set)
     auth_seen: bool = False
     nm_commands_recv: int = 0
+    nm_commands_sent: int = 0
     nm_writes_recv: int = 0
     nv_update_count: int = 0
     msg_codes_seen: Set[str] = field(default_factory=set)
@@ -488,6 +489,8 @@ class LonTalkPassiveListener(PySharkListenerBase):
 
         if src_node:
             src_node.msg_codes_seen.add(nm_name)
+            if code in NM_COMMANDS:
+                src_node.nm_commands_sent += 1
 
         return nm_name, rw
 
@@ -583,16 +586,17 @@ class LonTalkPassiveListener(PySharkListenerBase):
 
     def get_control_operations(self) -> List[Dict[str, Any]]:
         """Get nodes with NM control commands (security-relevant)."""
-        # Find nodes that SENT NM commands (they have NM codes in msg_codes_seen)
+        # Nodes that SENT NM commands; the count is commands sent, not the
+        # number of distinct command names (50 x QueryID + 1 WriteMemory
+        # used to read as 2).
         nm_senders = []
         for node in self.nodes.values():
-            nm_codes = [c for c in node.msg_codes_seen if c.startswith("NM_")]
-            if nm_codes:
+            if node.nm_commands_sent:
                 nm_senders.append(
                     {
                         "controlling": f"node:{node.subnet}/{node.node}",
                         "controlled": "LON network",
-                        "control_count": len(nm_codes),
+                        "control_count": node.nm_commands_sent,
                     }
                 )
         return nm_senders
