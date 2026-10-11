@@ -302,6 +302,7 @@ class SecurityMixin:
     def _load_credentials(self) -> tuple:
         """Load usernames and passwords from args or files"""
         from oida.utils.default_credentials import parse_credential_input
+        from oida.utils.login_scanner import format_wordlist_source
 
         usernames = []
         passwords = []
@@ -313,7 +314,9 @@ class SecurityMixin:
                 user_file = validate_credential_path(user_file)
                 with open(user_file, "r") as f:
                     usernames = [line.strip() for line in f if line.strip()]
-                self.logger.display(f"Loaded {len(usernames)} usernames from {user_file}")
+                self.logger.display(
+                    f"Loaded {len(usernames)} usernames from {format_wordlist_source(user_file)}"
+                )
             except ValueError as e:
                 self.logger.fail(str(e))
             except Exception as e:
@@ -327,7 +330,9 @@ class SecurityMixin:
                 pass_file = validate_credential_path(pass_file)
                 with open(pass_file, "r") as f:
                     passwords = [line.strip() for line in f if line.strip()]
-                self.logger.display(f"Loaded {len(passwords)} passwords from {pass_file}")
+                self.logger.display(
+                    f"Loaded {len(passwords)} passwords from {format_wordlist_source(pass_file)}"
+                )
             except ValueError as e:
                 self.logger.fail(str(e))
             except Exception as e:

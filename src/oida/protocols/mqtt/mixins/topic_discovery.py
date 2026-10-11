@@ -8,13 +8,17 @@ Sparkplug B namespace discovery, and common topic bruteforce.
 import json
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List, Optional, Set
 
 from oida.protocols.mqtt.scanner import COMMON_TOPICS, MQTTMessage
+from oida.protocols.mqtt.sparkplug import DecodeError, decode_payload, learn_aliases
 
 import logging
 
 logger = logging.getLogger(__name__)
+
+# Metrics kept per message in the enumeration result (bound result size).
+MAX_SPB_METRICS_PER_MSG = 64
 
 
 class TopicDiscoveryMixin:
@@ -130,7 +134,14 @@ class TopicDiscoveryMixin:
         return topics_data
 
     def _enumerate_sparkplug(self, conn: Any) -> Dict[str, Any]:
-        """Enumerate Sparkplug B namespace"""
+        """Enumerate Sparkplug B namespace (real protobuf payloads).
+
+        Decodes genuine Tahu protobuf bytes: metrics, datatypes, values
+        (signed ints sign-reinterpreted at their declared width), and the
+        birth/death + alias + seq model. JSON payloads (legacy mock shape)
+        still parse as a fallback.
+        """
+
         self.logger.display("Enumerating Sparkplug B namespace (spBv1.0/#)...")
         sparkplug = {
             "groups": set(),
@@ -138,6 +149,9 @@ class TopicDiscoveryMixin:
             "devices": [],
             "metrics": [],
         }
+        # alias -> name per node, learned from NBIRTH/DBIRTH
+        alias_maps: Dict[str, Dict[int, str]] = {}
+        seq_last: Dict[str, Optional[int]] = {}
 
         def on_message(client, userdata, msg):
             topic = msg.topic
@@ -145,10 +159,17 @@ class TopicDiscoveryMixin:
                 return
 
             parts = topic.split("/")
+            # STATE topics (spBv1.0/STATE/<host>) have no group/node.
+            if len(parts) >= 2 and parts[1] == "STATE":
+                sparkplug.setdefault("hosts", {})[parts[2] if len(parts) > 2 else ""] = (
+                    msg.payload.decode("utf-8", "replace")[:32]
+                )
+                return
             if len(parts) < 4:
                 return
 
             group_id = parts[1]
+            msg_type = parts[2]
             node_id = parts[3]
             device_id = parts[4] if len(parts) > 4 else None
 
@@ -166,30 +187,65 @@ class TopicDiscoveryMixin:
             if device_id:
                 sparkplug["nodes"][node_key]["devices"].add(device_id)
 
-            # Parse payload (JSON for our mock, protobuf in real Sparkplug)
+            # Decode the payload: real Sparkplug B protobuf first, JSON
+            # (legacy mock shape) as fallback.
+            metrics = []
+            seq = None
             try:
-                payload = json.loads(msg.payload.decode("utf-8"))
-                metrics = payload.get("metrics", [])
-                for m in metrics:
-                    metric_info = {
-                        "name": m.get("name"),
-                        "datatype": m.get("datatype"),
-                        "value": m.get("value"),
-                        "node": node_key,
-                        "device": device_id,
-                    }
-                    sparkplug["metrics"].append(metric_info)
+                decoded = decode_payload(msg.payload, alias_maps.get(node_key))
+                metrics = decoded["metrics"]
+                seq = decoded.get("seq")
+                if msg_type in ("NBIRTH", "DBIRTH"):
+                    fresh = learn_aliases(msg.payload)
+                    if msg_type == "NBIRTH":
+                        # A rebirth may renumber or drop aliases (legal per
+                        # spec): REPLACE the node's map, don't merge - a
+                        # merge would keep resolving NDATA aliases to
+                        # obsolete names from the previous birth session.
+                        alias_maps[node_key] = fresh
+                        # NBIRTH restarts the node's seq counter.
+                        seq_last[node_key] = None
+                    else:
+                        alias_maps.setdefault(node_key, {}).update(fresh)
+            except DecodeError:
+                try:
+                    payload = json.loads(msg.payload.decode("utf-8"))
+                    metrics = payload.get("metrics", [])
+                    seq = payload.get("seq")
+                except Exception as e:
+                    logger.debug(f"Failed to get payload: {e}")
+                    return
 
-                    # Extract hardware info
-                    if "Properties/Hardware" in m.get("name", "") or "Properties/Firmware" in m.get(
-                        "name", ""
-                    ):
-                        sparkplug["nodes"][node_key]["hardware_info"] = {
-                            m.get("name"): m.get("value")
-                        }
+            for m in metrics[:MAX_SPB_METRICS_PER_MSG]:
+                name = m.get("name")
+                metric_info = {
+                    "name": name,
+                    "datatype": m.get("datatype_name") or m.get("datatype"),
+                    "value": m.get("value"),
+                    "node": node_key,
+                    "device": device_id,
+                }
+                sparkplug["metrics"].append(metric_info)
 
-            except Exception as e:
-                logger.debug(f"Failed to get payload: {e}")
+                # Extract hardware info. The JSON fallback's name is
+                # untyped - a non-string would crash the substring check and
+                # kill the paho network loop mid-enumeration.
+                if isinstance(name, str) and (
+                    "Properties/Hardware" in name or "Properties/Firmware" in name
+                ):
+                    node = sparkplug["nodes"][node_key]
+                    node.setdefault("hardware_info", {})[name] = m.get("value")
+
+            # Seq continuity per node (mod 256): gaps flag message loss
+            # or a non-conforming publisher.
+            if seq is not None:
+                last = seq_last.get(node_key)
+                node = sparkplug["nodes"][node_key]
+                if last is not None and seq != (last + 1) % 256:
+                    node.setdefault("seq_issues", []).append(
+                        {"expected": (last + 1) % 256, "got": seq}
+                    )
+                seq_last[node_key] = seq
 
         conn.on_message = on_message
         conn.loop_start()

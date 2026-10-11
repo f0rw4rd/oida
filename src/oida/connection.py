@@ -287,7 +287,9 @@ class connection(ConfirmGateMixin, ABC):
         Args:
             cause: one of the classify_connection_failure() vocabulary:
                 refused / timeout / unreachable / tls / auth /
-                permission / unknown.
+                permission / interface / unknown. ``interface`` is the
+                layer-2 cause: the capture interface named as the target
+                does not exist (validate_capture_interface failed).
             exc: the underlying exception, when available (message folded
                 into the error string).
             detail: extra protocol-level context (e.g. the transport).

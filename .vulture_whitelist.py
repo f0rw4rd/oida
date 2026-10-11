@@ -212,3 +212,7 @@ ethercat  # unused class (protocols/ethercat/cli_runner.py dispatch class)
 # attribute access, invisible to static analysis (9 sites: fuzz/pcap/
 # discovery __init__ trees + utils/iface_info.py)
 __getattr__  # unused function (PEP 562 module hook, invoked by import system)
+
+# pymcprotocol Type3E client attribute: consumed by the library's
+# settimeout() path, invisible to static analysis
+soc_timeout  # unused attribute (pymcprotocol client attr set from our timeout)

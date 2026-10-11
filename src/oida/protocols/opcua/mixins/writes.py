@@ -154,87 +154,66 @@ class WritesMixin:
 
         writable_nodes = []
         read_only_nodes = []
-        objects = self._client.get_objects_node()
 
-        async def check_node(node, depth=0):
-            if depth > 3 or len(writable_nodes) >= 50:
-                return
-
+        async def check_node(node, depth, parent):
             try:
-                children = await node.get_children()
-                for child in children:
-                    try:
-                        node_class = await child.read_node_class()
-                        if node_class == ua.NodeClass.Variable:
-                            # Check UserAccessLevel attribute (respects current user permissions)
-                            try:
-                                access = await child.read_attribute(ua.AttributeIds.UserAccessLevel)
-                                level = access.Value.Value
+                node_class = await node.read_node_class()
+                if node_class != ua.NodeClass.Variable:
+                    return
+                # Check UserAccessLevel attribute (respects current user permissions)
+                access = await node.read_attribute(ua.AttributeIds.UserAccessLevel)
+                level = access.Value.Value
 
-                                can_read = (level & 0x01) != 0
-                                can_write = (level & 0x02) != 0
-                                can_history_read = (level & 0x04) != 0
-                                can_history_write = (level & 0x08) != 0
+                can_read = (level & 0x01) != 0
+                can_write = (level & 0x02) != 0
+                can_history_read = (level & 0x04) != 0
+                can_history_write = (level & 0x08) != 0
 
-                                name = await child.read_browse_name()
-                                node_info = {
-                                    "node_id": str(child.nodeid),
-                                    "name": name.Name,
-                                    "access_level": level,
-                                    "can_read": can_read,
-                                    "can_write": can_write,
-                                    "can_history_read": can_history_read,
-                                    "can_history_write": can_history_write,
-                                }
+                name = await node.read_browse_name()
+                node_info = {
+                    "node_id": str(node.nodeid),
+                    "name": name.Name,
+                    "access_level": level,
+                    "can_read": can_read,
+                    "can_write": can_write,
+                    "can_history_read": can_history_read,
+                    "can_history_write": can_history_write,
+                }
 
-                                # Check AccessRestrictions (IP/network/encryption requirements)
-                                try:
-                                    restrictions = await child.read_attribute(
-                                        ua.AttributeIds.AccessRestrictions
-                                    )
-                                    restriction_val = restrictions.Value.Value
-                                    if restriction_val:
-                                        restriction_flags = []
-                                        if restriction_val & 0x01:
-                                            restriction_flags.append("SignReq")
-                                        if restriction_val & 0x02:
-                                            restriction_flags.append("EncryptReq")
-                                        if restriction_val & 0x04:
-                                            restriction_flags.append("SessionReq")
-                                        node_info["restrictions"] = restriction_val
-                                        node_info["restriction_flags"] = restriction_flags
-                                except Exception as e:
-                                    self.logger.debug("check node failed: %s", e)
-                                    pass  # AccessRestrictions not supported by all servers
+                # Check AccessRestrictions (IP/network/encryption requirements)
+                try:
+                    restrictions = await node.read_attribute(ua.AttributeIds.AccessRestrictions)
+                    restriction_val = restrictions.Value.Value
+                    if restriction_val:
+                        restriction_flags = []
+                        if restriction_val & 0x01:
+                            restriction_flags.append("SignReq")
+                        if restriction_val & 0x02:
+                            restriction_flags.append("EncryptReq")
+                        if restriction_val & 0x04:
+                            restriction_flags.append("SessionReq")
+                        node_info["restrictions"] = restriction_val
+                        node_info["restriction_flags"] = restriction_flags
+                except Exception as e:
+                    self.logger.debug("check node failed: %s", e)
+                    pass  # AccessRestrictions not supported by all servers
 
-                                if can_write:
-                                    writable_nodes.append(node_info)
-                                    flags = []
-                                    if can_history_write:
-                                        flags.append("HistWrite")
-                                    if node_info.get("restriction_flags"):
-                                        flags.extend(node_info["restriction_flags"])
-                                    flag_str = f" [{','.join(flags)}]" if flags else ""
-                                    self.logger.success(
-                                        f"[WRITABLE] {name.Name} ({child.nodeid}){flag_str}"
-                                    )
-                                elif can_read:
-                                    read_only_nodes.append(node_info)
+                if can_write:
+                    writable_nodes.append(node_info)
+                    flags = []
+                    if can_history_write:
+                        flags.append("HistWrite")
+                    if node_info.get("restriction_flags"):
+                        flags.extend(node_info["restriction_flags"])
+                    flag_str = f" [{','.join(flags)}]" if flags else ""
+                    self.logger.success(f"[WRITABLE] {name.Name} ({node.nodeid}){flag_str}")
+                elif can_read:
+                    read_only_nodes.append(node_info)
 
-                            except Exception as e:
-                                self.logger.debug(
-                                    f"Could not read AccessLevel for {child.nodeid}: {e}"
-                                )
-
-                        await check_node(child, depth + 1)
-                    except Exception as e:
-                        self.logger.debug("check node failed: %s", e)
-                        pass
             except Exception as e:
-                self.logger.debug("check node failed: %s", e)
-                pass
+                self.logger.debug(f"Could not read AccessLevel for {node.nodeid}: {e}")
 
-        await check_node(objects)
+        await self._walk_address_space(check_node)
 
         if writable_nodes:
             self.logger.security_finding(

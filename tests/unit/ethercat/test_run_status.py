@@ -19,6 +19,11 @@ def _run(slave_count):
     info = {"interface": "eth9", "slave_count": slave_count}
     with (
         mock.patch("oida.utils.permissions.check_raw_socket_capability", return_value=(True, "")),
+        # eth9 need not exist on the test host; the kernel-level interface
+        # check runs before the scanner is built.
+        mock.patch(
+            "oida.utils.interface_check.validate_capture_interface", return_value=(True, "")
+        ),
         mock.patch.object(ec.EtherCATScanner, "check_dependencies", return_value=True),
         mock.patch.object(ec.EtherCATScanner, "connect", return_value=mock.MagicMock()),
         mock.patch.object(ec.EtherCATScanner, "disconnect"),

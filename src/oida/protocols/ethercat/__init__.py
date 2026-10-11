@@ -206,7 +206,13 @@ class EtherCATScanner(
             try:
                 master.open(self.interface)
             except Exception as e:
-                self.logger.fail(f"Failed to open EtherCAT interface: {self.interface}: {e}")
+                # Layer-1 stays silent on connect failure (runner contract);
+                # the runner prints the canonical line from this exception.
+                self.logger.debug(f"Failed to open EtherCAT interface: {self.interface}: {e}")
+                # Keep the exception for the runner: connect() returning None
+                # loses the errno otherwise, and the runner has no layer-2
+                # probe to recover it with (same pattern as goose).
+                self._last_connect_exc = e
                 return None
 
             # Discover slaves

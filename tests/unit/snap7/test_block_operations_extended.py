@@ -199,6 +199,89 @@ class TestEnumerateSZL(unittest.TestCase):
         self.assertIsNotNone(result["communication"])
 
 
+class TestEnumerateSZLRendering(unittest.TestCase):
+    """GH #81: unparsed sections and long values must render visibly."""
+
+    def setUp(self):
+        self.host = MockBlockOpsHost()
+        self.conn = Mock()
+
+    def _run(self, szl_responses):
+        suppress = patch("oida.protocols.snap7.scanner._suppress_snap7_logging")
+        mock_suppress = suppress.start()
+        mock_suppress.return_value.__enter__ = Mock(return_value=None)
+        mock_suppress.return_value.__exit__ = Mock(return_value=False)
+        try:
+            self.conn.read_szl.side_effect = lambda szl, idx: szl_responses[(szl, idx)]
+            return self.host.enumerate_szl(self.conn)
+        finally:
+            suppress.stop()
+
+    def _displayed(self):
+        return [str(c[0][0]) for c in self.host.logger.display.call_args_list if c[0]]
+
+    def test_no_parser_szl_prints_raw_not_empty(self):
+        """0x0031 has no decoder: the section must say so and show hex."""
+        import struct
+
+        szl = {
+            (0x0031, 0): struct.pack("<HH", 8, 1) + b"\x07" + b"A" * 7,
+            (0x001C, 1): b"\x00" * 8,
+            (0x0132, 4): b"\x00" * 40,
+            (0x00A0, 0): b"\x00" * 20,
+        }
+        self._run(szl)
+
+        lines = self._displayed()
+        self.assertTrue(any("no parser" in ln for ln in lines), lines)
+        # The raw hex is rendered in chunks, not filtered away.
+        comm_idx = next(i for i, ln in enumerate(lines) if "Communication" in ln)
+        after = lines[comm_idx + 1 : comm_idx + 6]
+        self.assertTrue(any("0" in ln and ln.strip("│ ") != "" for ln in after), after)
+
+    def test_diagnostics_entries_rendered(self):
+        """0x00A0 diagnostic entries print event text + timestamp."""
+        import struct
+
+        ts = bytes([0x26, 0x10, 0x06, 0x12, 0x34, 0x56, 0x78, 0x92])
+        rec = struct.pack(">HBBHHL", 0x8032, 1, 1, 0, 0, 0) + ts
+        szl = {
+            (0x001C, 1): b"\x00" * 8,
+            (0x0132, 4): b"\x00" * 40,
+            (0x0031, 0): b"\x01\x02",
+            (0x00A0, 0): struct.pack("<HH", 20, 1) + rec,
+        }
+        self._run(szl)
+
+        lines = self._displayed()
+        self.assertTrue(any("RUN/STOP" in ln for ln in lines), lines)
+        self.assertTrue(any("2026-10-06" in ln for ln in lines), lines)
+
+    def test_long_values_keep_box_border(self):
+        """A field value longer than the column must not break the border."""
+        import struct
+
+        # record_len=64, one record whose string is 62 chars
+        record_len = 64
+        long_name = "X" * 62
+        rec = struct.pack("<HH", record_len, 1)
+        rec += (7).to_bytes(2, "big") + long_name.encode()
+        szl = {
+            (0x001C, 1): rec,
+            (0x0132, 4): b"\x00" * 40,
+            (0x0031, 0): b"\x01\x02",
+            (0x00A0, 0): b"\x00" * 20,
+        }
+        self._run(szl)
+
+        for line in self._displayed():
+            # Blank spacer rows aside, every row must be exactly 55 chars
+            # (2 borders + 53 inner); a longer value used to push past it.
+            if not line:
+                continue
+            self.assertEqual(len(line), 55, repr(line))
+
+
 # ---------------------------------------------------------------------------
 # info_action
 # ---------------------------------------------------------------------------

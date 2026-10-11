@@ -388,6 +388,61 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             f"Expected sparkplug/enumeration output: {text[:500]}"
         )
 
+    def test_sparkplug_broker_decodes_protobuf_metrics(
+        self, cli_runner, mock_host, mock_ports, mock_service, tmp_path
+    ):
+        """Real protobuf payloads decode to typed metric values [Category A]"""
+        port = mock_ports.get("mqtt_sparkplug", 1885)
+        require_port(mock_host, port, "Sparkplug MQTT broker", timeout=3)
+
+        out_dir = tmp_path / "export"
+        result = cli_runner.run(
+            self.protocol_name,
+            mock_host,
+            "--port",
+            str(port),
+            "--enumerate",
+            "--timeout",
+            "8",
+            output=str(out_dir),
+            format="json",
+            json_log=True,
+        )
+        assert result.returncode in [0, 1]
+
+        import json as _json
+
+        export_file = out_dir / "mqtt.json"
+        assert export_file.exists()
+        rec = _json.loads(export_file.read_text())[0]
+        sp = (rec.get("data") or {}).get("scan_results", {}).get("sparkplug") or {}
+
+        # Namespace structure: 3 seeded groups, PLC-001 with 2 devices.
+        assert "Factory-Floor" in (sp.get("groups") or [])
+        assert "SCADA" in (sp.get("groups") or [])
+        node = (sp.get("nodes") or {}).get("Factory-Floor/PLC-001") or {}
+        assert "Conveyor-1" in (node.get("devices") or [])
+
+        # Real protobuf decode: hardware strings come out typed, not hex.
+        hw = node.get("hardware_info") or {}
+        assert hw.get("Properties/Hardware Make") == "Siemens"
+        assert hw.get("Properties/Hardware Model") == "S7-1500"
+        assert hw.get("Properties/Firmware Version") == "2.1.4"
+
+        # Typed values from decoded Tahu metrics, scoped to PLC-001
+        # (Scan Rate is per-node; SCADA/RTU-001 carries 5000).
+        node_metrics = {
+            m.get("name"): m
+            for m in (sp.get("metrics") or [])
+            if m.get("node") == "Factory-Floor/PLC-001"
+        }
+        scan_rate = node_metrics.get("Node Control/Scan Rate") or {}
+        assert scan_rate.get("datatype") == "UInt32"
+        assert scan_rate.get("value") == 1000
+        rebirth = node_metrics.get("Node Control/Rebirth") or {}
+        assert rebirth.get("datatype") == "Boolean"
+        assert rebirth.get("value") is False
+
     # ========================================================================
     # TLS Tests
     # ========================================================================

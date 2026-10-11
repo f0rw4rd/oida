@@ -79,6 +79,16 @@ MOCK_PORTS: Dict[str, int] = {
     "fhir_hapi_r4": 8090,
     "fhir_hapi_r5": 8091,
     "fhir_hapi_r4_strict": 8092,
+    # Issue #71 protocols
+    "mtconnect": 5001,
+    "mtconnect_rich": 5002,
+    "iolink": 8085,
+    "iolink_rest": 8086,
+    "fins": 9610,
+    "fins_strict": 9611,
+    "mc": 5010,
+    "secs": 5510,
+    "secs_strict": 5511,
     "dicom_orthanc": 4242,
     "dicom_orthanc_web": 8042,
     "hl7_mirth_web": 8443,
@@ -229,6 +239,11 @@ PROTOCOL_SERVICES: Dict[str, List[str]] = {
     "ocpp": ["ocpp-insecure"],
     "dicom": ["dicom-mock", "dicom-strict"],
     "hl7": ["hl7-node-mock", "hl7-mock"],
+    "mtconnect": ["mtconnect-agent", "mtconnect-agent-rich"],
+    "iolink": ["iolink-iotcore-master", "iolink-rest-master"],
+    "fins": ["fins-plc", "fins-plc-strict"],
+    "mc": ["mc-plc"],
+    "secs": ["secs-equipment", "secs-equipment-strict"],
     "fhir": [
         "fhir-mock",
         # Real HAPI FHIR servers (Apache-2.0) - R4, R5, R4 strict-validation
@@ -322,6 +337,19 @@ SERVICE_HEALTH_PORT: Dict[str, int] = {
     "dicom-mock": 11112,
     "dicom-strict": 11113,
     "fhir-mock": 8081,
+    "mtconnect-agent": 5001,
+    "mtconnect-agent-rich": 5002,
+    "iolink-iotcore-master": 8085,
+    "iolink-rest-master": 8086,
+    "fins-plc": 9610,
+    "fins-plc-strict": 9611,
+    "mc-plc": 5010,
+    "secs-equipment": 5510,
+    # No TCP probe for the strict SECS mock: a bare connect is harmless
+    # (sessions are thread-per-accept), but its whole point is id-checking,
+    # and a TCP healthcheck against the one-shot secsgem mock next door
+    # would steal ITS session. Container-health via docker inspect only.
+    "secs-equipment-strict": None,
     "bacnet-mock": 47808,
     "bacnet-conpot": 47812,
     # --- Real OSS mock stacks -------------------------------------------------

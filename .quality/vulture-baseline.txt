@@ -140,7 +140,6 @@ src/oida/fuzz/primitives/asn1_blocks.py::unused method '_length_to_bytes' (60% c
 src/oida/fuzz/primitives/osi.py::unused variable 'CONNECT_ACCEPT' (60% confidence)
 src/oida/fuzz/primitives/smart_string.py::unused method 'get_context_stats' (60% confidence)
 src/oida/fuzz/primitives/smart_string.py::unused variable 'FILE_PATH' (60% confidence)
-src/oida/fuzz/primitives/smart_string.py::unused variable 'HOST' (60% confidence)
 src/oida/fuzz/protocols/ads.py::unused variable 'PLCADS_IGRP_SYM_IDXO' (60% confidence)
 src/oida/fuzz/protocols/ads.py::unused variable 'POWERGOOD' (60% confidence)
 src/oida/fuzz/protocols/ads.py::unused variable 'RESUME' (60% confidence)

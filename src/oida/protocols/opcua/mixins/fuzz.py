@@ -271,100 +271,61 @@ class FuzzMixin:
         capability for fuzzing purposes.
         """
         writable_nodes = []
-        objects = self._client.get_objects_node()
 
-        async def search(node, depth=0):
-            if depth > 3 or len(writable_nodes) >= 50:
+        async def search(node, depth, parent):
+            node_class = await node.read_node_class()
+            if node_class != ua.NodeClass.Variable:
                 return
-
+            # First check AccessLevel (fast pre-filter)
+            access = await node.read_attribute(ua.AttributeIds.UserAccessLevel)
+            level = access.Value.Value
+            can_write = (level & 0x02) != 0
+            if not can_write:
+                return
+            # Verify actual write works (for fuzzing)
             try:
-                children = await node.get_children()
-                for child in children:
-                    try:
-                        node_class = await child.read_node_class()
-                        if node_class == ua.NodeClass.Variable:
-                            # First check AccessLevel (fast pre-filter)
-                            try:
-                                access = await child.read_attribute(ua.AttributeIds.UserAccessLevel)
-                                level = access.Value.Value
-                                can_write = (level & 0x02) != 0
-
-                                if can_write:
-                                    # Verify actual write works (for fuzzing)
-                                    try:
-                                        current = await child.read_value()
-                                        await child.write_value(current)
-                                        name = await child.read_browse_name()
-                                        writable_nodes.append(
-                                            {
-                                                "node_id": str(child.nodeid),
-                                                "name": name.Name,
-                                            }
-                                        )
-                                    except Exception as e:
-                                        self.logger.debug("search failed: %s", e)
-                                        pass  # AccessLevel says writable but write failed
-                            except Exception as e:
-                                self.logger.debug("search failed: %s", e)
-                                pass
-
-                        await search(child, depth + 1)
-                    except Exception as e:
-                        self.logger.debug("search failed: %s", e)
-                        pass
+                current = await node.read_value()
+                await node.write_value(current)
+                name = await node.read_browse_name()
+                writable_nodes.append(
+                    {
+                        "node_id": str(node.nodeid),
+                        "name": name.Name,
+                    }
+                )
             except Exception as e:
                 self.logger.debug("search failed: %s", e)
-                pass
+                pass  # AccessLevel says writable but write failed
 
-        await search(objects)
+        await self._walk_address_space(search)
         return writable_nodes
 
     async def _find_callable_methods(self) -> List[Dict]:
         """Find callable methods in the address space."""
         methods = []
-        objects = self._client.get_objects_node()
 
-        async def search(node, parent=None, depth=0):
-            if depth > 4 or len(methods) >= 50:
+        async def search(node, depth, parent):
+            node_class = await node.read_node_class()
+            if node_class != ua.NodeClass.Method:
                 return
+            # Check if executable
+            executable = await node.read_attribute(ua.AttributeIds.Executable)
+            user_exec = await node.read_attribute(ua.AttributeIds.UserExecutable)
+            if not (executable.Value.Value and user_exec.Value.Value):
+                return
+            name = await node.read_browse_name()
+            # Get input arguments
+            input_args = await self._get_method_arguments(node)
+            methods.append(
+                {
+                    "node_id": node.nodeid.to_string(),
+                    "name": name.Name,
+                    "parent": parent.nodeid.to_string() if parent else None,
+                    "input_args": input_args,
+                }
+            )
 
-            try:
-                children = await node.get_children()
-                for child in children:
-                    try:
-                        node_class = await child.read_node_class()
-                        if node_class == ua.NodeClass.Method:
-                            # Check if executable
-                            try:
-                                executable = await child.read_attribute(ua.AttributeIds.Executable)
-                                user_exec = await child.read_attribute(
-                                    ua.AttributeIds.UserExecutable
-                                )
-                                if executable.Value.Value and user_exec.Value.Value:
-                                    name = await child.read_browse_name()
-                                    # Get input arguments
-                                    input_args = await self._get_method_arguments(child)
-                                    methods.append(
-                                        {
-                                            "node_id": child.nodeid.to_string(),
-                                            "name": name.Name,
-                                            "parent": parent.nodeid.to_string() if parent else None,
-                                            "input_args": input_args,
-                                        }
-                                    )
-                            except Exception as e:
-                                self.logger.debug("search failed: %s", e)
-                                pass
-                        else:
-                            await search(child, child, depth + 1)
-                    except Exception as e:
-                        self.logger.debug("search failed: %s", e)
-                        pass
-            except Exception as e:
-                self.logger.debug("search failed: %s", e)
-                pass
-
-        await search(objects)
+        await self._walk_address_space(search)
         return methods
 
     def _generate_fuzz_value(self, type_id: int, iteration: int):
@@ -550,7 +511,7 @@ class FuzzMixin:
                 if i == iterations - 1 and arg_count > 0:
                     # Too few args
                     fuzz_args = fuzz_args[:-1] if fuzz_args else []
-                elif i == iterations - 2:
+                elif i == iterations - 2 and arg_count > 0:
                     # Too many args
                     fuzz_args.append(self._generate_fuzz_value(12, i))
 

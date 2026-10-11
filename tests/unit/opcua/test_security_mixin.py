@@ -227,50 +227,89 @@ class TestCheckServerSecurityResultsStored(unittest.IsolatedAsyncioTestCase):
 
 class TestCheckCertificate(unittest.IsolatedAsyncioTestCase):
     async def test_certificate_issues_stored(self):
+        # Endpoints cached from the pre-auth discovery fetch; no
+        # results["certificate"] yet (display pass failed to store it).
         ep1 = SimpleNamespace(ServerCertificate=b"\x30\x82certbytes")
         ep2 = SimpleNamespace(ServerCertificate=b"\x30\x82other")
         host = _SecHost({})
+        host._store_endpoints([ep1, ep2])
         host._client = MagicMock()
-        host._client.get_endpoints = AsyncMock(return_value=[ep1, ep2])
+        host._client.get_endpoints = AsyncMock()
 
-        fake_info = {"issues": ["self-signed", "expired"]}
         with patch(
-            "oida.utils.security_findings.display_cert_info", return_value=fake_info
-        ) as disp:
+            "oida.utils.security_findings.check_certificate",
+            return_value=["self-signed", "expired"],
+        ) as chk:
             await host._check_certificate()
 
-        # Only the first cert-bearing endpoint is checked.
-        disp.assert_called_once()
+        # Only the first cert-bearing endpoint is checked; no refetch.
+        chk.assert_called_once()
+        host._client.get_endpoints.assert_not_awaited()
         self.assertEqual(host.results["data"]["certificate_issues"], ["self-signed", "expired"])
 
     async def test_certificate_skips_empty_then_uses_next(self):
         ep_empty = SimpleNamespace(ServerCertificate=None)
         ep_real = SimpleNamespace(ServerCertificate=b"\x30\x82realcert")
         host = _SecHost({})
+        host._store_endpoints([ep_empty, ep_real])
         host._client = MagicMock()
-        host._client.get_endpoints = AsyncMock(return_value=[ep_empty, ep_real])
+        host._client.get_endpoints = AsyncMock()
 
         captured = {}
 
-        def _disp(logger, cert, protocol, target, verbose):
+        def _chk(logger, cert, protocol, target):
             captured["cert"] = cert
             captured["protocol"] = protocol
-            return {"issues": []}
+            return []
 
-        with patch("oida.utils.security_findings.display_cert_info", _disp):
+        with patch("oida.utils.security_findings.check_certificate", _chk):
             await host._check_certificate()
 
         self.assertEqual(captured["cert"], b"\x30\x82realcert")
         self.assertEqual(captured["protocol"], "opcua")
         self.assertEqual(host.results["data"]["certificate_issues"], [])
+        host._client.get_endpoints.assert_not_awaited()
 
-    async def test_certificate_get_endpoints_error_fails_gracefully(self):
+    async def test_certificate_no_cached_endpoints_is_noop(self):
+        # No pre-auth endpoint fetch happened (e.g. discovery failed and the
+        # run aborted): _check_certificate must not fetch on its own or fail
+        # loudly - the discovery path already reported the error.
         host = _SecHost({})
         host._client = MagicMock()
         host._client.get_endpoints = AsyncMock(side_effect=RuntimeError("BadTimeout"))
         await host._check_certificate()
-        host.logger.fail.assert_called()
+        host._client.get_endpoints.assert_not_awaited()
+        host.logger.fail.assert_not_called()
         self.assertNotIn("certificate_issues", host.results["data"])
+
+    async def test_certificate_backfills_from_preauth_issues(self):
+        # The pre-auth pass (display_cert_info) already stored the issue
+        # list: post-auth must reuse it without re-running the checker.
+        host = _SecHost({})
+        host.results["data"]["certificate"] = {"issues": ["self-signed"]}
+        host._client = MagicMock()
+        host._client.get_endpoints = AsyncMock()
+        await host._check_certificate()
+        host._client.get_endpoints.assert_not_awaited()
+        self.assertEqual(host.results["data"]["certificate_issues"], ["self-signed"])
+
+    async def test_certificate_uses_cached_endpoints_when_no_preauth_issues(self):
+        # Endpoints were cached pre-auth but no certificate dict was stored
+        # (e.g. display path failed): fall back to checking the cached cert.
+        ep = SimpleNamespace(ServerCertificate=b"\x30\x82cached")
+        host = _SecHost({})
+        host._store_endpoints([ep])
+        host._client = MagicMock()
+        host._client.get_endpoints = AsyncMock()
+
+        with patch(
+            "oida.utils.security_findings.check_certificate", return_value=["expired"]
+        ) as chk:
+            await host._check_certificate()
+
+        host._client.get_endpoints.assert_not_awaited()
+        chk.assert_called_once()
+        self.assertEqual(host.results["data"]["certificate_issues"], ["expired"])
 
 
 if __name__ == "__main__":

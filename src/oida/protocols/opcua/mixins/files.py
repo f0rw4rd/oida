@@ -17,12 +17,11 @@ class FilesMixin:
 
     async def _dump_files(self):
         """Dump all FileType nodes in the address space."""
+        from oida.utils.export_utils import export_data
+
         self.logger.display("Dumping file nodes (FileType and file-like objects)...")
 
         file_nodes = []
-        objects = self._client.get_objects_node()
-        max_depth = getattr(self.args, "max_depth", 4)
-        max_nodes = getattr(self.args, "max_nodes", 500)
 
         async def is_file_like(node):
             """Check if a node looks like a file (has Size and/or Writable children)."""
@@ -38,110 +37,102 @@ class FilesMixin:
                 self.logger.debug("is file like failed: %s", e)
                 return False
 
-        async def search(node, depth=0):
-            if depth > max_depth or len(file_nodes) >= max_nodes:
+        async def search(node, depth, parent):
+            node_class = await node.read_node_class()
+            is_file = False
+            name = await node.read_browse_name()
+
+            # Check for standard FileType
+            if node_class == ua.NodeClass.Object:
+                try:
+                    type_def = await node.read_type_definition()
+                    if type_def and type_def.Identifier == ua.ObjectIds.FileType:
+                        is_file = True
+                except Exception as e:
+                    self.logger.debug("search failed: %s", e)
+                    pass
+
+                # Also check for file-like objects (have Size/Writable properties)
+                if not is_file:
+                    # Check if name looks like a file (has extension)
+                    if "." in name.Name:
+                        is_file = await is_file_like(node)
+
+            if not is_file:
                 return
 
+            # Try to get file size
+            size = None
             try:
-                children = await node.get_children()
-                for child in children:
-                    try:
-                        node_class = await child.read_node_class()
-                        is_file = False
-                        name = await child.read_browse_name()
-
-                        # Check for standard FileType
-                        if node_class == ua.NodeClass.Object:
-                            try:
-                                type_def = await child.read_type_definition()
-                                if type_def and type_def.Identifier == ua.ObjectIds.FileType:
-                                    is_file = True
-                            except Exception as e:
-                                self.logger.debug("search failed: %s", e)
-                                pass
-
-                            # Also check for file-like objects (have Size/Writable properties)
-                            if not is_file:
-                                # Check if name looks like a file (has extension)
-                                if "." in name.Name:
-                                    is_file = await is_file_like(child)
-
-                        if is_file:
-                            # Try to get file size
-                            size = None
-                            try:
-                                size_node = await child.get_child("0:Size")
-                                size = await size_node.read_value()
-                            except Exception as e:
-                                self.logger.debug("search failed: %s", e)
-                                try:
-                                    # Try namespace 2
-                                    for sub in await child.get_children():
-                                        sub_name = await sub.read_browse_name()
-                                        if sub_name.Name == "Size":
-                                            size = await sub.read_value()
-                                            break
-                                except Exception as e:
-                                    self.logger.debug("search failed: %s", e)
-                                    pass
-
-                            # Try to get writable status
-                            writable = None
-                            try:
-                                writable_node = await child.get_child("0:Writable")
-                                writable = await writable_node.read_value()
-                            except Exception as e:
-                                self.logger.debug("search failed: %s", e)
-                                try:
-                                    # Try namespace 2
-                                    for sub in await child.get_children():
-                                        sub_name = await sub.read_browse_name()
-                                        if sub_name.Name == "Writable":
-                                            writable = await sub.read_value()
-                                            break
-                                except Exception as e:
-                                    self.logger.debug("search failed: %s", e)
-                                    pass
-
-                            file_nodes.append(
-                                {
-                                    "node_id": child.nodeid.to_string(),
-                                    "name": name.Name,
-                                    "size": size,
-                                    "writable": writable,
-                                }
-                            )
-
-                        await search(child, depth + 1)
-                    except Exception as e:
-                        self.logger.debug("search failed: %s", e)
-                        pass
+                size_node = await node.get_child("0:Size")
+                size = await size_node.read_value()
             except Exception as e:
                 self.logger.debug("search failed: %s", e)
-                pass
+                try:
+                    # Try namespace 2
+                    for sub in await node.get_children():
+                        sub_name = await sub.read_browse_name()
+                        if sub_name.Name == "Size":
+                            size = await sub.read_value()
+                            break
+                except Exception as e:
+                    self.logger.debug("search failed: %s", e)
+                    pass
 
-        await search(objects)
+            # Try to get writable status
+            writable = None
+            try:
+                writable_node = await node.get_child("0:Writable")
+                writable = await writable_node.read_value()
+            except Exception as e:
+                self.logger.debug("search failed: %s", e)
+                try:
+                    # Try namespace 2
+                    for sub in await node.get_children():
+                        sub_name = await sub.read_browse_name()
+                        if sub_name.Name == "Writable":
+                            writable = await sub.read_value()
+                            break
+                except Exception as e:
+                    self.logger.debug("search failed: %s", e)
+                    pass
+
+            file_nodes.append(
+                {
+                    "node_id": node.nodeid.to_string(),
+                    "name": name.Name,
+                    "size": size,
+                    "writable": writable,
+                }
+            )
+
+        await self._walk_address_space(search)
 
         if file_nodes:
             self.logger.success(f"Found {len(file_nodes)} FileType nodes")
 
-            self.logger.display("+--------------------+----------------+-----------+----------+")
-            self.logger.display("|        Name        |     Node ID    |    Size   | Writable |")
-            self.logger.display("+--------------------+----------------+-----------+----------+")
-
+            headers = ["Name", "Node ID", "Size", "Writable"]
+            data = []
             for file_info in file_nodes:
-                name = file_info["name"][:18]
-                node_id = file_info["node_id"][:14]
-                size = str(file_info["size"])[:9] if file_info["size"] is not None else "?"
+                size = str(file_info["size"]) if file_info["size"] is not None else "?"
                 writable = (
                     "Yes"
                     if file_info["writable"]
                     else ("No" if file_info["writable"] is False else "?")
                 )
+                data.append([file_info["name"], file_info["node_id"], size, writable])
 
-                self.logger.display(f"| {name:18} | {node_id:14} | {size:9} | {writable:8} |")
-
-            self.logger.display("+--------------------+----------------+-----------+----------+")
+            output_format = getattr(self.args, "format", "console") or "console"
+            output_dir = getattr(self.args, "output", None)
+            export_data(
+                data,
+                headers,
+                output_format=output_format,
+                output_dir=output_dir,
+                filename_prefix=f"opcua_files_{self.host}",
+                title=f"FileType nodes ({len(file_nodes)})",
+                logger=self.logger,
+            )
 
             # Show security warning
             writable_count = sum(1 for f in file_nodes if f["writable"])

@@ -21,6 +21,7 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 
 from oida.connection import SerialConnection
+from oida.utils.exceptions import ConfigurationError
 from oida.utils.result_types import ScanResult
 from oida.utils.base_scanner import SerialScanner
 from oida.utils.export_utils import export_data
@@ -71,18 +72,20 @@ class DiscoveryScanner(SerialScanner):
                 raise ValueError("Interface is required for discovery")
         super().__init__(args)
 
-        # Validate the interface name early, with the same message connect()
-        # prints. ConfigurationError (not ValueError): it is an operational
+        # Validate the interface name early with the shared kernel-level
+        # check (GH #73; was a psutil list-membership test, which disagreed
+        # with the kernel on names psutil knows but if_nametoindex rejects).
+        # ConfigurationError (not ValueError): it is an operational
         # failure, so the crash reporter must not fire for a typo, and
         # _get_local_mac() below would otherwise raise a bare ValueError that
         # escapes the constructor into the generic bug-report path.
-        if self.interface not in _netifaces.interfaces():
+        from oida.utils.interface_check import validate_capture_interface
+
+        _ok, _iface_msg = validate_capture_interface(self.interface)
+        if not _ok:
             from oida.utils.exceptions import ConfigurationError
 
-            raise ConfigurationError(
-                f"Interface '{self.interface}' not found. "
-                f"Available: {', '.join(_netifaces.interfaces()[:8])}"
-            )
+            raise ConfigurationError(_iface_msg)
 
         self.timeout = int(args.get("timeout", 3))
 
@@ -596,16 +599,16 @@ class DiscoveryScanner(SerialScanner):
     def connect(self) -> Any:
         """Validate interface - raises error if not found"""
         try:
-            from scapy.all import get_if_list
+            from oida.utils.interface_check import validate_capture_interface
 
-            interfaces = get_if_list()
-            if self.interface not in interfaces:
-                # Filter out veth interfaces for cleaner output
-                real_interfaces = [i for i in interfaces if not i.startswith("veth")]
-                self.logger.fail(
-                    f"Interface '{self.interface}' not found. "
-                    f"Available: {', '.join(real_interfaces[:8])}"
-                )
+            # Same kernel-level check as the other layer-2 runners (GH #73);
+            # discovery used to be the only one with the Available list, now
+            # every capture protocol shares it. scapy's get_if_list stays
+            # out of the validation path (it lists scapy's view, which can
+            # include names the kernel rejects).
+            ok, message = validate_capture_interface(self.interface)
+            if not ok:
+                self.logger.fail(message)
                 return None
             return self.interface
         except Exception as e:
@@ -2405,7 +2408,17 @@ class discovery(SerialConnection):
     def proto_flow(self):
         """Main discovery workflow"""
         args_dict = self._convert_args_to_dict()
-        self.scanner = DiscoveryScanner(args_dict)
+        try:
+            self.scanner = DiscoveryScanner(args_dict)
+        except ValueError as e:
+            # Bad --interface/target is operator error, not a bug: reclassify
+            # so connection.run()'s crash reporter treats it as operational
+            # (same pattern as bacnet/cli_runner.py) instead of writing a
+            # crash report to ~/.oida. The ValueError from the constructor is
+            # a pinned library contract (test_scanner.py), so convert here.
+            available = ", ".join(_netifaces.interfaces()[:8])
+            hint = f" Available interfaces: {available}" if available else ""
+            raise ConfigurationError(f"{e}.{hint}", protocol="discovery") from e
 
         # Validate interface - exit early if not found
         if not self.create_conn_obj():

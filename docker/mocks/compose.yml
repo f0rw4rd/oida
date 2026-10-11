@@ -3334,6 +3334,212 @@ services:
       oida.description: "Mirth Connect HL7 integration engine, web UI :8443, MLLP :6661-6663 (mirth:mirth)"
       oida.ports: "8443, 6661-6663"
 
+  # ============================================================================
+  # MTConnect agent (MOCK) - stdlib HTTP agent serving the four REST documents
+  # (probe/current/sample/assets). No auth by spec - the finding the scanner
+  # reports. Issue #71.
+  # ============================================================================
+
+  mtconnect-agent:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-mtconnect:latest
+    container_name: mtconnect-agent
+    hostname: mtconnect-agent
+    ports:
+      - "5001:5000"     # MTConnect agent HTTP (probe/current/sample/assets)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    networks:
+      - ics-network
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/probe', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      oida.group: "mtconnect"
+      oida.description: "MTConnect agent, probe/current/sample/assets, no auth (spec default)"
+      oida.ports: "5001"
+
+  mtconnect-agent-rich:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-mtconnect:latest
+    container_name: mtconnect-agent-rich
+    hostname: mtconnect-agent-rich
+    ports:
+      - "5002:5000"
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - MTCONNECT_FLAVOR=rich  # 2 devices, nested Components, Compositions, ErrorStreams 404
+    restart: unless-stopped
+    networks:
+      - ics-network
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/probe', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      oida.group: "mtconnect"
+      oida.description: "MTConnect agent (rich flavor): 2 devices, recursively nested Components, Composition data items, MTConnectError 404s"
+      oida.ports: "5002"
+
+  # ============================================================================
+  # IO-Link masters (MOCK) - the HTTP/JSON engineering interface, both field
+  # dialects from one script: iotcore (ifm IoT Core POST style) and rest
+  # (Balluff/Turck GET style). 4 ports, 2 devices, no auth. Issue #71.
+  # ============================================================================
+
+  iolink-iotcore-master:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-iolink:latest
+    container_name: iolink-iotcore-master
+    hostname: iolink-iotcore-master
+    ports:
+      - "8085:8080"     # IO-Link master HTTP interface (iotcore dialect)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - IO_DIALECT=iotcore
+      - IO_PORT=8080
+    restart: unless-stopped
+    networks:
+      - ics-network
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      oida.group: "iolink"
+      oida.description: "IO-Link master, iotcore (ifm POST) dialect, 4 ports 2 devices, no auth"
+      oida.ports: "8085"
+
+  iolink-rest-master:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-iolink:latest
+    container_name: iolink-rest-master
+    hostname: iolink-rest-master
+    ports:
+      - "8086:8080"     # IO-Link master HTTP interface (rest dialect)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - IO_DIALECT=rest
+      - IO_PORT=8080
+    restart: unless-stopped
+    networks:
+      - ics-network
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/iolinkmaster/port/count', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      oida.group: "iolink"
+      oida.description: "IO-Link master, rest (Balluff/Turck GET) dialect, 4 ports 2 devices, no auth"
+      oida.ports: "8086"
+
+  fins-plc:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-fins:latest
+    container_name: fins-plc
+    hostname: fins-plc
+    ports:
+      - "9610:9600/udp"  # FINS/UDP
+      - "9610:9600"      # FINS/TCP (same number, both transports)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - FINS_PORT=9600
+    restart: unless-stopped
+    networks:
+      - ics-network
+    labels:
+      oida.group: "fins"
+      oida.description: "Omron FINS PLC (CJ2M-CPU31), UDP+TCP on one port, no auth"
+      oida.ports: "9610"
+
+  fins-plc-strict:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-fins:latest
+    container_name: fins-plc-strict
+    hostname: fins-plc-strict
+    ports:
+      - "9611:9600/udp"
+      - "9611:9600"
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - FINS_PORT=9600
+      - FINS_FLAVOR=strict   # bounded areas: bad ranges answer 1103/1101
+    restart: unless-stopped
+    networks:
+      - ics-network
+    labels:
+      oida.group: "fins"
+      oida.description: "Omron FINS PLC (strict flavor): out-of-range reads answered with real end codes (1103/1101), not silent zeros"
+      oida.ports: "9611"
+
+  mc-plc:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-mc:latest
+    container_name: mc-plc
+    hostname: mc-plc
+    ports:
+      - "5010:5007"     # MC protocol (3E binary frame)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - MC_PORT=5007
+    restart: unless-stopped
+    networks:
+      - ics-network
+    labels:
+      oida.group: "mc"
+      oida.description: "Mitsubishi MELSEC MC PLC (Q06UDVCPU), 3E frame, no auth"
+      oida.ports: "5010"
+
+  secs-equipment:
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-secs:latest
+    container_name: secs-equipment
+    hostname: secs-equipment
+    ports:
+      - "5510:5000"     # HSMS-SS (SECS-II over TCP, PASSIVE equipment)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - SECS_PORT=5000
+    restart: unless-stopped
+    networks:
+      - ics-network
+    labels:
+      oida.group: "secs"
+      oida.description: "SECS/GEM equipment (secsgem), HSMS PASSIVE, no auth"
+      oida.ports: "5510"
+
+  secs-equipment-strict:
+    build:
+      context: ./services/secs/mock
+      dockerfile: Dockerfile.secs-strict
+    image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-secs-strict:latest
+    container_name: secs-equipment-strict
+    hostname: secs-equipment-strict
+    ports:
+      - "5511:5000"     # HSMS-SS, device id 7 (hand-rolled, id-checking)
+    environment:
+      - TZ=UTC
+      - PYTHONUNBUFFERED=1
+      - SECS_PORT=5000
+      - SECS_DEVICE_ID=7
+    restart: unless-stopped
+    networks:
+      - ics-network
+    labels:
+      oida.group: "secs"
+      oida.description: "SECS/GEM equipment (hand-rolled HSMS) that only serves device id 7 - wrong --device-id must time out, not succeed"
+      oida.ports: "5511"
+
 networks:
   ics-network:
     # No subnet/ipam pin: Docker picks a free subnet from its default address

@@ -485,6 +485,6 @@ WebSocket Path Discovery:
     add_dangerous_options(ocpp_parser, include_fuzz=False)
 
     # === Credential Testing ===
-    add_brute_options(ocpp_parser, default_rate=0.5)
+    add_brute_options(ocpp_parser, default_delay=0.5)
 
     return ocpp_parser

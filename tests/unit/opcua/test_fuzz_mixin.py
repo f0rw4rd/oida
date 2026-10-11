@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from oida.protocols.opcua.helpers import _asyncua, ua
+from oida.protocols.opcua.mixins.browse import BrowseMixin
 from oida.protocols.opcua.mixins.fuzz import FuzzMixin
 from oida.utils.confirm_gate import ConfirmGateMixin
 from tests.service_gate import require_service
@@ -44,7 +45,7 @@ class _AttrResult:
         self.Value = SimpleNamespace(Value=value)
 
 
-class _FuzzHost(FuzzMixin, ConfirmGateMixin):
+class _FuzzHost(FuzzMixin, BrowseMixin, ConfirmGateMixin):
     def __init__(self, args=None):
         self.args = args or SimpleNamespace(confirm=True)
         self.logger = MagicMock()
@@ -190,6 +191,7 @@ def _variable_child(node_id, name, *, user_access_level, value=0, write_ok=True)
 class _Container:
     def __init__(self, children):
         self._children = children
+        self.nodeid = _NodeId("i=85")
 
     async def get_children(self):
         return list(self._children)

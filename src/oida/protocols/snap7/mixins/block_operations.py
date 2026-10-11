@@ -417,19 +417,38 @@ class BlockOperationsMixin(_ScannerBase):
                     parsed = SZLParser.parse(szl_id, index, bytes(data))
                     results[key] = parsed
 
-                    self.logger.display(f"│ {description:<51} │")
+                    self._szl_row(description)
                     self.logger.display("│" + "─" * 53 + "│")
 
-                    # Display parsed fields
-                    for field, value in parsed.items():
-                        if field not in ["szl_id", "index", "parsed", "raw"]:
-                            field_str = f"  {field}: {value}"
-                            self.logger.display(f"│ {field_str:<51} │")
+                    if parsed.get("no_parser"):
+                        # No record decoder for this SZL: say so and show the
+                        # raw hex instead of printing a clean-looking empty
+                        # section that reads as "no data" (GH #81).
+                        self._szl_row("  no parser - raw hex follows")
+                        raw = parsed.get("raw", "")
+                        for chunk_start in range(0, len(raw), 96):
+                            self._szl_row(f"  {raw[chunk_start : chunk_start + 96]}")
+                    elif szl_id == 0x00A0:
+                        entries = parsed.get("entries") or []
+                        if entries:
+                            for entry in entries:
+                                self._szl_row(f"  [{entry['timestamp']}] {entry['event']}")
+                                self._szl_row(
+                                    f"    event_id 0x{entry['event_id']:04X} prio "
+                                    f"{entry['priority_class']} OB {entry['ob_number']}"
+                                )
+                        else:
+                            self._szl_row("  (no entries)")
+                    else:
+                        # Display parsed fields
+                        for field, value in parsed.items():
+                            if field not in ["szl_id", "index", "parsed", "raw"]:
+                                self._szl_row(f"  {field}: {value}")
 
                 except Exception as e:
                     self.logger.debug("enumerate_szl: SZL 0x%04X failed: %s", szl_id, e)
                     results[key] = {"error": str(e)}
-                    self.logger.display(f"│ {description}: Not available                        │")
+                    self._szl_row(f"{description}: Not available")
 
                 self.logger.display("│" + " " * 53 + "│")
 
@@ -448,6 +467,25 @@ class BlockOperationsMixin(_ScannerBase):
     # =========================================================================
     # Info Action Methods (CLI wrappers for internal methods)
     # =========================================================================
+
+    def _szl_row(self, text: str, _cont_indent: str = "    ") -> None:
+        """Print one row of the SZL box, wrapping to keep the border intact.
+
+        f"{text:<51}" pads short values but never cuts long ones, so a long
+        module/OEM string pushed past the right border (GH #81). Diagnostic
+        event texts are long and security-relevant; wrapping them keeps both
+        the border and the message.
+        """
+        limit = 51
+        line = text[:limit]
+        remainder = text[limit:]
+        self.logger.display(f"│ {line:<51} │")
+        while remainder:
+            chunk, remainder = (
+                remainder[: limit - len(_cont_indent)],
+                remainder[limit - len(_cont_indent) :],
+            )
+            self.logger.display(f"│ {_cont_indent}{chunk:<{limit - len(_cont_indent)}} │")
 
     def info_action(self, conn: Any) -> Dict[str, Any]:
         """Get combined device info (CPU info, state, order code, datetime, PDU)"""

@@ -254,7 +254,6 @@ src/oida/protocols/opcua/mixins/methods.py::arg-type::Argument 1 to "_get_type_n
 src/oida/protocols/opcua/mixins/writes.py::arg-type::Argument 1 to "_convert_value" of "WritesMixin" has incompatible type "Any | None"; expected "str"
 src/oida/protocols/opcua/scanner.py::arg-type::Argument "defaults" to "load_credentials" has incompatible type "None"; expected "list[Any]"
 src/oida/protocols/pcap/scanner.py::arg-type::Argument 2 to "progress" of "ICSLogger" has incompatible type "int | None"; expected "int"
-src/oida/protocols/profinet/__init__.py::arg-type::Argument 1 to "fail" of "ICSLogger" has incompatible type "str | None"; expected "str"
 src/oida/protocols/profinet/__init__.py::arg-type::Argument 1 to "scan" has incompatible type "Any | None"; expected "str"
 src/oida/protocols/snap7/mixins/block_operations.py::arg-type::Argument 1 to "update" of "MutableMapping" has incompatible type "dict[str, str | Any | None]"; expected "SupportsKeysAndGetItem[str, bool]"
 src/oida/protocols/snap7/mixins/block_operations.py::index::Invalid index type "str" for "str"; expected type "SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None]"

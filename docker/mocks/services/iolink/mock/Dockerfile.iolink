@@ -1,0 +1,18 @@
+# IO-Link Mock Masters for OIDA Testing (two dialects from one script)
+FROM python:3.11-slim
+
+LABEL maintainer="OIDA Security Testing Framework"
+LABEL description="Mock IO-Link master HTTP/JSON interface (iotcore + rest dialects)"
+
+WORKDIR /app
+
+# Stdlib only - no pip installs
+COPY iolink_master.py /app/
+
+# Container port is always 8080; the dialect comes from IO_DIALECT
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD python3 -c "import urllib.request,os; urllib.request.urlopen('http://localhost:8080/', timeout=2)" || exit 1
+
+CMD ["python3", "/app/iolink_master.py"]

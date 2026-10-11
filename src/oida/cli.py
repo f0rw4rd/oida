@@ -958,6 +958,11 @@ _PROTOCOL_CATEGORIES: List[Tuple[str, str, set]] = [
             "knx",
             "bacnet",
             "can",
+            "mtconnect",
+            "iolink",
+            "fins",
+            "mc",
+            "secs",
         },
     ),
     ("IoT / application", "green", {"mqtt", "coap", "ocpp", "snmp"}),
@@ -1718,8 +1723,10 @@ def _main(argv: Optional[List[str]] = None):
             continue
         try:
             reconfigure(encoding="utf-8", errors="replace")
-        except (AttributeError, ValueError):
-            pass
+        except (AttributeError, ValueError) as e:
+            # A stream that cannot reconfigure keeps its legacy encoding;
+            # output still flows, possibly with replacement chars.
+            print(f"oida: stream reconfigure failed: {e}", file=sys.stderr)
 
     args_to_parse = argv if argv is not None else sys.argv[1:]
 

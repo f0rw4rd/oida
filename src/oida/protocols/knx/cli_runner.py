@@ -15,7 +15,7 @@ from pathlib import Path
 from oida.connection import NetworkConnection
 
 from oida.protocols.knx.scanner import KNXScanner, _ensure_xknx_classes, _xknx_cls
-from oida.protocols.knx.helpers import resolve_local_ip
+from oida.protocols.knx.helpers import get_default_route_source_ip, resolve_local_ip
 from oida.protocols.knx.ets import (
     get_knxproj_info,
     parse_knxproj,
@@ -190,11 +190,29 @@ class knx(NetworkConnection):
             # to bind discovery to. A named NIC with no IPv4 is a hard error: we
             # must not silently fall back to the default route and scan the wrong
             # segment (see multi-homed / dedicated-KNX-NIC setups).
+            #
+            # With --no-nat and no --interface, still resolve an explicit source
+            # IP: xknx's own fallback only matches same-subnet addresses, and
+            # when it misses it forces route_back=True - putting the wildcard
+            # HPAI on the wire exactly as in NAT mode, silently (GH #75).
             try:
                 local_ip = resolve_local_ip(getattr(self.args, "interface", None))
             except ValueError as e:
                 self.logger.fail(str(e))
                 return
+            no_nat = bool(getattr(self.args, "no_nat", False))
+            if not local_ip and no_nat and not self.host.startswith("224."):
+                local_ip = get_default_route_source_ip(self.host)
+                if local_ip:
+                    self.logger.debug(
+                        f"--no-nat: binding to default-route source IP {local_ip} "
+                        f"for off-subnet gateway {self.host}"
+                    )
+                else:
+                    self.logger.warning(
+                        f"--no-nat: could not determine a source IP towards {self.host}; "
+                        "xknx may fall back to NAT mode (wildcard HPAI)"
+                    )
             if local_ip:
                 self.logger.debug(f"Binding discovery to local IP {local_ip}")
 
