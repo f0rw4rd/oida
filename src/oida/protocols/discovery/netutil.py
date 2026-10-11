@@ -29,7 +29,7 @@ class _IfaceInfoAdapter:
     - ``_netifaces()`` -> the iface_info module (attrs resolved at call time so
       test patches on iface_info take effect)
 
-    This keeps netutil.py consistent with scanner.py / mdns.py, which already
+    This keeps netutil.py consistent with cli_runner.py / active/mdns.py, which already
     bind ``from ...utils import iface_info as _netifaces``.
     """
 

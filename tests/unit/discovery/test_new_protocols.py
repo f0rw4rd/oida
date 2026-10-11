@@ -583,7 +583,7 @@ class TestScannerRegistration:
 
     def test_scanner_configs_contain_new_protocols(self):
         """Test that _SCANNER_CONFIGS has all new scanner types."""
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
 
         # FINS
         assert "fins" in _SCANNER_CONFIGS
@@ -605,7 +605,7 @@ class TestScannerRegistration:
 
     def test_scanner_class_types(self):
         """Test that scanner configs point to correct classes."""
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
         from oida.protocols.discovery.active.ics_fins import FINSScanner
         from oida.protocols.discovery.passive.fins import FINSPassiveListener
         from oida.protocols.discovery.passive.hsrp import HSRPPassiveListener

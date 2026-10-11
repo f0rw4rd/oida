@@ -243,6 +243,6 @@ class TestScanRoundTrips:
 class TestRegistration:
     @pytest.mark.parametrize("name", ["ipmi", "ubiquiti", "mndp"])
     def test_registered(self, name):
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
 
         assert name in _SCANNER_CONFIGS

@@ -8,7 +8,7 @@ Regression tests for four confirmed bugs found during discovery-module review:
 - A6: LLDPPassiveListener._parse_management_address dispatches on address
       length alone instead of checking management_address_subtype like its
       active sibling (LLDPScanner._parse_management_address) does.
-- A1: The "lldp" entry in scanner.py's _SCANNER_CONFIGS registry returns a
+- A1: The "lldp" entry in registry.py's _SCANNER_CONFIGS registry returns a
       dict from its args_builder instead of the tuple every other entry
       returns, which _run_scanner() would blow up on if lldp were ever
       routed through it.
@@ -23,7 +23,7 @@ import pytest
 from oida.protocols.discovery.active.ics_ads import ADSScanner
 from oida.protocols.discovery.active.ics_bacnet import BACnetScanner
 from oida.protocols.discovery.passive.lldp import LLDPPassiveListener
-from oida.protocols.discovery import scanner as scanner_module
+from oida.protocols.discovery import registry
 
 
 # ---------------------------------------------------------------------------
@@ -194,7 +194,7 @@ class TestScannerRegistryContract:
     def test_all_args_builders_return_tuples(self):
         dummy = _DummyScannerState()
         offenders = []
-        for name, config in scanner_module._SCANNER_CONFIGS.items():
+        for name, config in registry._SCANNER_CONFIGS.items():
             args_builder = config[1]
             built = args_builder(dummy)
             if not isinstance(built, tuple):
@@ -207,7 +207,7 @@ class TestScannerRegistryContract:
 
     def test_lldp_args_builder_is_a_one_tuple_dict(self):
         dummy = _DummyScannerState()
-        args_builder = scanner_module._SCANNER_CONFIGS["lldp"][1]
+        args_builder = registry._SCANNER_CONFIGS["lldp"][1]
         built = args_builder(dummy)
         assert built == ({"interface": "eth0", "timeout": 5},)
 

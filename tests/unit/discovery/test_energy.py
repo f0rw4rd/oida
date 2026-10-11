@@ -131,7 +131,7 @@ class TestSMAScanRoundTrip:
 
 class TestSMARegistration:
     def test_sma_registered(self):
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
         from oida.protocols.discovery.active.sma_speedwire import SMASpeedwireScanner
 
         assert "sma" in _SCANNER_CONFIGS

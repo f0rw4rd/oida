@@ -5,8 +5,8 @@ from unittest import mock
 
 import pytest
 
-import oida.protocols.discovery.scanner as scanner_mod
-from oida.protocols.discovery.scanner import DiscoveryScanner
+import oida.protocols.discovery.cli_runner as scanner_mod
+from oida.protocols.discovery.cli_runner import DiscoveryScanner
 
 pytestmark = pytest.mark.core
 

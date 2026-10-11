@@ -383,7 +383,7 @@ class TestDahuaScanRoundTrip:
 
 class TestRegistration:
     def test_sadp_registered_in_scanner_configs(self):
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
         from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         assert "sadp" in _SCANNER_CONFIGS
@@ -391,7 +391,7 @@ class TestRegistration:
         assert cls is HikvisionSADPScanner
 
     def test_dahua_registered_in_scanner_configs(self):
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
         from oida.protocols.discovery.active.dahua import DahuaDHDiscoverScanner
 
         assert "dahua" in _SCANNER_CONFIGS

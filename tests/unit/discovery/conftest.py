@@ -50,7 +50,7 @@ def _make_mock_netifaces():
 def mock_netifaces():
     """Mock interface enumeration for all discovery tests.
 
-    Since the netifaces2 migration, netutil.py and scanner.py both bind
+    Since the netifaces2 migration, netutil.py and cli_runner.py both bind
     ``from ...utils import iface_info as _netifaces`` (the same module
     object). Its ``AF_INET``/``AF_INET6``/``AF_LINK`` constants are real and
     already match the keys in ``_INTERFACE_ADDRESSES``, so we only need to
@@ -71,7 +71,7 @@ def mock_netifaces():
 def mock_interface_capabilities():
     """Mock interface capability detection to avoid real interface queries."""
     with patch(
-        "oida.protocols.discovery.scanner.DiscoveryScanner._get_interface_capabilities",
+        "oida.protocols.discovery.cli_runner.DiscoveryScanner._get_interface_capabilities",
         return_value={},
     ):
         yield

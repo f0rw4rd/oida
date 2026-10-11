@@ -23,7 +23,7 @@ NOT claim a false-positive ICS identification just because something else
 is listening on a TCP port in the scanned range.
 
 Raw-socket gate: ``check_raw_socket_capability()`` in
-``src/oida/protocols/discovery/scanner.py`` runs unconditionally at the top
+``src/oida/protocols/discovery/cli_runner.py`` runs unconditionally at the top
 of every scan (passive AND active) and requires ``CAP_NET_RAW``/root. As a
 plain user every scan returns cleanly (returncode 0) but logs a
 ``protocol_error`` "Raw socket access required" and no real device data

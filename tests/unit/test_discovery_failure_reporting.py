@@ -15,7 +15,7 @@ Old bugs:
 import unittest
 from unittest import mock
 
-from oida.protocols.discovery.scanner import DiscoveryScanner, discovery
+from oida.protocols.discovery.cli_runner import DiscoveryScanner, discovery
 from oida.utils.exceptions import ConfigurationError
 
 
@@ -39,7 +39,7 @@ class TestDiscoverEarlyReturnErrors(unittest.TestCase):
         s.logger = mock.Mock()
         with (
             mock.patch(
-                "oida.protocols.discovery.scanner.check_raw_socket_capability",
+                "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
                 return_value=(False, "permission_error"),
             ),
             mock.patch(
@@ -112,7 +112,7 @@ class TestInterfaceValidation(unittest.TestCase):
 
     def test_unknown_interface_raises_configuration_error(self):
         with mock.patch(
-            "oida.protocols.discovery.scanner._netifaces.interfaces",
+            "oida.protocols.discovery.cli_runner._netifaces.interfaces",
             return_value=["lo", "eth0"],
         ):
             with self.assertRaises(ConfigurationError) as ctx:

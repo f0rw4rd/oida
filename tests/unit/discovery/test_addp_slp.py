@@ -145,7 +145,7 @@ class TestSLPParse:
 
 class TestRegistration:
     def test_registered(self):
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
         from oida.protocols.discovery.active.digi_addp import ADDPScanner
         from oida.protocols.discovery.active.services.slp import SLPScanner
 

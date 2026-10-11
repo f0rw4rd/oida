@@ -1065,7 +1065,7 @@ class TestInfraEnableFlags:
     """Test DiscoveryScanner enable flags for infra probes"""
 
     def test_infra_enabled_in_active_mode(self):
-        from oida.protocols.discovery.scanner import DiscoveryScanner
+        from oida.protocols.discovery.cli_runner import DiscoveryScanner
 
         scanner = DiscoveryScanner({"target": "eth0", "active": True})
 
@@ -1083,7 +1083,7 @@ class TestInfraEnableFlags:
             assert getattr(scanner, f"enable_{name}") is True, f"enable_{name} should be True"
 
     def test_infra_disabled_in_passive_mode(self):
-        from oida.protocols.discovery.scanner import DiscoveryScanner
+        from oida.protocols.discovery.cli_runner import DiscoveryScanner
 
         scanner = DiscoveryScanner({"target": "eth0"})  # passive only
 
@@ -1101,7 +1101,7 @@ class TestInfraEnableFlags:
             assert getattr(scanner, f"enable_{name}") is False, f"enable_{name} should be False"
 
     def test_infra_disabled_in_arp_only_mode(self):
-        from oida.protocols.discovery.scanner import DiscoveryScanner
+        from oida.protocols.discovery.cli_runner import DiscoveryScanner
 
         scanner = DiscoveryScanner({"target": "eth0", "arp": True})
 
@@ -1119,7 +1119,7 @@ class TestInfraEnableFlags:
             assert getattr(scanner, f"enable_{name}") is False, f"enable_{name} should be False"
 
     def test_individual_toggle_flags(self):
-        from oida.protocols.discovery.scanner import DiscoveryScanner
+        from oida.protocols.discovery.cli_runner import DiscoveryScanner
 
         scanner = DiscoveryScanner(
             {
@@ -1150,7 +1150,7 @@ class TestInfraScannerRegistry:
     """Test that infra scanners are registered in _SCANNER_CONFIGS"""
 
     def test_all_infra_in_scanner_configs(self):
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
 
         for name in [
             "hid",

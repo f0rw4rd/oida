@@ -64,7 +64,7 @@ class TestDiscoveryCallable:
         with (
             patch.object(discovery_callable, "__init__", return_value=None),
             patch(
-                "oida.protocols.discovery.scanner.check_raw_socket_capability",
+                "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
                 return_value=(True, None),
             ),
         ):

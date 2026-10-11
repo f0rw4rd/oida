@@ -425,7 +425,7 @@ class TestScannerRegistration:
 
     def test_scanner_configs_contain_routing_protocols(self):
         """Test that _SCANNER_CONFIGS has all routing scanner types."""
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
 
         # OSPF
         assert "ospf-passive" in _SCANNER_CONFIGS
@@ -441,7 +441,7 @@ class TestScannerRegistration:
 
     def test_scanner_class_types(self):
         """Test that scanner configs point to correct classes."""
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
         from oida.protocols.discovery.passive.ospf import OSPFPassiveListener
         from oida.protocols.discovery.passive.eigrp import EIGRPPassiveListener
         from oida.protocols.discovery.passive.rip import RIPPassiveListener
@@ -454,7 +454,7 @@ class TestScannerRegistration:
 
     def test_scanner_categories(self):
         """Test that routing scanners are in passive category."""
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
 
         # All routing protocol listeners should be passive
         assert _SCANNER_CONFIGS["ospf-passive"][3] == "passive"

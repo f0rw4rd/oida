@@ -152,7 +152,7 @@ class TestArtNetParseResponse:
 
 class TestAVRegistration:
     def test_registered(self):
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
         from oida.protocols.discovery.active.crestron import CrestronCIPScanner
         from oida.protocols.discovery.active.artnet import ArtNetScanner
 
