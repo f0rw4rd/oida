@@ -10,7 +10,7 @@ import os
 import stat
 from pathlib import Path
 
-from tools.lab import LabError
+from tools.lab.errors import LabError
 from tools.lab.paths import key_file
 
 # Every Fernet token starts with version byte 0x80 + timestamp, which base64s

@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from tools.lab import LabError
+from tools.lab.errors import LabError
 from tools.lab.paths import config_path
 from tools.lab.store import load_key, read_encrypted
 
@@ -67,6 +67,8 @@ def _validate_device(name: str, dev: Any, power: dict) -> list[str]:
                 errors.append(f"{where}.protocols.{proto}: must be a mapping")
             elif "port" in opts and not _is_port(opts["port"]):
                 errors.append(f"{where}.protocols.{proto}.port: must be 1-65535")
+            elif opts.get("transport", "tcp") not in ("tcp", "udp"):
+                errors.append(f"{where}.protocols.{proto}.transport: tcp or udp")
     if "power" in dev and dev["power"] not in power:
         errors.append(f"{where}.power: no power entry named {dev['power']!r}")
     health = dev.get("health", [])

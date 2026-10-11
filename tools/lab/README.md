@@ -53,10 +53,32 @@ cd lab && git add lab.yaml.enc .gitattributes && git commit -m "add lab config"
 | `edit` | decrypt to `/dev/shm`, `$EDITOR`, validate, re-encrypt only if changed |
 | `show [--reveal]` | print the config; credentials redacted by default |
 | `validate` | decrypt and check the format |
+| `health [dev...] [--wait] [--json]` | ping + TCP connect per device; exit 2 if any is down |
 | `cat FILE` | decrypt any lab file to stdout (the textconv driver uses it) |
 
 Run them as `uv run --frozen python -m tools.lab <command>` from the oida
 checkout root.
+
+## Python API (for tests)
+
+```python
+from tools.lab import Lab, LabError
+
+lab = Lab.load()                      # decrypt + validate once; LabError if missing
+m241 = lab.device("m241")
+host, port = m241.target("codesys")   # port from config, else the protocol default
+m241.option("modbus", "unit_id", 1)   # protocol-specific settings
+m241.credentials, m241.allow_write
+m241.health()                         # Health(ok, results) from ping + tcp
+m241.wait_healthy()                   # poll until up or boot_timeout
+m241.require_healthy()                # raise LabError with the summary if down
+```
+
+Health checks come from the device's `health:` list (default `[ping, tcp]`);
+`tcp` connects to every TCP port of the device's `protocols:`. UDP-only
+devices (BACnet, KNX) need `probe`, which is not implemented yet. A failed
+check that is routed into a local docker bridge says so: the mock network
+`oida-test_ics-network` (172.19.0.0/16) shadows the lab subnet while it exists.
 
 ## Key handling
 

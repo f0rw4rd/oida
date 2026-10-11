@@ -11,8 +11,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-from tools.lab import LabError
 from tools.lab.config import load, parse, redact, validate
+from tools.lab.errors import LabError
+from tools.lab.lab import Lab
 from tools.lab.paths import config_path, key_file, lab_dir
 from tools.lab.store import generate_key, load_key, read_encrypted, write_encrypted
 
@@ -99,6 +100,26 @@ def cmd_cat(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_health(args: argparse.Namespace) -> int:
+    lab = Lab.load()
+    devices = [lab.device(n) for n in args.devices] or lab.devices
+    results = [d.wait_healthy() if args.wait else d.health() for d in devices]
+    if args.json:
+        print(
+            json.dumps(
+                [
+                    {"device": h.device, "ok": h.ok, "checks": [vars(r) for r in h.results]}
+                    for h in results
+                ],
+                indent=2,
+            )
+        )
+    else:
+        for h in results:
+            print(h.summary())
+    return 0 if all(h.ok for h in results) else 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m tools.lab", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -113,6 +134,11 @@ def build_parser() -> argparse.ArgumentParser:
     show.add_argument("--reveal", action="store_true", help="include secrets")
     show.set_defaults(func=cmd_show)
     sub.add_parser("validate", help="decrypt and check the config").set_defaults(func=cmd_validate)
+    health = sub.add_parser("health", help="ping/tcp check devices; exit 2 if any is down")
+    health.add_argument("devices", nargs="*", help="device names (default: all)")
+    health.add_argument("--wait", action="store_true", help="poll until up or boot_timeout")
+    health.add_argument("--json", action="store_true")
+    health.set_defaults(func=cmd_health)
     cat = sub.add_parser("cat", help="decrypt any lab file to stdout (git textconv)")
     cat.add_argument("file")
     cat.set_defaults(func=cmd_cat)
