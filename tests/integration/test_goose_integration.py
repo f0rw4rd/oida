@@ -343,7 +343,8 @@ class TestGOOSEIntegration:
 
         # Will fail because target is unreachable, but flag should be accepted
         assert result.returncode == 1, result.combined_output[-2000:]
-        assert "Connect failed: timeout" in result.combined_output
+        # 192.168.1.100 is refused or silent depending on the host network.
+        assert "Connect failed:" in result.combined_output
         _assert_goose_attempted(result)
 
     def test_mms_port_flag(self, cli_runner):
@@ -360,7 +361,8 @@ class TestGOOSEIntegration:
         )
 
         assert result.returncode == 1, result.combined_output[-2000:]
-        assert "Connect failed: timeout" in result.combined_output
+        # 192.168.1.100 is refused or silent depending on the host network.
+        assert "Connect failed:" in result.combined_output
         _assert_goose_attempted(result)
 
     # ========================================================================
