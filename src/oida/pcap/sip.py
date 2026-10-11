@@ -446,12 +446,27 @@ class SIPPassiveListener(PySharkListenerBase):
             self._extract_sdp_info(call, packet)
             self.logger.debug(f"SIP: 200 OK for {call_id}, RTP port={call.rtp_port}")
 
-        elif 400 <= status_code < 500:
-            # Client error - call rejected
+        elif 400 <= status_code < 500 and self._rejects_call(call, status_code, sip_layer):
+            # Client error to a pending INVITE - call rejected
             call.state = CallState.REJECTED
             call.end_time = datetime.now().isoformat()
             self._finalize_call(call)
             self.logger.info(f"SIP: Call {call_id} rejected ({status_code})")
+
+    def _rejects_call(self, call: VoIPCall, status_code: int, sip_layer) -> bool:
+        """True when a 4xx response ends a call that is still being set up.
+
+        401/407 are digest challenges the caller answers with a fresh INVITE;
+        a 4xx to another method (e.g. the 487 Request Terminated that follows
+        a CANCEL, or an error to a BYE) does not reject the call, and a call
+        that is already cancelled or established keeps its state.
+        """
+        if status_code in (401, 407):
+            return False
+        if call.state != CallState.INVITED:
+            return False
+        cseq_method = self.get_field_any(sip_layer, "CSeq_method", "cseq_method", default="")
+        return not cseq_method or str(cseq_method).upper() == "INVITE"
 
     def _extract_sdp_info(self, call: VoIPCall, packet) -> None:
         """Extract RTP port and media info from SDP in packet."""
