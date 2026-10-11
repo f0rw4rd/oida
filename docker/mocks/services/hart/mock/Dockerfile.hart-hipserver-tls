@@ -15,8 +15,11 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
-RUN git clone --depth 1 https://github.com/FieldCommGroup/hipflowapp.git
-RUN git clone --depth 1 https://github.com/FieldCommGroup/hipserver.git
+# Pin to specific commits for reproducibility (no moving HEAD).
+RUN git clone https://github.com/FieldCommGroup/hipflowapp.git && \
+    git -C hipflowapp checkout 1c5b22112b95f4e7e14cb62539c3806f98040c1e
+RUN git clone https://github.com/FieldCommGroup/hipserver.git && \
+    git -C hipserver checkout 8c5b565a93c3bb50a8eec47df62d2b3ea2edd45c
 
 RUN rm -rf /src/hipflowapp/hipflowapp/Hip_Native/hipserver && \
     cp -r /src/hipserver /src/hipflowapp/hipflowapp/Hip_Native/hipserver

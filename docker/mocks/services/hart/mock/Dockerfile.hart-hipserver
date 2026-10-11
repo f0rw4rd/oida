@@ -17,10 +17,13 @@ RUN apt-get update && apt-get install -y \
 
 # Clone hipflowapp (without submodules - we'll use main hipserver)
 WORKDIR /src
-RUN git clone --depth 1 https://github.com/FieldCommGroup/hipflowapp.git
+# Pin to specific commits for reproducibility (no moving HEAD).
+RUN git clone https://github.com/FieldCommGroup/hipflowapp.git && \
+    git -C hipflowapp checkout 1c5b22112b95f4e7e14cb62539c3806f98040c1e
 
 # Clone main hipserver repo (has factory_reset.o and full Server files)
-RUN git clone --depth 1 https://github.com/FieldCommGroup/hipserver.git
+RUN git clone https://github.com/FieldCommGroup/hipserver.git && \
+    git -C hipserver checkout 8c5b565a93c3bb50a8eec47df62d2b3ea2edd45c
 
 # Remove submodule placeholder and replace with full hipserver
 RUN rm -rf /src/hipflowapp/hipflowapp/Hip_Native/hipserver && \
