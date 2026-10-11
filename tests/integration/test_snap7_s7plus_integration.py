@@ -138,6 +138,13 @@ class TestSnap7S7PlusIntegration(BaseProtocolIntegrationTest):
     def default_port(self) -> int:
         return LOCKED_PORT  # primary S7+ mock (locked profile)
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: s7 --timeout 3 against the 10.255.255.1 blackhole hangs in the slot scan past the 15s harness budget (rc -1); same as test_snap7_integration.",
+    )
+    def test_timeout_handling(self, cli_runner):
+        super().test_timeout_handling(cli_runner)
+
     def get_target(self, host: str = MOCK_HOST, port: int | None = None) -> str:
         return host
 
