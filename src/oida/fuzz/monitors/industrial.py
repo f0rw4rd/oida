@@ -736,11 +736,14 @@ class MMSMonitor(ProtocolMonitor):
         """
         identify = self._build_mms_identify()
         identify_packet = self._build_tpkt(self.COTP_DT + identify)
+        sock = self.socket
+        if sock is None:
+            raise ConnectionError("MMS monitor socket is not connected")
         self.logger.debug("Sending MMS Identify request")
-        self.socket.send(identify_packet)
+        sock.send(identify_packet)
 
-        self.socket.settimeout(self.timeout)
-        response = self.socket.recv(512)
+        sock.settimeout(self.timeout)
+        response = sock.recv(512)
         self.logger.debug(f"Received MMS Identify response ({len(response)} bytes)")
         return identify_packet, response
 

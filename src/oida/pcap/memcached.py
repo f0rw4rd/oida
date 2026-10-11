@@ -43,8 +43,8 @@ from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_
 MEMCACHED_PORT = 11211
 MEMCACHED_PORTS = {MEMCACHED_PORT}
 
-# Binary protocol opcodes
-BIN_OPCODES = {
+# Binary protocol opcodes (keyed by the opcode int and its string form)
+BIN_OPCODES: Dict[Any, str] = {
     "0": "Get",
     "1": "Set",
     "2": "Add",

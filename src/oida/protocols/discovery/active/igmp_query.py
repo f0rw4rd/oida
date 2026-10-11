@@ -94,8 +94,6 @@ class IGMPQueryScanner:
         # Process responses
         for pkt in responses:
             try:
-                from scapy.all import Ether
-
                 src_ip = pkt[IP].src
 
                 # Extract MAC from Ethernet layer if available

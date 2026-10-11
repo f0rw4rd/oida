@@ -421,7 +421,7 @@ class ProtocolMonitor(BaseMonitor):
         __context__, ``reason`` and exception args.
         """
         seen = set()
-        pending = [exc]
+        pending: List[Optional[BaseException]] = [exc]
         while pending and len(seen) < 16:
             cur = pending.pop(0)
             if cur is None or id(cur) in seen:

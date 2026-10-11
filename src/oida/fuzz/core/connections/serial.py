@@ -5,7 +5,7 @@ Provides serial port connectivity for protocols like Modbus RTU.
 """
 
 import serial
-from typing import Optional
+from typing import Any, Optional
 
 from boofuzz import exception as boofuzz_exception
 
@@ -80,11 +80,12 @@ class SerialConnection:
             self._log.display(f"Closed serial port {self.port}")
         self._serial = None
 
-    def _require_open(self) -> None:
+    def _require_open(self) -> Any:
         if not self._serial or not self._serial.is_open:
             raise boofuzz_exception.BoofuzzTargetConnectionAborted(
                 socket_errno=None, socket_errmsg=f"Serial port {self.port} not open"
             )
+        return self._serial
 
     def _aborted(self, e: Exception, op: str):
         """Map a serial I/O error to the type boofuzz's session handles.
@@ -108,10 +109,10 @@ class SerialConnection:
         Returns:
             Number of bytes written
         """
-        self._require_open()
+        port = self._require_open()
         try:
-            bytes_written = self._serial.write(data)
-            self._serial.flush()  # Ensure data is transmitted
+            bytes_written = port.write(data)
+            port.flush()  # Ensure data is transmitted
         except (serial.SerialException, OSError) as e:
             raise self._aborted(e, "write") from e
         self._log.debug(f"Sent {bytes_written} bytes: {data.hex()}")
@@ -127,9 +128,9 @@ class SerialConnection:
         Returns:
             Received bytes (may be empty if timeout)
         """
-        self._require_open()
+        port = self._require_open()
         try:
-            data = self._serial.read(size)
+            data = port.read(size)
         except (serial.SerialException, OSError) as e:
             raise self._aborted(e, "read") from e
         if data:

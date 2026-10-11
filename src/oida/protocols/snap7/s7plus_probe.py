@@ -312,7 +312,8 @@ class S7PlusIdentification:
     @property
     def family_only_key_id(self) -> bool:
         """True when the PLC advertised only a SessionKey family, not a full key."""
-        return bool(self.key_fingerprint) and ":" not in self.key_fingerprint
+        fp = self.key_fingerprint
+        return bool(fp) and fp is not None and ":" not in fp
 
     def to_dict(self) -> dict:
         out = {

@@ -54,7 +54,9 @@ class S7PlusScanner(NetworkScanner):
     def check_dependencies(self) -> bool:
         return _s7commplus.is_available
 
-    def connect(
+    # Explicit target instead of BaseScanner's stored one: the Layer-2 fork
+    # hands over the probe's identification with it.
+    def connect(  # type: ignore[override]
         self,
         host: str,
         port: int,
@@ -341,7 +343,7 @@ class S7PlusScanner(NetworkScanner):
             return
         self.client.delete_alarm_subscription(subscription_id)
 
-    def discover(self) -> Dict[str, Any]:
+    def discover(self) -> Dict[str, Any]:  # type: ignore[override]  # session-bound, no connection arg
         """Session-level discovery: CPU state + protection level."""
         result: Dict[str, Any] = {}
         if self.client is None:

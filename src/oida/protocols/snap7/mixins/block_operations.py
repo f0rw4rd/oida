@@ -458,7 +458,7 @@ class BlockOperationsMixin(_ScannerBase):
         # A PLC that answered none of the SZL reads gave us nothing; report
         # it so the runner does not turn an empty enumeration into success.
         keys = [key for _, _, key, _ in szl_targets]
-        if all(isinstance(results[k], dict) and "error" in results[k] for k in keys):
+        if all(isinstance(r, dict) and "error" in r for r in (results[k] for k in keys)):
             results["success"] = False
             results["error"] = "every SZL read failed"
 

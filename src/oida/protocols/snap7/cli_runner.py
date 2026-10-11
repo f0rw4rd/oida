@@ -7,7 +7,7 @@ NXC-Style S7 Connection Class
 Auto-executing connection class that follows the NXC pattern.
 """
 
-from typing import List
+from typing import Any, List, cast
 
 from oida.connection import NetworkConnection
 from oida.protocols.snap7.scanner import Snap7Scanner, _get_block_types
@@ -598,7 +598,8 @@ class s7(NetworkConnection):
             self.results["success"] = False
             return False
         try:
-            self.conn = self.scanner.connect(self.ip, int(getattr(self.args, "port", 102) or 102))
+            scanner = cast(Any, self.scanner)  # S7PlusScanner on the S7+ branch
+            self.conn = scanner.connect(self.ip, int(getattr(self.args, "port", 102) or 102))
             self.results["data"]["device_info"] = {"connected": True, "engine": "s7plus"}
             if getattr(self.scanner, "tls_negotiated", False):
                 self.results["data"]["tls_negotiated"] = True

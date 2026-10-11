@@ -183,7 +183,7 @@ def add_target_argument(
 
 def add_network_options(
     parser,
-    default_port: int = 502,
+    default_port: Optional[int] = 502,
     include_timeout: bool = True,
     port_help: Optional[str] = None,
     default_timeout: int = 2,
