@@ -79,7 +79,7 @@ class TestEngineSelection:
             patch.object(s7, "create_conn_obj") as conn_obj,
         ):
             runner.proto_flow()
-        s7pp_flow.assert_called_once_with(forced=False)
+        s7pp_flow.assert_called_once_with()
         conn_obj.assert_not_called()
         assert runner.results["data"]["s7_engine"] == "s7plus"
 
@@ -106,7 +106,7 @@ class TestEngineSelection:
             patch.object(s7, "_proto_flow_s7plus") as s7pp_flow,
         ):
             runner.proto_flow()
-        s7pp_flow.assert_called_once_with(forced=True)
+        s7pp_flow.assert_called_once_with()
 
     def test_s7_classic_flag_skips_probe(self):
         args = _args(s7_classic=True)
