@@ -125,6 +125,16 @@ S7CommPlusServer._build_server_session_version_struct = _build_server_session_ve
 _explore_original = S7CommPlusServer._handle_explore
 
 
+def _root_explore_requests() -> tuple:
+    from s7commplus.client import _build_explore_request
+    from s7commplus.protocol import Ids
+
+    return (b"", _build_explore_request(Ids.NATIVE_THE_PLC_PROGRAM_RID, []))
+
+
+_ROOT_EXPLORE_REQUESTS = _root_explore_requests()
+
+
 def _handle_explore_areas(self, seq_num: int, session_id: int, request_data: bytes) -> bytes:
     """EXPLORE wrapper that hides the area pseudo-DBs from the DB listing.
 
@@ -132,11 +142,12 @@ def _handle_explore_areas(self, seq_num: int, session_id: int, request_data: byt
     can serve RID-addressed items through the stock access_area & 0xFFFF
     mapping; they are not data blocks and must not appear in --enumerate-dbs.
 
-    A bare root EXPLORE (empty request payload — what a metadata client sends
-    for explore_id=0) additionally carries the compressed XML blob a FW 4.5+
-    PLC returns, so the XML path can be exercised end to end. Structured
-    explores (DB listing, CPU state) send a non-empty payload and get the
-    plain tree.
+    A bare root EXPLORE (what a metadata client sends for explore_id=0)
+    additionally carries the compressed XML blob a FW 4.5+ PLC returns, so
+    the XML path can be exercised end to end. s7commplus < 0.2 sent it as an
+    empty payload; 0.2 sends the PLC program RID with no attribute list.
+    Explores that name attributes (DB listing) or other objects (CPU state)
+    get the plain tree.
     """
     real = {n: db for n, db in self._data_blocks.items() if n not in MOCK_AREA_DATA}
     hidden = {n: db for n, db in self._data_blocks.items() if n in MOCK_AREA_DATA}
@@ -145,7 +156,7 @@ def _handle_explore_areas(self, seq_num: int, session_id: int, request_data: byt
         response = _explore_original(self, seq_num, session_id, request_data)
     finally:
         self._data_blocks.update(hidden)
-    if request_data == b"":
+    if request_data in _ROOT_EXPLORE_REQUESTS:
         response = response + zlib.compress(MOCK_EXPLORE_XML.encode("utf-8"))
     return response
 
