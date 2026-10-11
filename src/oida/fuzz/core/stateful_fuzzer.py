@@ -21,8 +21,16 @@ from oida.fuzz.core.auth import ProtocolAuthenticator
 from oida.fuzz.core.session.state_machine import StateTransitionError
 
 
-class AuthenticationFailedError(Exception):
-    """Raised when authentication fails and fuzzing cannot continue."""
+class AuthenticationFailedError(BaseException):
+    """Raised when authentication fails and an auth-requiring request must not run.
+
+    Derives from BaseException on purpose: it is raised from a boofuzz
+    pre_send callback, and boofuzz wraps those in ``except Exception`` twice
+    (CallbackMonitor.pre_send and Session._pre_send), logs the traceback and
+    then transmits the request anyway. Only a BaseException escapes to
+    Session._fuzz_current_case before the send; StatefulFuzzer wraps that
+    method to catch it and skip the request (see _install_auth_skip).
+    """
 
 
 # Monotonic source of connection identities. Never reused, unlike id(), whose
@@ -608,7 +616,38 @@ class StatefulFuzzer(BaseFuzzer):
                         )
 
         self.session._callback_monitor.on_pre_send.append(state_aware_pre_send)
+        self._install_auth_skip()
         self._auth_callback_registered = True
+
+    def _install_auth_skip(self) -> None:
+        """Make AuthenticationFailedError skip the request instead of sending it.
+
+        The pre_send callback raises AuthenticationFailedError (a
+        BaseException, so boofuzz cannot swallow it) before the request is
+        transmitted. Catch it around Session._fuzz_current_case, close the
+        per-case connection and skip the remaining mutations of this request:
+        the auth failure is sticky, so every later mutation would be refused
+        the same way. Other requests (PRE_AUTH / ANY) keep running.
+        """
+        session = self.session
+        original_fuzz_case = session._fuzz_current_case
+
+        def auth_guarded_fuzz_case(mutation_context):
+            try:
+                return original_fuzz_case(mutation_context)
+            except AuthenticationFailedError as exc:
+                node = getattr(session, "fuzz_node", None)
+                name = getattr(node, "name", "?")
+                self.log.debug(f"[STATE] Not sending '{name}': {exc}")
+                if not getattr(session, "_reuse_target_connection", False):
+                    try:
+                        session.targets[0].close()
+                    except Exception as close_err:
+                        self.log.debug(f"[STATE] close after auth skip failed: {close_err}")
+                session._skip_current_node_after_current_test_case = True
+                return None
+
+        session._fuzz_current_case = auth_guarded_fuzz_case
 
     def _handle_auth_failure(self) -> None:
         """Handle authentication failure with helpful error messages."""

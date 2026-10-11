@@ -207,3 +207,86 @@ class TestZ5CrashContextCoversMonitorLag:
         child = SimpleNamespace(check_interval=700)
         mgr = self._manager(SimpleNamespace(check_interval=3, monitors=[child]))
         assert mgr._buffer.maxsize >= 700
+
+
+class TestZ6AuthFailureStopsTheSend:
+    """Z6: AuthenticationFailedError raised from the state-aware pre_send
+    callback was caught by boofuzz (CallbackMonitor.pre_send and
+    Session._pre_send both catch Exception) and the auth-requiring request
+    was transmitted anyway. After an auth failure no such request may reach
+    the target, while PRE_AUTH requests keep running."""
+
+    def test_auth_requiring_request_not_sent_after_auth_failure(self):
+        import socket
+        import threading
+
+        from boofuzz import (
+            Session,
+            Target,
+            TCPSocketConnection,
+            s_get,
+            s_group,
+            s_initialize,
+            s_static,
+        )
+
+        from oida.fuzz.core.base_fuzzer import CommonState, RequestInfo
+        from tests.unit.fuzz.test_stateful_fuzzer_fixes import _make_fuzzer
+
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(50)
+        port = srv.getsockname()[1]
+        got = []
+
+        def serve():
+            while True:
+                try:
+                    c, _ = srv.accept()
+                except OSError:
+                    return
+                c.settimeout(0.3)
+                try:
+                    data = c.recv(100)
+                    if data:
+                        got.append(data)
+                except OSError:
+                    pass
+                c.close()
+
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        try:
+            session = Session(
+                target=Target(connection=TCPSocketConnection("127.0.0.1", port, recv_timeout=0.2)),
+                web_port=None,
+                fuzz_loggers=[],
+                db_filename=":memory:",
+                receive_data_after_fuzz=False,
+                check_data_received_each_request=False,
+            )
+            s_initialize("z6_auth_req")
+            s_static(b"AUTHREQ")
+            s_group("gx", values=[b"1", b"2"])
+            s_initialize("z6_pre_req")
+            s_static(b"PREAUTH")
+            s_group("gy", values=[b"1", b"2"])
+            session.connect(s_get("z6_auth_req"))
+            session.connect(s_get("z6_pre_req"))
+
+            fuzzer = _make_fuzzer(default_state=CommonState.AUTHENTICATED, auth_failed=True)
+            fuzzer._available_requests = {
+                "z6_auth_req": RequestInfo(
+                    "z6_auth_req", "", requires_state=CommonState.AUTHENTICATED
+                ),
+                "z6_pre_req": RequestInfo("z6_pre_req", "", requires_state=CommonState.PRE_AUTH),
+            }
+            fuzzer._session = session
+            fuzzer._setup_auth_callback()
+            session.fuzz(max_depth=1)
+        finally:
+            srv.close()
+            t.join(timeout=2)
+
+        assert not any(d.startswith(b"AUTHREQ") for d in got), got
+        assert any(d.startswith(b"PREAUTH") for d in got), got
