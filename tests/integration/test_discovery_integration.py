@@ -91,6 +91,8 @@ from unittest.mock import patch
 import subprocess
 import sys
 
+from oida.utils.permissions import check_raw_socket_capability
+
 
 @pytest.mark.discovery
 class TestDiscoveryIntegration:
@@ -906,7 +908,12 @@ class TestDiscoveryCliSudoActiveScans:
         exported error names the missing capability. Before the #60 fix this
         passed with rc 0 because get_results() hardcoded success=True for any
         truthy results dict - the exact false-positive class that fix removes.
+
+        Only meaningful without raw-socket capability: with CAP_NET_RAW (the
+        documented test setup) the scan proceeds and the gate never fires.
         """
+        if check_raw_socket_capability()[0]:
+            pytest.skip("raw-socket capability present; the no-capability gate cannot fire")
         result = cli_runner.run(
             "discovery",
             "lo",

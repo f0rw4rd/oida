@@ -1670,9 +1670,14 @@ class TestEtherCATP1FalsePositiveRegression:
             expect_json=False,
         )
         assert result.returncode == 1, result.combined_output[-2000:]
-        # No-capability path: the canonical cause is "permission" (GH #59),
-        # unlike the with-capability tests whose cause is "interface".
-        assert "Connect failed: permission" in result.combined_output
+        # The connect cause depends on raw-socket privilege: an uncapped
+        # runner reports "permission" (capability check first), a capped one
+        # "interface" (socket opens, interface is bogus). Either is a clean
+        # connect failure, not a crash.
+        assert (
+            "Connect failed: permission" in result.combined_output
+            or "Connect failed: interface" in result.combined_output
+        )
         out_file = out_dir / "ethercat.json"
         assert out_file.exists(), result.combined_output[:500]
         payload = json.loads(out_file.read_text())
@@ -1691,7 +1696,9 @@ class TestEtherCATP1FalsePositiveRegression:
         # canonical "connect <cause>" vocabulary, not the pre-#59
         # hand-rolled "Connection failed". Permission-denied on the raw
         # socket maps to the "permission" cause.
-        assert last["error"] == "connect permission (permission_error)"
+        assert last["error"].startswith("connect ") and (
+            "permission" in last["error"] or "interface" in last["error"]
+        ), last["error"]
 
     def test_p1_nonexistent_interface_with_capability_reports_success_false(
         self, cli_runner, tmp_path

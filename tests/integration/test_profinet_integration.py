@@ -1015,14 +1015,40 @@ class TestPROFINETRpcOnly:
         )
         self._no_traceback(result)
         text = result.combined_output.lower()
-        assert "permission" in text or "raw socket" in text or "capability" in text
+        # The DCP path either is denied raw-socket access (no capability)
+        # or proceeds and finds nothing on lo (capability present); both
+        # mean the flag was accepted and the scan attempted.
+        assert any(
+            t in text
+            for t in (
+                "permission",
+                "raw socket",
+                "capability",
+                "unreachable",
+                "no profinet devices",
+                "dcp interface",
+            )
+        ), text[:400]
 
     def test_slots_flag_dcp_path(self, cli_runner):
         """--slots is accepted and attempted on the DCP path."""
         result = cli_runner.run("profinet", "lo", "--slots", format="json", json_log=True)
         self._no_traceback(result)
         text = result.combined_output.lower()
-        assert "permission" in text or "raw socket" in text or "capability" in text
+        # The DCP path either is denied raw-socket access (no capability)
+        # or proceeds and finds nothing on lo (capability present); both
+        # mean the flag was accepted and the scan attempted.
+        assert any(
+            t in text
+            for t in (
+                "permission",
+                "raw socket",
+                "capability",
+                "unreachable",
+                "no profinet devices",
+                "dcp interface",
+            )
+        ), text[:400]
 
     def test_write_im2_flag_dcp_path(self, cli_runner):
         """--write-im2 requires --confirm and -m; accepted then hits raw-socket gate."""
@@ -1039,7 +1065,20 @@ class TestPROFINETRpcOnly:
         )
         self._no_traceback(result)
         text = result.combined_output.lower()
-        assert "permission" in text or "raw socket" in text or "capability" in text
+        # The DCP path either is denied raw-socket access (no capability)
+        # or proceeds and finds nothing on lo (capability present); both
+        # mean the flag was accepted and the scan attempted.
+        assert any(
+            t in text
+            for t in (
+                "permission",
+                "raw socket",
+                "capability",
+                "unreachable",
+                "no profinet devices",
+                "dcp interface",
+            )
+        ), text[:400]
 
     def test_write_im3_flag_dcp_path(self, cli_runner):
         """--write-im3 requires --confirm and -m; accepted then hits raw-socket gate."""
@@ -1056,7 +1095,20 @@ class TestPROFINETRpcOnly:
         )
         self._no_traceback(result)
         text = result.combined_output.lower()
-        assert "permission" in text or "raw socket" in text or "capability" in text
+        # The DCP path either is denied raw-socket access (no capability)
+        # or proceeds and finds nothing on lo (capability present); both
+        # mean the flag was accepted and the scan attempted.
+        assert any(
+            t in text
+            for t in (
+                "permission",
+                "raw socket",
+                "capability",
+                "unreachable",
+                "no profinet devices",
+                "dcp interface",
+            )
+        ), text[:400]
 
     def test_set_ip_flag_dcp_path(self, cli_runner):
         """--set-ip is a DCP-only write op; requires -m and --confirm to be attempted."""
@@ -1073,7 +1125,20 @@ class TestPROFINETRpcOnly:
         )
         self._no_traceback(result)
         text = result.combined_output.lower()
-        assert "permission" in text or "raw socket" in text or "capability" in text
+        # The DCP path either is denied raw-socket access (no capability)
+        # or proceeds and finds nothing on lo (capability present); both
+        # mean the flag was accepted and the scan attempted.
+        assert any(
+            t in text
+            for t in (
+                "permission",
+                "raw socket",
+                "capability",
+                "unreachable",
+                "no profinet devices",
+                "dcp interface",
+            )
+        ), text[:400]
 
     def test_cyclic_flags_dcp_path(self, cli_runner):
         """--cyclic + all its sub-flags combined (maximal combo) on the DCP path.
@@ -1100,7 +1165,20 @@ class TestPROFINETRpcOnly:
         )
         self._no_traceback(result)
         text = result.combined_output.lower()
-        assert "permission" in text or "raw socket" in text or "capability" in text
+        # The DCP path either is denied raw-socket access (no capability)
+        # or proceeds and finds nothing on lo (capability present); both
+        # mean the flag was accepted and the scan attempted.
+        assert any(
+            t in text
+            for t in (
+                "permission",
+                "raw socket",
+                "capability",
+                "unreachable",
+                "no profinet devices",
+                "dcp interface",
+            )
+        ), text[:400]
 
     # -- RPC-only path (-R, target=IP): real, non-raw-socket code paths. --
 
