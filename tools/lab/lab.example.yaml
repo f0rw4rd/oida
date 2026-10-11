@@ -1,0 +1,36 @@
+# Example lab config. Fake values; the real one is lab/lab.yaml.enc in the
+# private oida-lab repo, edited with `python -m tools.lab edit`.
+version: 1
+
+# Devices without their own `power:` hang off this one. Today a single Shelly
+# switches the whole lab, so cycling any device cycles all of them.
+default_power: lab-main
+
+power:
+  lab-main:
+    type: shelly-gen1          # shelly-gen1 | shelly-gen2 | shelly-cloud
+    host: 192.0.2.50
+    channel: 0
+    auth: {user: admin, password: change-me}
+
+devices:
+  m241:
+    vendor: schneider
+    model: TM241
+    host: 192.0.2.10
+    protocols:
+      codesys: {port: 1105}
+      modbus: {port: 502, unit_id: 1}
+    health: [ping, tcp]        # omitted: ping + tcp to every TCP protocol port
+    boot_timeout: 180
+    credentials: {user: admin, password: change-me}
+  s7-1200:
+    vendor: siemens
+    host: 192.0.2.20
+    protocols:
+      s7: {port: 102}
+  bacnet-ctrl:
+    host: 192.0.2.30
+    protocols:
+      bacnet: {port: 47808}    # UDP: only ping or a probe can tell it is up
+    health: [ping, probe]
