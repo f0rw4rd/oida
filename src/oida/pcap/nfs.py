@@ -237,8 +237,14 @@ class NFSPassiveListener(PySharkListenerBase):
         # responses fall through to "request" and flip server/client attribution.
         status_raw = self.get_field_any(nfs, "nfsstat3", "nfsstat4", "status", default=None)
 
-        # If we have a status code, this is likely a response
-        is_response = status_raw is not None
+        # The RPC header says it outright: rpc.msgtyp 0 = CALL, 1 = REPLY.
+        # A status field is only the fallback, since a NULL reply carries
+        # none and was tagged a request from the server.
+        msgtyp = self.get_field(getattr(packet, "rpc", None), "msgtyp", None)
+        if msgtyp in ("0", "1"):
+            is_response = msgtyp == "1"
+        else:
+            is_response = status_raw is not None
         direction = "response" if is_response else "request"
 
         status_name = ""
