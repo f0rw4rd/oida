@@ -91,8 +91,6 @@ from unittest.mock import patch
 import subprocess
 import sys
 
-from tests.service_gate import require_service
-
 
 @pytest.mark.discovery
 class TestDiscoveryIntegration:
@@ -451,11 +449,8 @@ class TestDiscoveryProtocolLoader:
         protocols_dir = Path(__file__).parent.parent.parent / "src" / "oida" / "protocols"
         loader = ProtocolLoader(str(protocols_dir))
 
-        try:
-            protocol_class = loader.get_protocol_class("discovery")
-            assert protocol_class is not None, "Protocol class should not be None"
-        except Exception as e:
-            require_service(f"Could not load discovery class: {e}")
+        protocol_class = loader.get_protocol_class("discovery")
+        assert protocol_class is not None, "Protocol class should not be None"
 
     def test_proto_args_loadable(self):
         """Test proto_args module can be loaded [Category A]"""
