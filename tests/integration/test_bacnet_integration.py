@@ -545,6 +545,17 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
     to force the raw bacpypes3 path (unicast to mock).
     """
 
+    @pytest.mark.xfail(
+        strict=False,
+        reason=(
+            "Bug (intermittent, so not strict): bacnet --timeout 3 against 10.255.255.1 "
+            "sometimes ends in an unhandled AttributeError ('NoneType' object has no "
+            "attribute 'call_exception_handler') instead of 'Connect failed: timeout'."
+        ),
+    )
+    def test_timeout_handling(self, cli_runner):
+        super().test_timeout_handling(cli_runner)
+
     @property
     def protocol_name(self) -> str:
         return "bacnet"
@@ -600,7 +611,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
         )
 
         # Crash guard
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # Unconditional: scanner must attempt to connect and read
         text = _combined_text(result, result.scan_log)
         assert any(
@@ -643,7 +654,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # Unconditional: scanner must attempt the authentication check
         text = _combined_text(result, result.scan_log)
         assert any(
@@ -705,7 +716,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -748,7 +759,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -764,23 +775,23 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
 
         # The mock does not expose password properties, so the finding
         # should be absent (negative test). Validate if log is available.
-        if result.scan_log and len(result.scan_log) > 0:
-            security_events = result.scan_log.get_security_findings()
-            password_findings = [
-                e
-                for e in security_events
-                if e.get("data", {}).get("finding") == "Insecure configuration"
-                and "password" in e.get("data", {}).get("details", "").lower()
-            ]
-            # This is informational -- we don't assert absence since it could
-            # appear if the mock changes, but we validate structure if present
-            if password_findings:
-                # description lives in "details", taxonomy label in "category"
-                finding_data = password_findings[0].get("data", {})
-                details = finding_data.get("details", "")
-                assert "readable" in details.lower() or "password" in details.lower(), (
-                    f"Password finding details should mention 'readable': {details!r}"
-                )
+        assert result.scan_log, "expected JSON log events"
+        security_events = result.scan_log.get_security_findings()
+        password_findings = [
+            e
+            for e in security_events
+            if e.get("data", {}).get("finding") == "Insecure configuration"
+            and "password" in e.get("data", {}).get("details", "").lower()
+        ]
+        # This is informational -- we don't assert absence since it could
+        # appear if the mock changes, but we validate structure if present
+        if password_findings:
+            # description lives in "details", taxonomy label in "category"
+            finding_data = password_findings[0].get("data", {})
+            details = finding_data.get("details", "")
+            assert "readable" in details.lower() or "password" in details.lower(), (
+                f"Password finding details should mention 'readable': {details!r}"
+            )
 
     # ========================================================================
     # Finding: "No encryption" (BACnet/SC check)
@@ -808,7 +819,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -863,7 +874,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -905,7 +916,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -920,19 +931,23 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
         ), f"Expected brute force attempt in output: {text[:500]}"
 
         # Conditional: validate finding when scan succeeds
-        if result.scan_log and len(result.scan_log) > 0:
-            security_events = result.scan_log.get_security_findings()
-            weak_pw_findings = [
-                e for e in security_events if e.get("data", {}).get("finding") == "Weak password"
-            ]
-            if weak_pw_findings:
-                # description lives in "details", taxonomy label in "category"
-                finding_data = weak_pw_findings[0].get("data", {})
-                details = finding_data.get("details", "")
-                assert "password" in details.lower() or "dcc" in details.lower(), (
-                    f"Weak password finding details should mention password/DCC: {details!r}"
-                )
+        assert result.scan_log, "expected JSON log events"
+        security_events = result.scan_log.get_security_findings()
+        weak_pw_findings = [
+            e for e in security_events if e.get("data", {}).get("finding") == "Weak password"
+        ]
+        if weak_pw_findings:
+            # description lives in "details", taxonomy label in "category"
+            finding_data = weak_pw_findings[0].get("data", {})
+            details = finding_data.get("details", "")
+            assert "password" in details.lower() or "dcc" in details.lower(), (
+                f"Weak password finding details should mention password/DCC: {details!r}"
+            )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: unhandled exception (crash report) instead of a clean error: bacnet --test-dcc: the mock answers DeviceCommunicationControl with Reject (unrecognized-service) and bacpypes3 RejectPDU escapes as a traceback.",
+    )
     @pytest.mark.security
     def test_finding_weak_password_test_dcc(self, cli_runner, target, port):
         """Test 'Weak password' finding via --test-dcc [Category B]
@@ -956,7 +971,8 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Traceback" not in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1001,7 +1017,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1038,7 +1054,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1083,7 +1099,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1128,7 +1144,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1172,7 +1188,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1190,6 +1206,10 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
     # Finding: "Insecure configuration" (programs)
     # ========================================================================
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: unhandled exception (crash report) instead of a clean error: bacnet --enum-programs: the mock answers ReadProperty with unknown-property and the bacpypes3 Error escapes as a traceback.",
+    )
     @pytest.mark.security
     def test_finding_program_security_concerns(self, cli_runner, target, port):
         """Test 'Insecure configuration' finding via --enum-programs [Category B]
@@ -1213,7 +1233,8 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Traceback" not in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1254,7 +1275,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1313,7 +1334,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1354,7 +1375,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1416,7 +1437,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         # Must show assessment activity
         assert any(
@@ -1477,7 +1498,7 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1517,7 +1538,8 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
