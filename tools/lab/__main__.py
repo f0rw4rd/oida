@@ -120,6 +120,34 @@ def cmd_health(args: argparse.Namespace) -> int:
     return 0 if all(h.ok for h in results) else 2
 
 
+def cmd_power(args: argparse.Namespace) -> int:
+    lab = Lab.load()
+    if args.action == "status":
+        outlets = [lab.outlet(n) for n in args.names] or lab.outlets
+        for outlet in outlets:
+            state = outlet.status()
+            on = {True: "ON", False: "OFF", None: "?"}[state.on]
+            watts = f" {state.watts:.1f}W" if state.watts is not None else ""
+            feeds = ", ".join(d.name for d in outlet.devices) or "-"
+            print(f"{outlet.name}: {on}{watts}  feeds: {feeds}")
+        return 0
+    if len(args.names) != 1:
+        raise LabError(f"power {args.action} takes exactly one outlet or device")
+    outlet = lab.outlet(args.names[0])
+    if args.action == "on":
+        outlet.on()
+        print(f"{outlet.name}: on")
+        return 0
+    if args.action == "off":
+        outlet.off(confirm=args.confirm)
+        print(f"{outlet.name}: off")
+        return 0
+    results = outlet.cycle(confirm=args.confirm, force=args.force, wait=not args.no_wait)
+    for h in results:
+        print(h.summary())
+    return 0 if all(h.ok for h in results) else 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m tools.lab", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -139,6 +167,13 @@ def build_parser() -> argparse.ArgumentParser:
     health.add_argument("--wait", action="store_true", help="poll until up or boot_timeout")
     health.add_argument("--json", action="store_true")
     health.set_defaults(func=cmd_health)
+    power = sub.add_parser("power", help="Shelly outlets: status, on, off, cycle")
+    power.add_argument("action", choices=["status", "on", "off", "cycle"])
+    power.add_argument("names", nargs="*", help="outlet or device name(s)")
+    power.add_argument("--confirm", action="store_true", help="allow off/cycle")
+    power.add_argument("--force", action="store_true", help="cycle inside the cooldown")
+    power.add_argument("--no-wait", action="store_true", help="don't wait for devices")
+    power.set_defaults(func=cmd_power)
     cat = sub.add_parser("cat", help="decrypt any lab file to stdout (git textconv)")
     cat.add_argument("file")
     cat.set_defaults(func=cmd_cat)

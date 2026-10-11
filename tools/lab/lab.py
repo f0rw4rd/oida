@@ -11,6 +11,7 @@ from tools.lab import health as checks
 from tools.lab.config import load
 from tools.lab.errors import LabError
 from tools.lab.health import SKIP, CheckResult, Health
+from tools.lab.power import Outlet
 
 # Port and transport per protocol name used under a device's `protocols:`.
 # A device entry overrides either with `port:` / `transport:`.
@@ -113,6 +114,21 @@ class Device:
                 return result
             time.sleep(interval)
 
+    @property
+    def outlet(self) -> Outlet | None:
+        """The outlet feeding this device: its `power:`, else the lab default."""
+        name = self.config.get("power") or self.lab.config.get("default_power")
+        return self.lab.outlet(name) if name else None
+
+    def recover(self) -> list[Health]:
+        """Power-cycle this device's outlet (unless just done) and wait for it.
+
+        Takes down every device on the same outlet. Only call with consent.
+        """
+        if self.outlet is None:
+            raise LabError(f"{self.name} has no power outlet configured")
+        return self.outlet.recover()
+
     def require_healthy(self) -> Health:
         result = self.health()
         if not result.ok:
@@ -124,6 +140,9 @@ class Lab:
     def __init__(self, config: dict[str, Any]):
         self.config = config
         self._devices = {name: Device(name, dev, self) for name, dev in config["devices"].items()}
+        self._outlets = {
+            name: Outlet(name, cfg, self) for name, cfg in (config.get("power") or {}).items()
+        }
 
     @classmethod
     def load(cls, path: Path | None = None, key: bytes | None = None) -> Lab:
@@ -144,6 +163,21 @@ class Lab:
             raise LabError(
                 f"no device {name!r} in the lab (have {sorted(self._devices)})"
             ) from None
+
+    @property
+    def outlets(self) -> list[Outlet]:
+        return list(self._outlets.values())
+
+    def outlet(self, name: str) -> Outlet:
+        """An outlet by its name, or the outlet feeding the device ``name``."""
+        if name in self._outlets:
+            return self._outlets[name]
+        if name in self._devices:
+            outlet = self._devices[name].outlet
+            if outlet is None:
+                raise LabError(f"{name} has no power outlet configured")
+            return outlet
+        raise LabError(f"no outlet or device {name!r} (outlets {sorted(self._outlets)})")
 
     def health(self, names: list[str] | None = None) -> list[Health]:
         return [self.device(n).health() for n in names or sorted(self._devices)]

@@ -54,6 +54,9 @@ cd lab && git add lab.yaml.enc .gitattributes && git commit -m "add lab config"
 | `show [--reveal]` | print the config; credentials redacted by default |
 | `validate` | decrypt and check the format |
 | `health [dev...] [--wait] [--json]` | ping + TCP connect per device; exit 2 if any is down |
+| `power status [name...]` | outlet on/off, watts, and which devices it feeds |
+| `power on NAME` | switch an outlet (or a device's outlet) on |
+| `power off\|cycle NAME --confirm` | refuses without `--confirm`; cycle waits for every device on the outlet, refuses inside the cooldown unless `--force` |
 | `cat FILE` | decrypt any lab file to stdout (the textconv driver uses it) |
 
 Run them as `uv run --frozen python -m tools.lab <command>` from the oida
@@ -64,14 +67,14 @@ checkout root.
 ```python
 from tools.lab import Lab, LabError
 
-lab = Lab.load()                      # decrypt + validate once; LabError if missing
+lab = Lab.load()  # decrypt + validate once; LabError if missing
 m241 = lab.device("m241")
-host, port = m241.target("codesys")   # port from config, else the protocol default
-m241.option("modbus", "unit_id", 1)   # protocol-specific settings
+host, port = m241.target("codesys")  # port from config, else the protocol default
+m241.option("modbus", "unit_id", 1)  # protocol-specific settings
 m241.credentials, m241.allow_write
-m241.health()                         # Health(ok, results) from ping + tcp
-m241.wait_healthy()                   # poll until up or boot_timeout
-m241.require_healthy()                # raise LabError with the summary if down
+m241.health()  # Health(ok, results) from ping + tcp
+m241.wait_healthy()  # poll until up or boot_timeout
+m241.require_healthy()  # raise LabError with the summary if down
 ```
 
 Health checks come from the device's `health:` list (default `[ping, tcp]`);

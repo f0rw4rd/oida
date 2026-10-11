@@ -2,16 +2,23 @@
 # private oida-lab repo, edited with `python -m tools.lab edit`.
 version: 1
 
-# Devices without their own `power:` hang off this one. Today a single Shelly
-# switches the whole lab, so cycling any device cycles all of them.
+# Devices without their own `power:` hang off this outlet. Cycling an outlet
+# takes down every device it feeds.
 default_power: lab-main
 
 power:
   lab-main:
-    type: shelly-gen1          # shelly-gen1 | shelly-gen2 | shelly-cloud
+    type: shelly-gen2          # local RPC; shelly-gen1 = local /relay API
     host: 192.0.2.50
     channel: 0
     auth: {user: admin, password: change-me}
+    cooldown: 120              # seconds before the outlet may be cycled again
+    off_secs: 6                # how long it stays off during a cycle
+  plc-plug:
+    type: shelly-cloud         # works from anywhere; one auth_key for the account
+    server: shelly-000-eu.shelly.cloud
+    device_id: 000000000000
+    auth_key: change-me
 
 devices:
   m241:
@@ -23,6 +30,7 @@ devices:
       modbus: {port: 502, unit_id: 1}
     health: [ping, tcp]        # omitted: ping + tcp to every TCP protocol port
     boot_timeout: 180
+    power: plc-plug
     credentials: {user: admin, password: change-me}
   s7-1200:
     vendor: siemens
