@@ -274,9 +274,22 @@ MULTIDROP_DEVICES = [
 # ============================================================================
 
 
+HARTIP_HEADER_LEN = 8
+# Version(1) MessageType(1) MessageID(1) Status(1) SequenceNumber(2)
+# ByteCount(2). ByteCount is the TOTAL message length, header included.
+_HEADER_FMT = ">BBBBHH"
+
+
 @dataclass
 class HARTIPHeader:
-    """HART-IP header (8 bytes)"""
+    """HART-IP header (8 bytes).
+
+    ``payload_len`` is the body length; the wire ByteCount field is
+    ``payload_len + 8``. The old ``>BBHBBH`` layout read MessageID and Status
+    as one 16-bit id (so Session Close 0x01 parsed as 256 and went
+    unanswered), read only the low byte of the 16-bit sequence number, and
+    wrote a ByteCount without the header, which tshark flags as malformed.
+    """
 
     version: int = 1
     msg_type: int = 0
@@ -287,21 +300,21 @@ class HARTIPHeader:
 
     def pack(self) -> bytes:
         return struct.pack(
-            ">BBHBBH",
+            _HEADER_FMT,
             self.version,
             self.msg_type,
             self.msg_id,
             self.status,
             self.sequence,
-            self.payload_len,
+            HARTIP_HEADER_LEN + self.payload_len,
         )
 
     @classmethod
     def unpack(cls, data: bytes) -> "HARTIPHeader":
-        if len(data) < 8:
+        if len(data) < HARTIP_HEADER_LEN:
             raise ValueError("Header too short")
-        v, mt, mid, st, seq, pl = struct.unpack(">BBHBBH", data[:8])
-        return cls(v, mt, mid, st, seq, pl)
+        v, mt, mid, st, seq, byte_count = struct.unpack(_HEADER_FMT, data[:HARTIP_HEADER_LEN])
+        return cls(v, mt, mid, st, seq, max(byte_count - HARTIP_HEADER_LEN, 0))
 
 
 def xor_checksum(data: bytes) -> int:
@@ -684,7 +697,7 @@ class HARTIPServer:
         return self.msg_id
 
     def _next_sequence(self) -> int:
-        self.sequence = (self.sequence + 1) & 0xFF
+        self.sequence = (self.sequence + 1) & 0xFFFF
         return self.sequence
 
     def process_request(self, data: bytes) -> bytes:
