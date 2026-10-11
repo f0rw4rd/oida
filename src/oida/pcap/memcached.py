@@ -80,12 +80,52 @@ BIN_OPCODES = {
     15: "Prepend",
     16: "Stat",
 }
+# Quiet variants, touch/GAT and SASL (binary protocol spec, 0x11-0x22).
+_BIN_OPCODES_EXTRA = {
+    17: "SetQ",
+    18: "AddQ",
+    19: "ReplaceQ",
+    20: "DeleteQ",
+    21: "IncrementQ",
+    22: "DecrementQ",
+    23: "QuitQ",
+    24: "FlushQ",
+    25: "AppendQ",
+    26: "PrependQ",
+    28: "Touch",
+    29: "GAT",
+    30: "GATQ",
+    32: "SASL List Mechs",
+    33: "SASL Auth",
+    34: "SASL Step",
+}
+BIN_OPCODES.update(_BIN_OPCODES_EXTRA)
+BIN_OPCODES.update({str(k): v for k, v in _BIN_OPCODES_EXTRA.items()})
 
 # Text protocol write commands
 WRITE_COMMANDS = {"set", "add", "replace", "append", "prepend", "cas", "delete", "incr", "decr"}
+# Binary protocol requests that modify cache contents
+BIN_WRITE_OPCODES = {
+    "Set",
+    "SetQ",
+    "Add",
+    "AddQ",
+    "Replace",
+    "ReplaceQ",
+    "Delete",
+    "DeleteQ",
+    "Increment",
+    "IncrementQ",
+    "Decrement",
+    "DecrementQ",
+    "Append",
+    "AppendQ",
+    "Prepend",
+    "PrependQ",
+}
 
 # Dangerous commands
-DANGEROUS_COMMANDS = {"flush_all", "Flush"}
+DANGEROUS_COMMANDS = {"flush_all", "Flush", "FlushQ"}
 
 
 class MemcachedPassiveListener(PySharkListenerBase):
@@ -303,6 +343,15 @@ class MemcachedPassiveListener(PySharkListenerBase):
         # Binary protocol: check for opcode
         opcode_raw = self.get_field(memcache, "opcode", None)
         bin_type = self.get_field(memcache, "magic", None)
+
+        # tshark tags each "STAT <name> <value>" line of a stats reply with
+        # memcache.command == "STAT".  STAT is never a client command, so a
+        # packet whose commands are all STAT and that carries stat names is
+        # the server's stats reply, not a command.
+        if command_raw is not None and stat_name is not None:
+            tokens = {t.strip().lower() for t in self._to_list(command_raw)}
+            if tokens == {"stat"}:
+                command_raw = None
 
         if command_raw is not None:
             # Text protocol command.  A command lives in memcache.command and is
@@ -538,7 +587,8 @@ class MemcachedPassiveListener(PySharkListenerBase):
         else:
             client_mac, server_mac = dst_mac, src_mac
 
-        self.commands_seen[command] = self.commands_seen.get(command, 0) + 1
+        if direction == "request":
+            self.commands_seen[command] = self.commands_seen.get(command, 0) + 1
 
         # Extract key
         key = str(self.get_field(memcache, "key", "") or "")
@@ -695,11 +745,33 @@ class MemcachedPassiveListener(PySharkListenerBase):
             native, src_ip, dst_ip, src_port, dst_port, flow_id
         )
 
-        self.commands_seen[opcode_name] = self.commands_seen.get(opcode_name, 0) + 1
+        # Every binary request is echoed by a response with the same opcode;
+        # only the request is a command, and only a request can be a write.
+        is_request = direction == "request"
+        if is_request:
+            self.commands_seen[opcode_name] = self.commands_seen.get(opcode_name, 0) + 1
 
         key = str(self.get_field(memcache, "key", "") or "")
         if key:
             self.keys_seen.add(key)
+
+        if is_request and opcode_name in BIN_WRITE_OPCODES:
+            self._write_ops.append(
+                {
+                    "client": client_ip,
+                    "server": server_ip,
+                    "write_count": 1,
+                    "command": opcode_name,
+                }
+            )
+        if is_request and opcode_name in DANGEROUS_COMMANDS:
+            self._alerts.append(
+                {
+                    "level": "fail",
+                    "category": "control_alert",
+                    "message": f"MEMCACHED FLUSH: {client_ip} -> {server_ip}: {opcode_name}",
+                }
+            )
 
         details: Dict[str, Any] = {
             "command": opcode_name,
