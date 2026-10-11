@@ -333,11 +333,13 @@ class IEC104Monitor(ProtocolMonitor):
             self.logger.display("IEC 104 connection established")
             return True
 
-        except socket.timeout:
+        except socket.timeout as e:
+            self._set_probe_evidence_from_error(e)
             self.state = IEC104States.ERROR
             self.logger.warning(f"IEC 104 connection timeout ({self.timeout}s)")
             return False
         except Exception as e:
+            self._set_probe_evidence_from_error(e)
             self.state = IEC104States.ERROR
             self.logger.warning(f"IEC 104 connection failed: {e}")
             return False
@@ -361,6 +363,8 @@ class IEC104Monitor(ProtocolMonitor):
                     self.logger.warning("IEC 104 connection failed")
                     return False
 
+            # Connected: a failure from here on is UNRESPONSIVE-class.
+            self._set_probe_evidence("timeout")
             testfr = self._create_testfr()
             self.logger.debug(f"Sending TESTFR: {testfr.hex()}")
             self.socket.send(testfr)
@@ -368,6 +372,9 @@ class IEC104Monitor(ProtocolMonitor):
 
             response = self.socket.recv(6)
             self.logger.debug(f"Received: {response.hex() if response else 'empty'}")
+
+            if response:
+                self._set_probe_evidence("bad-reply")
 
             # Verify TESTFR ACK: must be 6 bytes with 0x83 at byte 2
             if len(response) == 6 and response[2] == 0x83:
@@ -405,6 +412,7 @@ class IEC104Monitor(ProtocolMonitor):
                     return False
 
                 self.logger.debug("TESTFR ACK received successfully")
+                self._set_probe_evidence("ok")
                 return True
             else:
                 self.logger.warning(
@@ -419,7 +427,8 @@ class IEC104Monitor(ProtocolMonitor):
                 self._reset_socket()
                 return False
 
-        except socket.timeout:
+        except socket.timeout as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"IEC 104 TESTFR timeout ({self.timeout}s)")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info("IEC 104 TESTFR timeout")
@@ -427,6 +436,7 @@ class IEC104Monitor(ProtocolMonitor):
             self._reset_socket()
             return False
         except Exception as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"IEC 104 TESTFR failed: {e}")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"IEC 104 TESTFR attempt failed: {e}")
@@ -569,6 +579,8 @@ class MMSMonitor(ProtocolMonitor):
             self.socket.settimeout(self.timeout)
             self.logger.debug(f"Connecting to MMS server {self.host}:{self.port}")
             self.socket.connect((self.host, self.port))
+            # Connected: a failure from here on is UNRESPONSIVE-class.
+            self._set_probe_evidence("timeout")
 
             # Send TPKT + COTP Connection Request
             cr_packet = self._build_tpkt(self.COTP_CR)
@@ -579,11 +591,13 @@ class MMSMonitor(ProtocolMonitor):
             response = self.socket.recv(256)
             self.logger.debug(f"Received COTP response: {response.hex() if response else 'empty'}")
             if len(response) < 7:
+                self._set_probe_evidence("bad-reply" if response else "timeout")
                 self.logger.warning(f"COTP response too short ({len(response)} bytes)")
                 return False
 
             # Check for COTP CC (Connection Confirm) - byte after TPKT header
             if response[5] != 0xD0:  # CC = 0xd0
+                self._set_probe_evidence("bad-reply")
                 self.logger.warning(f"Expected COTP CC (0xd0), got {response[5]:#04x}")
                 return False
 
@@ -597,9 +611,11 @@ class MMSMonitor(ProtocolMonitor):
             response = self.socket.recv(512)
             self.logger.debug(f"Received MMS Initiate response ({len(response)} bytes)")
             if len(response) < 10:
+                self._set_probe_evidence("bad-reply" if response else "timeout")
                 self.logger.warning(f"MMS Initiate response too short ({len(response)} bytes)")
                 return False
             if not self._is_data_reply(response, init_packet):
+                self._set_probe_evidence("bad-reply")
                 self.logger.warning(
                     f"MMS Initiate reply is not a COTP DT data frame: {response[:16].hex()}"
                 )
@@ -609,11 +625,13 @@ class MMSMonitor(ProtocolMonitor):
             self.logger.display("MMS session established")
             return True
 
-        except socket.timeout:
+        except socket.timeout as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"MMS connection timeout ({self.timeout}s)")
             self.connected = False
             return False
         except Exception as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"MMS connection error: {e}")
             self.connected = False
             return False
@@ -651,6 +669,10 @@ class MMSMonitor(ProtocolMonitor):
                     return False
                 identify_packet, response = self._identify_roundtrip()
 
+            # A session is up and the probe went out: failures from here on
+            # are UNRESPONSIVE-class (an empty reply means the peer closed).
+            self._set_probe_evidence("bad-reply" if response else "timeout")
+
             if len(response) < 10:
                 self.logger.warning(f"MMS Identify response too short ({len(response)} bytes)")
                 if fuzz_data_logger:
@@ -687,9 +709,11 @@ class MMSMonitor(ProtocolMonitor):
                     )
 
             self.logger.debug("MMS Identify successful")
+            self._set_probe_evidence("ok")
             return True
 
-        except socket.timeout:
+        except socket.timeout as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"MMS Identify request timeout ({self.timeout}s)")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info("MMSMonitor: Identify request timeout")
@@ -697,6 +721,7 @@ class MMSMonitor(ProtocolMonitor):
             return False
 
         except Exception as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"MMS error: {e}")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"MMSMonitor: Error - {e}")

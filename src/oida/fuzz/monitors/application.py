@@ -101,6 +101,7 @@ class HTTPGetMonitor(ProtocolMonitor):
             return response
 
         except requests.exceptions.RequestException as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.debug(f"Failed to get protocol: {e}")
             return None
 
@@ -184,6 +185,10 @@ class HTTPGetMonitor(ProtocolMonitor):
                 fuzz_data_logger.log_info("HTTPGetMonitor: Failed to connect to HTTP service")
             return False
 
+        # A well-framed HTTP response arrived; a rejected baseline below is a
+        # bad reply, every other path is alive.
+        self._set_probe_evidence("bad-reply")
+
         # Store baseline on first *successful* request only. A 5xx is the server
         # telling us it is broken -- freezing that as the reference inverts every
         # later comparison (a recovered 200 then looks like a "change", while a
@@ -202,6 +207,7 @@ class HTTPGetMonitor(ProtocolMonitor):
                     )
                 return False
             self._store_baseline(response, fuzz_data_logger)
+            self._set_probe_evidence("ok")
             return True
 
         # Liveness != content drift. Getting a well-framed HTTP response at all
@@ -210,6 +216,7 @@ class HTTPGetMonitor(ProtocolMonitor):
         # crash and must not halt the run on its own. (Mirrors the modbus
         # exception-reply=alive fix.)
         self._compare_responses(response, fuzz_data_logger)
+        self._set_probe_evidence("ok")
         return True
 
 
@@ -250,6 +257,8 @@ class _BannerProtocolMonitor(ProtocolMonitor):
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.settimeout(self.timeout)
             sock.connect((self.host, self.port))
+            # Connected: a failure from here on is UNRESPONSIVE-class.
+            self._set_probe_evidence("timeout")
 
             banner = sock.recv(1024)
             if not banner.startswith(b"220"):
@@ -259,6 +268,7 @@ class _BannerProtocolMonitor(ProtocolMonitor):
             return sock.recv(1024)
 
         except Exception as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.debug(f"{self.protocol_label} command failed: {e}")
             return None
         finally:
@@ -318,6 +328,7 @@ class _BannerProtocolMonitor(ProtocolMonitor):
                 )
             return False
 
+        self._set_probe_evidence("bad-reply")
         if not self._is_status_reply(response):
             self.logger.warning(
                 f"{self.protocol_label} reply is not a status line: {response[:16]!r}"
@@ -331,6 +342,7 @@ class _BannerProtocolMonitor(ProtocolMonitor):
 
         if not self.baseline_established:
             self._store_baseline(response, fuzz_data_logger)
+            self._set_probe_evidence("ok")
             return True
 
         # Liveness != content drift. A well-framed status reply proves the
@@ -338,6 +350,7 @@ class _BannerProtocolMonitor(ProtocolMonitor):
         # LOGGING (via _compare_responses) but is not a crash and must not halt
         # the run on its own. (Mirrors the modbus exception-reply=alive fix.)
         self._compare_responses(response, fuzz_data_logger)
+        self._set_probe_evidence("ok")
         return True
 
 

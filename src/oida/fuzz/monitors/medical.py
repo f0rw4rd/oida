@@ -69,6 +69,8 @@ class HL7Monitor(ProtocolMonitor):
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.settimeout(self.timeout)
             sock.connect((self.host, self.port))
+            # Connected: a failure from here on is UNRESPONSIVE-class.
+            self._set_probe_evidence("timeout")
 
             # Send ACK message
             message = self._create_hl7_ack()
@@ -99,6 +101,7 @@ class HL7Monitor(ProtocolMonitor):
             return response
 
         except Exception as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.debug(f"HL7 send failed: {e}")
             return None
         finally:
@@ -170,6 +173,8 @@ class HL7Monitor(ProtocolMonitor):
                 fuzz_data_logger.log_info("HL7Monitor: Failed to connect to HL7 service")
             return False
 
+        self._set_probe_evidence("bad-reply" if response else "timeout")
+
         # Check for valid MLLP framing
         if not response.startswith(self.MLLP_START):
             if fuzz_data_logger:
@@ -179,10 +184,14 @@ class HL7Monitor(ProtocolMonitor):
         # Store baseline on first successful request
         if not self.baseline_established:
             self._store_baseline(response, fuzz_data_logger)
+            self._set_probe_evidence("ok")
             return True
 
         # Compare against baseline
-        return self._compare_responses(response, fuzz_data_logger)
+        ok = self._compare_responses(response, fuzz_data_logger)
+        if ok:
+            self._set_probe_evidence("ok")
+        return ok
 
 
 __all__ = ["HL7Monitor"]

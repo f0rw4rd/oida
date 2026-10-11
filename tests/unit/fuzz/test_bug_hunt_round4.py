@@ -494,3 +494,67 @@ class TestZ7MMSReconnectsAfterPeerClose:
 
         assert results == [True, True, True]
         assert len(conns) >= 2
+
+
+def _closed_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def _z9_monitor(name, port):
+    from oida.fuzz.monitors import application, industrial, medical, network, opcua
+
+    if name == "CustomSSLSocketMonitor":
+        return network.CustomSSLSocketMonitor(
+            SimpleNamespace(target_ip="127.0.0.1", target_port=port)
+        )
+    for mod in (industrial, opcua, medical, network, application):
+        cls = getattr(mod, name, None)
+        if cls is not None:
+            return cls("127.0.0.1", port)
+    raise AssertionError(name)
+
+
+class TestZ9RefusedProbeIsDead:
+    """Z9: these monitors never reported probe evidence, so a refused
+    connection (process gone) was scored "unresponsive" instead of "dead",
+    which doubles the recovery budget and adds a corroboration re-probe."""
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "MMSMonitor",
+            "IEC104Monitor",
+            "OPCUAMonitor",
+            "HL7Monitor",
+            "SocketHealthMonitor",
+            "CustomSSLSocketMonitor",
+            "H2CSocketMonitor",
+            "HTTPGetMonitor",
+            "FTPCommandMonitor",
+        ],
+    )
+    def test_refused_connection_scores_dead(self, name):
+        m = _z9_monitor(name, _closed_port())
+        m.timeout = 0.5
+        try:
+            assert m._check_alive_once(None) is False
+            assert m._probe_verdict == "dead"
+        finally:
+            close = getattr(m, "close", None)
+            if callable(close):
+                close()
+
+    def test_success_after_refused_scores_alive(self):
+        from oida.fuzz.monitors.network import SocketHealthMonitor
+
+        m = SocketHealthMonitor("127.0.0.1", _closed_port(), timeout=0.5)
+        assert m._check_alive_once(None) is False
+        assert m._probe_verdict == "dead"
+        with _tcp_server(lambda c: None) as port:
+            m.port = port
+            assert m._check_alive_once(None) is True
+        assert m._probe_verdict == "alive"
