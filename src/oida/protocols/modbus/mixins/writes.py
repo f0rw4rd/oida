@@ -337,12 +337,24 @@ class WritesMixin(_ScannerBase):
         thorough = getattr(self.args, "test_write_thorough", False)
         mode = "destructive" if thorough else "safe"
 
-        # Destructive mode writes different values into live registers / flips
-        # coils with only best-effort restore; gate it behind --confirm.
-        # Safe (same-value) mode stays ungated by deliberate decision.
-        if mode == "destructive" and not self.require_confirm(
-            "--test-write-thorough",
-            detail="--test-write-thorough (destructive) requires --confirm flag",
+        # Both modes write to live registers, so both need --confirm.
+        # Destructive mode writes different values / flips coils with only
+        # best-effort restore. Safe mode writes the value it just read back,
+        # but read and write-back are not atomic: a value the PLC changes in
+        # between is overwritten, and many PLCs log writes or bump change
+        # counters.
+        if mode == "destructive":
+            if not self.require_confirm(
+                "--test-write-thorough",
+                detail="--test-write-thorough (destructive) requires --confirm flag",
+            ):
+                return
+        elif not self.require_confirm(
+            "--test-write",
+            detail=(
+                "--test-write writes each register's current value back (a live write) "
+                "- requires --confirm flag"
+            ),
         ):
             return
 
