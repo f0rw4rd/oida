@@ -276,7 +276,9 @@ class TestCaseManager:
             else "unknown",
             "protocol_version": get_git_commit_hash(),
             "boofuzz_version": boofuzz_version,
-            "seed": str(self.fuzzer.config.seed) if self.fuzzer.config.seed else "none",
+            "seed": (
+                str(self.fuzzer.config.seed) if self.fuzzer.config.seed is not None else "none"
+            ),
             "config_options": json.dumps(self.fuzzer.config.options)
             if hasattr(self.fuzzer.config, "options")
             else "{}",

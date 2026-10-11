@@ -558,3 +558,26 @@ class TestZ9RefusedProbeIsDead:
             m.port = port
             assert m._check_alive_once(None) is True
         assert m._probe_verdict == "alive"
+
+
+class TestZ10SeedZeroIsRecorded:
+    """Z10: session metadata stored --seed 0 as "none" (truthiness test),
+    so a seed-0 campaign could not be replayed deterministically."""
+
+    @pytest.mark.parametrize("seed, expected", [(0, "0"), (7, "7"), (None, "none")])
+    def test_seed_metadata(self, seed, expected):
+        from oida.fuzz.core.database.mock import MockDatabase
+        from oida.fuzz.core.session.manager import TestCaseManager
+
+        config = SimpleNamespace(
+            session_filename="unused",
+            monitor_check_interval=10,
+            protocol="modbus",
+            seed=seed,
+            options={},
+            target_ip="127.0.0.1",
+            target_port=502,
+        )
+        db = MockDatabase()
+        TestCaseManager(SimpleNamespace(config=config, log=_FakeLog(), session=None), database=db)
+        assert db.get_all_metadata()["seed"] == expected
