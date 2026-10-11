@@ -19,7 +19,7 @@ tshark fields used (packet.nfs.*):
 - nfs.procedure_v2 / nfs.procedure_v3 / nfs.procedure_v4: Procedure number
 - nfs.fhandle: File handle (opaque bytes)
 - nfs.name: Filename in lookup/create/remove operations
-- nfs.status / nfs.nfsstat3: NFS status code
+- nfs.status2 / nfs.status3 / nfs.nfsstat4 / nfs.status: NFS status code
 - nfs.fattr3.uid / nfs.fattr3.gid: File owner UID/GID
 - nfs.fattr3.size: File size
 - nfs.fattr3.type: File type (regular, directory, etc.)
@@ -254,12 +254,13 @@ class NFSPassiveListener(PySharkListenerBase):
         # Determine NFS version and procedure
         version, procedure_name = self._get_version_and_procedure(nfs)
 
-        # Determine direction: request vs response. A status field is only
-        # present on responses. The real tshark fields are nfs.nfsstat3 (v3),
-        # nfs.nfsstat4 (v4) and the generic nfs.status; "nfs.status3" is not a
-        # real field, so probing it first was a dead lookup that let v4
-        # responses fall through to "request" and flip server/client attribution.
-        status_raw = self.get_field_any(nfs, "nfsstat3", "nfsstat4", "status", default=None)
+        # Reply status. tshark carries it per version: nfs.status2 (v2),
+        # nfs.status3 (v3), nfs.nfsstat4 (v4, the COMPOUND's overall status),
+        # with nfs.status as a generic fallback. There is no nfs.nfsstat3
+        # field, so the v3 slot used to be a dead lookup.
+        status_raw = self.get_field_any(
+            nfs, "status2", "status3", "nfsstat4", "status", default=None
+        )
 
         # The RPC header says it outright: rpc.msgtyp 0 = CALL, 1 = REPLY.
         # A status field is only the fallback, since a NULL reply carries
