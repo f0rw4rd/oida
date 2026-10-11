@@ -1842,13 +1842,13 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
 
     # ========================================================================
     def test_download_db_round_trip(self, cli_runner, target, port, docker_services):
-        """--download-db --confirm writes a file into DB1 and it reads back [Category A]
+        """--download-db --confirm writes a file into DB2 and it reads back [Category A]
 
         Same CWD-path policy as test_upload_db_writes_output_file:
         read_input_bytes() confines the input file to the CLI process CWD,
-        so the payload file is created under os.getcwd(). Writes past the
-        mock's DEADBEEF prefix region (offset 0, full overwrite) and verifies
-        with an independent --read-db on a fresh connection.
+        so the payload file is created under os.getcwd(). Writes DB2 (offset 0, full overwrite) and verifies with an independent
+        --read-db on a fresh connection. DB2 is used so the DB1 read/upload
+        tests keep their pristine-marker assertions.
         """
         import os
         import tempfile
@@ -1867,7 +1867,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
                 "--download-db",
                 src_name,
                 "--db-target",
-                "1",
+                "2",
                 "--confirm",
                 format="json",
                 json_log=True,
@@ -1875,19 +1875,19 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             )
             assert result.success, f"--download-db --confirm failed: {result.stderr}"
             text = _combined_text(result, result.scan_log)
-            assert "db1 written" in text, f"expected write confirmation: {text[:500]}"
+            assert "db2 written" in text, f"expected write confirmation: {text[:500]}"
         finally:
             Path(src_name).unlink(missing_ok=True)
 
-        # Independent verify read (fresh connection): DB1 offset 0 now holds
-        # the downloaded payload, not the mock's DEADBEEF prefix.
+        # Independent verify read (fresh connection): DB2 offset 0 now holds
+        # the downloaded payload, not the mock's pattern fill.
         verify = cli_runner.run(
             self.protocol_name,
             target,
             "--port",
             str(port),
             "--read-db",
-            f"1:0:{len(payload)}",
+            f"2:0:{len(payload)}",
             format="json",
             json_log=True,
             timeout=20,
