@@ -30,6 +30,10 @@ import struct
 from dataclasses import dataclass, field
 from typing import Optional
 
+from oida.utils.ics_logger import get_module_logger
+
+logger = get_module_logger(__name__)
+
 # ---------------------------------------------------------------------------
 # Wire constants
 # ---------------------------------------------------------------------------
@@ -512,8 +516,9 @@ def probe_s7plus(
         if sock is not None:
             try:
                 sock.close()
-            except OSError:
-                pass
+            except OSError as exc:
+                # Best-effort teardown; the probe verdict is already decided.
+                logger.debug("S7+ probe socket close failed: %s", exc)
 
 
 def _recv_tpkt(sock: socket.socket) -> Optional[bytes]:
