@@ -676,6 +676,13 @@ class IEC104Scanner(ListenMixin, CommandMixin, IEC101Mixin, NetworkScanner):
                 client.stop()
                 return None
 
+            # Init.NONE opens the link muted (OPEN_MUTED): data transfer is
+            # off until STARTDT act/con. is_connected is already true then, so
+            # without an explicit unmute a command could go out before
+            # STARTDT, and a spec-correct station acknowledges it without
+            # acting on it (about 1 in 11 scans came back with 0 points).
+            self._start_data_transfer(connection)
+
             # Confirmed IEC 104 / APCI handshake over TCP. Plaintext by design
             # unless IEC 62351-3 TLS is in use.
             if not self.use_tls:
@@ -689,6 +696,41 @@ class IEC104Scanner(ListenMixin, CommandMixin, IEC101Mixin, NetworkScanner):
         except Exception as e:
             self.logger.fail(f"IEC 104 connection error: {e}")
             return None
+
+    def _start_data_transfer(self, connection) -> bool:
+        """Send STARTDT (c104 unmute) and wait until the link state is OPEN.
+
+        Waits on the connection *state*, not is_connected/is_muted: both can
+        read "connected, not muted" while the link is still CLOSED_AWAIT_OPEN,
+        and an unmute issued then is a no-op, leaving the link OPEN_MUTED.
+        Returns True once data transfer is active. On failure it logs and
+        returns False; the caller keeps the TCP link so connect-level checks
+        (TESTFR, banner) still report, but commands may then be ignored.
+        """
+        c104 = _deps._get_c104()
+        open_state = c104.ConnectionState.OPEN
+        muted_state = c104.ConnectionState.OPEN_MUTED
+        # unmute() can report success without STARTDT reaching the wire when
+        # it races the link opening (seen in captures: OPEN_MUTED, unmute()
+        # True, no STARTDT act). Re-send every second while still muted.
+        ticks_since_unmute = None
+        for _ in range(max(self.timeout, 1) * 10):
+            state = connection.state
+            if state == open_state:
+                return True
+            if state == muted_state and (ticks_since_unmute is None or ticks_since_unmute >= 10):
+                try:
+                    connection.unmute()
+                except Exception as e:
+                    self.logger.debug(f"IEC 104 STARTDT (unmute) failed: {e}")
+                ticks_since_unmute = 0
+            elif ticks_since_unmute is not None:
+                ticks_since_unmute += 1
+            time.sleep(0.1)
+        self.logger.warning(
+            "IEC 104 data transfer not started (no STARTDT con); commands may be ignored"
+        )
+        return False
 
     def _build_tls_config(self):
         """Build c104.TransportSecurity for IEC 62351-3 TLS connections."""
