@@ -451,10 +451,11 @@ class TestPcapHostilePaths:
         junk.write_text("this is not a pcap file, just some junk text\n" * 5)
         result = cli_runner.run("pcap", str(junk), json_log=True, expect_json=False)
         assert _no_traceback(result.combined_output)
-        # pcap's contract for a malformed (but present) file is graceful
-        # degradation, not a hard failure: exit 0, zero devices, an error
-        # event logged with the real tshark diagnostic.
-        assert result.returncode == 0
+        # A present-but-malformed file is handled cleanly (no traceback) but is
+        # still a failure: nothing was analyzed, so the runner reports
+        # success=False (exit non-zero) with the real tshark diagnostic logged,
+        # not a false-positive exit 0.
+        assert result.returncode != 0
         errors = result.scan_log.get_errors() if result.scan_log else []
         assert errors, "expected an error-level event logged for a non-capture file"
         assert any("capture file" in e.get("message", "").lower() for e in errors)
