@@ -17,26 +17,49 @@ def _isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(power.ShellyCloud, "_last_call", 0.0)
 
 
-@pytest.fixture
-def calls(monkeypatch):
-    """Record every HTTP call; reply like a Shelly would."""
-    seen = []
+class FakeShelly:
+    """Every backend's HTTP API over one relay that really switches."""
 
-    def fake(method, url, *, data=None, auth=None, digest=False, timeout=15.0):
-        seen.append({"method": method, "url": url, "data": data, "auth": auth, "digest": digest})
+    def __init__(self, on=False, online=True, obeys=True):
+        self.on, self.online, self.obeys = on, online, obeys
+        self.calls = []
+
+    def _turn(self, on):
+        if self.obeys:
+            self.on = on
+
+    def __call__(self, method, url, *, data=None, auth=None, digest=False, timeout=15.0):
+        self.calls.append(
+            {"method": method, "url": url, "data": data, "auth": auth, "digest": digest}
+        )
+        watts = 12.5 if self.on else 0.0
         if url.endswith("/device/status"):
-            return {
-                "isok": True,
-                "data": {"device_status": {"switch:0": {"output": True, "apower": 12.5}}},
-            }
+            status = {"switch:0": {"output": self.on, "apower": watts}, "_updated": "2026-07-29"}
+            return {"isok": True, "data": {"online": self.online, "device_status": status}}
+        if url.endswith("/device/relay/control"):
+            self._turn(data["turn"] == "on")
+            return {"isok": True}
         if "/rpc/Switch.GetStatus" in url:
-            return {"output": False, "apower": 0.0}
-        if url.startswith("http://") and "/relay/" in url and "turn=" not in url:
-            return {"ison": True, "power": 3.0}
-        return {"isok": True}
+            return {"output": self.on, "apower": watts}
+        if "/rpc/Switch.Set" in url:
+            self._turn("on=true" in url)
+            return {"was_on": not self.on}
+        if "turn=" in url:
+            self._turn("turn=on" in url)
+            return {"ison": self.on}
+        return {"ison": self.on, "power": watts}
 
+
+@pytest.fixture
+def shelly(monkeypatch):
+    fake = FakeShelly()
     monkeypatch.setattr(power, "_http", fake)
-    return seen
+    return fake
+
+
+@pytest.fixture
+def calls(shelly):
+    return shelly.calls
 
 
 def _lab(outlet_cfg, **extra_devices):
@@ -71,7 +94,7 @@ def test_parse_status_gen2_and_gen1():
 
 def test_cloud_status_posts_device_id_and_key(calls):
     state = _lab(CLOUD).outlet("p").status()
-    assert state == OutletState(True, 12.5)
+    assert state == OutletState(False, 0.0)
     assert calls[0]["url"] == "https://s.example/device/status"
     assert calls[0]["data"] == {"id": "dev1", "auth_key": SECRET}
 
@@ -96,12 +119,16 @@ def test_gen1_local_urls_and_basic_auth(calls):
             "auth": {"user": "u", "password": "pw"},
         }
     ).outlet("p")
-    assert outlet.status() == OutletState(True, 3.0)
+    assert outlet.status() == OutletState(False, 0.0)
     outlet.on()
+    # status, pre-switch reachability check, the switch, the verify read
     assert [c["url"] for c in calls] == [
         "http://10.0.0.5/relay/1",
+        "http://10.0.0.5/relay/1",
         "http://10.0.0.5/relay/1?turn=on",
+        "http://10.0.0.5/relay/1",
     ]
+    assert outlet.status() == OutletState(True, 12.5)
     assert calls[0]["auth"] == ("u", "pw")
     assert calls[0]["digest"] is False
 
@@ -113,9 +140,71 @@ def test_gen2_local_rpc_with_digest(calls):
     assert outlet.status() == OutletState(False, 0.0)
     outlet.on()
     assert calls[0]["url"] == "http://10.0.0.6/rpc/Switch.GetStatus?id=0"
-    assert calls[1]["url"] == "http://10.0.0.6/rpc/Switch.Set?id=0&on=true"
+    assert calls[2]["url"] == "http://10.0.0.6/rpc/Switch.Set?id=0&on=true"
     assert calls[0]["auth"] == ("admin", "pw")
     assert calls[0]["digest"] is True
+
+
+def test_cloud_offline_plug_is_an_error_not_stale_state(shelly):
+    shelly.online = False
+    outlet = _lab(CLOUD).outlet("p")
+    with pytest.raises(LabError, match="offline .last seen 2026-07-29"):
+        outlet.status()
+    with pytest.raises(LabError, match="offline"):
+        outlet.on()
+    assert _turns(shelly.calls) == []  # never sent a command it can't deliver
+
+
+def test_switch_accepted_but_not_executed_fails(shelly):
+    shelly.obeys = False
+    with pytest.raises(LabError, match="accepted turn on but did not switch"):
+        _lab(CLOUD).outlet("p").on()
+
+
+def test_cycle_with_stuck_relay_fails_and_records_nothing(shelly, healthy):
+    shelly.on, shelly.obeys = True, False
+    outlet = _lab(CLOUD).outlet("p")
+    with pytest.raises(LabError, match="did not switch"):
+        outlet.cycle(confirm=True)
+    assert outlet.last_cycle() is None
+
+
+class _Resp:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return b'{"isok": true}'
+
+
+def _rate_limited(req):
+    return power.urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {}, None)
+
+
+def test_http_429_is_retried(monkeypatch):
+    attempts = []
+
+    def urlopen(req, timeout):
+        attempts.append(1)
+        if len(attempts) < 3:
+            raise _rate_limited(req)
+        return _Resp()
+
+    monkeypatch.setattr(power.urllib.request, "urlopen", urlopen)
+    assert power._http("POST", "https://h/device/status", data={}) == {"isok": True}
+    assert len(attempts) == 3
+
+
+def test_http_429_gives_up_with_lab_error(monkeypatch):
+    def urlopen(req, timeout):
+        raise _rate_limited(req)
+
+    monkeypatch.setattr(power.urllib.request, "urlopen", urlopen)
+    with pytest.raises(LabError, match="429"):
+        power._http("POST", "https://h/device/status", data={})
 
 
 def test_http_error_never_echoes_query(monkeypatch):

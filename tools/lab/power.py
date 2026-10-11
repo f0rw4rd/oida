@@ -30,6 +30,8 @@ if TYPE_CHECKING:
 DEFAULT_OFF_SECS = 6.0
 DEFAULT_COOLDOWN = 120.0
 CLOUD_MIN_INTERVAL = 1.1  # the Shelly cloud API allows about 1 request/s
+RATE_LIMIT_BACKOFF = (2.0, 5.0, 10.0)  # HTTP 429 retries; separate processes share the limit
+SWITCH_VERIFY_TRIES = 5
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,14 @@ def _http(
         token = base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode()
         req.add_header("Authorization", f"Basic {token}")
     try:
+        for delay in RATE_LIMIT_BACKOFF:
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    return json.loads(resp.read().decode())
+            except urllib.error.HTTPError as e:
+                if e.code != 429:
+                    raise
+                time.sleep(delay)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode())
     except (urllib.error.URLError, OSError, ValueError) as e:
@@ -113,7 +123,15 @@ class ShellyCloud(_Backend):
         return reply
 
     def state(self) -> OutletState:
-        status = self._post("/device/status", {}).get("data", {}).get("device_status", {})
+        data = self._post("/device/status", {}).get("data", {})
+        status = data.get("device_status", {})
+        if data.get("online") is False:
+            # The cloud still answers with the last state it saw, and accepts
+            # relay commands it can never deliver.
+            seen = status.get("_updated") or "unknown"
+            raise LabError(
+                f"shelly cloud: device {self.cfg['device_id']} is offline (last seen {seen})"
+            )
         return _parse_status(status, self.channel)
 
     def switch(self, on: bool) -> None:
@@ -197,12 +215,23 @@ class Outlet:
         return self.backend.state()
 
     def on(self) -> None:
-        self.backend.switch(True)
+        self._switch(True)
 
     def off(self, *, confirm: bool = False) -> None:
         self._require_confirm("off", confirm)
         with self.lock():
-            self.backend.switch(False)
+            self._switch(False)
+
+    def _switch(self, on: bool) -> None:
+        """Switch and confirm the relay moved: a command that was accepted but
+        never delivered must not pass for a power cycle."""
+        self.backend.state()  # raises for an unreachable or offline plug
+        self.backend.switch(on)
+        for _ in range(SWITCH_VERIFY_TRIES):
+            if self.backend.state().on is on:
+                return
+            time.sleep(1.0)
+        raise LabError(f"{self.name} accepted turn {_turn(on)} but did not switch")
 
     @contextlib.contextmanager
     def lock(self) -> Iterator[None]:
@@ -258,9 +287,9 @@ class Outlet:
         return [d.wait_healthy() for d in self.devices]
 
     def _cycle_locked(self) -> None:
-        self.backend.switch(False)
+        self._switch(False)
         time.sleep(self.off_secs)
-        self.backend.switch(True)
+        self._switch(True)
         (_state_dir() / f"{self.name}.last").write_text(str(time.time()))
 
     def _require_confirm(self, action: str, confirm: bool) -> None:
