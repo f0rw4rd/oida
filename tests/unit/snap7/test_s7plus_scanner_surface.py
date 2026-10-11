@@ -6,6 +6,8 @@ network and no s7commplus import."""
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from oida.protocols.snap7.s7plus_scanner import S7PlusScanner
 
 
@@ -35,16 +37,12 @@ class TestAreaWrappers:
         client = MagicMock()
         scanner = _scanner(client)
         scanner.write_area("M", 8, b"\xff")
-        assert client.write_area.call_args[0] == (82, 8, b"\xff")
+        client.write_area.assert_called_once_with(82, 8, b"\xff")
 
     def test_unknown_area_letter_raises(self):
         scanner = _scanner(MagicMock())
-        try:
+        with pytest.raises(KeyError):
             scanner.read_area("X", 0, 1)
-        except KeyError:
-            pass
-        else:
-            raise AssertionError("unknown area letter must raise KeyError")
 
     def test_area_rid_table(self):
         assert S7PlusScanner.AREA_RIDS == {"I": 80, "Q": 81, "M": 82, "C": 83, "T": 84}
@@ -73,7 +71,7 @@ class TestTagWrappers:
         client = MagicMock()
         scanner = _scanner(client)
         scanner.write_tag("DB1.val", b"\x01")
-        assert client.write_tag.call_args[0] == ("DB1.val", b"\x01")
+        client.write_tag.assert_called_once_with("DB1.val", b"\x01")
 
 
 class TestExploreWrapper:
@@ -107,16 +105,12 @@ class TestBlockWrappers:
         client = MagicMock()
         scanner = _scanner(client)
         scanner.download_block("DB", 5, b"\x00\x01")
-        assert client.download_block.call_args[0] == (25, 5, b"\x00\x01")
+        client.download_block.assert_called_once_with(25, 5, b"\x00\x01")
 
     def test_unknown_block_type_raises(self):
         scanner = _scanner(MagicMock())
-        try:
+        with pytest.raises(KeyError):
             scanner.upload_block("XX", 1)
-        except KeyError:
-            pass
-        else:
-            raise AssertionError("unknown block type must raise KeyError")
 
     def test_block_type_rid_table(self):
         assert S7PlusScanner.BLOCK_TYPE_RIDS == {
@@ -321,4 +315,10 @@ class TestConnectWiring:
             mod.Client.return_value = client
             scanner = S7PlusScanner({"rhost": "10.0.0.1", "rport": 102})
             scanner.connect("10.0.0.1", 102)
-        assert client.connect.call_args[1]["password"] is None
+        client.connect.assert_called_once_with(
+            host="10.0.0.1",
+            port=102,
+            rack=scanner.rack,
+            slot=scanner.slot,
+            password=None,
+        )
