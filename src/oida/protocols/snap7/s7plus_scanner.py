@@ -134,6 +134,18 @@ class S7PlusScanner(NetworkScanner):
             return
         self.client.db_write(db_number, start, data)
 
+    def db_read_multi(self, items: list) -> list:
+        """Batched DB read: items are (db_number, start_offset, size) tuples."""
+        if self.client is None:
+            return []
+        return self.client.db_read_multi(items)
+
+    def db_write_multi(self, items: list) -> None:
+        """Batched DB write: items are (db_number, start, data, DataType) tuples."""
+        if self.client is None:
+            return
+        self.client.db_write_multi(items)
+
     def set_plc_operating_state(self, state: int) -> None:
         """state: 1 = STOP, 2 = RUN, 3 = HOT_RESTART (library convention)."""
         if self.client is None:
@@ -179,6 +191,36 @@ class S7PlusScanner(NetworkScanner):
             return
         self.client.write_tag(name, data)
 
+    def write_tags(self, values: dict) -> list:
+        """Write several named tags in one request; one TagResult per item."""
+        if self.client is None:
+            return []
+        return self.client.write_tags(values)
+
+    def read_tag(self, name: str) -> bytes:
+        """Read one symbolic tag by name (raises on a PLC-reported error)."""
+        if self.client is None:
+            return b""
+        return self.client.read_tag(name)
+
+    def resolve_tag(self, name: str) -> Any:
+        """Resolve a browsed tag name to its typed symbolic descriptor."""
+        if self.client is None:
+            return None
+        return self.client.resolve_tag(name)
+
+    def refresh_tag_catalog(self) -> Any:
+        """Browse the PLC and replace the cached symbolic tag catalog."""
+        if self.client is None:
+            return None
+        return self.client.refresh_tag_catalog()
+
+    def invalidate_tag_catalog(self) -> None:
+        """Discard cached browse metadata after a PLC layout change."""
+        if self.client is None:
+            return
+        self.client.invalidate_tag_catalog()
+
     # ------------------------------------------------------------------
     # Explore (object tree / compressed XML metadata on FW 4.5+)
     # ------------------------------------------------------------------
@@ -188,6 +230,12 @@ class S7PlusScanner(NetworkScanner):
         if self.client is None:
             return None
         return self.client.explore_xml(explore_id)
+
+    def explore_tree(self, explore_id: int = 0, attributes: Optional[list] = None) -> bytes:
+        """EXPLORE an object and return the raw (undecompressed) response payload."""
+        if self.client is None:
+            return b""
+        return self.client.explore(explore_id, attributes)
 
     # ------------------------------------------------------------------
     # Blocks
@@ -223,15 +271,75 @@ class S7PlusScanner(NetworkScanner):
             return 0
         return self.client.create_subscription(items, cycle_ms=cycle_ms)
 
-    def receive_subscription_notification(self):
+    def receive_subscription_notification(self, subscription_id: Optional[int] = None):
         if self.client is None:
             return None
-        return self.client.receive_subscription_notification()
+        return self.client.receive_subscription_notification(subscription_id)
 
     def delete_subscription(self, subscription_id: int) -> None:
         if self.client is None:
             return
         self.client.delete_subscription(subscription_id)
+
+    def iter_subscription_notifications(self, subscription_id: int, limit: Optional[int] = None):
+        """Yield routed notifications for one subscription, optionally bounded."""
+        if self.client is None:
+            return iter(())
+        return self.client.iter_subscription_notifications(subscription_id, limit)
+
+    def subscription_diagnostics(self, subscription_id: int) -> Any:
+        """Queue overflow / sequence-gap counters for one active subscription."""
+        if self.client is None:
+            return None
+        return self.client.subscription_diagnostics(subscription_id)
+
+    def resubscribe(self) -> Any:
+        """Recreate data subscriptions lost with the previous session."""
+        if self.client is None:
+            return None
+        return self.client.resubscribe()
+
+    def forget_lost_subscriptions(self) -> None:
+        """Stop remembering subscriptions lost with the previous session."""
+        if self.client is None:
+            return
+        self.client.forget_lost_subscriptions()
+
+    def add_subscription_callback(self, subscription_id: int, callback) -> None:
+        if self.client is None:
+            return
+        self.client.add_subscription_callback(subscription_id, callback)
+
+    def remove_subscription_callback(self, subscription_id: int, callback) -> None:
+        if self.client is None:
+            return
+        self.client.remove_subscription_callback(subscription_id, callback)
+
+    # ------------------------------------------------------------------
+    # Alarm subscriptions (separate object stream from data-change subs)
+    # ------------------------------------------------------------------
+
+    def create_alarm_subscription(
+        self,
+        language_ids: Optional[list] = None,
+        domains: Optional[list] = None,
+        credit_limit: int = 10,
+    ) -> int:
+        if self.client is None:
+            return 0
+        return self.client.create_alarm_subscription(
+            language_ids=language_ids, domains=domains, credit_limit=credit_limit
+        )
+
+    def receive_alarm_notification(self, language_ids: Optional[list] = None) -> Any:
+        if self.client is None:
+            return None
+        return self.client.receive_alarm_notification(language_ids=language_ids)
+
+    def delete_alarm_subscription(self, subscription_id: int) -> None:
+        if self.client is None:
+            return
+        self.client.delete_alarm_subscription(subscription_id)
 
     # ------------------------------------------------------------------
     # Session state

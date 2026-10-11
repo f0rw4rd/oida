@@ -251,6 +251,15 @@ class s7(NetworkConnection):
         "upload_block",
         "browse",
         "explore_xml",
+        "explore_tree",
+        "refresh_catalog",
+        "invalidate_catalog",
+        "read_tag",
+        "resolve_tag",
+        "write_tag",
+        "read_db_multi",
+        "write_db_multi",
+        "subscribe_alarms",
         "download_db",
         "delete_block",
         # Memory Read
@@ -321,6 +330,8 @@ class s7(NetworkConnection):
             "write_timers",
             "write_counters",
             "db_fill",
+            "write_tag",
+            "write_db_multi",
             # --test-write writes each probed value back unchanged, but still
             # issues active write PDUs against the PLC.
             "test_write",
@@ -445,6 +456,17 @@ class s7(NetworkConnection):
             # symbolic access (OMS object tree)
             "browse",
             "explore_xml",
+            "explore_tree",
+            "refresh_catalog",
+            "invalidate_catalog",
+            "read_tag",
+            "resolve_tag",
+            "write_tag",
+            # batched DB I/O
+            "read_db_multi",
+            "write_db_multi",
+            # alarm subscriptions
+            "subscribe_alarms",
             # auth probing
             "null_password",
         }
@@ -491,6 +513,15 @@ class s7(NetworkConnection):
                     "upload_block",
                     "download_db",
                     "explore_xml",
+                    "explore_tree",
+                    "refresh_catalog",
+                    "invalidate_catalog",
+                    "read_tag",
+                    "resolve_tag",
+                    "write_tag",
+                    "read_db_multi",
+                    "write_db_multi",
+                    "subscribe_alarms",
                 )
             )
         )
@@ -506,12 +537,14 @@ class s7(NetworkConnection):
         # not burn a connect against the device.
         for attr in (
             "write_db",
+            "write_tag",
+            "write_db_multi",
             "download_db",
             "cpu_stop",
             "cpu_start",
             *self._S7PLUS_GATED_AREA_ACTIONS,
         ):
-            if getattr(self.args, attr, None) and not self._require_confirm(attr):
+            if self._attr_set(self.args, attr) and not self._require_confirm(attr):
                 return
 
         if wants_session:
@@ -869,6 +902,190 @@ class s7(NetworkConnection):
                 )
             return
 
+        # Batched DB read: DB:START:SIZE,DB:START:SIZE,...
+        read_multi_spec = getattr(self.args, "read_db_multi", None)
+        if read_multi_spec is not None:
+            try:
+                items = self._s7plus_parse_read_multi_spec(str(read_multi_spec))
+            except ValueError as exc:
+                self.logger.fail(str(exc))
+                self.results["success"] = False
+                return
+            try:
+                values = self.scanner.db_read_multi(items)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ batched DB read failed: {exc}")
+                self.results["success"] = False
+                return
+            reads = [
+                {"db": db, "start": start, "size": size, "data": data.hex()}
+                for (db, start, size), data in zip(items, values)
+            ]
+            self.results["data"]["s7plus"] = {"db_read_multi": reads}
+            self.logger.display(f"S7+ batched read: {len(reads)} region(s)")
+            return
+
+        # Batched DB write: DB:START:HEXDATA;DB:START:HEXDATA;...
+        write_multi_spec = getattr(self.args, "write_db_multi", None)
+        if write_multi_spec is not None:
+            if not self._require_confirm("write_db_multi"):
+                return
+            try:
+                from s7commplus.protocol import DataType
+
+                items = self._s7plus_parse_write_multi_spec(str(write_multi_spec), DataType)
+            except ValueError as exc:
+                self.logger.fail(str(exc))
+                self.results["success"] = False
+                return
+            try:
+                self.scanner.db_write_multi(items)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ batched DB write failed: {exc}")
+                self.results["success"] = False
+                return
+            writes = [
+                {"db": db, "start": start, "bytes": len(data)} for db, start, data, _dt in items
+            ]
+            self.results["data"]["s7plus"] = {"db_write_multi": writes}
+            self.logger.display(f"S7+ batched write: {len(writes)} region(s)")
+            return
+
+        # Symbolic tag read(s): one or more --read-tag NAME (repeatable or
+        # comma-separated). A single name uses the simpler read_tag() path;
+        # several use read_tags() so one bad name doesn't fail the batch.
+        read_tag_spec = getattr(self.args, "read_tag", None)
+        if read_tag_spec:
+            names = [n.strip() for group in read_tag_spec for n in group.split(",") if n.strip()]
+            if not names:
+                self.logger.fail("--read-tag requires at least one tag name")
+                self.results["success"] = False
+                return
+            try:
+                if len(names) == 1:
+                    data = self.scanner.read_tag(names[0])
+                    tags = {"name": names[0], "data": data.hex()}
+                else:
+                    results = self.scanner.read_tags(names)
+                    tags = [
+                        {
+                            "name": name,
+                            "data": res.value.hex() if res.error is None else None,
+                            "error": None if res.error is None else str(res.error),
+                        }
+                        for name, res in zip(names, results)
+                    ]
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ tag read failed: {exc}")
+                self.results["success"] = False
+                return
+            self.results["data"]["s7plus"] = {"read_tag": tags}
+            self.logger.display(f"S7+ read {len(names)} tag(s)")
+            return
+
+        resolve_spec = getattr(self.args, "resolve_tag", None)
+        if resolve_spec:
+            try:
+                tag = self.scanner.resolve_tag(resolve_spec)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ tag resolve failed: {exc}")
+                self.results["success"] = False
+                return
+            self.results["data"]["s7plus"] = {
+                "resolve_tag": {
+                    "name": tag.name,
+                    "access_area": tag.access_area,
+                    "lids": list(tag.lids),
+                    "softdatatype": str(tag.softdatatype),
+                    "datatype": str(tag.datatype) if tag.datatype is not None else None,
+                    "symbol_crc": tag.symbol_crc,
+                }
+            }
+            self.logger.display(f"S7+ resolved tag {resolve_spec}")
+            return
+
+        write_tag_spec = getattr(self.args, "write_tag", None)
+        if write_tag_spec:
+            if not self._require_confirm("write_tag"):
+                return
+            try:
+                values = self._s7plus_parse_write_tag_specs(write_tag_spec)
+            except ValueError as exc:
+                self.logger.fail(str(exc))
+                self.results["success"] = False
+                return
+            try:
+                if len(values) == 1:
+                    name, data = next(iter(values.items()))
+                    self.scanner.write_tag(name, data)
+                    outcome = [{"name": name, "success": True}]
+                else:
+                    results = self.scanner.write_tags(values)
+                    outcome = [
+                        {"name": res.tag.name, "success": res.success, "error": str(res.error)}
+                        if not res.success
+                        else {"name": res.tag.name, "success": True}
+                        for res in results
+                    ]
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ tag write failed: {exc}")
+                self.results["success"] = False
+                return
+            self.results["data"]["s7plus"] = {"write_tag": outcome}
+            self.logger.display(f"S7+ wrote {len(values)} tag(s)")
+            return
+
+        if getattr(self.args, "refresh_catalog", False):
+            try:
+                catalog = self.scanner.refresh_tag_catalog()
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ catalog refresh failed: {exc}")
+                self.results["success"] = False
+                return
+            count = len(catalog) if catalog is not None else 0
+            self.results["data"]["s7plus"] = {"refresh_catalog": {"tags": count}}
+            self.logger.display(f"S7+ tag catalog refreshed: {count} tag(s)")
+            return
+
+        if getattr(self.args, "invalidate_catalog", False):
+            try:
+                self.scanner.invalidate_tag_catalog()
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ catalog invalidate failed: {exc}")
+                self.results["success"] = False
+                return
+            self.results["data"]["s7plus"] = {"invalidate_catalog": True}
+            self.logger.display("S7+ tag catalog invalidated")
+            return
+
+        explore_tree_spec = getattr(self.args, "explore_tree", None)
+        if explore_tree_spec is not None:
+            try:
+                rid = int(str(explore_tree_spec), 0)
+            except ValueError:
+                self.logger.fail(f"Invalid --explore-tree RID: {explore_tree_spec}")
+                self.results["success"] = False
+                return
+            try:
+                raw = self.scanner.explore_tree(rid)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.fail(f"S7+ explore failed: {exc}")
+                self.results["success"] = False
+                return
+            output_file = getattr(self.args, "output_file", None)
+            if output_file:
+                if not self._s7plus_write_file(output_file, raw):
+                    return
+            self.results["data"]["s7plus"] = {
+                "explore_tree": {"rid": rid, "bytes": len(raw), "data": raw.hex()}
+            }
+            self.logger.display(f"S7+ explore RID 0x{rid:X}: {len(raw)} raw bytes")
+            return
+
+        if getattr(self.args, "subscribe_alarms", False):
+            self._s7plus_subscribe_alarms()
+            return
+
     def _s7plus_parse_write_spec(self, spec: str):
         """--write-db spec: DB:START:HEXDATA or DB:START:STR:... (classic parity)."""
         parts = spec.split(":", 3)
@@ -897,6 +1114,121 @@ class s7(NetworkConnection):
         except ValueError:
             raise ValueError(f"Invalid hex data: {parts[1]!r}") from None
         return int(parts[0], 0), payload
+
+    def _s7plus_parse_read_multi_spec(self, spec: str) -> list:
+        """--read-db-multi spec: DB:START:SIZE,DB:START:SIZE,..."""
+        items = []
+        for chunk in spec.split(","):
+            chunk = chunk.strip()
+            if not chunk:
+                continue
+            parts = chunk.split(":")
+            if len(parts) != 3:
+                raise ValueError("Invalid format. Use DB:START:SIZE,... (e.g., 1:0:10,2:0:20)")
+            try:
+                items.append(tuple(int(p, 0) for p in parts))
+            except ValueError:
+                raise ValueError(f"Invalid DB:START:SIZE triple: {chunk!r}") from None
+        if not items:
+            raise ValueError("--read-db-multi requires at least one DB:START:SIZE region")
+        return items
+
+    def _s7plus_parse_write_multi_spec(self, spec: str, datatype_cls) -> list:
+        """--write-db-multi spec: DB:START:HEXDATA;DB:START:HEXDATA;...
+
+        Writes as BLOB, matching the library's own ``db_write`` default --
+        a generic byte-range overwrite, not a typed scalar write.
+        """
+        items = []
+        for chunk in spec.split(";"):
+            chunk = chunk.strip()
+            if not chunk:
+                continue
+            parts = chunk.split(":", 2)
+            if len(parts) != 3:
+                raise ValueError(
+                    "Invalid format. Use DB:START:HEXDATA;... (e.g., 1:0:deadbeef;2:4:00ff)"
+                )
+            try:
+                db_num, start = int(parts[0], 0), int(parts[1], 0)
+            except ValueError:
+                raise ValueError(f"Invalid DB or START in: {chunk!r}") from None
+            try:
+                data = bytes.fromhex(parts[2])
+            except ValueError:
+                raise ValueError(f"Invalid hex data: {parts[2]!r}") from None
+            items.append((db_num, start, data, datatype_cls.BLOB))
+        if not items:
+            raise ValueError("--write-db-multi requires at least one DB:START:HEXDATA region")
+        return items
+
+    def _s7plus_parse_write_tag_specs(self, specs: list) -> dict:
+        """--write-tag spec(s): NAME:HEXDATA, one or more (repeatable flag)."""
+        values = {}
+        for spec in specs:
+            parts = spec.split(":", 1)
+            if len(parts) != 2 or not parts[0]:
+                raise ValueError("Invalid format. Use NAME:HEXDATA (e.g., DB1.val:DEADBEEF)")
+            name, hex_data = parts
+            try:
+                values[name] = bytes.fromhex(hex_data)
+            except ValueError:
+                raise ValueError(f"Invalid hex data: {hex_data!r}") from None
+        if not values:
+            raise ValueError("--write-tag requires at least one NAME:HEXDATA pair")
+        return values
+
+    def _s7plus_subscribe_alarms(self):
+        """--subscribe-alarms: subscribe to PLC alarm events and report
+        notifications until --duration elapses (0/unset = one notification).
+        Always deletes the subscription on the way out."""
+        import time
+
+        duration = getattr(self.args, "duration", None) or 0
+        try:
+            subscription_id = self.scanner.create_alarm_subscription()
+        except Exception as exc:  # noqa: BLE001
+            self.logger.fail(f"S7+ alarm subscription failed: {exc}")
+            self.results["success"] = False
+            return
+
+        notifications = []
+        deadline = time.monotonic() + duration if duration > 0 else None
+        try:
+            while True:
+                try:
+                    notif = self.scanner.receive_alarm_notification()
+                except Exception as exc:  # noqa: BLE001
+                    self.logger.fail(f"S7+ alarm notification failed: {exc}")
+                    self.results["success"] = False
+                    break
+                notifications.append(
+                    {
+                        "sequence_number": notif.sequence_number,
+                        "alarms": [
+                            {
+                                "name": alarm.name,
+                                "state": alarm.state,
+                                "timestamp": alarm.timestamp,
+                            }
+                            for alarm in notif.alarms
+                        ],
+                    }
+                )
+                self.logger.display(f"S7+ alarm notification: {len(notif.alarms)} alarm(s)")
+                if deadline is None or time.monotonic() >= deadline:
+                    break
+        finally:
+            try:
+                self.scanner.delete_alarm_subscription(subscription_id)
+            except Exception as exc:  # noqa: BLE001
+                self.logger.debug(f"S7+ alarm subscription teardown failed: {exc}")
+
+        if self.results.get("success") is False:
+            return
+        self.results["data"]["s7plus"] = {
+            "subscribe_alarms": {"subscription_id": subscription_id, "notifications": notifications}
+        }
 
     def _s7plus_parse_block_spec(self, spec: str, usage: str):
         """TYPE:NUM block spec; returns (type, num) or (None, None) after

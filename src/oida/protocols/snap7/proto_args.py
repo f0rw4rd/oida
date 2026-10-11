@@ -300,6 +300,67 @@ Examples:
         help="EXPLORE the S7CommPlus object tree and decompress the XML metadata "
         "(S7+ engine; RID defaults to 0 = root; use -O to save the XML)",
     )
+    s7pp_browse_group.add_argument(
+        "--explore-tree",
+        type=str,
+        nargs="?",
+        const="0",
+        metavar="RID",
+        help="EXPLORE the S7CommPlus object tree and return the raw response bytes "
+        "(S7+ engine; RID defaults to 0 = root; distinct from --explore-xml's "
+        "decompressed metadata)",
+    )
+    s7pp_browse_group.add_argument(
+        "--refresh-catalog",
+        action="store_true",
+        help="Re-browse the PLC and replace the cached symbolic tag catalog (S7+ engine)",
+    )
+    s7pp_browse_group.add_argument(
+        "--invalidate-catalog",
+        action="store_true",
+        help="Discard the cached symbolic tag catalog after a PLC layout change (S7+ engine)",
+    )
+    s7pp_browse_group.add_argument(
+        "--read-tag",
+        type=str,
+        action="append",
+        metavar="NAME",
+        help="Read one or more symbolic tags by name (S7+ engine; repeat the flag or "
+        "comma-separate names for a batched read)",
+    )
+    s7pp_browse_group.add_argument(
+        "--resolve-tag",
+        type=str,
+        metavar="NAME",
+        help="Resolve a browsed tag name to its typed symbolic descriptor (S7+ engine)",
+    )
+    s7pp_browse_group.add_argument(
+        "--write-tag",
+        type=str,
+        action="append",
+        metavar="NAME:HEXDATA",
+        help="Write one symbolic tag by name (e.g., DB1.val:DEADBEEF); repeat the flag "
+        "for a batched write (S7+ engine; requires --confirm)",
+    )
+    s7pp_browse_group.add_argument(
+        "--read-db-multi",
+        type=str,
+        metavar="DB:START:SIZE,...",
+        help="Batched DB read, one request for several regions (e.g., 1:0:10,2:0:20) (S7+ engine)",
+    )
+    s7pp_browse_group.add_argument(
+        "--write-db-multi",
+        type=str,
+        metavar="DB:START:HEXDATA;...",
+        help="Batched DB write, one request for several regions "
+        "(e.g., 1:0:deadbeef;2:4:00ff) (S7+ engine; requires --confirm)",
+    )
+    s7pp_browse_group.add_argument(
+        "--subscribe-alarms",
+        action="store_true",
+        help="Subscribe to PLC alarm events and report notifications until "
+        "--duration elapses (S7+ engine; honors --interval as the poll granularity)",
+    )
     block_group.add_argument(
         "-l",
         "--list-blocks",

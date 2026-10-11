@@ -195,6 +195,231 @@ class TestS7PlusFlow:
         assert runner.results["success"] is False
 
 
+class TestS7PlusNewActionsConfirmGate:
+    """--write-tag / --write-db-multi must refuse without --confirm, same as
+    the existing write_db/cpu_stop gates (DANGEROUS_ACTIONS wiring)."""
+
+    def _s7pp_runner(self, **action_kw):
+        args = _args(**action_kw)
+        runner = _make_runner(args)
+        runner.results["data"]["s7plus_identification"] = LIVE_IDENT.to_dict()
+        return runner
+
+    def test_write_tag_without_confirm_refuses(self):
+        runner = self._s7pp_runner(write_tag=["DB1.a:FF"])
+        with (
+            patch.object(s7, "_s7plus_connect", return_value=True),
+            patch.object(s7, "_confirm_flag", return_value=False),
+        ):
+            runner._execute_s7plus_action()
+        assert runner.results["success"] is False
+        assert "refused" in runner.results["data"]
+
+    def test_write_db_multi_without_confirm_refuses(self):
+        runner = self._s7pp_runner(write_db_multi="1:0:ff")
+        with (
+            patch.object(s7, "_s7plus_connect", return_value=True),
+            patch.object(s7, "_confirm_flag", return_value=False),
+        ):
+            runner._execute_s7plus_action()
+        assert runner.results["success"] is False
+        assert "refused" in runner.results["data"]
+
+
+class TestS7PlusNewSessionActions:
+    """_s7plus_session_action() routing for the 0.2.0 wrappers: scanner is a
+    MagicMock standing in for the already-open session (connect() tested
+    separately)."""
+
+    def _runner_with_scanner(self, **action_kw):
+        args = _args(**action_kw)
+        runner = _make_runner(args)
+        runner.scanner = MagicMock()
+        return runner
+
+    def test_read_db_multi(self):
+        runner = self._runner_with_scanner(read_db_multi="1:0:2,2:0:1")
+        runner.scanner.db_read_multi.return_value = [b"\x01\x02", b"\x03"]
+        runner._s7plus_session_action()
+        reads = runner.results["data"]["s7plus"]["db_read_multi"]
+        assert reads == [
+            {"db": 1, "start": 0, "size": 2, "data": "0102"},
+            {"db": 2, "start": 0, "size": 1, "data": "03"},
+        ]
+        assert runner.scanner.db_read_multi.call_args[0] == ([(1, 0, 2), (2, 0, 1)],)
+
+    def test_read_db_multi_invalid_spec_fails(self):
+        runner = self._runner_with_scanner(read_db_multi="garbage")
+        runner._s7plus_session_action()
+        assert runner.results["success"] is False
+
+    def test_write_db_multi(self):
+        runner = self._runner_with_scanner(write_db_multi="1:0:ff;2:4:00ff")
+        with patch.object(s7, "_confirm_flag", return_value=True):
+            runner._s7plus_session_action()
+            writes = runner.results["data"]["s7plus"]["db_write_multi"]
+            assert writes == [{"db": 1, "start": 0, "bytes": 1}, {"db": 2, "start": 4, "bytes": 2}]
+            items = runner.scanner.db_write_multi.call_args[0][0]
+            assert items[0][:3] == (1, 0, b"\xff")
+
+    def test_read_tag_single(self):
+        runner = self._runner_with_scanner(read_tag=["DB1.a"])
+        runner.scanner.read_tag.return_value = b"\x01"
+        runner._s7plus_session_action()
+        assert runner.results["data"]["s7plus"]["read_tag"] == {"name": "DB1.a", "data": "01"}
+        runner.scanner.read_tag.assert_called_once_with("DB1.a")
+
+    def test_read_tag_multi_via_comma_and_repeat(self):
+        runner = self._runner_with_scanner(read_tag=["a,b", "c"])
+        ok = MagicMock(value=b"\x01", error=None)
+        bad = MagicMock(value=None, error=RuntimeError("boom"))
+        runner.scanner.read_tags.return_value = [ok, ok, bad]
+        runner._s7plus_session_action()
+        tags = runner.results["data"]["s7plus"]["read_tag"]
+        assert [t["name"] for t in tags] == ["a", "b", "c"]
+        assert tags[2]["error"] == "boom"
+        assert tags[2]["data"] is None
+        runner.scanner.read_tags.assert_called_once_with(["a", "b", "c"])
+
+    def test_resolve_tag(self):
+        runner = self._runner_with_scanner(resolve_tag="DB1.a")
+        tag = MagicMock(
+            name="DB1.a",
+            access_area=82,
+            lids=(1, 2),
+            softdatatype="BOOL",
+            datatype=None,
+            symbol_crc=0,
+        )
+        tag.name = "DB1.a"
+        runner.scanner.resolve_tag.return_value = tag
+        runner._s7plus_session_action()
+        resolved = runner.results["data"]["s7plus"]["resolve_tag"]
+        assert resolved["name"] == "DB1.a"
+        assert resolved["lids"] == [1, 2]
+
+    def test_write_tag_single(self):
+        runner = self._runner_with_scanner(write_tag=["DB1.a:FF"])
+        with patch.object(s7, "_confirm_flag", return_value=True):
+            runner._s7plus_session_action()
+            outcome = runner.results["data"]["s7plus"]["write_tag"]
+            assert outcome == [{"name": "DB1.a", "success": True}]
+            runner.scanner.write_tag.assert_called_once_with("DB1.a", b"\xff")
+
+    def test_write_tag_multi(self):
+        runner = self._runner_with_scanner(write_tag=["DB1.a:FF", "DB1.b:00"])
+        with patch.object(s7, "_confirm_flag", return_value=True):
+            ok_result = MagicMock(success=True)
+            ok_result.tag.name = "DB1.a"
+            err_result = MagicMock(success=False, error=RuntimeError("nope"))
+            err_result.tag.name = "DB1.b"
+            runner.scanner.write_tags.return_value = [ok_result, err_result]
+            runner._s7plus_session_action()
+            outcome = runner.results["data"]["s7plus"]["write_tag"]
+            assert outcome[0] == {"name": "DB1.a", "success": True}
+            assert outcome[1] == {"name": "DB1.b", "success": False, "error": "nope"}
+
+    def test_write_tag_invalid_spec_fails(self):
+        runner = self._runner_with_scanner(write_tag=["nocolon"])
+        runner._s7plus_session_action()
+        assert runner.results["success"] is False
+
+    def test_refresh_catalog(self):
+        runner = self._runner_with_scanner(refresh_catalog=True)
+        runner.scanner.refresh_tag_catalog.return_value = ["t1", "t2"]
+        runner._s7plus_session_action()
+        assert runner.results["data"]["s7plus"]["refresh_catalog"] == {"tags": 2}
+
+    def test_invalidate_catalog(self):
+        runner = self._runner_with_scanner(invalidate_catalog=True)
+        runner._s7plus_session_action()
+        assert runner.results["data"]["s7plus"]["invalidate_catalog"] is True
+        runner.scanner.invalidate_tag_catalog.assert_called_once()
+
+    def test_explore_tree(self):
+        runner = self._runner_with_scanner(explore_tree="0x10")
+        runner.scanner.explore_tree.return_value = b"\x01\x02"
+        runner._s7plus_session_action()
+        result = runner.results["data"]["s7plus"]["explore_tree"]
+        assert result == {"rid": 16, "bytes": 2, "data": "0102"}
+        runner.scanner.explore_tree.assert_called_once_with(16)
+
+    def test_explore_tree_invalid_rid_fails(self):
+        runner = self._runner_with_scanner(explore_tree="not-a-number")
+        runner._s7plus_session_action()
+        assert runner.results["success"] is False
+
+    def test_subscribe_alarms_one_shot(self):
+        runner = self._runner_with_scanner(subscribe_alarms=True, duration=0)
+        runner.scanner.create_alarm_subscription.return_value = 9
+        alarm = MagicMock(name="A1", state="active", timestamp=123)
+        alarm.name = "A1"
+        notif = MagicMock(sequence_number=1, alarms=[alarm])
+        runner.scanner.receive_alarm_notification.return_value = notif
+        runner._s7plus_session_action()
+        data = runner.results["data"]["s7plus"]["subscribe_alarms"]
+        assert data["subscription_id"] == 9
+        assert data["notifications"] == [
+            {"sequence_number": 1, "alarms": [{"name": "A1", "state": "active", "timestamp": 123}]}
+        ]
+        runner.scanner.delete_alarm_subscription.assert_called_once_with(9)
+
+    def test_subscribe_alarms_notification_error_stamps_failure_and_tears_down(self):
+        runner = self._runner_with_scanner(subscribe_alarms=True, duration=0)
+        runner.scanner.create_alarm_subscription.return_value = 9
+        runner.scanner.receive_alarm_notification.side_effect = RuntimeError("boom")
+        runner._s7plus_session_action()
+        assert runner.results["success"] is False
+        runner.scanner.delete_alarm_subscription.assert_called_once_with(9)
+
+    def test_subscribe_alarms_create_failure_stamps_failure_no_teardown(self):
+        runner = self._runner_with_scanner(subscribe_alarms=True, duration=0)
+        runner.scanner.create_alarm_subscription.side_effect = RuntimeError("refused")
+        runner._s7plus_session_action()
+        assert runner.results["success"] is False
+        runner.scanner.delete_alarm_subscription.assert_not_called()
+
+
+class TestS7PlusParseHelpers:
+    def test_read_multi_spec(self):
+        bare = object.__new__(s7)
+        items = s7._s7plus_parse_read_multi_spec(bare, "1:0:10,2:0:20")
+        assert items == [(1, 0, 10), (2, 0, 20)]
+
+    def test_read_multi_spec_rejects_bad_triple(self):
+        bare = object.__new__(s7)
+        with pytest.raises(ValueError):
+            s7._s7plus_parse_read_multi_spec(bare, "1:0")
+
+    def test_write_multi_spec(self):
+        bare = object.__new__(s7)
+
+        class _DT:
+            BLOB = "BLOB"
+
+        items = s7._s7plus_parse_write_multi_spec(bare, "1:0:ff;2:4:00ff", _DT)
+        assert items == [(1, 0, b"\xff", "BLOB"), (2, 4, b"\x00\xff", "BLOB")]
+
+    def test_write_multi_spec_rejects_bad_hex(self):
+        bare = object.__new__(s7)
+
+        class _DT:
+            BLOB = "BLOB"
+
+        with pytest.raises(ValueError):
+            s7._s7plus_parse_write_multi_spec(bare, "1:0:zz", _DT)
+
+    def test_write_tag_specs(self):
+        bare = object.__new__(s7)
+        values = s7._s7plus_parse_write_tag_specs(bare, ["DB1.a:FF", "DB1.b:00"])
+        assert values == {"DB1.a": b"\xff", "DB1.b": b"\x00"}
+
+    def test_write_tag_specs_rejects_missing_colon(self):
+        bare = object.__new__(s7)
+        with pytest.raises(ValueError):
+            s7._s7plus_parse_write_tag_specs(bare, ["nocolon"])
+
+
 class TestS7PlusConnect:
     def test_missing_library_fails_with_hint(self):
         args = _args(enumerate_dbs=True)
