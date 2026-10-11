@@ -68,6 +68,17 @@ from tests.service_gate import require_port
 # ---------------------------------------------------------------------------
 
 
+def _result_finding_issues(out_dir) -> list:
+    """Issues in results["data"]["security_findings"] of the written hl7.json.
+
+    Several findings are stored in the result envelope only, never logged, so
+    log/stdout keyword checks cannot see them.
+    """
+    payload = json.loads((out_dir / "hl7.json").read_text())
+    row = payload[0] if isinstance(payload, list) else payload
+    return [f.get("issue") for f in row["data"].get("security_findings", [])]
+
+
 def _all_messages(log) -> str:
     """Concatenate all log messages into a single lowercase string for searching."""
     return " ".join(e.get("message", "") for e in log.events).lower()
@@ -267,9 +278,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_hl7_version_25(self, cli_runner, target, port):
         """Test HL7 v2.5 protocol version (default) [Category A]"""
@@ -302,9 +313,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Identity Options Tests
@@ -615,6 +626,8 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             "95",
             "--obx-units",
             "mg/dL",
+            "--patient-id",
+            "PT001",
             "--confirm",
             format="json",
             json_log=True,
@@ -624,8 +637,10 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
         assert result.success, f"ORU^R01 failed: {result.stderr}"
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
-        assert "oru" in messages or "observation" in messages, (
-            f"Expected ORU-related messages, got: {messages[:300]}"
+        # ORU needs patient data; without it the CLI only logs "ORU requires
+        # patient data", which the old "oru" keyword check also matched.
+        assert "received oru response" in messages, (
+            f"Expected the mock's ORU response, got: {messages[:300]}"
         )
 
     # ========================================================================
@@ -747,9 +762,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # QRY Message Tests (Queries) -- Read Operations
@@ -806,9 +821,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_query_rx(self, cli_runner, target, port):
         """Test QBP^Q31 pharmacy dispense history query [Category B]"""
@@ -823,9 +838,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_query_orders(self, cli_runner, target, port):
         """Test OSQ^Q06 order status query [Category B]"""
@@ -840,9 +855,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # QBP Special Query Tests
@@ -861,9 +876,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_query_tabular(self, cli_runner, target, port):
         """Test QBP^Q13 tabular query [Category B]"""
@@ -878,9 +893,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_query_immunization(self, cli_runner, target, port):
         """Test QBP^Z34 immunization history query [Category B]"""
@@ -890,14 +905,17 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             "--port",
             str(port),
             "--query-imm",
+            "--patient-id",
+            "PT001",
             format="json",
             json_log=True,
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        assert "received rsp^z32" in _all_messages(result.scan_log), result.combined_output[-2000:]
 
     def test_query_immunization_forecast(self, cli_runner, target, port):
         """Test QBP^Z44 immunization forecast query [Category B]"""
@@ -907,14 +925,17 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             "--port",
             str(port),
             "--query-imm-forecast",
+            "--patient-id",
+            "PT001",
             format="json",
             json_log=True,
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        assert "received rsp^z42" in _all_messages(result.scan_log), result.combined_output[-2000:]
 
     # ========================================================================
     # Pharmacy/Prescription Tests (RDE/RAS/RGV/RDS) -- Write Operations
@@ -992,9 +1013,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_send_ras_requires_confirm(self, cli_runner, target, port):
         """Test that RAS^O17 warns about --confirm [Category A]"""
@@ -1033,9 +1054,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_send_rgv_requires_confirm(self, cli_runner, target, port):
         """Test that RGV^O15 warns about --confirm [Category A]"""
@@ -1066,9 +1087,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_send_rds_requires_confirm(self, cli_runner, target, port):
         """Test that RDS^O13 warns about --confirm [Category A]"""
@@ -1108,9 +1129,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Master File (MFN/MFQ) Tests -- Write Operations
@@ -1147,9 +1168,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_send_mfn_m02_staff(self, cli_runner, target, port):
         """Test MFN^M02 master file staff notification [Category B]
@@ -1179,9 +1200,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_send_mfn_m04_charge(self, cli_runner, target, port):
         """Test MFN^M04 charge description master file notification [Category B]
@@ -1207,9 +1228,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_query_mfn(self, cli_runner, target, port):
         """Test MFQ^M01 master file query [Category B]"""
@@ -1224,9 +1245,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Financial (BAR/DFT) Tests -- Write Operations
@@ -1267,9 +1288,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_send_bar_with_insurance(self, cli_runner, target, port):
         """Test BAR^P01 with insurance data [Category B]
@@ -1299,7 +1320,7 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     def test_send_dft_requires_confirm(self, cli_runner, target, port):
         """Test that DFT^P03 warns about --confirm [Category A]"""
@@ -1344,9 +1365,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # IHE PCD (Patient Care Device) Tests -- Write Operations
@@ -1400,9 +1421,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_pcd01_ventilator(self, cli_runner, target, port):
         """Test PCD-01 device observation for ventilator [Category B]"""
@@ -1420,7 +1441,7 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     def test_pcd01_monitor(self, cli_runner, target, port):
         """Test PCD-01 device observation for bedside monitor [Category B]"""
@@ -1438,7 +1459,7 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     def test_pcd03_infusion_order(self, cli_runner, target, port):
         """Test PCD-03 infusion order to pump [Category B]"""
@@ -1458,9 +1479,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_pcd_alarm_occlusion(self, cli_runner, target, port):
         """Test PCD-04/10 device alarm (occlusion) [Category B]"""
@@ -1478,9 +1499,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_pcd_alarm_air_in_line(self, cli_runner, target, port):
         """Test PCD-04/10 device alarm (air in line) [Category B]"""
@@ -1498,7 +1519,7 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     # ========================================================================
     # Enumeration Tests
@@ -1633,9 +1654,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_custom_message_type_requires_confirm(self, cli_runner, target, port):
         """Test custom message type warns about --confirm [Category A]"""
@@ -1695,9 +1716,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_parse_segments(self, cli_runner, target, port):
         """Test --parse-segments flag [Category B]"""
@@ -1716,7 +1737,7 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     def test_save_response(self, cli_runner, target, port, tmp_path):
         """Test --save-response writes the raw MLLP ACK to a file [Category A]"""
@@ -2042,7 +2063,7 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
     # -- PharmacyMixin findings (RDE, RAS, RGV, RDS) -------------------------
 
     @pytest.mark.security
-    def test_finding_prescription_order_accepted(self, cli_runner, target, port):
+    def test_finding_prescription_order_accepted(self, cli_runner, target, port, tmp_path):
         """Test RDE prescription order accepted finding [Category A]
 
         PharmacyMixin._send_rx_message appends finding to results data when
@@ -2062,24 +2083,17 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             "500",
             "--confirm",
             format="json",
+            output=str(tmp_path / "out"),
             json_log=True,
             timeout=45,
         )
 
         assert result.success, f"RDE finding test failed: {result.stderr}"
-        _assert_log_has_events(result)
-        messages = _all_messages(result.scan_log)
-        # RDE was sent and response received -- finding stored in results data
-        assert "rde" in messages and "received" in messages, (
-            f"Expected RDE sent and response received (triggers finding), got: {messages[:500]}"
-        )
-        # Verify the ACK was AA, confirming the finding would fire
-        assert "accept" in messages or "aa" in messages, (
-            f"Expected AA ACK (triggers 'Prescription Order Accepted' finding), got: {messages[:500]}"
-        )
+        issues = _result_finding_issues(tmp_path / "out")
+        assert "Prescription Order Accepted" in issues, (issues, result.combined_output[-1500:])
 
     @pytest.mark.security
-    def test_finding_pharmacy_administration_accepted(self, cli_runner, target, port):
+    def test_finding_pharmacy_administration_accepted(self, cli_runner, target, port, tmp_path):
         """Test RAS^O17 pharmacy administration accepted finding [Category B]
 
         PharmacyMixin._send_ras_message appends finding when ack == 'AA'.
@@ -2092,22 +2106,20 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             "--send-ras",
             "--confirm",
             format="json",
+            output=str(tmp_path / "out"),
             json_log=True,
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-        combined = messages + " " + result.combined_output.lower()
-        assert any(
-            term in combined
-            for term in ["pharmacy administration accepted", "ras", "administration"]
-        ), f"Expected RAS finding or attempt in output, got: {combined[:500]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        issues = _result_finding_issues(tmp_path / "out")
+        assert "Pharmacy Administration Accepted" in issues, (
+            issues,
+            result.combined_output[-1500:],
+        )
 
     @pytest.mark.security
-    def test_finding_pharmacy_give_accepted(self, cli_runner, target, port):
+    def test_finding_pharmacy_give_accepted(self, cli_runner, target, port, tmp_path):
         """Test RGV^O15 pharmacy give accepted finding [Category B]
 
         PharmacyMixin._send_rgv_message appends finding when ack == 'AA'.
@@ -2120,21 +2132,17 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             "--send-rgv",
             "--confirm",
             format="json",
+            output=str(tmp_path / "out"),
             json_log=True,
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-        combined = messages + " " + result.combined_output.lower()
-        assert any(term in combined for term in ["pharmacy give accepted", "rgv", "give"]), (
-            f"Expected RGV finding or attempt in output, got: {combined[:500]}"
-        )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        issues = _result_finding_issues(tmp_path / "out")
+        assert "Pharmacy Give Accepted" in issues, (issues, result.combined_output[-1500:])
 
     @pytest.mark.security
-    def test_finding_pharmacy_dispense_accepted(self, cli_runner, target, port):
+    def test_finding_pharmacy_dispense_accepted(self, cli_runner, target, port, tmp_path):
         """Test RDS^O13 pharmacy dispense accepted finding [Category B]
 
         PharmacyMixin._send_rds_message appends finding when ack == 'AA'.
@@ -2147,23 +2155,19 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             "--send-rds",
             "--confirm",
             format="json",
+            output=str(tmp_path / "out"),
             json_log=True,
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-        combined = messages + " " + result.combined_output.lower()
-        assert any(
-            term in combined for term in ["pharmacy dispense accepted", "rds", "dispense"]
-        ), f"Expected RDS finding or attempt in output, got: {combined[:500]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        issues = _result_finding_issues(tmp_path / "out")
+        assert "Pharmacy Dispense Accepted" in issues, (issues, result.combined_output[-1500:])
 
     # -- DeviceMixin findings (PCD-01, PCD-03, PCD-10) -----------------------
 
     @pytest.mark.security
-    def test_finding_device_observation_accepted(self, cli_runner, target, port):
+    def test_finding_device_observation_accepted(self, cli_runner, target, port, tmp_path):
         """Test PCD-01 device observation accepted finding [Category B]
 
         DeviceMixin._send_pcd01_message appends finding when ack == 'AA'.
@@ -2178,22 +2182,17 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             "lvp",
             "--confirm",
             format="json",
+            output=str(tmp_path / "out"),
             json_log=True,
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-        combined = messages + " " + result.combined_output.lower()
-        assert any(
-            term in combined
-            for term in ["device observation accepted", "pcd-01", "device observation"]
-        ), f"Expected PCD-01 finding or attempt in output, got: {combined[:500]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        issues = _result_finding_issues(tmp_path / "out")
+        assert "Device Observation Accepted" in issues, (issues, result.combined_output[-1500:])
 
     @pytest.mark.security
-    def test_finding_infusion_order_accepted(self, cli_runner, target, port):
+    def test_finding_infusion_order_accepted(self, cli_runner, target, port, tmp_path):
         """Test PCD-03 infusion order accepted finding [Category B]
 
         DeviceMixin._send_pcd03_message appends finding when ack == 'AA'.
@@ -2210,21 +2209,17 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             "10",
             "--confirm",
             format="json",
+            output=str(tmp_path / "out"),
             json_log=True,
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-        combined = messages + " " + result.combined_output.lower()
-        assert any(
-            term in combined for term in ["infusion order accepted", "pcd-03", "infusion order"]
-        ), f"Expected PCD-03 finding or attempt in output, got: {combined[:500]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        issues = _result_finding_issues(tmp_path / "out")
+        assert "Infusion Order Accepted" in issues, (issues, result.combined_output[-1500:])
 
     @pytest.mark.security
-    def test_finding_device_alarm_accepted(self, cli_runner, target, port):
+    def test_finding_device_alarm_accepted(self, cli_runner, target, port, tmp_path):
         """Test PCD-10 device alarm accepted finding [Category B]
 
         DeviceMixin._send_pcd_alarm_message appends finding when ack == 'AA'.
@@ -2239,18 +2234,14 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             "occlusion",
             "--confirm",
             format="json",
+            output=str(tmp_path / "out"),
             json_log=True,
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-        combined = messages + " " + result.combined_output.lower()
-        assert any(term in combined for term in ["device alarm accepted", "pcd-10", "alarm"]), (
-            f"Expected PCD-10 finding or attempt in output, got: {combined[:500]}"
-        )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        issues = _result_finding_issues(tmp_path / "out")
+        assert "Device Alarm Accepted" in issues, (issues, result.combined_output[-1500:])
 
     # -- MasterFileMixin findings --------------------------------------------
 
@@ -2274,10 +2265,10 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
         combined = messages + " " + result.combined_output.lower()
         assert any(
             term in combined for term in ["master file modification accepted", "master file", "mfn"]
@@ -2309,10 +2300,10 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
         combined = messages + " " + result.combined_output.lower()
         assert any(
             term in combined
@@ -2346,10 +2337,10 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
         combined = messages + " " + result.combined_output.lower()
         assert any(term in combined for term in ["billing account", "bar", "billing"]), (
             f"Expected BAR finding or attempt in output, got: {combined[:500]}"
@@ -2377,10 +2368,10 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
         combined = messages + " " + result.combined_output.lower()
         assert any(term in combined for term in ["financial transaction", "dft", "transaction"]), (
             f"Expected DFT finding or attempt in output, got: {combined[:500]}"
@@ -2432,10 +2423,10 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
         combined = messages + " " + result.combined_output.lower()
         assert any(term in combined for term in ["observation", "query", "qry", "lab"]), (
             f"Expected observation query attempt in output, got: {combined[:500]}"
@@ -2459,10 +2450,10 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
         combined = messages + " " + result.combined_output.lower()
         assert any(
             term in combined for term in ["pharmacy", "dispense", "medication", "qbp", "query"]
@@ -2486,10 +2477,10 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
         combined = messages + " " + result.combined_output.lower()
         assert any(term in combined for term in ["order status", "order", "osq", "query"]), (
             f"Expected order query attempt in output, got: {combined[:500]}"
@@ -2571,10 +2562,10 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         messages = ""
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
         combined = messages + " " + result.combined_output.lower()
         assert any(term in combined for term in ["immunization", "qbp", "z34", "query"]), (
             f"Expected immunization query attempt in output, got: {combined[:500]}"
@@ -2717,7 +2708,8 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
         )
 
         # TLS handshake against plain MLLP should fail gracefully
-        assert result.returncode != -1, "TLS attempt should not hang"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
 
     # ========================================================================
     # Fuzzing Tests -- Write Operations
@@ -2741,11 +2733,11 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            messages = _all_messages(result.scan_log)
-            assert "fuzz" in messages, f"Expected fuzzing-related output, got: {messages[:300]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        assert "fuzz" in messages, f"Expected fuzzing-related output, got: {messages[:300]}"
 
     @pytest.mark.fuzz
     def test_fuzz_requires_confirm(self, cli_runner, target, port):
@@ -2784,7 +2776,7 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     # ========================================================================
     # Timeout and Connection Error Tests
@@ -2804,7 +2796,7 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode in [0, 1], f"Short timeout should not crash: {result.stderr}"
+        assert result.returncode == 0, f"Short timeout should not crash: {result.stderr}"
         assert result.execution_time < 20, "Should respect timeout setting"
 
     def test_connection_refused_port(self, cli_runner, target):
@@ -2822,7 +2814,8 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
         )
 
         # Process may exit 0 (framework quirk) but log should contain error
-        assert result.returncode != -1, "Should not hang"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: refused" in result.combined_output
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
             messages = _all_messages(result.scan_log)
@@ -2910,9 +2903,9 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # SSN Sensitive Data Test
@@ -2937,7 +2930,7 @@ class TestHl7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     # ========================================================================
     # JSON Output Test
