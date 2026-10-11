@@ -15,7 +15,6 @@ src/oida/fuzz/core/connections/base.py::return-value::Incompatible return value 
 src/oida/fuzz/core/connections/base.py::return-value::Incompatible return value type (got "None", expected "MockConnection")
 src/oida/fuzz/core/connections/stateful.py::has-type::Cannot determine type of "_sock"
 src/oida/fuzz/core/connections/stateful.py::str-bytes-safe::If x = b'abc' then f"{x}" or "{}".format(x) produces "b'abc'", not "abc". If this is desired behavior, use f"{x!r}" or "{!r}".format(x). Otherwise, decode the bytes
-src/oida/fuzz/core/database/orm.py::arg-type::Argument 1 to "contextmanager" has incompatible type "Callable[[SQLAlchemyDatabase], Session]"; expected "Callable[[SQLAlchemyDatabase], Iterator[Never]]"
 src/oida/fuzz/core/mutation/config.py::has-type::Cannot determine type of "_initialized"
 src/oida/fuzz/core/mutation/radamsa_native.py::index::Unsupported target for indexed assignment ("bytes")
 src/oida/fuzz/core/stateful_fuzzer.py::call-arg::Unexpected keyword argument "password" for "ProtocolAuthenticator"
@@ -28,7 +27,6 @@ src/oida/fuzz/monitors/opcua.py::str-bytes-safe::If x = b'abc' then f"{x}" or "{
 src/oida/fuzz/primitives/smart_string.py::return-value::Incompatible return value type (got "dict[int, dict[str, int]]", expected "dict[str, int]")
 src/oida/fuzz/protocols/ads.py::has-type::Cannot determine type of "baseline_established"
 src/oida/fuzz/protocols/coap.py::override::Return type "list[Any] | None" of "setup_custom_monitors" incompatible with return type "list[Any]" in supertype "oida.fuzz.core.base_fuzzer.BaseFuzzer"
-src/oida/fuzz/protocols/dnp3.py::arg-type::Argument 1 to "Calculator" has incompatible type "Crc16"; expected "Configuration"
 src/oida/fuzz/protocols/ethercat.py::arg-type::Argument 1 to "_mac_to_bytes" of "EtherCATFuzzer" has incompatible type "Any | None"; expected "str"
 src/oida/fuzz/protocols/ethercat.py::override::Return type "list[Any] | None" of "setup_custom_monitors" incompatible with return type "list[Any]" in supertype "oida.fuzz.core.base_fuzzer.BaseFuzzer"
 src/oida/fuzz/protocols/ftp.py::index::Value of type "None" is not indexable
@@ -53,7 +51,6 @@ src/oida/pcap/file_carving.py::operator::Unsupported operand types for > ("int" 
 src/oida/pcap/file_carving.py::override::Argument 1 of "_try_extract_files" is incompatible with supertype "oida.shared.file_carving_common.FileCarvingMixin"; supertype defines the argument type as "StreamBuffer"
 src/oida/pcap/http.py::arg-type::Argument 1 to "_ensure_device" of "PySharkListenerBase" has incompatible type "tuple[str, int]"; expected "str"
 src/oida/pcap/rip.py::index::Unsupported target for indexed assignment ("dict[str, Any] | None")
-src/oida/pcap/tls.py::return-value::Incompatible return value type (got "str | bytes", expected "str")
 src/oida/protocols/ads/cli_runner.py::arg-type::Argument 3 to "_read_registry" of "EtherCATOpsMixin" has incompatible type "str | None"; expected "str"
 src/oida/protocols/ads/ethercat_ops.py::arg-type::Argument 1 to "len" has incompatible type "object"; expected "Sized"
 src/oida/protocols/ads/scanner.py::arg-type::Argument 1 to "len" has incompatible type "object"; expected "Sized"
@@ -64,34 +61,26 @@ src/oida/protocols/bacnet/mixins/discovery.py::arg-type::Argument 1 to "get" of 
 src/oida/protocols/bacnet/mixins/discovery.py::operator::Unsupported left operand type for + ("Sequence[object]")
 src/oida/protocols/bacnet/mixins/sc.py::arg-type::Argument 1 to "SCConnection" has incompatible type "Any | str | None"; expected "str"
 src/oida/protocols/bacnet/mixins/state.py::index::Unsupported target for indexed assignment ("Collection[str]")
-src/oida/protocols/bacnet/sc_link.py::arg-type::Argument 1 to "wait_for" has incompatible type "connect"; expected "Future[None] | Generator[Any, None, None] | Awaitable[None]"
-src/oida/protocols/coap/proto_args.py::arg-type::Argument "default_port" to "add_network_options" has incompatible type "None"; expected "int"
 src/oida/protocols/dicom/mixins/fuzz.py::arg-type::Argument 1 to "len" has incompatible type "object"; expected "Sized"
 src/oida/protocols/dicom/mixins/fuzz.py::operator::Unsupported operand types for + ("object" and "int")
-src/oida/protocols/dicom/proto_args.py::arg-type::Argument "default_port" to "add_network_options" has incompatible type "None"; expected "int"
-src/oida/protocols/discovery/file_extraction.py::arg-type::Argument 1 to "join" of "str" has incompatible type "list[str | None]"; expected "Iterable[str]"
-src/oida/protocols/discovery/file_extraction.py::arg-type::Argument 1 to "run" has incompatible type "list[str | None]"; expected "str | bytes | PathLike[str] | PathLike[bytes] | Sequence[str | bytes | PathLike[str] | PathLike[bytes]]"
-src/oida/protocols/discovery/ics.py::arg-type::Argument "manufacturer" to "DiscoveredDevice" has incompatible type "object"; expected "str"
-src/oida/protocols/discovery/igmp.py::no-redef::Name "Ether" already defined on line 376
-src/oida/protocols/discovery/ipv6.py::index::Unsupported target for indexed assignment ("dict[str, Any] | None")
-src/oida/protocols/discovery/lldp.py::arg-type::Argument 1 to "_filter_industrial_devices" of "LLDPScanner" has incompatible type "Collection[Any]"; expected "list[dict[str, Any]]"
-src/oida/protocols/discovery/mdns.py::arg-type::Argument 1 to "ServiceBrowser" has incompatible type "None"; expected "Zeroconf"
-src/oida/protocols/discovery/mdns.py::valid-type::Variable "ServiceListener" is not valid as a type
-src/oida/protocols/discovery/mdns.py::valid-type::Variable "Zeroconf" is not valid as a type
-src/oida/protocols/discovery/netmanage.py::arg-type::Argument 1 to "calculate_checksum" has incompatible type "bytearray"; expected "bytes"
-src/oida/protocols/discovery/network.py::arg-type::Argument "mac_address" to "DiscoveredDevice" has incompatible type "str | None"; expected "str"
-src/oida/protocols/discovery/scanner.py::index::Unsupported target for indexed assignment ("dict[str, Any] | None")
-src/oida/protocols/discovery/scanner.py::index::Value of type "dict[str, Any] | None" is not indexable
-src/oida/protocols/discovery/scanner.py::operator::Unsupported right operand type for in ("dict[str, Any] | None")
-src/oida/protocols/discovery/scanner.py::override::Return type "int | None" of "get_default_port" incompatible with return type "int" in supertype "oida.utils.base_scanner.BaseScanner"
-src/oida/protocols/discovery/ssdp.py::arg-type::Argument "description" to "DiscoveredDevice" has incompatible type "Collection[str]"; expected "str"
-src/oida/protocols/discovery/ssdp.py::arg-type::Argument "device_type" to "DiscoveredDevice" has incompatible type "Collection[str]"; expected "str"
-src/oida/protocols/discovery/ssdp.py::arg-type::Argument "manufacturer" to "DiscoveredDevice" has incompatible type "Collection[str]"; expected "str"
-src/oida/protocols/discovery/ssdp.py::arg-type::Argument "model" to "DiscoveredDevice" has incompatible type "Collection[str]"; expected "str"
-src/oida/protocols/discovery/ssdp.py::arg-type::Argument "name" to "DiscoveredDevice" has incompatible type "Collection[str]"; expected "str"
-src/oida/protocols/discovery/ssdp.py::arg-type::Argument 1 to "classify_device_type" has incompatible type "Sequence[str]"; expected "list[str]"
-src/oida/protocols/discovery/stats.py::arg-type::Argument 1 to "_record_open_port" of "PassiveStatistics" has incompatible type "Any | None"; expected "str"
-src/oida/protocols/discovery/stats.py::index::Invalid index type "tuple[Any, str | None]" for "dict[tuple[int, str], str]"; expected type "tuple[int, str]"
+src/oida/protocols/discovery/active/dnssd.py::valid-type::Variable "ServiceListener" is not valid as a type
+src/oida/protocols/discovery/active/dnssd.py::valid-type::Variable "Zeroconf" is not valid as a type
+src/oida/protocols/discovery/active/ics_bacnet.py::arg-type::Argument "manufacturer" to "DiscoveredDevice" has incompatible type "object"; expected "str"
+src/oida/protocols/discovery/active/ipv6_ndp.py::index::Unsupported target for indexed assignment ("dict[str, Any] | None")
+src/oida/protocols/discovery/active/netbios.py::arg-type::Argument "mac_address" to "DiscoveredDevice" has incompatible type "str | None"; expected "str"
+src/oida/protocols/discovery/active/netmanage.py::arg-type::Argument 1 to "calculate_checksum" has incompatible type "bytearray"; expected "bytes"
+src/oida/protocols/discovery/active/ssdp.py::arg-type::Argument "description" to "DiscoveredDevice" has incompatible type "Collection[str]"; expected "str"
+src/oida/protocols/discovery/active/ssdp.py::arg-type::Argument "device_type" to "DiscoveredDevice" has incompatible type "Collection[str]"; expected "str"
+src/oida/protocols/discovery/active/ssdp.py::arg-type::Argument "manufacturer" to "DiscoveredDevice" has incompatible type "Collection[str]"; expected "str"
+src/oida/protocols/discovery/active/ssdp.py::arg-type::Argument "model" to "DiscoveredDevice" has incompatible type "Collection[str]"; expected "str"
+src/oida/protocols/discovery/active/ssdp.py::arg-type::Argument "name" to "DiscoveredDevice" has incompatible type "Collection[str]"; expected "str"
+src/oida/protocols/discovery/active/wsdiscovery.py::arg-type::Argument 1 to "classify_device_type" has incompatible type "Sequence[str]"; expected "list[str]"
+src/oida/protocols/discovery/cli_runner.py::index::Unsupported target for indexed assignment ("dict[str, Any] | None")
+src/oida/protocols/discovery/cli_runner.py::index::Value of type "dict[str, Any] | None" is not indexable
+src/oida/protocols/discovery/cli_runner.py::operator::Unsupported right operand type for in ("dict[str, Any] | None")
+src/oida/protocols/discovery/cli_runner.py::override::Return type "int | None" of "get_default_port" incompatible with return type "int" in supertype "oida.utils.base_scanner.BaseScanner"
+src/oida/protocols/discovery/passive/ipv6_ndp.py::index::Unsupported target for indexed assignment ("dict[str, Any] | None")
+src/oida/protocols/discovery/passive/lldp.py::arg-type::Argument 1 to "_filter_industrial_devices" of "LLDPScanner" has incompatible type "Collection[Any]"; expected "list[dict[str, Any]]"
 src/oida/protocols/dnp3/mixins/polling.py::operator::Unsupported operand types for < ("int" and "object")
 src/oida/protocols/ethercat/__init__.py::arg-type::Argument 1 to "_display_slave_tree" of "EtherCATScanner" has incompatible type "Collection[Any]"; expected "dict[str, Any]"
 src/oida/protocols/ethercat/__init__.py::arg-type::Argument 1 to "fail" of "ICSLogger" has incompatible type "str | None"; expected "str"
@@ -201,7 +190,6 @@ src/oida/protocols/mqtt/mixins/topic_discovery.py::arg-type::Argument 1 to "len"
 src/oida/protocols/mqtt/mixins/topic_discovery.py::index::Unsupported target for indexed assignment ("Collection[Any]")
 src/oida/protocols/mqtt/mixins/topic_discovery.py::index::Value of type "Collection[Any]" is not indexable
 src/oida/protocols/mqtt/mixins/topic_discovery.py::operator::Unsupported operand types for + ("object" and "int")
-src/oida/protocols/mqtt/proto_args.py::arg-type::Argument "default_port" to "add_network_options" has incompatible type "None"; expected "int"
 src/oida/protocols/mqtt/scanner.py::index::Unsupported target for indexed assignment ("Collection[Any]")
 src/oida/protocols/ocpp/__init__.py::str-unpack::Unpacking a string is disallowed
 src/oida/protocols/ocpp/mixins/messages.py::dict-item::Dict entry 0 has incompatible type "str": "int"; expected "str": "str"
@@ -253,8 +241,11 @@ src/oida/protocols/opcua/mixins/fuzz.py::list-item::List item 9 has incompatible
 src/oida/protocols/opcua/mixins/methods.py::arg-type::Argument 1 to "_get_type_name" of "MethodsMixin" has incompatible type "Any | None"; expected "int"
 src/oida/protocols/opcua/mixins/writes.py::arg-type::Argument 1 to "_convert_value" of "WritesMixin" has incompatible type "Any | None"; expected "str"
 src/oida/protocols/opcua/scanner.py::arg-type::Argument "defaults" to "load_credentials" has incompatible type "None"; expected "list[Any]"
+src/oida/protocols/pcap/file_extraction.py::arg-type::Argument 1 to "join" of "str" has incompatible type "list[str | None]"; expected "Iterable[str]"
+src/oida/protocols/pcap/file_extraction.py::arg-type::Argument 1 to "run" has incompatible type "list[str | None]"; expected "str | bytes | PathLike[str] | PathLike[bytes] | Sequence[str | bytes | PathLike[str] | PathLike[bytes]]"
 src/oida/protocols/pcap/scanner.py::arg-type::Argument 2 to "progress" of "ICSLogger" has incompatible type "int | None"; expected "int"
-src/oida/protocols/profinet/__init__.py::arg-type::Argument 1 to "scan" has incompatible type "Any | None"; expected "str"
+src/oida/protocols/pcap/stats.py::arg-type::Argument 1 to "_record_open_port" of "PassiveStatistics" has incompatible type "Any | None"; expected "str"
+src/oida/protocols/pcap/stats.py::index::Invalid index type "tuple[Any, str | None]" for "dict[tuple[int, str], str]"; expected type "tuple[int, str]"
 src/oida/protocols/snap7/mixins/block_operations.py::arg-type::Argument 1 to "update" of "MutableMapping" has incompatible type "dict[str, str | Any | None]"; expected "SupportsKeysAndGetItem[str, bool]"
 src/oida/protocols/snap7/mixins/block_operations.py::index::Invalid index type "str" for "str"; expected type "SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None]"
 src/oida/protocols/snap7/mixins/device_info.py::arg-type::Argument 1 to "_identify_series_from_order_code" of "DeviceInfoMixin" has incompatible type "None"; expected "str"
@@ -278,4 +269,3 @@ src/oida/utils/fuzzer.py::index::Unsupported target for indexed assignment ("byt
 src/oida/utils/lazy_import.py::return-value::Incompatible return value type (got "None", expected "bool")
 src/oida/utils/login_scanner.py::return-value::Incompatible return value type (got "list[str] | list[tuple[Any, ...]]", expected "list[str]")
 src/oida/utils/payload.py::return-value::Incompatible return value type (got "tuple[None, None]", expected "tuple[bytes, str | None]")
-src/oida/utils/security_findings.py::arg-type::Argument 1 to "_normalize_org_name" has incompatible type "str | bytes"; expected "str"
