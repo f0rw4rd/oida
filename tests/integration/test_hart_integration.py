@@ -157,7 +157,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
 
     @property
     def default_port(self) -> int:
-        return 5094
+        return 5090
 
     def get_target(self, host: str = MOCK_HOST, port: Optional[int] = None) -> str:
         return host
