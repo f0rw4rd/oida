@@ -202,7 +202,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -234,7 +234,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -287,7 +287,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -321,7 +321,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -357,7 +357,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -387,7 +387,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -700,7 +700,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--dtls requires credentials: pass --psk/--psk-identity" in result.combined_output
         text = _combined_text(result, result.scan_log)
         # Behaviour-unique: the --dtls path always names DTLS -- whether it
         # connects ("CoAPs (DTLS) server responding"), fails ("DTLS connection
@@ -722,7 +723,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: auth" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -753,7 +755,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: auth" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -799,7 +802,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: auth" in result.combined_output
         assert "Traceback" not in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
@@ -831,7 +835,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -864,7 +868,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -904,7 +909,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         # The resolved alias name ("text/plain") must appear -- proof the
         # --content-format value was actually parsed and threaded through,
@@ -931,7 +936,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         # 50 resolves to application/json in CONTENT_FORMATS -- confirms the
         # numeric path (not just the alias-name path) is exercised.
@@ -939,6 +944,10 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             f"Expected numeric Content-Format 50 to resolve to application/json: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: coap exits 0 although the requested operation failed: --content-format not-a-real-format is rejected.",
+    )
     @pytest.mark.security
     def test_content_format_invalid_value_rejected(self, cli_runner, target, port):
         """An unrecognized --content-format name is rejected cleanly [Category C]
@@ -963,7 +972,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Unknown content format" in result.combined_output
         assert "Traceback" not in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
@@ -975,6 +985,10 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected an 'unknown content format' rejection: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: coap exits 0 although the requested operation failed: the mock answers POST /config with 4.05 Method Not Allowed.",
+    )
     @pytest.mark.security
     def test_post_with_confirm(self, cli_runner, target, port):
         """Test --post with --confirm attempts POST [Category B]"""
@@ -992,7 +1006,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "4.05 Method Not Allowed" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1022,7 +1037,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1053,7 +1069,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1082,7 +1098,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1110,7 +1127,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1140,7 +1157,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1207,7 +1224,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         # Scanner should discover resources including the large-data one
         assert any(
@@ -1246,7 +1263,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1278,7 +1295,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1310,7 +1327,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1342,7 +1359,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         # Behaviour-unique: assert the CBOR resource path itself, not filler like
         # "sensor"/"resource"/"coap" that appears on every scan.
@@ -1361,7 +1378,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         # Behaviour-unique: assert the SenML resource path itself, not filler.
         assert "measurements" in text, f"Expected SenML resource /sensor/measurements: {text[:500]}"
@@ -1379,7 +1396,7 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         # Behaviour-unique: the /3/0.json LwM2M-JSON resource is listed in
         # /.well-known/core, and the device values are read from /3/0. Assert
@@ -1523,7 +1540,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1, "Command should not hang on wrong port"
+        assert result.returncode == 1, "Command should not hang on wrong port"
+        assert "Connect failed: timeout" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1585,7 +1603,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1618,7 +1637,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should not crash/hang
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
         text = _combined_text(result, result.scan_log)
         # Must produce some output (not silently succeed)
         assert len(text.strip()) > 0, "Expected some output for invalid target"
@@ -1637,7 +1657,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1, "Should handle non-CoAP port gracefully"
+        assert result.returncode == 1, "Should handle non-CoAP port gracefully"
+        assert "Connect failed: timeout" in result.combined_output
         text = _combined_text(result, result.scan_log)
         # Failure-only markers: a wrong-port scan reports "Connection failed",
         # "not reachable", or "No CoAP response". "coap"/"connect" are dropped --
@@ -1668,7 +1689,8 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should complete without hanging
-        assert result.returncode != -1, "Command should not hang with zero timeout"
+        assert result.returncode == 2, result.combined_output[-2000:]
+        assert "invalid int value: '0.1'" in result.combined_output
         text = _combined_text(result, result.scan_log)
         # At minimum, the scanner should have attempted something
         assert len(text) > 0, "Expected some output even with tiny timeout"
@@ -1880,7 +1902,7 @@ class TestCoAPLibcoapInterop:
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["put", "actuator", "led", "changed", "sending", "coap"]
@@ -1890,10 +1912,10 @@ class TestCoAPLibcoapInterop:
     def test_libcoap_observe(self, cli_runner):
         """Scanner observes resources on libcoap server [Category B]
 
-        libcoap's dynamically-created (PUT) resources do not support Observe,
-        so the scanner should report "No observable resources" and exit cleanly.
-        We accept timeout (-1) as valid because the full scan with 59 resources
-        plus observe attempt can exceed the timeout budget.
+        The libcoap server answers the Observe registration on its resources
+        with one notification each. With --timeout 3 per resource the walk
+        over ~59 resources can outlive the 105s budget, so the exit code is
+        not pinned; the observed notifications are.
         """
         if not _libcoap_available():
             require_service("libcoap container not available")
@@ -1913,20 +1935,9 @@ class TestCoAPLibcoapInterop:
             timeout=105,
         )
 
-        # Accept 0 (success), 1 (partial), or -1 (timeout killed)
-        assert result.returncode in [0, 1, -1]
+        assert "Traceback" not in result.combined_output
         text = _combined_text(result, result.scan_log)
-        assert any(
-            term in text
-            for term in [
-                "observe",
-                "no observable",
-                "notification",
-                "coap",
-                "connected",
-                "resources",
-            ]
-        ), f"Expected observe output: {text[:500]}"
+        assert "observed 1 notifications from /plc/run-state" in text, text[-800:]
 
     def test_libcoap_no_lwm2m(self, cli_runner):
         """libcoap server has no LwM2M paths -- scanner handles gracefully [Category B]"""
@@ -1945,7 +1956,7 @@ class TestCoAPLibcoapInterop:
         )
 
         # Should succeed even without LwM2M objects
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         # Should still show resources, just no LwM2M device info
         assert any(term in text for term in ["coap", "connected", "resource", "sensor", "time"]), (

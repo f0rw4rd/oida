@@ -562,7 +562,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1091,7 +1091,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1119,7 +1120,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1148,7 +1150,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1277,7 +1280,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1338,7 +1342,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1400,7 +1405,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1462,7 +1468,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1521,7 +1528,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1579,7 +1587,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1638,7 +1647,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1696,7 +1706,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1764,7 +1775,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1821,7 +1833,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1939,7 +1952,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2042,7 +2056,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2072,7 +2087,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2357,7 +2373,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1, "Command should not hang on wrong port"
+        assert result.returncode == 1, "Command should not hang on wrong port"
+        assert "Connect failed: refused" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2408,7 +2425,8 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unknown" in result.combined_output
         text = result.combined_output.lower()
         assert any(
             term in text
@@ -2565,7 +2583,7 @@ class TestHARTSecondaryIntegration:
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2617,7 +2635,7 @@ class TestHARTSecondaryIntegration:
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2644,7 +2662,7 @@ class TestHARTSecondaryIntegration:
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2674,7 +2692,7 @@ class TestHARTTertiaryIntegration:
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2725,7 +2743,7 @@ class TestHARTTertiaryIntegration:
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2752,7 +2770,7 @@ class TestHARTTertiaryIntegration:
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2780,7 +2798,7 @@ class TestHARTTertiaryIntegration:
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text

@@ -220,7 +220,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
         text = _text(result)
         assert MOCK_VENDOR_NAME.lower() in text or str(MOCK_VENDOR_ID) in text
@@ -240,7 +240,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert read_result.returncode in (0, 1), read_result.combined_output
+        assert read_result.returncode == 0, read_result.combined_output
         assert "Traceback" not in read_result.combined_output
         read_text = _text(read_result)
         assert "presentvalue" in read_text or "present_value" in read_text or "pv" in read_text
@@ -281,7 +281,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             json_log=True,
         )
         assert "Traceback" not in confirmed.combined_output
-        assert confirmed.returncode in (0, 1), confirmed.combined_output
+        assert confirmed.returncode == 0, confirmed.combined_output
 
     def test_write_requires_confirm(self, cli_runner, target, port):
         result = cli_runner.run(
@@ -315,7 +315,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
         text = _text(result)
         assert str(MOCK_VENDOR_ID) in text or MOCK_VENDOR_NAME.lower() in text
@@ -339,7 +339,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_enum_with_object_types_and_shaping(self, cli_runner, target, port):
@@ -362,7 +362,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_enumerate_properties_flag(self, cli_runner, target, port):
@@ -379,7 +379,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_read_range_history(self, cli_runner, target, port):
@@ -398,7 +398,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
         text = _text(result)
         assert "trendlog" in text or "trend log" in text or "temp log" in text
@@ -420,7 +420,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_network_layer_enum_flags(self, cli_runner, target, port):
@@ -440,7 +440,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_bbmd_and_discover_mstp_flags(self, cli_runner, target, port):
@@ -459,7 +459,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_interface_flag_accepted_in_default_scan_path(self, cli_runner, target, port):
@@ -484,7 +484,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             json_log=True,
         )
         assert "Traceback" not in result.combined_output
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
 
     def test_device_range_flag_accepted_without_filtering_direct_target(
         self, cli_runner, target, port
@@ -547,7 +547,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
         text = _text(result)
         assert "config.txt" in text or "firmware.bin" in text
@@ -569,7 +569,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert stream_result.returncode in (0, 1), stream_result.combined_output
+        assert stream_result.returncode == 0, stream_result.combined_output
         assert "Traceback" not in stream_result.combined_output
 
         record_result = cli_runner.run(
@@ -590,7 +590,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert record_result.returncode in (0, 1), record_result.combined_output
+        assert record_result.returncode == 0, record_result.combined_output
         assert "Traceback" not in record_result.combined_output
 
     # ------------------------------------------------------------------
@@ -611,7 +611,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_assess_config_shortcut(self, cli_runner, target, port):
@@ -628,7 +628,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
         text = _text(result)
         assert "schedule" in text or "calendar" in text or "trend" in text
@@ -647,7 +647,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
         text = _text(result)
         assert MOCK_DEVICE_NAME.lower() in text or MOCK_VENDOR_NAME.lower() in text
@@ -672,7 +672,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
         text = _text(result)
         assert "schedule" in text or "calendar" in text
@@ -695,7 +695,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
         text = _text(result)
         assert MOCK_DEVICE_NAME.lower() in text or str(MOCK_DEVICE_ID) in text
@@ -714,7 +714,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_full_shortcut(self, cli_runner, target, port):
@@ -732,7 +732,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
         assert result.scan_log is not None
         result.scan_log.assert_has_events(min_count=1)
@@ -776,7 +776,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             json_log=True,
         )
         assert "Traceback" not in confirmed.combined_output
-        assert confirmed.returncode in (0, 1), confirmed.combined_output
+        assert confirmed.returncode == 0, confirmed.combined_output
 
     def test_monitor_without_bac0_exits_immediately(self, cli_runner, target, port):
         """Category B. Manual repro showed --monitor has a hard dependency
@@ -804,7 +804,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
         elapsed = time.monotonic() - start
         assert elapsed < 20, f"--monitor without --use-bac0 unexpectedly hung: {elapsed}s"
         assert "Traceback" not in result.combined_output
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "requires --use-bac0" in _text(result)
 
     def test_dump_then_diff_against_baseline(self, cli_runner, target, port, tmp_path):
@@ -824,7 +824,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert dump_result.returncode in (0, 1), dump_result.combined_output
+        assert dump_result.returncode == 0, dump_result.combined_output
         assert "Traceback" not in dump_result.combined_output
 
         baseline_json = output_base.with_suffix(".json")
@@ -847,7 +847,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert diff_result.returncode in (0, 1), diff_result.combined_output
+        assert diff_result.returncode == 0, diff_result.combined_output
         assert "Traceback" not in diff_result.combined_output
 
     # ------------------------------------------------------------------
@@ -875,7 +875,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
         text = _text(result)
         assert MOCK_REINIT_PASSWORD.lower() in text or "oida" in text
@@ -898,7 +898,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             json_log=True,
         )
         assert "Traceback" not in correct.combined_output
-        assert correct.returncode in (0, 1), correct.combined_output
+        assert correct.returncode == 0, correct.combined_output
 
         wrong = cli_runner.run(
             self.protocol_name,
@@ -955,7 +955,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             json_log=True,
         )
         assert "Traceback" not in confirmed.combined_output
-        assert confirmed.returncode in (0, 1), confirmed.combined_output
+        assert confirmed.returncode == 0, confirmed.combined_output
 
     def test_services_enumeration(self, cli_runner, target, port):
         result = cli_runner.run(
@@ -971,7 +971,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_call_service_dispatch(self, cli_runner, target, port):
@@ -991,7 +991,7 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             json_log=True,
         )
         assert "Traceback" not in read_call.combined_output
-        assert read_call.returncode in (0, 1), read_call.combined_output
+        assert read_call.returncode == 0, read_call.combined_output
 
         write_no_confirm = cli_runner.run(
             self.protocol_name,
@@ -1020,11 +1020,15 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert "Traceback" not in result.combined_output
         text = _text(result)
         assert "read" in text and "write" in text
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: bacnet --use-bac0 logs 'Failed to connect to BACnet network' (BAC0 rejects the host IP) yet exits 0.",
+    )
     def test_use_bac0_flag_does_not_crash(self, cli_runner, target, port):
         result = cli_runner.run(
             self.protocol_name,
@@ -1040,6 +1044,8 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Failed to connect to BACnet network" in result.combined_output
         assert "Traceback" not in result.combined_output
 
     # ------------------------------------------------------------------
@@ -1268,7 +1274,7 @@ class TestBACnetHostileServer(BaseProtocolIntegrationTest):
             json_log=True,
         )
         assert "Traceback" not in result.combined_output
-        assert result.returncode in (0, 1), result.combined_output
+        assert result.returncode == 0, result.combined_output
         assert str(MOCK_DEVICE_ID) in _text(result)
 
     def test_malformed_device_id_non_numeric(self, cli_runner, target, port):

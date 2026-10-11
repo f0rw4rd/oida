@@ -955,7 +955,8 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], f"dump-all crashed: rc={result.returncode}"
+        assert result.returncode == 1, f"dump-all crashed: rc={result.returncode}"
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(x in text for x in ["enumerating", "patients", "export", "bulk", "recursive"]), (
             f"Expected bulk export progress output: {text[:500]}"
@@ -976,7 +977,7 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"C-GET crashed: rc={result.returncode}"
+        assert result.returncode == 0, f"C-GET crashed: rc={result.returncode}"
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(x in text for x in ["retriev", "c-get", "image", "dicom"]), (
             f"Expected retrieval output from C-GET: {text[:500]}"
@@ -1000,7 +1001,7 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"C-MOVE crashed: rc={result.returncode}"
+        assert result.returncode == 0, f"C-MOVE crashed: rc={result.returncode}"
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         # With --confirm the gate is cleared; the scanner must actually issue the
         # C-MOVE (not just print the confirm-required notice).
@@ -1011,6 +1012,10 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             f"C-MOVE should run with --confirm, not bail on the gate: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: dicom exits 0 although the requested operation failed: C-STORE of a missing file reports '0 success, 1 failed'.",
+    )
     def test_c_store_missing_file(self, cli_runner, target, port):
         """Test --store --store-file with nonexistent file handles gracefully [Category B]"""
         result = cli_runner.run(
@@ -1027,7 +1032,8 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode in [0, 1, 2], "C-STORE should handle missing file gracefully"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No such file or directory" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         # With --confirm the gate is cleared, so the scanner reaches the file
         # loading step and must report the missing file (not the confirm notice).
@@ -1084,7 +1090,7 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1], f"C-STORE --store-dir crashed: rc={result.returncode}"
+        assert result.returncode == 0, f"C-STORE --store-dir crashed: rc={result.returncode}"
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert "requires --confirm" not in text, (
             f"C-STORE should run with --confirm, not bail on the gate: {text[:500]}"
@@ -1115,9 +1121,7 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], (
-            f"AET brute force (strict) crashed: rc={result.returncode}"
-        )
+        assert result.returncode == 0, f"AET brute force (strict) crashed: rc={result.returncode}"
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         # With --confirm the gate is cleared; the brute-force must actually run
         # and emit its per-target testing/results banner (not the confirm notice).
@@ -1146,7 +1150,8 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode in [0, 1], f"TLS connection crashed: rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(
             x in text for x in ["tls", "ssl", "encrypt", "secure", "handshake", "association"]
@@ -1174,6 +1179,10 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
     # Category C: Error handling (assert doesn't crash)
     # ========================================================================
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: dicom exits 0 although the requested operation failed: IMAGE-level C-FIND without --series-uid is refused.",
+    )
     def test_c_find_image_level(self, cli_runner, target, port):
         """Test C-FIND at IMAGE level without --series-uid [Category C]"""
         result = cli_runner.run(
@@ -1189,12 +1198,17 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"IMAGE query crashed: rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "IMAGE level query requires --series-uid" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert "series" in text or "image" in text or "requires" in text, (
             f"Expected error about missing --series-uid for IMAGE level: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: the dicom mock (11112) does not accept the MWL Find context; the CLI logs 'Worklist query failed' but exits 0.",
+    )
     def test_worklist_query(self, cli_runner, target, port):
         """Test --worklist queries MWL [Category C]"""
         result = cli_runner.run(
@@ -1208,12 +1222,17 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"worklist crashed: rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Worklist query failed" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(
             x in text for x in ["worklist", "scheduled", "procedure", "fail", "error", "no", "0"]
         ), f"Expected worklist query attempt output: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: the dicom mock (11112) does not accept the MWL Find context; the CLI logs 'Worklist query failed' but exits 0.",
+    )
     def test_worklist_modality_filter(self, cli_runner, target, port):
         """Test --worklist with --worklist-modality filter [Category C]"""
         result = cli_runner.run(
@@ -1229,14 +1248,17 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], (
-            f"worklist modality filter crashed: rc={result.returncode}"
-        )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Worklist query failed" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(
             x in text for x in ["worklist", "mwl", "fail", "error", "scheduled", "not supported"]
         ), f"Expected worklist attempt or error output: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: the dicom mock (11112) does not accept the MWL Find context; the CLI logs 'Worklist query failed' but exits 0.",
+    )
     def test_worklist_date_filter(self, cli_runner, target, port):
         """Test --worklist with --worklist-date filter [Category C]"""
         result = cli_runner.run(
@@ -1252,12 +1274,17 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"worklist date filter crashed: rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Worklist query failed" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(
             x in text for x in ["worklist", "mwl", "fail", "error", "scheduled", "not supported"]
         ), f"Expected worklist attempt or error output: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: the dicom mock (11112) does not accept the MWL Find context; the CLI logs 'Worklist query failed' but exits 0.",
+    )
     def test_worklist_station_filter(self, cli_runner, target, port):
         """Test --worklist with --worklist-station filter [Category C]"""
         result = cli_runner.run(
@@ -1273,9 +1300,8 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], (
-            f"worklist station filter crashed: rc={result.returncode}"
-        )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Worklist query failed" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(
             x in text for x in ["worklist", "mwl", "fail", "error", "scheduled", "not supported"]
@@ -1295,7 +1321,8 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode in [0, 1], f"Fuzz without confirm crashed: rc={result.returncode}"
+        assert result.returncode == 1, f"Fuzz without confirm crashed: rc={result.returncode}"
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(x in text for x in ["confirm", "requires --confirm", "dangerous"]), (
             f"Expected warning about missing --confirm for fuzz: {text[:500]}"
@@ -1319,7 +1346,7 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"Fuzzing crashed: rc={result.returncode}"
+        assert result.returncode == 0, f"Fuzzing crashed: rc={result.returncode}"
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(x in text for x in ["fuzz", "iteration", "fuzzing", "mutation"]), (
             f"Expected fuzzing output: {text[:500]}"
@@ -1412,10 +1439,12 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             expect_json=False,
         )
 
-        assert result.returncode != -1, "Command should not hang"
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, "Command should not hang"
+        assert "Connect failed: refused" in result.combined_output
+        assert result.returncode == 1, (
             f"Connection refused should be handled gracefully, got rc={result.returncode}"
         )
+        assert "Connect failed: refused" in result.combined_output
 
     def test_timeout_handling(self, cli_runner):
         """Test timeout is properly enforced [Category C]"""
@@ -1428,7 +1457,8 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             expect_json=False,
         )
 
-        assert result.returncode != -1, "Command should not hang on timeout"
+        assert result.returncode == 1, "Command should not hang on timeout"
+        assert "Connect failed: timeout" in result.combined_output
         assert result.execution_time < 20, "Command did not respect timeout"
 
     @pytest.mark.slow
@@ -1457,7 +1487,7 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
         args = [self.protocol_name, target] + self._get_port_args(port) + ["-v"]
         result = cli_runner.run(*args, expect_json=False)
 
-        assert result.returncode in [0, 1, 2], f"Verbose mode crashed: rc={result.returncode}"
+        assert result.returncode == 0, f"Verbose mode crashed: rc={result.returncode}"
         assert result.stdout or result.stderr, "No output with verbose flag"
 
     def test_debug_output(self, cli_runner, target, port):
@@ -1465,7 +1495,7 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
         args = [self.protocol_name, target] + self._get_port_args(port) + ["--debug"]
         result = cli_runner.run(*args, expect_json=False)
 
-        assert result.returncode in [0, 1, 2], f"Debug mode crashed: rc={result.returncode}"
+        assert result.returncode == 0, f"Debug mode crashed: rc={result.returncode}"
 
     # ========================================================================
     # Security Finding Tests
@@ -1549,7 +1579,8 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
         )
 
         # TLS may fail (mock doesn't serve TLS on standard port) -- that's okay
-        assert result.returncode in [0, 1], f"TLS attempt crashed: rc={result.returncode}"
+        assert result.returncode == 1, f"TLS attempt crashed: rc={result.returncode}"
+        assert "Connect failed: unknown" in result.combined_output
 
         # If we got a scan_log, verify "No encryption" is NOT present
         text = _combined_text(result, result.scan_log if result.scan_log else None)
@@ -1768,7 +1799,7 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"AET brute force crashed: rc={result.returncode}"
+        assert result.returncode == 0, f"AET brute force crashed: rc={result.returncode}"
         # Unconditional: scanner must actually run the brute force (with --confirm
         # the gate is cleared, so the testing/results banner must appear).
         text = _combined_text(result, result.scan_log if result.scan_log else None)
@@ -1777,16 +1808,16 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
         )
 
         # Conditional: if _analyze_security ran, check for the finding detail
-        if result.scan_log:
-            security = result.scan_log.get_security_findings()
-            permissive = [
-                f for f in security if f.get("data", {}).get("finding") == "Permissive AET policy"
-            ]
-            if permissive:
-                detail = permissive[0].get("data", {}).get("details", "")
-                assert "ae title" in detail.lower() or "accept" in detail.lower(), (
-                    f"'Permissive AET policy' detail should mention AE Titles, got: {detail!r}"
-                )
+        assert result.scan_log, "expected JSON log events"
+        security = result.scan_log.get_security_findings()
+        permissive = [
+            f for f in security if f.get("data", {}).get("finding") == "Permissive AET policy"
+        ]
+        if permissive:
+            detail = permissive[0].get("data", {}).get("details", "")
+            assert "ae title" in detail.lower() or "accept" in detail.lower(), (
+                f"'Permissive AET policy' detail should mention AE Titles, got: {detail!r}"
+            )
 
     @pytest.mark.security
     def test_finding_bulk_image_retrieval_cget(self, cli_runner, target, port, tmp_path):
@@ -1811,30 +1842,30 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"C-GET crashed: rc={result.returncode}"
+        assert result.returncode == 0, f"C-GET crashed: rc={result.returncode}"
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(x in text for x in ["retriev", "c-get", "image", "dicom"]), (
             f"Expected C-GET attempt output: {text[:500]}"
         )
 
         # If C-GET succeeded and retrieved files, the finding should appear
-        if result.scan_log:
-            security = result.scan_log.get_security_findings()
-            bulk_findings = [
-                f
-                for f in security
-                if f.get("data", {}).get("finding")
-                in [
-                    "Bulk image retrieval",
-                    "Unrestricted image retrieval",
-                ]
+        assert result.scan_log, "expected JSON log events"
+        security = result.scan_log.get_security_findings()
+        bulk_findings = [
+            f
+            for f in security
+            if f.get("data", {}).get("finding")
+            in [
+                "Bulk image retrieval",
+                "Unrestricted image retrieval",
             ]
-            if result.success and bulk_findings:
-                # security_finding(title, detail=...) stores description in data.details.
-                detail = bulk_findings[0].get("data", {}).get("details", "")
-                assert "image" in detail.lower() or "retriev" in detail.lower(), (
-                    f"Bulk/unrestricted retrieval finding should mention images, got: {detail!r}"
-                )
+        ]
+        if result.success and bulk_findings:
+            # security_finding(title, detail=...) stores description in data.details.
+            detail = bulk_findings[0].get("data", {}).get("details", "")
+            assert "image" in detail.lower() or "retriev" in detail.lower(), (
+                f"Bulk/unrestricted retrieval finding should mention images, got: {detail!r}"
+            )
 
     @pytest.mark.security
     def test_finding_open_transfer_cmove(self, cli_runner, target, port):
@@ -1859,30 +1890,30 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"C-MOVE crashed: rc={result.returncode}"
+        assert result.returncode == 0, f"C-MOVE crashed: rc={result.returncode}"
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(x in text for x in ["transfer", "c-move", "mock_pacs", "requesting"]), (
             f"Expected C-MOVE attempt output: {text[:500]}"
         )
 
         # If C-MOVE succeeded and transferred images, findings should appear
-        if result.scan_log:
-            security = result.scan_log.get_security_findings()
-            transfer_findings = [
-                f
-                for f in security
-                if f.get("data", {}).get("finding")
-                in [
-                    "Open transfer",
-                    "Open transfer policy",
-                ]
+        assert result.scan_log, "expected JSON log events"
+        security = result.scan_log.get_security_findings()
+        transfer_findings = [
+            f
+            for f in security
+            if f.get("data", {}).get("finding")
+            in [
+                "Open transfer",
+                "Open transfer policy",
             ]
-            if result.success and transfer_findings:
-                # security_finding(title, detail=...) stores description in data.details.
-                detail = transfer_findings[0].get("data", {}).get("details", "")
-                assert "transfer" in detail.lower() or "image" in detail.lower(), (
-                    f"Open transfer finding detail should mention transfer/images, got: {detail!r}"
-                )
+        ]
+        if result.success and transfer_findings:
+            # security_finding(title, detail=...) stores description in data.details.
+            detail = transfer_findings[0].get("data", {}).get("details", "")
+            assert "transfer" in detail.lower() or "image" in detail.lower(), (
+                f"Open transfer finding detail should mention transfer/images, got: {detail!r}"
+            )
 
     @pytest.mark.security
     def test_finding_mass_data_exfiltration_dump_all(self, cli_runner, target, port, tmp_path):
@@ -1909,7 +1940,8 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], f"dump-all crashed: rc={result.returncode}"
+        assert result.returncode == 1, f"dump-all crashed: rc={result.returncode}"
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(x in text for x in ["enumerating", "patients", "export", "bulk", "recursive"]), (
             f"Expected bulk export attempt output: {text[:500]}"
@@ -1932,6 +1964,10 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
                     f"'Mass data exfiltration' detail should mention images/patients, got: {detail!r}"
                 )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: the dicom mock (11112) does not accept the MWL Find context; the CLI logs 'Worklist query failed' but exits 0.",
+    )
     @pytest.mark.security
     def test_finding_unrestricted_worklist_access(self, cli_runner, target, port):
         """Test 'Unrestricted worklist access' behavior on worklist query [Category C]
@@ -1953,24 +1989,25 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"Worklist query crashed: rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Worklist query failed" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         assert any(
             x in text for x in ["worklist", "mwl", "fail", "error", "not supported", "no", "0"]
         ), f"Expected worklist attempt output: {text[:500]}"
 
         # Since MWL is not supported, finding should NOT appear
-        if result.scan_log:
-            security = result.scan_log.get_security_findings()
-            worklist_findings = [
-                f
-                for f in security
-                if f.get("data", {}).get("finding") == "Unrestricted worklist access"
-            ]
-            assert len(worklist_findings) == 0, (
-                "'Unrestricted worklist access' should NOT fire when MWL is unsupported. "
-                f"Found: {worklist_findings}"
-            )
+        assert result.scan_log, "expected JSON log events"
+        security = result.scan_log.get_security_findings()
+        worklist_findings = [
+            f
+            for f in security
+            if f.get("data", {}).get("finding") == "Unrestricted worklist access"
+        ]
+        assert len(worklist_findings) == 0, (
+            "'Unrestricted worklist access' should NOT fire when MWL is unsupported. "
+            f"Found: {worklist_findings}"
+        )
 
     @pytest.mark.security
     def test_finding_multiple_findings_on_basic_scan(self, cli_runner, target, port):

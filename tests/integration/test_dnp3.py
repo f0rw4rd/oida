@@ -21,11 +21,6 @@ opendnp3 = require_import("opendnp3", reason="yadnp3 not installed")
 
 from oida.protocols.dnp3.scanner import DNP3Scanner
 
-# Serialize every DNP3 outstation-touching test onto one xdist worker: the mock
-# outstation accepts a single master at a time, so concurrent workers collide
-# ("Integrity poll failed: no communications"). Same pattern as snmp/hart/mms.
-pytestmark = pytest.mark.xdist_group("dnp3_service")
-
 # DNP3 basic mock service port (mapped from docker-compose.yml)
 DNP3_MOCK_HOST = "127.0.0.1"
 DNP3_MOCK_PORT = 20000
@@ -42,8 +37,12 @@ def is_service_available():
         return False
 
 
-# Skip all tests if the mock service is not running
+# Serialize every DNP3 outstation-touching test onto one xdist worker: the mock
+# outstation accepts a single master at a time, so concurrent workers collide
+# ("Integrity poll failed: no communications"). Same pattern as snmp/hart/mms.
+# Skip all tests if the mock service is not running.
 pytestmark = [
+    pytest.mark.xdist_group("dnp3_service"),
     pytest.mark.dnp3,
     pytest.mark.integration,
     pytest.mark.skipif(
@@ -218,10 +217,5 @@ class TestCheckLinkStatus:
     """Test link status check."""
 
     def test_check_link_status(self, scanner):
-        """Test checking link status with outstation."""
-        try:
-            result = scanner.check_link_status()
-            assert isinstance(result, bool)
-        except Exception:
-            # Some outstations may not support link status check
-            pass
+        """The opendnp3 mock answers REQUEST_LINK_STATUS, so the callback fires."""
+        assert scanner.check_link_status() is True

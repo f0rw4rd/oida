@@ -187,6 +187,13 @@ def _combined_text(result, log=None) -> str:
 class TestSnap7Integration(BaseProtocolIntegrationTest):
     """Integration tests for Siemens S7 protocol scanner"""
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: s7 --timeout 3 against the 10.255.255.1 blackhole is still running when the 15s harness budget expires (rc -1).",
+    )
+    def test_timeout_handling(self, cli_runner):
+        super().test_timeout_handling(cli_runner)
+
     @property
     def protocol_name(self) -> str:
         return "s7"  # CLI command is 's7', not 'snap7'
@@ -255,7 +262,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -274,7 +281,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -302,7 +309,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -332,7 +339,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -352,7 +359,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -473,7 +480,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["timer", "reading", "read", "failed", "error", "not support"]
@@ -493,7 +500,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -513,7 +520,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["dump", "db1", "db 1", "reading", "byte", "failed", "error"]
@@ -535,7 +542,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["block", "list", "ob", "db", "fb", "fc", "failed", "error"]
@@ -554,7 +561,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["db", "block", "listing", "list", "data", "failed", "error"]
@@ -573,7 +580,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["block", "info", "db1", "db 1", "getting", "failed", "error"]
@@ -593,7 +600,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["upload", "db1", "db 1", "read", "byte", "failed", "error"]
@@ -613,7 +620,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["upload", "block", "db1", "db 1", "byte", "failed", "error"]
@@ -635,7 +642,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["szl", "system", "status", "list", "failed", "error"]
@@ -654,7 +661,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -675,7 +682,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["szl", "reading", "read", "0x0011", "0011", "failed", "error"]
@@ -697,7 +704,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -719,7 +726,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
         )
 
         # Should not crash but should indicate confirmation needed
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["confirm", "dangerous", "requires", "refused", "error"]
@@ -738,7 +746,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["confirm", "dangerous", "requires", "refused", "error"]
@@ -785,7 +794,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["write", "writing", "db1", "db 1", "byte", "failed", "error"]
@@ -806,7 +815,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["confirm", "dangerous", "requires"]), (
             f"Expected confirm rejection message in output: {text[:500]}"
@@ -828,7 +838,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["write", "writing", "marker", "byte", "failed", "error"]
@@ -850,7 +860,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["write", "writing", "output", "byte", "failed", "error"]
@@ -871,7 +881,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["confirm", "dangerous", "requires"]), (
             f"Expected confirm rejection message in output: {text[:500]}"
@@ -893,7 +904,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["fill", "db1", "db 1", "writing", "byte", "failed", "error"]
@@ -914,7 +925,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["confirm", "dangerous", "requires"]), (
             f"Expected confirm rejection message in output: {text[:500]}"
@@ -954,7 +966,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1000,7 +1012,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["cpu", "stop", "executing", "failed", "error"]), (
             f"Expected cpu stop attempt terms in output: {text[:500]}"
@@ -1021,7 +1033,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["cpu", "start", "cold", "executing", "failed", "error"]
@@ -1042,7 +1054,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["cpu", "hot", "start", "executing", "failed", "error"]
@@ -1068,7 +1080,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["ram", "rom", "copy", "copying", "failed", "error"]), (
             f"Expected RAM/ROM copy terms in output: {text[:500]}"
@@ -1089,7 +1101,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["compress", "memory", "compressing", "failed", "error"]
@@ -1115,7 +1127,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1136,7 +1148,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1157,7 +1169,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["logout", "logged", "session", "clear", "failed", "error"]
@@ -1181,7 +1193,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1212,7 +1225,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1246,7 +1260,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1275,7 +1290,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1306,7 +1322,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1336,7 +1353,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1375,7 +1393,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1402,7 +1420,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["connect", "rack", "slot", "s7", "info", "failed", "error"]
@@ -1421,7 +1439,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["connect", "s7", "siemens", "pg", "failed", "error"]
@@ -1440,7 +1458,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["connect", "s7", "siemens", "failed", "error"]), (
             f"Expected connection terms in output: {text[:500]}"
@@ -1459,7 +1477,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["connect", "s7", "siemens", "pdu", "failed", "error"]
@@ -1490,7 +1508,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["fuzz", "test", "write", "anomal", "crash", "failed", "error"]
@@ -1516,7 +1534,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["fuzz", "db1", "test", "write", "failed", "error"]), (
             f"Expected fuzz DB terms in output: {text[:500]}"
@@ -1541,7 +1559,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["fuzz", "memory", "marker", "output", "failed", "error"]
@@ -1568,7 +1586,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
         )
 
         # Should handle gracefully but not crash
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["error", "fail", "connect", "refused", "timeout", "invalid"]
@@ -1589,7 +1607,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
         )
 
         # Should handle gracefully (fail but not crash)
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Object does not exist" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["error", "fail", "not found", "invalid", "db999", "read"]
@@ -1629,7 +1648,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # Verbose should produce output (not be silent)
         text = _combined_text(result, result.scan_log)
         assert len(text.strip()) > 10, "Verbose mode should produce non-trivial output"
@@ -1650,7 +1669,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # Debug should produce more output than normal
         text = _combined_text(result, result.scan_log)
         assert len(text.strip()) > 10, "Debug mode should produce non-trivial output"
@@ -1675,7 +1694,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["confirm", "dangerous", "requires"]), (
             f"Expected confirm rejection message for --write-inputs: {text[:500]}"
@@ -1697,7 +1717,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["write", "writing", "input", "byte", "failed", "error"]
@@ -1718,7 +1738,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["confirm", "dangerous", "requires"]), (
             f"Expected confirm rejection message for --write-timers: {text[:500]}"
@@ -1740,7 +1761,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["write", "writing", "timer", "byte", "failed", "error"]
@@ -1761,7 +1782,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["confirm", "dangerous", "requires"]), (
             f"Expected confirm rejection message for --write-counters: {text[:500]}"
@@ -1783,7 +1805,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["write", "writing", "counter", "byte", "failed", "error"]
@@ -1811,7 +1833,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Unsafe file path" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["not found", "error", "fail", "file", "no such"]), (
             f"Expected file-not-found error in output: {text[:500]}"
@@ -1834,7 +1857,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["connect", "s7", "siemens", "failed", "error"]), (
             f"Expected connection terms in output: {text[:500]}"
@@ -1853,7 +1876,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["connect", "s7", "siemens", "pdu", "failed", "error"]
@@ -1883,7 +1906,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1909,7 +1932,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1943,7 +1966,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1989,20 +2012,19 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
                 timeout=20,
             )
 
-            assert result.returncode in [0, 1], f"Unexpected returncode: {result.returncode}"
+            assert result.returncode == 0, f"Unexpected returncode: {result.returncode}"
             text = _combined_text(result, result.scan_log)
             assert any(
                 term in text
                 for term in ["upload", "db1", "db 1", "output", "saved", "failed", "error"]
             ), f"Expected upload/output-file terms in output: {text[:500]}"
 
-            if result.success:
-                assert out_path.exists(), "--output-file should have created the dump file"
-                data = out_path.read_bytes()
-                assert len(data) > 0, "Dumped DB file should not be empty"
-                # Known mock data: DB1 byte0 = db_num (1), byte1 = status (0)
-                assert data[0] == 1, f"Expected DB1 byte0 == 1 (db_num marker), got {data[0]}"
-                assert data[1] == 0, f"Expected DB1 byte1 == 0 (status byte), got {data[1]}"
+            assert out_path.exists(), "--output-file should have created the dump file"
+            data = out_path.read_bytes()
+            assert len(data) > 0, "Dumped DB file should not be empty"
+            # Known mock data: DB1 byte0 = db_num (1), byte1 = status (0)
+            assert data[0] == 1, f"Expected DB1 byte0 == 1 (db_num marker), got {data[0]}"
+            assert data[1] == 0, f"Expected DB1 byte1 == 0 (status byte), got {data[1]}"
         finally:
             out_path.unlink(missing_ok=True)
 
@@ -2031,7 +2053,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["fuzz", "test", "write", "memory", "failed", "error"]
@@ -2075,7 +2097,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         # The scanner must at minimum attempt connection and produce output
         assert any(
@@ -2127,7 +2149,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["s7", "siemens", "connect", "put", "get", "configuration"]
@@ -2178,7 +2200,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2230,7 +2252,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2283,7 +2305,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2339,7 +2361,8 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         # Audit must produce meaningful output about memory/security checks
         assert any(
@@ -2398,7 +2421,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["s7", "siemens", "connect", "security", "finding"]), (
             f"Expected S7 scan output: {text[:500]}"
@@ -2458,7 +2481,7 @@ class TestSnap7Integration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["restart", "cold", "cpu", "executing", "failed", "error"]

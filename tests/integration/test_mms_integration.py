@@ -625,7 +625,7 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
         # Write test may fail if server doesn't support writes
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     def test_write_without_confirm(self, cli_runner, target, port):
         """Test --test-write without --confirm stays in read-only mode [Category C]"""
@@ -640,7 +640,8 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
         # Should still work (read-only mode skips writes)
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--test-write requires --confirm" in result.combined_output
 
     # ========================================================================
     # Multi-Server Tests (GOOSE, Control, Auth)
@@ -1001,7 +1002,7 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
         # Write test may be skipped (read-only default) or fail if server rejects
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # UNCONDITIONAL: scanner must at least connect and discover
         text = _combined_text(result)
         assert any(
@@ -1038,7 +1039,8 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
         # Should succeed but skip writes (read-only mode)
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--test-write requires --confirm" in result.combined_output
         text = _combined_text(result)
         # Scanner must indicate it's in read-only mode or skip write tests
         assert any(
@@ -1161,7 +1163,7 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # UNCONDITIONAL: security analysis must run (it always does after discovery)
         _assert_log_has_events(result)
         log = result.scan_log
@@ -1423,7 +1425,7 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             timeout=15,
         )
         # Should handle gracefully -- not hang or crash
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     def test_connection_refused_on_closed_port(self, cli_runner):
         """Test connection refused on a closed port [Category C]"""
@@ -1475,7 +1477,7 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=15,
         )
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.execution_time < 20
 
     def test_dependency_error_message(self, cli_runner, target, port):
@@ -1489,9 +1491,7 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], (
-            f"Scanner crashed (rc={result.returncode}): {result.stderr}"
-        )
+        assert result.returncode == 0, f"Scanner crashed (rc={result.returncode}): {result.stderr}"
         # If it fails, the error should be clear
         if not result.success:
             text = _combined_text(result)
@@ -1519,9 +1519,8 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
         # Fuzz without confirm should warn or fail
-        assert result.returncode in [0, 1], (
-            f"Fuzz crashed (rc={result.returncode}): {result.stderr}"
-        )
+        assert result.returncode == 1, f"Fuzz crashed (rc={result.returncode}): {result.stderr}"
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result)
         if result.success:
             assert "confirm" in text or "requires" in text
@@ -1545,7 +1544,7 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=45,
         )
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -1564,7 +1563,7 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=45,
         )
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -1583,7 +1582,7 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=45,
         )
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -1604,7 +1603,7 @@ class TestMMSIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=45,
         )
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     # ========================================================================
     # Output Format Tests
@@ -1881,7 +1880,8 @@ class TestMMSP1Verdict:
             output=str(out_dir),
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: refused" in result.combined_output
         out_file = out_dir / "mms.json"
         assert out_file.exists(), result.combined_output[:500]
         payload = json.loads(out_file.read_text())
@@ -1912,7 +1912,8 @@ class TestMMSP1Verdict:
             output=str(out_dir),
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: unknown" in result.combined_output
         out_file = out_dir / "mms.json"
         assert out_file.exists(), result.combined_output[:500]
         payload = json.loads(out_file.read_text())
@@ -1980,7 +1981,8 @@ class TestMMSTLSFlagCoverage:
             "5",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: unknown" in result.combined_output
         assert "Traceback" not in result.combined_output
         text = result.combined_output.lower()
         assert "connected to mms device" not in text, (
@@ -2002,7 +2004,8 @@ class TestMMSTLSFlagCoverage:
             "3",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: tls" in result.combined_output
         assert "Traceback" not in result.combined_output
         assert "/nonexistent/ca.pem" in result.combined_output, result.combined_output[:500]
 
@@ -2021,7 +2024,8 @@ class TestMMSTLSFlagCoverage:
             "3",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: tls" in result.combined_output
         assert "Traceback" not in result.combined_output
         assert "/nonexistent/pin.pem" in result.combined_output, result.combined_output[:500]
 
@@ -2042,7 +2046,8 @@ class TestMMSTLSFlagCoverage:
             "3",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: tls" in result.combined_output
         assert "Traceback" not in result.combined_output
         assert "/nonexistent/client.pem" in result.combined_output, result.combined_output[:500]
 
@@ -2060,7 +2065,8 @@ class TestMMSTLSFlagCoverage:
             "3",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: refused" in result.combined_output
         assert "Traceback" not in result.combined_output
         assert "19999" in result.combined_output, (
             f"--tls-port value not reflected in connection attempt: {result.combined_output[:500]}"
@@ -2096,7 +2102,7 @@ class TestMMSArgValidationAndHygiene:
             "5",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 0, result.combined_output[:800]
         assert "Traceback" not in result.combined_output
         text = result.combined_output.lower()
         assert "discovered 0 logical devices" in text, (
@@ -2136,7 +2142,7 @@ class TestMMSArgValidationAndHygiene:
             "5",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 0, result.combined_output[:800]
         assert "Traceback" not in result.combined_output
 
     def test_fuzz_max_targets_negative_value_does_not_crash(self, cli_runner):
@@ -2155,7 +2161,7 @@ class TestMMSArgValidationAndHygiene:
             "5",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 0, result.combined_output[:800]
         assert "Traceback" not in result.combined_output
 
     def test_fuzz_without_confirm_refuses(self, cli_runner):
@@ -2171,7 +2177,8 @@ class TestMMSArgValidationAndHygiene:
             "5",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "requires --confirm" in result.combined_output
         text = result.combined_output.lower()
         assert "requires --confirm" in text, (
             f"--fuzz without --confirm should be refused. Got: {text[:500]}"
@@ -2190,7 +2197,8 @@ class TestMMSArgValidationAndHygiene:
             "5",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--test-write requires --confirm" in result.combined_output
         text = result.combined_output.lower()
         assert "requires --confirm" in text, (
             f"--test-write without --confirm should be refused. Got: {text[:500]}"

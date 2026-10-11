@@ -212,7 +212,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["connection success", "connected", "mqtt", "auth"]), (
             f"Expected connection-related output: {text[:500]}"
@@ -239,7 +239,8 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should fail but not crash
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Authentication failed (invalid:***)" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["fail", "denied", "auth", "not authorized", "required"]
@@ -272,7 +273,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
         )
 
         # Brute-force should complete
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         # The brute-force loop logs "Brute-force: testing N credentials" and
         # "Brute-force complete: ..." - assert it actually ran, not just gated.
@@ -300,7 +301,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["connection success", "connected", "mqtt"]), (
             f"Expected connection output: {text[:500]}"
@@ -319,7 +320,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["$sys", "enumerat", "topic", "broker"]), (
             f"Expected enumeration output: {text[:500]}"
@@ -338,7 +339,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["bruteforce", "common", "topic", "pattern", "enumerat"]
@@ -361,7 +362,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["sparkplug", "enumerat", "topic"]), (
             f"Expected sparkplug/enumeration output: {text[:500]}"
@@ -382,7 +383,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["sparkplug", "enumerat", "topic", "connected"]), (
             f"Expected sparkplug/enumeration output: {text[:500]}"
@@ -408,7 +409,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
         import json as _json
 
@@ -464,7 +465,8 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Auth required (Not authorized)" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["tls", "connect", "mqtt", "ssl", "auth"]), (
             f"Expected TLS-related output: {text[:500]}"
@@ -487,7 +489,8 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Auth required (Not authorized)" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["tls", "connect", "mqtt", "ssl", "auth"]), (
             f"Expected TLS-related output: {text[:500]}"
@@ -515,7 +518,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
         )
 
         # Listen mode should complete after listen-time
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["listen", "message", "topic", "complete"]), (
             f"Expected listen-related output: {text[:500]}"
@@ -536,16 +539,18 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             str(port),
             "--enumerate",
             "--default-creds",
+            "--confirm",
             format="json",
             json_log=True,
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        # Without --confirm the brute-force half is refused (rc 1) while the
+        # enumeration output still matched the old keyword check.
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
-        assert any(
-            term in text for term in ["enumerat", "credential", "topic", "brute", "complete"]
-        ), f"Expected scan output: {text[:500]}"
+        assert "brute-force complete: 1 valid" in text, text[-800:]
+        assert "topic enumeration complete" in text, text[-800:]
 
     # ========================================================================
     # Error Handling Tests
@@ -571,7 +576,8 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should handle gracefully
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Authentication failed (nobody:***)" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["fail", "denied", "auth", "not authorized", "required"]
@@ -591,7 +597,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["connect", "mqtt", "success"]), (
             f"Expected connection output: {text[:500]}"
@@ -623,7 +629,8 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should fail gracefully (file not found)
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "MQTT scan failed for 127.0.0.1: Failed to load client" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["error", "fail", "tls", "ssl", "cert", "not found", "connect"]
@@ -649,7 +656,8 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should fail gracefully (file not found)
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "MQTT scan failed for 127.0.0.1: Failed to load CA" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -688,7 +696,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
         )
 
         # Missing file must not crash; scanner falls back to built-in defaults.
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         # Fallback path runs the brute loop to completion against built-in creds.
         assert "brute-force" in text and "complete" in text, (
@@ -723,7 +731,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should not crash; missing wordlist falls back to built-in defaults.
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert "brute-force" in text and "complete" in text, (
             f"Expected brute-force to run to completion: {text[:500]}"
@@ -749,7 +757,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should fail gracefully or use default topics
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["connect", "mqtt", "topic"]), (
             f"Expected mqtt-related output: {text[:500]}"
@@ -767,7 +775,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert "connect" in text, f"Expected connection output: {text[:500]}"
 
@@ -784,7 +792,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["bruteforce", "common", "topic", "pattern", "connect"]
@@ -812,7 +820,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["listen", "message", "topic", "complete"]), (
             f"Expected listen output: {text[:500]}"
@@ -838,7 +846,8 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should fail or warn without --confirm
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["confirm", "fuzz", "require", "connect"]), (
             f"Expected fuzz/confirm output: {text[:500]}"
@@ -863,7 +872,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["fuzz", "payload", "topic", "connect"]), (
             f"Expected fuzzing output: {text[:500]}"
@@ -889,7 +898,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["fuzz", "topic", "payload", "connect"]), (
             f"Expected fuzzing output: {text[:500]}"
@@ -1077,7 +1086,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         # Must attempt something (not a no-op)
         assert any(term in text for term in ["connect", "tls", "mqtt", "ssl"]), (
@@ -1121,7 +1130,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["connect", "mqtt", "auth", "success"]), (
             f"Expected connection attempt: {text[:500]}"
@@ -1358,7 +1367,8 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         _assert_log_has_events(result)
         log = result.scan_log
 
@@ -1556,7 +1566,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             verbose=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert "connect" in text or "mqtt" in text, (
             f"Expected connection output with verbose: {text[:500]}"
@@ -1576,7 +1586,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             debug=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert "connect" in text or "mqtt" in text, (
             f"Expected connection output with debug: {text[:500]}"
@@ -1613,7 +1623,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert "test/pub" in text
         assert "5 bytes" in text
@@ -1639,7 +1649,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert "test/hex" in text
         assert "3 bytes" in text
@@ -1660,7 +1670,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert "test/null" in text
         assert "0 bytes" in text
@@ -1685,7 +1695,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert "test/file" in text
         assert "6 bytes" in text
@@ -1710,7 +1720,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert "Traceback" not in result.combined_output
 
     def test_mqtt5_publish_properties_combo(self, cli_runner, mock_host, mock_ports, mock_service):
@@ -1747,7 +1757,8 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Server does not support MQTT 5.0" in result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_enum_versions_reports_supported_versions(
@@ -1981,7 +1992,8 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
         elapsed = time.monotonic() - start
-        assert result.returncode != -1, "run was killed by the harness -- looks like a real hang"
+        assert result.returncode == 1, "run was killed by the harness -- looks like a real hang"
+        assert "Connect failed: timeout" in result.combined_output
         assert "Traceback" not in result.combined_output
         assert elapsed < 15, (
             f"expected --timeout to be ignored and the run to finish near paho's "
@@ -2090,6 +2102,10 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
         text = _combined_text(result, result.scan_log)
         assert "confirm" in text.lower()
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: mqtt exits 0 although the requested publish was refused: 'Publish requires -t TOPIC (not wildcard)'.",
+    )
     def test_publish_without_topics_refused(self, cli_runner, mock_host, mock_ports):
         """[Category C] P4/P2: publishing with --confirm but no --topics (wildcard-only) must be
         refused rather than silently publishing to '#'."""
@@ -2106,6 +2122,8 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Publish requires -t TOPIC" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "topic" in text.lower()
 
@@ -2129,7 +2147,7 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert "test/confirmed" in text
 

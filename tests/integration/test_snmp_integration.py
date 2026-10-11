@@ -735,12 +735,12 @@ class TestSNMPIntegration:
             json_log=True,
         )
         # ro community should not produce write-access finding
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            findings = _get_security_findings(result.scan_log)
-            assert "Writable access" not in findings, (
-                f"'Writable access' should not appear for ro community 'public', got: {findings}"
-            )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        findings = _get_security_findings(result.scan_log)
+        assert "Writable access" not in findings, (
+            f"'Writable access' should not appear for ro community 'public', got: {findings}"
+        )
 
     # ========================================================================
     # Raw Walk Tests
@@ -796,9 +796,9 @@ class TestSNMPIntegration:
             timeout=45,
         )
         # Vendor subtree may have entries or be empty
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_walk_list_all(self, cli_runner, target, port):
         """Test --walk list:all (all vendor enterprise subtrees) [Category B]"""
@@ -813,9 +813,9 @@ class TestSNMPIntegration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_walk_all_flag(self, cli_runner, target, port):
         """Test --walk-all convenience flag (equivalent to --walk list:all) [Category B]"""
@@ -829,10 +829,14 @@ class TestSNMPIntegration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: snmp exits 0 although the requested operation failed: 'Unknown walk list' for --walk list:<unknown>.",
+    )
     def test_walk_list_invalid_vendor(self, cli_runner, target, port):
         """Test --walk list:<invalid> vendor name [Category C]"""
         result = cli_runner.run(
@@ -846,9 +850,8 @@ class TestSNMPIntegration:
             json_log=True,
         )
         # Should handle gracefully (may fail with unknown list or succeed with 0 results)
-        assert result.returncode in [0, 1], (
-            f"Unexpected return code {result.returncode} for invalid vendor walk"
-        )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Unknown walk list" in result.combined_output
         output = result.combined_output.lower()
         if result.returncode != 0:
             assert any(term in output for term in ["unknown", "error", "not found", "invalid"])
@@ -922,9 +925,9 @@ class TestSNMPIntegration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_interfaces(self, cli_runner, target, port):
         """Test --enum interfaces [Category B]"""
@@ -938,14 +941,13 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                messages = _all_messages(result.scan_log)
-                assert any(term in messages for term in ["interface", "eth", "lo", "veth"]), (
-                    f"Expected interface data on success, got: {messages[:300]}"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        assert any(term in messages for term in ["interface", "eth", "lo", "veth"]), (
+            f"Expected interface data on success, got: {messages[:300]}"
+        )
 
     def test_enum_tcp(self, cli_runner, target, port):
         """Test --enum tcp (TCP listener enumeration) [Category B]"""
@@ -959,9 +961,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_processes(self, cli_runner, target, port):
         """Test --enum processes (HOST-RESOURCES-MIB) [Category B]"""
@@ -975,9 +977,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_storage(self, cli_runner, target, port):
         """Test --enum storage [Category B]"""
@@ -991,9 +993,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_routes(self, cli_runner, target, port):
         """Test --enum routes [Category B]"""
@@ -1007,9 +1009,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_multiple_categories(self, cli_runner, target, port):
         """Test --enum with comma-separated categories [Category B]"""
@@ -1023,9 +1025,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_limit(self, cli_runner, target, port):
         """Test --enum-limit caps entries per table [Category B]"""
@@ -1041,9 +1043,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.security
     def test_enum_creds(self, cli_runner, target, port):
@@ -1058,9 +1060,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.security
     def test_enum_traps(self, cli_runner, target, port):
@@ -1075,9 +1077,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_udp(self, cli_runner, target, port):
         """Test --enum udp (UDP listener enumeration) [Category B]"""
@@ -1091,9 +1093,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_software(self, cli_runner, target, port):
         """Test --enum software (hrSWInstalledTable) [Category B]"""
@@ -1107,9 +1109,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_system(self, cli_runner, target, port):
         """Test --enum system (date, forwarding, TTL, TCP stats) [Category B]"""
@@ -1123,9 +1125,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_filesystems(self, cli_runner, target, port):
         """Test --enum filesystems (mounted filesystems) [Category B]"""
@@ -1139,9 +1141,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_users(self, cli_runner, target, port):
         """Test --enum users (Windows user accounts via LanManager MIB) [Category B]
@@ -1158,9 +1160,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_shares(self, cli_runner, target, port):
         """Test --enum shares (Windows shares via LanManager MIB) [Category B]
@@ -1177,9 +1179,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_services(self, cli_runner, target, port):
         """Test --enum services (Windows services via LanManager MIB) [Category B]
@@ -1196,9 +1198,9 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # P3: Process Enumeration - CPU/Memory Fields
@@ -1221,7 +1223,7 @@ class TestSNMPIntegration:
             json_log=True,
             full_width=True,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         output = result.combined_output
         if result.success and "processes" in _all_messages(result.scan_log):
             assert "Parameters" in output, (
@@ -1249,11 +1251,11 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--enum creds crashed (rc={result.returncode}): {result.stderr}"
         )
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Community Brute-Force Tests
@@ -1359,10 +1361,13 @@ class TestSNMPIntegration:
             json_log=True,
             timeout=45,
         )
-        # v3 user discovery probes many usernames; timeout is acceptable
-        assert result.returncode in [-1, 0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        if result.returncode == -1:
+            pytest.skip("-E brute-force did not finish inside the 45s harness budget on this host")
+        assert "Traceback" not in result.combined_output
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        # The mock defines the v3 users engineer and admin.
+        assert "engineer" in result.combined_output, result.combined_output[-2000:]
 
     @pytest.mark.slow
     @pytest.mark.auth
@@ -1466,14 +1471,13 @@ class TestSNMPIntegration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                messages = _all_messages(result.scan_log)
-                assert any(term in messages for term in ["auth found", "credentials found"]), (
-                    f"Expected auth brute hit, got: {messages[:300]}"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        assert any(term in messages for term in ["auth found", "credentials found"]), (
+            f"Expected auth brute hit, got: {messages[:300]}"
+        )
 
     @pytest.mark.slow
     @pytest.mark.auth
@@ -1510,14 +1514,13 @@ class TestSNMPIntegration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                messages = _all_messages(result.scan_log)
-                assert any(
-                    term in messages for term in ["full creds", "credentials found", "priv"]
-                ), f"Expected priv brute hit, got: {messages[:300]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        assert any(term in messages for term in ["full creds", "credentials found", "priv"]), (
+            f"Expected priv brute hit, got: {messages[:300]}"
+        )
 
     @pytest.mark.slow
     @pytest.mark.auth
@@ -1545,8 +1548,12 @@ class TestSNMPIntegration:
             json_log=True,
             timeout=45,
         )
-        # v3 enumeration with multiple users can be slow; timeout is acceptable
-        assert result.returncode in [-1, 0, 1]
+        if result.returncode == -1:
+            pytest.skip("-E brute-force did not finish inside the 45s harness budget on this host")
+        # Users are found (authRequired) but no password in the default list
+        # matches, so the brute-force ends without credentials: rc 1.
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "| engineer | authRequired" in result.combined_output
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
             messages = _all_messages(result.scan_log)
@@ -1575,6 +1582,10 @@ class TestSNMPIntegration:
         )
         cli_runner.assert_confirm_refused(result, "--enum-v3")
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: -u <file> is documented to load the v3 username from a file, but the path is used as the username and pysnmp raises ValueConstraintError (SnmpAdminString is 1..32 octets); the run ends in a traceback with rc 1.",
+    )
     @pytest.mark.auth
     @pytest.mark.security
     def test_v3_user_from_file(self, cli_runner, target, port, tmp_path):
@@ -1606,7 +1617,7 @@ class TestSNMPIntegration:
         # -u with a file containing one username should work as normal v3 auth
         # But parse_credential_input returns a list; the scanner uses the raw
         # string from args. This test validates the flag accepts a file path.
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
 
     @pytest.mark.auth
@@ -1727,11 +1738,10 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            # Should indicate read-only or no write access
-            findings = _get_security_findings(result.scan_log)
-            assert "Writable access" not in findings
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        findings = _get_security_findings(result.scan_log)
+        assert "Writable access" not in findings
 
     # ========================================================================
     # MIB Directory Tests
@@ -1750,7 +1760,7 @@ class TestSNMPIntegration:
             json_log=True,
         )
         # Should still complete scan (MIB loading is optional enhancement)
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"Unexpected return code {result.returncode} for nonexistent MIB dir"
         )
 
@@ -1784,14 +1794,16 @@ class TestSNMPIntegration:
             json_log=True,
             debug=True,
         )
-        assert result.returncode in [0, 1], (
-            f"Debug mode returned unexpected code {result.returncode}"
-        )
+        assert result.returncode == 0, f"Debug mode returned unexpected code {result.returncode}"
 
     # ========================================================================
     # Error Handling Tests
     # ========================================================================
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: snmp exits 0 when nothing could be read: with a wrong community or unknown v3 user (or no v3 credentials on the v3-only mock) the scan ends in 'SNMPv3 detected but no credentials provided' yet success stays True.",
+    )
     def test_wrong_community(self, cli_runner, target, port):
         """Test scan with wrong community string [Category C]"""
         result = cli_runner.run(
@@ -1808,9 +1820,8 @@ class TestSNMPIntegration:
             json_log=True,
         )
         # Should fail gracefully (no hang, no crash)
-        assert result.returncode in [0, 1], (
-            f"Unexpected return code {result.returncode} for wrong community"
-        )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "no credentials provided" in result.combined_output
 
     def test_unreachable_agent(self, cli_runner):
         """Test handling of unreachable SNMP agent (UDP) [Category C]"""
@@ -1825,9 +1836,10 @@ class TestSNMPIntegration:
             expect_json=False,
             json_log=True,
         )
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Unexpected return code {result.returncode} for unreachable agent"
         )
+        assert "SNMP scan failed: no_snmp_response" in result.combined_output
 
     def test_timeout_handling(self, cli_runner):
         """Test timeout is properly enforced [Category C]"""
@@ -1839,9 +1851,10 @@ class TestSNMPIntegration:
             timeout=15,
             expect_json=False,
         )
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Unexpected return code {result.returncode} for timeout test"
         )
+        assert "SNMP scan failed: no_snmp_response" in result.combined_output
         assert result.execution_time < 20, "Command did not respect timeout"
 
     def test_invalid_target(self, cli_runner):
@@ -1852,9 +1865,10 @@ class TestSNMPIntegration:
             timeout=10,
             expect_json=False,
         )
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Unexpected return code {result.returncode} for invalid target"
         )
+        assert "SNMP scan failed: invalid_target" in result.combined_output
         output_lower = result.combined_output.lower()
         has_error_indication = any(
             term in output_lower for term in ["error", "failed", "cannot", "not found", "not known"]
@@ -1877,10 +1891,15 @@ class TestSNMPIntegration:
             json_log=True,
         )
         # Should not crash; auth failure produces exit 0 or 1
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Unexpected return code {result.returncode} for wrong v3 password"
         )
+        assert "SNMP scan failed: connection_failed" in result.combined_output
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: snmp exits 0 when nothing could be read: with a wrong community or unknown v3 user (or no v3 credentials on the v3-only mock) the scan ends in 'SNMPv3 detected but no credentials provided' yet success stays True.",
+    )
     def test_v3_nonexistent_user(self, cli_runner, target, port):
         """Test SNMPv3 with nonexistent user [Category C]"""
         result = cli_runner.run(
@@ -1896,9 +1915,8 @@ class TestSNMPIntegration:
             expect_json=False,
             json_log=True,
         )
-        assert result.returncode in [0, 1], (
-            f"Unexpected return code {result.returncode} for nonexistent v3 user"
-        )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "no credentials provided" in result.combined_output
 
     def test_get_nonexistent_oid(self, cli_runner, target, port):
         """Test --get with nonexistent OID [Category C]"""
@@ -1913,7 +1931,7 @@ class TestSNMPIntegration:
             json_log=True,
         )
         # Should complete without crash; noSuchObject is not necessarily a CLI error
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"Unexpected return code {result.returncode} for nonexistent OID"
         )
 
@@ -2117,6 +2135,10 @@ class TestSNMPIntegration:
             format="json",
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: snmp exits 0 although the requested operation failed: --set on read-only sysDescr logs 'SET ...: notWritable'.",
+    )
     @pytest.mark.security
     def test_set_read_only_oid(self, cli_runner, target, port):
         """Test --set on read-only OID (sysDescr) reports failure [Category A]"""
@@ -2135,6 +2157,8 @@ class TestSNMPIntegration:
             format="json",
             json_log=True,
         )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "notWritable" in result.combined_output
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         # Should report a write-denied error (notWritable, noAccess, readOnly, etc.)
@@ -2280,7 +2304,7 @@ class TestSNMPIntegration:
             expect_json=False,
             json_log=True,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         output = result.combined_output
         # Full table header should NOT be present (that's only with --enum arp)
         assert "ARP Table" not in output, (
@@ -2299,12 +2323,12 @@ class TestSNMPIntegration:
             json_log=True,
             full_width=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-            assert "arp" in messages, (
-                f"Expected ARP-related messages in --enum all, got: {messages[:500]}"
-            )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
+        assert "arp" in messages, (
+            f"Expected ARP-related messages in --enum all, got: {messages[:500]}"
+        )
 
     # ========================================================================
     # IP Forwarding Security Finding
@@ -2396,6 +2420,10 @@ class TestSNMPv3Only:
         messages = _all_messages(result.scan_log)
         assert "sel-3620" in messages or "schweitzer" in messages
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: snmp exits 0 when nothing could be read: with a wrong community or unknown v3 user (or no v3 credentials on the v3-only mock) the scan ends in 'SNMPv3 detected but no credentials provided' yet success stays True.",
+    )
     def test_version_autodetect_v3only(self, cli_runner, target, port):
         """Test version detection on v3-only device detects only v3 [Category B]
 
@@ -2415,21 +2443,24 @@ class TestSNMPv3Only:
             json_log=True,
         )
         # Scan may fail (no v2c community, no v3 creds) but should not crash
-        assert result.returncode in [0, 1], (
-            f"Unexpected return code {result.returncode} for v3only autodetect"
-        )
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-            # Detection should have run and found v3 or reported no response
-            assert any(
-                term in messages
-                for term in [
-                    "auto-selected",
-                    "v3",
-                    "no version responded",
-                ]
-            ), f"Expected version detection evidence, got: {messages[:500]}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "no credentials provided" in result.combined_output
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
+        # Detection should have run and found v3 or reported no response
+        assert any(
+            term in messages
+            for term in [
+                "auto-selected",
+                "v3",
+                "no version responded",
+            ]
+        ), f"Expected version detection evidence, got: {messages[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: snmp exits 0 when nothing could be read: with a wrong community or unknown v3 user (or no v3 credentials on the v3-only mock) the scan ends in 'SNMPv3 detected but no credentials provided' yet success stays True.",
+    )
     def test_v3only_no_creds_shows_hint(self, cli_runner, target, port):
         """Test v3-only auto-detect without creds shows -C hint [Category B]
 
@@ -2447,7 +2478,8 @@ class TestSNMPv3Only:
             expect_json=False,
             json_log=True,
         )
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "no credentials provided" in result.combined_output
         output = result.combined_output.lower()
         assert "no credentials provided" in output, (
             f"Expected 'no credentials provided' hint, got: {output[:500]}"
@@ -2478,9 +2510,10 @@ class TestSNMPv3Only:
             json_log=True,
         )
         # Should complete without crash
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Unexpected return code {result.returncode} for v2c on v3only mock"
         )
+        assert "SNMP scan failed: connection_failed" in result.combined_output
         # Output should indicate no response / connection failure
         output = result.combined_output.lower()
         assert any(term in output for term in ["no response", "timeout", "failed", "error"]), (
@@ -2560,7 +2593,7 @@ class TestSNMPv3Only:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"enum-v3 crashed: {result.stderr}"
+        assert result.returncode == 0, f"enum-v3 crashed: {result.stderr}"
         assert result.scan_log is not None, "scan_log should be populated"
         _assert_log_event_structure(result.scan_log)
         # Usernames appear in security event category/details, not plain messages
@@ -2898,12 +2931,11 @@ class TestSNMPSwitch:
             json_log=True,
             full_width=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            output = result.combined_output.lower()
-            assert "learned" in output, (
-                f"Expected 'learned' status in CAM table, got: {result.combined_output[:500]}"
-            )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        output = result.combined_output.lower()
+        assert "learned" in output, (
+            f"Expected 'learned' status in CAM table, got: {result.combined_output[:500]}"
+        )
 
     # ========================================================================
     # Credential Table Column Order (Category -> Value -> OID)
@@ -2927,16 +2959,15 @@ class TestSNMPSwitch:
             json_log=True,
             full_width=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            output = result.combined_output
-            # Find the header line containing both Value and OID
-            for line in output.splitlines():
-                if "Value" in line and "OID" in line:
-                    value_pos = line.index("Value")
-                    oid_pos = line.index("OID")
-                    assert value_pos < oid_pos, f"Expected Value before OID in header, got: {line}"
-                    break
+        assert result.returncode == 0, result.combined_output[-2000:]
+        output = result.combined_output
+        # Find the header line containing both Value and OID
+        for line in output.splitlines():
+            if "Value" in line and "OID" in line:
+                value_pos = line.index("Value")
+                oid_pos = line.index("OID")
+                assert value_pos < oid_pos, f"Expected Value before OID in header, got: {line}"
+                break
 
     def test_enum_cam_in_all(self, cli_runner, target, port):
         """Test --enum all includes CAM enumeration [Category B]"""
@@ -2950,12 +2981,12 @@ class TestSNMPSwitch:
             json_log=True,
             full_width=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-            assert "cam" in messages, (
-                f"Expected CAM-related messages in --enum all, got: {messages[:500]}"
-            )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
+        assert "cam" in messages, (
+            f"Expected CAM-related messages in --enum all, got: {messages[:500]}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -2992,9 +3023,9 @@ class TestSNMPEnumIPv6:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_ipv6_discovers_addresses(self, cli_runner, target, port):
         """Test --enum ipv6 discovers IPv6 addresses from mock [Category B]
@@ -3012,10 +3043,9 @@ class TestSNMPEnumIPv6:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            messages = _all_messages(result.scan_log)
-            assert "ipv6" in messages, f"Expected IPv6 mentions in log, got: {messages[:300]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        messages = _all_messages(result.scan_log)
+        assert "ipv6" in messages, f"Expected IPv6 mentions in log, got: {messages[:300]}"
 
     def test_enum_ipv6_classifies_scope(self, cli_runner, target, port):
         """Test --enum ipv6 classifies link-local vs global scope [Category B]
@@ -3033,12 +3063,11 @@ class TestSNMPEnumIPv6:
             json_log=True,
             verbose=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            messages = _all_messages(result.scan_log)
-            # At minimum we should see the scope classification
-            has_scope = "link-local" in messages or "global" in messages
-            assert has_scope, f"Expected scope classification in output, got: {messages[:500]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        messages = _all_messages(result.scan_log)
+        # At minimum we should see the scope classification
+        has_scope = "link-local" in messages or "global" in messages
+        assert has_scope, f"Expected scope classification in output, got: {messages[:500]}"
 
     def test_enum_ipv6_global_security_finding(self, cli_runner, target, port):
         """Test that global IPv6 addresses trigger a security finding [Category B]"""
@@ -3052,16 +3081,15 @@ class TestSNMPEnumIPv6:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            messages = _all_messages(result.scan_log)
-            # Only assert when global unicast addresses were actually found
-            # "0 global unicast" means none found; skip assertion in that case
-            if "global unicast)" in messages and "0 global unicast)" not in messages:
-                findings = _get_security_findings(result.scan_log)
-                assert any("ipv6" in f.lower() for f in findings), (
-                    f"Expected IPv6 security finding, got: {findings}"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        messages = _all_messages(result.scan_log)
+        # Only assert when global unicast addresses were actually found
+        # "0 global unicast" means none found; skip assertion in that case
+        if "global unicast)" in messages and "0 global unicast)" not in messages:
+            findings = _get_security_findings(result.scan_log)
+            assert any("ipv6" in f.lower() for f in findings), (
+                f"Expected IPv6 security finding, got: {findings}"
+            )
 
     def test_enum_ipv6_in_all(self, cli_runner, target, port):
         """Test that --enum all includes IPv6 enumeration [Category B]"""
@@ -3074,12 +3102,12 @@ class TestSNMPEnumIPv6:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-            assert "ipv6" in messages, (
-                f"Expected IPv6 category in --enum all output, got: {messages[:500]}"
-            )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
+        assert "ipv6" in messages, (
+            f"Expected IPv6 category in --enum all output, got: {messages[:500]}"
+        )
 
 
 @pytest.mark.snmp
@@ -3111,9 +3139,9 @@ class TestSNMPEnumExtend:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_extend_finds_scripts(self, cli_runner, target, port):
         """Test --enum extend detects configured extend scripts [Category A]
@@ -3132,10 +3160,9 @@ class TestSNMPEnumExtend:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            messages = _all_messages(result.scan_log)
-            assert "extend" in messages, f"Expected extend script mentions, got: {messages[:300]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        messages = _all_messages(result.scan_log)
+        assert "extend" in messages, f"Expected extend script mentions, got: {messages[:300]}"
 
     def test_enum_extend_reports_commands(self, cli_runner, target, port):
         """Test --enum extend reports command paths [Category B]
@@ -3154,14 +3181,11 @@ class TestSNMPEnumExtend:
             json_log=True,
             verbose=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            messages = _all_messages(result.scan_log)
-            if "extend script '" in messages:
-                has_cmd = (
-                    "/bin/sh" in messages or "/usr/bin/df" in messages or "check-ics" in messages
-                )
-                assert has_cmd, f"Expected extend command details, got: {messages[:500]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        messages = _all_messages(result.scan_log)
+        if "extend script '" in messages:
+            has_cmd = "/bin/sh" in messages or "/usr/bin/df" in messages or "check-ics" in messages
+            assert has_cmd, f"Expected extend command details, got: {messages[:500]}"
 
     @pytest.mark.security
     def test_enum_extend_security_finding(self, cli_runner, target, port):
@@ -3179,14 +3203,13 @@ class TestSNMPEnumExtend:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            messages = _all_messages(result.scan_log)
-            if "extend script '" in messages and "rce" not in messages:
-                findings = _get_security_findings(result.scan_log)
-                assert any("rce" in f.lower() or "extend" in f.lower() for f in findings), (
-                    f"Expected RCE/extend security finding, got: {findings}"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        messages = _all_messages(result.scan_log)
+        if "extend script '" in messages and "rce" not in messages:
+            findings = _get_security_findings(result.scan_log)
+            assert any("rce" in f.lower() or "extend" in f.lower() for f in findings), (
+                f"Expected RCE/extend security finding, got: {findings}"
+            )
 
     def test_enum_extend_captures_output(self, cli_runner, target, port):
         """Test --enum extend captures script output (nsExtendOutput1Line) [Category B]
@@ -3205,13 +3228,12 @@ class TestSNMPEnumExtend:
             json_log=True,
             verbose=True,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # Output capture is best-effort - some net-snmp builds may not return it
-        if result.success:
-            messages = _all_messages(result.scan_log)
-            # If output was captured, it should contain the script result
-            if "ics_status" in messages:
-                assert "ok" in messages or "uptime" in messages
+        messages = _all_messages(result.scan_log)
+        # If output was captured, it should contain the script result
+        if "ics_status" in messages:
+            assert "ok" in messages or "uptime" in messages
 
     def test_enum_extend_in_all(self, cli_runner, target, port):
         """Test that --enum all includes extend enumeration [Category B]"""
@@ -3224,12 +3246,12 @@ class TestSNMPEnumExtend:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-            assert "extend" in messages, (
-                f"Expected extend category in --enum all output, got: {messages[:500]}"
-            )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
+        assert "extend" in messages, (
+            f"Expected extend category in --enum all output, got: {messages[:500]}"
+        )
 
 
 @pytest.mark.snmp
@@ -3265,9 +3287,9 @@ class TestSNMPEnumProcessCreds:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_enum_creds_detects_password_in_args(self, cli_runner, target, port):
         """Test credential detection finds --password=S3cretICS in process args [Category B]
@@ -3286,20 +3308,15 @@ class TestSNMPEnumProcessCreds:
             json_log=True,
             verbose=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            messages = _all_messages(result.scan_log)
-            # Look for credential detection indicator
-            has_proc_cred = (
-                "credential in process" in messages
-                or "process" in messages
-                and "password" in messages
-            )
-            if has_proc_cred:
-                # Verify it found the password pattern
-                assert "password" in messages, (
-                    f"Expected password pattern match, got: {messages[:500]}"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        messages = _all_messages(result.scan_log)
+        # Look for credential detection indicator
+        has_proc_cred = (
+            "credential in process" in messages or "process" in messages and "password" in messages
+        )
+        if has_proc_cred:
+            # Verify it found the password pattern
+            assert "password" in messages, f"Expected password pattern match, got: {messages[:500]}"
 
     @pytest.mark.security
     def test_enum_creds_process_security_finding(self, cli_runner, target, port):
@@ -3314,14 +3331,13 @@ class TestSNMPEnumProcessCreds:
             format="json",
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            messages = _all_messages(result.scan_log)
-            if "credential in process" in messages:
-                findings = _get_security_findings(result.scan_log)
-                assert any("credential" in f.lower() or "process" in f.lower() for f in findings), (
-                    f"Expected credential exposure finding, got: {findings}"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        messages = _all_messages(result.scan_log)
+        if "credential in process" in messages:
+            findings = _get_security_findings(result.scan_log)
+            assert any("credential" in f.lower() or "process" in f.lower() for f in findings), (
+                f"Expected credential exposure finding, got: {findings}"
+            )
 
 
 # ============================================================================
@@ -3548,7 +3564,7 @@ class TestSNMPSecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         findings = _get_security_findings(result.scan_log)
@@ -3582,7 +3598,7 @@ class TestSNMPSecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         assert "walk-write" in messages, (
@@ -3620,8 +3636,9 @@ class TestSNMPSecurityFindings:
             json_log=True,
             timeout=45,
         )
-        # v3 brute may timeout (rc=-1) - that's acceptable
-        assert result.returncode in [-1, 0, 1]
+        if result.returncode == -1:
+            pytest.skip("-E brute-force did not finish inside the 45s harness budget on this host")
+        assert "Traceback" not in result.combined_output
         # Even on timeout, scan_log should have partial events
         if result.scan_log is not None and len(result.scan_log) > 0:
             messages = _all_messages(result.scan_log)
@@ -3747,7 +3764,7 @@ class TestSNMPSecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         findings = _get_security_findings(result.scan_log)
@@ -3783,7 +3800,7 @@ class TestSNMPSecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         all_details = _get_security_finding_details(result.scan_log)
@@ -3826,7 +3843,7 @@ class TestSNMPSecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         # Trap enum should at least run
@@ -3866,7 +3883,7 @@ class TestSNMPSecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         findings = _get_security_findings(result.scan_log)
@@ -3900,7 +3917,7 @@ class TestSNMPSecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         assert "extend" in messages, f"Expected extend enumeration output, got: {messages[:500]}"
@@ -3935,7 +3952,7 @@ class TestSNMPSecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         findings = _get_security_findings(result.scan_log)
@@ -3960,7 +3977,7 @@ class TestSNMPSecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         assert "ipv6" in messages, f"Expected IPv6 enumeration output, got: {messages[:500]}"
@@ -3996,7 +4013,7 @@ class TestSNMPSecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         findings = _get_security_findings(result.scan_log)
@@ -4026,7 +4043,7 @@ class TestSNMPSecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         assert "cred" in messages, f"Expected credential enumeration output, got: {messages[:500]}"
@@ -4445,7 +4462,7 @@ class TestSNMPv3OnlySecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         assert "snmp" in messages or "engineer" in messages, (
@@ -4474,7 +4491,7 @@ class TestSNMPv3OnlySecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         assert "snmp" in messages or "engineer" in messages, (
@@ -4504,7 +4521,7 @@ class TestSNMPv3OnlySecurityFindings:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         _assert_log_has_events(result)
         messages = _all_messages(result.scan_log)
         assert "snmp" in messages or "engineer" in messages, (
@@ -4593,7 +4610,7 @@ class TestSNMPEnumUsers:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"enum-users crashed: {result.stderr}"
+        assert result.returncode == 0, f"enum-users crashed: {result.stderr}"
         assert result.scan_log is not None, "scan_log should be populated"
         _assert_log_event_structure(result.scan_log)
 
@@ -4637,16 +4654,12 @@ class TestSNMPEnumUsers:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"enum-users crashed: {result.stderr}"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-            # Should NOT contain auth/priv brute-force phase messages
-            assert "phase 2" not in messages, (
-                f"--enum-users should skip phase 2, got: {messages[:500]}"
-            )
-            assert "phase 3" not in messages, (
-                f"--enum-users should skip phase 3, got: {messages[:500]}"
-            )
+        assert result.returncode == 0, f"enum-users crashed: {result.stderr}"
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
+        # Should NOT contain auth/priv brute-force phase messages
+        assert "phase 2" not in messages, f"--enum-users should skip phase 2, got: {messages[:500]}"
+        assert "phase 3" not in messages, f"--enum-users should skip phase 3, got: {messages[:500]}"
 
     @pytest.mark.slow
     @pytest.mark.security
@@ -4675,13 +4688,13 @@ class TestSNMPEnumUsers:
             json_log=True,
             timeout=15,
         )
-        assert result.returncode in [0, 1], f"enum-users crashed: {result.stderr}"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            messages = _all_messages(result.scan_log)
-            # Should see phase 1 enumeration activity, not version detection
-            assert "phase 1" in messages or "testing" in messages, (
-                f"Expected phase 1 enumeration, got: {messages[:500]}"
-            )
+        assert result.returncode == 0, f"enum-users crashed: {result.stderr}"
+        assert result.scan_log, "expected JSON log events"
+        messages = _all_messages(result.scan_log)
+        # Should see phase 1 enumeration activity, not version detection
+        assert "phase 1" in messages or "testing" in messages, (
+            f"Expected phase 1 enumeration, got: {messages[:500]}"
+        )
 
     # ── Category B: Conditional ──
 
@@ -4708,11 +4721,11 @@ class TestSNMPEnumUsers:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"enum-users crashed: {result.stderr}"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            messages = _all_messages(result.scan_log)
-            # Should at least show phase 1 activity
-            assert "phase 1" in messages or "testing" in messages or "no valid" in messages, (
-                f"Expected phase 1 activity, got: {messages[:500]}"
-            )
+        assert result.returncode == 0, f"enum-users crashed: {result.stderr}"
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        # Should at least show phase 1 activity
+        assert "phase 1" in messages or "testing" in messages or "no valid" in messages, (
+            f"Expected phase 1 activity, got: {messages[:500]}"
+        )
