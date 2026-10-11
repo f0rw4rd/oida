@@ -26,6 +26,7 @@ DEVICE_KEYS = {
     "credentials",
     "project",
     "allow_write",
+    "enabled",
 }
 
 # Any value under a key matching this is hidden by `show` unless --reveal.
@@ -77,6 +78,8 @@ def _validate_device(name: str, dev: Any, power: dict) -> list[str]:
     timeout = dev.get("boot_timeout", 1)
     if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout <= 0:
         errors.append(f"{where}.boot_timeout: positive seconds")
+    if not isinstance(dev.get("enabled", True), bool):
+        errors.append(f"{where}.enabled: true or false")
     if not isinstance(dev.get("allow_write", False), bool):
         errors.append(f"{where}.allow_write: true or false")
     return errors

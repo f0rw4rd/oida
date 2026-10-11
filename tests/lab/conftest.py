@@ -51,6 +51,8 @@ def lab_device(request, lab):
     if not lab.has_device(name):
         _unavailable(f"device {name!r} is not in the lab config")
     device = lab.device(name)
+    if not device.enabled:
+        _unavailable(f"device {name!r} is disabled in the lab config (not connected)")
     if marker.kwargs.get("write") and not device.allow_write:
         pytest.skip(f"{name}: allow_write is false in the lab config")
 

@@ -134,3 +134,19 @@ def test_route_hint_silent_for_normal_route(monkeypatch):
 
     monkeypatch.setattr(checks.subprocess, "run", lambda *a, **k: Proc())
     assert checks.route_hint("10.0.0.5") == ""
+
+
+def test_lab_health_skips_disabled_devices_unless_named(monkeypatch):
+    monkeypatch.setattr(checks, "ping", lambda host, timeout: CheckResult("ping", host, OK))
+    lab = Lab(
+        {
+            "version": 1,
+            "devices": {
+                "on": {"host": "127.0.0.1", "protocols": {"bacnet": None}},
+                "off": {"host": "127.0.0.1", "protocols": {"bacnet": None}, "enabled": False},
+            },
+        }
+    )
+    assert [h.device for h in lab.health()] == ["on"]
+    assert [h.device for h in lab.health(["off"])] == ["off"]
+    assert lab.device("off").enabled is False

@@ -278,3 +278,21 @@ def test_recover_cycles_again_after_cooldown(calls, healthy, monkeypatch):
     outlet.recover()
     outlet.recover()
     assert _turns(calls) == ["off", "on", "off", "on"]
+
+
+def test_disabled_device_is_named_but_not_waited_for(shelly, monkeypatch):
+    lab = _lab(CLOUD, m241={"host": "h2", "power": "p", "enabled": False})
+    waited = []
+
+    def wait(self, timeout=None, interval=5.0):
+        waited.append(self.name)
+        return Health(self.name, (CheckResult("tcp", "h", OK),))
+
+    monkeypatch.setattr("tools.lab.lab.Device.wait_healthy", wait)
+    outlet = lab.outlet("p")
+    with pytest.raises(LabError, match="powers off: plc, m241"):
+        outlet.cycle()
+    outlet.cycle(confirm=True)
+    assert waited == ["plc"]
+    assert [d.name for d in lab.devices] == ["plc"]
+    assert [d.name for d in lab.all_devices] == ["plc", "m241"]

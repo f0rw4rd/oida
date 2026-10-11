@@ -129,7 +129,10 @@ def cmd_power(args: argparse.Namespace) -> int:
             state = outlet.status()
             on = {True: "ON", False: "OFF", None: "?"}[state.on]
             watts = f" {state.watts:.1f}W" if state.watts is not None else ""
-            feeds = ", ".join(d.name for d in outlet.devices) or "-"
+            feeds = (
+                ", ".join(d.name + ("" if d.enabled else " (disabled)") for d in outlet.devices)
+                or "-"
+            )
             print(f"{outlet.name}: {on}{watts}  feeds: {feeds}")
         return 0
     if len(args.names) != 1:

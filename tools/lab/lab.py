@@ -57,6 +57,12 @@ class Device:
         return dict(self.config.get("credentials") or {})
 
     @property
+    def enabled(self) -> bool:
+        """False for a device that is configured but not connected right now:
+        not health-checked or waited for, and its lab tests skip."""
+        return bool(self.config.get("enabled", True))
+
+    @property
     def allow_write(self) -> bool:
         return bool(self.config.get("allow_write", False))
 
@@ -151,6 +157,11 @@ class Lab:
 
     @property
     def devices(self) -> list[Device]:
+        """The enabled devices: what health checks and power cycles wait for."""
+        return [d for d in self._devices.values() if d.enabled]
+
+    @property
+    def all_devices(self) -> list[Device]:
         return list(self._devices.values())
 
     def has_device(self, name: str) -> bool:
@@ -180,4 +191,4 @@ class Lab:
         raise LabError(f"no outlet or device {name!r} (outlets {sorted(self._outlets)})")
 
     def health(self, names: list[str] | None = None) -> list[Health]:
-        return [self.device(n).health() for n in names or sorted(self._devices)]
+        return [self.device(n).health() for n in names or sorted(d.name for d in self.devices)]

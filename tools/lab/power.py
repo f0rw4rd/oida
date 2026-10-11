@@ -209,7 +209,7 @@ class Outlet:
     @property
     def devices(self) -> list[Device]:
         """Every device this outlet powers: all of them go down on a cycle."""
-        return [d for d in self.lab.devices if d.outlet is self]
+        return [d for d in self.lab.all_devices if d.outlet is self]
 
     def status(self) -> OutletState:
         return self.backend.state()
@@ -284,7 +284,7 @@ class Outlet:
         return self.wait_devices()
 
     def wait_devices(self) -> list[Health]:
-        return [d.wait_healthy() for d in self.devices]
+        return [d.wait_healthy() for d in self.devices if d.enabled]
 
     def _cycle_locked(self) -> None:
         self._switch(False)
