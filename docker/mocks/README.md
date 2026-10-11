@@ -15,7 +15,7 @@ The container includes mock servers for the following network-based ICS protocol
 | **MMS/IEC 61850** | 102 | Mock Substation | Power system communication protocol |
 | **EtherNet/IP** | 44818 | Mock Industrial Device | Industrial Ethernet protocol |
 | **MTConnect** | 5001 | Mock Agent | CNC data tap: probe/current/sample/assets, no auth by spec |
-| **MTConnect (rich)** | 5002 | Mock Agent | Two devices, recursively nested Components (Axes>Linear/Rotary, Systems>Electric/Hydraulic), Composition-bound data items, MTConnectError 404s - the shapes real cppagent models use |
+| **MTConnect (rich)** | 5002 | Mock Agent | Two devices, recursively nested Components (Axes>Linear/Rotary, Systems>Electric/Hydraulic), a Composition, a Fault condition, Device-level DataItems, MTConnectError 404s; documents validate against the MTConnect 2.0 XSDs |
 | **IO-Link** | 8085 | Mock Master | ifm IoT Core HTTP/JSON (POST envelope + GET getdata, gettree, 503 = no device), 4 ports 2 devices, no auth |
 | **Omron FINS** | 9610 | Mock PLC | UDP+TCP on one port: CPU model/status (0501/0601), memory reads (0101), no auth |
 | **Omron FINS (strict)** | 9611 | Mock PLC | Same, but areas are bounded like a real CJ2M: reads crossing an area bound answer FINS end code 1103 (address range error), not silent zeros |

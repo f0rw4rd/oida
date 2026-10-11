@@ -3372,7 +3372,7 @@ services:
     environment:
       - TZ=UTC
       - PYTHONUNBUFFERED=1
-      - MTCONNECT_FLAVOR=rich  # 2 devices, nested Components, Compositions, ErrorStreams 404
+      - MTCONNECT_FLAVOR=rich  # 2 devices, nested Components, Compositions, MTConnectError 404
     restart: unless-stopped
     networks:
       - ics-network
@@ -3384,7 +3384,7 @@ services:
       start_period: 10s
     labels:
       oida.group: "mtconnect"
-      oida.description: "MTConnect agent (rich flavor): 2 devices, recursively nested Components, Composition data items, MTConnectError 404s"
+      oida.description: "MTConnect agent (rich flavor): 2 devices, recursively nested Components, a Composition, a Fault condition, MTConnectError 404s"
       oida.ports: "5002"
 
   # ============================================================================
