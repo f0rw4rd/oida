@@ -4,6 +4,8 @@ Each class names the review item it pins.
 """
 
 import errno
+import socket
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -217,18 +219,8 @@ class TestZ6AuthFailureStopsTheSend:
     the target, while PRE_AUTH requests keep running."""
 
     def test_auth_requiring_request_not_sent_after_auth_failure(self):
-        import socket
-        import threading
 
-        from boofuzz import (
-            Session,
-            Target,
-            TCPSocketConnection,
-            s_get,
-            s_group,
-            s_initialize,
-            s_static,
-        )
+        from boofuzz import Group, Request, Session, Static, Target, TCPSocketConnection
 
         from oida.fuzz.core.base_fuzzer import CommonState, RequestInfo
         from tests.unit.fuzz.test_stateful_fuzzer_fixes import _make_fuzzer
@@ -256,6 +248,7 @@ class TestZ6AuthFailureStopsTheSend:
 
         t = threading.Thread(target=serve, daemon=True)
         t.start()
+        session = None
         try:
             session = Session(
                 target=Target(connection=TCPSocketConnection("127.0.0.1", port, recv_timeout=0.2)),
@@ -265,14 +258,20 @@ class TestZ6AuthFailureStopsTheSend:
                 receive_data_after_fuzz=False,
                 check_data_received_each_request=False,
             )
-            s_initialize("z6_auth_req")
-            s_static(b"AUTHREQ")
-            s_group("gx", values=[b"1", b"2"])
-            s_initialize("z6_pre_req")
-            s_static(b"PREAUTH")
-            s_group("gy", values=[b"1", b"2"])
-            session.connect(s_get("z6_auth_req"))
-            session.connect(s_get("z6_pre_req"))
+            # Object API, not s_initialize: keeps boofuzz's global REQUESTS
+            # registry untouched.
+            session.connect(
+                Request(
+                    "z6_auth_req",
+                    children=(Static(default_value=b"AUTHREQ"), Group(values=[b"1", b"2"])),
+                )
+            )
+            session.connect(
+                Request(
+                    "z6_pre_req",
+                    children=(Static(default_value=b"PREAUTH"), Group(values=[b"1", b"2"])),
+                )
+            )
 
             fuzzer = _make_fuzzer(default_state=CommonState.AUTHENTICATED, auth_failed=True)
             fuzzer._available_requests = {
@@ -285,6 +284,8 @@ class TestZ6AuthFailureStopsTheSend:
             fuzzer._setup_auth_callback()
             session.fuzz(max_depth=1)
         finally:
+            if session is not None:
+                session._db_logger._database_connection.close()
             srv.close()
             t.join(timeout=2)
 
