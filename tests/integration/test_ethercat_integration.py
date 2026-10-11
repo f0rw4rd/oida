@@ -1670,7 +1670,9 @@ class TestEtherCATP1FalsePositiveRegression:
             expect_json=False,
         )
         assert result.returncode == 1, result.combined_output[-2000:]
-        assert "Connect failed: interface" in result.combined_output
+        # No-capability path: the canonical cause is "permission" (GH #59),
+        # unlike the with-capability tests whose cause is "interface".
+        assert "Connect failed: permission" in result.combined_output
         out_file = out_dir / "ethercat.json"
         assert out_file.exists(), result.combined_output[:500]
         payload = json.loads(out_file.read_text())
