@@ -66,6 +66,7 @@ IMPORT_SMOKE = {
     "opcua": "asyncua",
     "pcap": "pyshark",
     "profinet": "profinet",
+    "s7": "s7commplus",
     "secs": "secsgem",
     "serial": "serial",
     "snap7": "snap7",
