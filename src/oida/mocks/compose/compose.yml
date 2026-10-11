@@ -3495,8 +3495,8 @@ services:
 
   secs-equipment-strict:
     build:
-      context: ./services/secs/mock
-      dockerfile: Dockerfile.secs-strict
+      context: ./services/secs
+      dockerfile: mock/Dockerfile.secs-strict
     image: ${OIDA_REGISTRY:-ghcr.io/f0rw4rd}/oida-mock-secs-strict:latest
     container_name: secs-equipment-strict
     hostname: secs-equipment-strict
