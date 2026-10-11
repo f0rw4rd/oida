@@ -16,7 +16,7 @@ Full recording mode (--store-all-payloads):
 Rolling Buffer Mode (new default):
 - Buffers test case payloads in memory using a circular buffer
 - Only flushes to DB on crash/failure detection
-- Stores 2 × monitor_check_interval recent test cases for crash context
+- Stores 2 x the largest monitor check interval of recent test cases for crash context
 - Zero DB writes for passing test cases
 """
 
@@ -172,9 +172,14 @@ class TestCaseManager:
         # Initialize database schema
         self.database.init_schema(store_all_payloads=store_all_payloads)
 
-        # Initialize rolling buffer for in-memory test case storage
-        # Size: 2 × monitor_check_interval (minimum 100 for meaningful context)
-        buffer_size = 2 * self.fuzzer.config.monitor_check_interval
+        # Initialize rolling buffer for in-memory test case storage.
+        # A monitor flags a crash up to its check interval after the culprit
+        # case was sent, so the window must cover the LARGEST interval actually
+        # in effect. That is not always config.monitor_check_interval: a
+        # -M spec like "socket:1000" raises the CombinedMonitor interval past
+        # it. Size: 2 x max monitor lag (minimum 100 for meaningful context).
+        self._monitor_lag = self._max_monitor_lag()
+        buffer_size = 2 * self._monitor_lag
         self._buffer = RollingBuffer(maxsize=max(buffer_size, 100))
 
         # Track crash count for statistics
@@ -225,8 +230,24 @@ class TestCaseManager:
 
         self._log.debug(
             f"Rolling buffer initialized: size={self._buffer.maxsize} "
-            f"(2 × monitor_check_interval={self.fuzzer.config.monitor_check_interval})"
+            f"(2 x max monitor lag={self._monitor_lag})"
         )
+
+    def _max_monitor_lag(self) -> int:
+        """Largest number of cases a monitor may lag behind the culprit case.
+
+        Considers the configured interval, the top-level monitor's interval
+        and every child monitor's interval, so the crash-context buffer covers
+        the slowest detector in the chain.
+        """
+        intervals = [self.fuzzer.config.monitor_check_interval]
+        monitor = getattr(self.fuzzer, "monitor", None)
+        if monitor is not None:
+            intervals.append(getattr(monitor, "check_interval", 0))
+            for child in getattr(monitor, "monitors", None) or []:
+                intervals.append(getattr(child, "check_interval", 0))
+        valid = [i for i in intervals if isinstance(i, int) and i > 0]
+        return max(valid, default=1)
 
     def _store_session_metadata(self):
         """Store session metadata for deterministic replay validation.

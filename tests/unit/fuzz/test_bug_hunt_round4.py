@@ -4,6 +4,7 @@ Each class names the review item it pins.
 """
 
 import errno
+from types import SimpleNamespace
 
 import pytest
 from boofuzz import exception as bz
@@ -173,3 +174,36 @@ class TestZ4StatefulOpenPreservesHandshakeError:
             conn.open()
         assert not isinstance(exc.value, UnboundLocalError)
         assert "handshake rejected" in str(exc.value)
+
+
+class TestZ5CrashContextCoversMonitorLag:
+    """Z5: the crash-context buffer was sized from config.monitor_check_interval
+    alone, but a -M spec such as "socket:1000" raises the CombinedMonitor
+    interval to 1000. A crash detected 1000 cases late fell outside the 200-case
+    window and the culprit case was never persisted. The buffer must cover the
+    largest monitor interval in effect."""
+
+    def _manager(self, monitor):
+        from oida.fuzz.core.database.mock import MockDatabase
+        from oida.fuzz.core.session.manager import TestCaseManager
+
+        config = SimpleNamespace(
+            session_filename="unused",
+            monitor_check_interval=100,
+            protocol="modbus",
+            seed=None,
+            options={},
+            target_ip="127.0.0.1",
+            target_port=502,
+        )
+        fuzzer = SimpleNamespace(config=config, log=_FakeLog(), session=None, monitor=monitor)
+        return TestCaseManager(fuzzer, database=MockDatabase())
+
+    def test_buffer_covers_combined_monitor_interval(self):
+        mgr = self._manager(SimpleNamespace(check_interval=1000, monitors=[]))
+        assert mgr._buffer.maxsize >= 1000
+
+    def test_buffer_covers_child_monitor_interval(self):
+        child = SimpleNamespace(check_interval=700)
+        mgr = self._manager(SimpleNamespace(check_interval=3, monitors=[child]))
+        assert mgr._buffer.maxsize >= 700
