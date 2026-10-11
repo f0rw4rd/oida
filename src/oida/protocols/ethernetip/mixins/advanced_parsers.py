@@ -14,7 +14,6 @@ Handles advanced CIP object parsing:
 from __future__ import annotations
 
 import base64
-import os
 import re
 import struct
 from typing import Any, Dict, Optional, TYPE_CHECKING
@@ -515,22 +514,15 @@ class AdvancedParsersMixin(_ScannerBase):
 
                 # Save to disk if output directory specified
                 if self.file_output:
+                    from oida.utils.export_utils import export_bytes
+
                     output_dir = self.file_output
-                    os.makedirs(output_dir, exist_ok=True)
-
-                    # Sanitize filename and validate path
-                    from oida.utils.common_types import safe_output_path
-
+                    # The device names the file: drop separators and other
+                    # filesystem-hostile characters; export_bytes() still
+                    # refuses any name that escapes output_dir.
                     safe_name = re.sub(r'[<>:"/\\|?*]', "_", file_name)
-                    try:
-                        output_path = safe_output_path(safe_name, output_dir)
-                    except ValueError:
-                        self.logger.fail(f"    Unsafe filename blocked: {file_name}")
+                    if export_bytes(content, output_dir, safe_name, logger=self.logger) is None:
                         continue
-
-                    with open(output_path, "wb") as f:
-                        f.write(content)
-                    self.logger.success(f"    Saved to: {output_path}")
                     downloaded["saved_to"] = output_dir
             else:
                 self.logger.display("    Download blocked (access restricted)")
