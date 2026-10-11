@@ -34,17 +34,17 @@ _scapy = lazy_import("scapy", "discovery")
 _profinet = lazy_import("profinet", "PROFINET")
 from oida.utils import iface_info as _netifaces
 
-from oida.protocols.discovery.arp import ARPScanner
+from oida.protocols.discovery.active.arp import ARPScanner
 from oida.protocols.discovery.passive.arp import ARPPassiveListener
 from oida.protocols.discovery.passive.ethernet import EthernetPassiveListener
 from oida.protocols.discovery.passive.dhcp import DHCPPassiveListener
-from oida.protocols.discovery.dhcp import DHCPServerScanner
-from oida.protocols.discovery.fins import FINSScanner
+from oida.protocols.discovery.active.dhcp import DHCPServerScanner
+from oida.protocols.discovery.active.ics_fins import FINSScanner
 from oida.protocols.discovery.passive.fins import FINSPassiveListener
 from oida.protocols.discovery.passive.hsrp import HSRPPassiveListener
 from oida.protocols.discovery.passive.igmp import IGMPPassiveListener
 from oida.protocols.discovery.passive.dhcpv6 import DHCPv6PassiveListener
-from oida.protocols.discovery.dhcpv6 import DHCPv6ServerScanner
+from oida.protocols.discovery.active.dhcpv6 import DHCPv6ServerScanner
 from oida.protocols.discovery.model import (
     DiscoveredDevice,
     OutOfScopeWarning,
@@ -58,53 +58,57 @@ from oida.protocols.discovery.netutil import (
     mac_to_eui64,
     eui64_to_mac,
 )
-from oida.protocols.discovery.ics import (
-    ADSScanner,
-    BACnetScanner,
-    CODESYSScanner,
-    EtherNetIPScanner,
-    KNXScanner,
-)
-from oida.protocols.discovery.igmp import IGMPQueryScanner
-from oida.protocols.discovery.enrich import (
+from oida.protocols.discovery.active.ics_ads import ADSScanner
+from oida.protocols.discovery.active.ics_bacnet import BACnetScanner
+from oida.protocols.discovery.active.ics_codesys import CODESYSScanner
+from oida.protocols.discovery.active.ics_enip import EtherNetIPScanner
+from oida.protocols.discovery.active.ics_knx import KNXScanner
+from oida.protocols.discovery.active.igmp_query import IGMPQueryScanner
+from oida.protocols.discovery.active.enrich import (
     PingEnrichScanner,
     ReverseDNSEnrichScanner,
     NetBIOSEnrichScanner,
     MDNSEnrichScanner,
 )
-from oida.protocols.discovery.ipv4_resolve import IPv4ResolveScanner
+from oida.protocols.discovery.active.ipv4_resolve import IPv4ResolveScanner
 from oida.protocols.discovery.passive.ipv6_ndp import IPv6PassiveListener
-from oida.protocols.discovery.ipv6 import IPv6Scanner
+from oida.protocols.discovery.active.ipv6_ndp import IPv6Scanner
 from oida.protocols.discovery.passive.lldp import LLDPPassiveListener, LLDPScanner
-from oida.protocols.discovery.mdns import DNSSDScanner, MDNSScanner
+from oida.protocols.discovery.active.dnssd import DNSSDScanner
+from oida.protocols.discovery.active.mdns import MDNSScanner
 from oida.protocols.discovery.passive.mdns import MDNSPassiveListener
-from oida.protocols.discovery.netmanage import NetManageScanner
+from oida.protocols.discovery.active.netmanage import NetManageScanner
 from oida.protocols.discovery.passive.netmanage import NetManagePassiveListener
 from oida.protocols.discovery.passive.cdp import CDPPassiveListener
-from oida.protocols.discovery.network import LLMNRScanner, NetBIOSScanner
+from oida.protocols.discovery.active.llmnr import LLMNRScanner
+from oida.protocols.discovery.active.netbios import NetBIOSScanner
 from oida.protocols.discovery.passive.netbios import NetBIOSPassiveListener
 from oida.protocols.discovery.passive.stp import STPPassiveListener
 from oida.protocols.discovery.passive.ntp import NTPPassiveListener
-from oida.protocols.discovery.ssdp import SSDPScanner, WSDiscoveryScanner
+from oida.protocols.discovery.active.ssdp import SSDPScanner
+from oida.protocols.discovery.active.wsdiscovery import WSDiscoveryScanner
 from oida.protocols.discovery.passive.ssdp import SSDPPassiveListener
-from oida.protocols.discovery.vendor import LantronixScanner, MoxaScanner, ADDPScanner
-from oida.protocols.discovery.cameras import HikvisionSADPScanner, DahuaDHDiscoverScanner
-from oida.protocols.discovery.energy import SMASpeedwireScanner
-from oida.protocols.discovery.av import CrestronCIPScanner, ArtNetScanner
-from oida.protocols.discovery.netgear import UbiquitiScanner, MNDPScanner
-from oida.protocols.discovery.infra import (
-    HIDScanner,
-    MSSQLBrowserScanner,
-    BJNPScanner,
-    SonicWallScanner,
-    DB2Scanner,
-    SybaseScanner,
-    XDMCPScanner,
-    JenkinsScanner,
-    PCAnywhereScanner,
-    IPMIScanner,
-    SLPScanner,
-)
+from oida.protocols.discovery.active.lantronix import LantronixScanner
+from oida.protocols.discovery.active.moxa import MoxaScanner
+from oida.protocols.discovery.active.digi_addp import ADDPScanner
+from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
+from oida.protocols.discovery.active.dahua import DahuaDHDiscoverScanner
+from oida.protocols.discovery.active.sma_speedwire import SMASpeedwireScanner
+from oida.protocols.discovery.active.crestron import CrestronCIPScanner
+from oida.protocols.discovery.active.artnet import ArtNetScanner
+from oida.protocols.discovery.active.ubiquiti import UbiquitiScanner
+from oida.protocols.discovery.active.mikrotik_mndp import MNDPScanner
+from oida.protocols.discovery.active.services.hid import HIDScanner
+from oida.protocols.discovery.active.services.mssql_browser import MSSQLBrowserScanner
+from oida.protocols.discovery.active.services.bjnp import BJNPScanner
+from oida.protocols.discovery.active.services.sonicwall import SonicWallScanner
+from oida.protocols.discovery.active.services.db2 import DB2Scanner
+from oida.protocols.discovery.active.services.sybase import SybaseScanner
+from oida.protocols.discovery.active.services.xdmcp import XDMCPScanner
+from oida.protocols.discovery.active.services.jenkins import JenkinsScanner
+from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
+from oida.protocols.discovery.active.services.ipmi import IPMIScanner
+from oida.protocols.discovery.active.services.slp import SLPScanner
 from oida.protocols.discovery.passive.vrrp import VRRPPassiveListener
 
 # Routing protocol passive listeners

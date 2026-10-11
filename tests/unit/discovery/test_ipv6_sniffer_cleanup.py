@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 @pytest.fixture
 def ipv6_scanner():
-    from oida.protocols.discovery.ipv6 import IPv6Scanner
+    from oida.protocols.discovery.active.ipv6_ndp import IPv6Scanner
 
     return IPv6Scanner("eth0", timeout=1)
 
@@ -59,11 +59,11 @@ class TestRouterSolicitationSnifferCleanup:
             p.start()
         try:
             with patch(
-                "oida.protocols.discovery.ipv6.get_interface_ipv6",
+                "oida.protocols.discovery.active.ipv6_ndp.get_interface_ipv6",
                 return_value=["fe80::1"],
             ):
                 with patch(
-                    "oida.protocols.discovery.ipv6.scapy_sendp",
+                    "oida.protocols.discovery.active.ipv6_ndp.scapy_sendp",
                     side_effect=OSError("interface vanished"),
                 ):
                     # Broad except in the method swallows the OSError; no raise.
@@ -84,11 +84,11 @@ class TestRouterSolicitationSnifferCleanup:
             p.start()
         try:
             with patch(
-                "oida.protocols.discovery.ipv6.get_interface_ipv6",
+                "oida.protocols.discovery.active.ipv6_ndp.get_interface_ipv6",
                 return_value=["fe80::1"],
             ):
                 with patch(
-                    "oida.protocols.discovery.ipv6.scapy_sendp",
+                    "oida.protocols.discovery.active.ipv6_ndp.scapy_sendp",
                     side_effect=KeyboardInterrupt,
                 ):
                     with pytest.raises(KeyboardInterrupt):
@@ -108,11 +108,11 @@ class TestRouterSolicitationSnifferCleanup:
             p.start()
         try:
             with patch(
-                "oida.protocols.discovery.ipv6.get_interface_ipv6",
+                "oida.protocols.discovery.active.ipv6_ndp.get_interface_ipv6",
                 return_value=["fe80::1"],
             ):
-                with patch("oida.protocols.discovery.ipv6.scapy_sendp"):
-                    with patch("oida.protocols.discovery.ipv6.time.sleep"):
+                with patch("oida.protocols.discovery.active.ipv6_ndp.scapy_sendp"):
+                    with patch("oida.protocols.discovery.active.ipv6_ndp.time.sleep"):
                         ipv6_scanner._send_router_solicitation()
         finally:
             for p in patches:
@@ -132,11 +132,11 @@ class TestPingMulticastSnifferCleanup:
             p.start()
         try:
             with patch(
-                "oida.protocols.discovery.ipv6.get_interface_ipv6",
+                "oida.protocols.discovery.active.ipv6_ndp.get_interface_ipv6",
                 return_value=["fe80::1"],
             ):
                 with patch(
-                    "oida.protocols.discovery.ipv6.scapy_sendp",
+                    "oida.protocols.discovery.active.ipv6_ndp.scapy_sendp",
                     side_effect=OSError("interface vanished"),
                 ):
                     ipv6_scanner._ping_multicast(IPV6_ALL_NODES, "all-nodes")
@@ -158,11 +158,11 @@ class TestPingMulticastSnifferCleanup:
             p.start()
         try:
             with patch(
-                "oida.protocols.discovery.ipv6.get_interface_ipv6",
+                "oida.protocols.discovery.active.ipv6_ndp.get_interface_ipv6",
                 return_value=["fe80::1"],
             ):
                 with patch(
-                    "oida.protocols.discovery.ipv6.scapy_sendp",
+                    "oida.protocols.discovery.active.ipv6_ndp.scapy_sendp",
                     side_effect=KeyboardInterrupt,
                 ):
                     with pytest.raises(KeyboardInterrupt):

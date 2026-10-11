@@ -7,7 +7,7 @@ Behavioral parsing tests for the DHCP discovery code.
 These tests build *real* DHCP packets with scapy (Ether/IP/UDP/BOOTP/DHCP),
 round-trip them through ``bytes()`` so the option blob is genuinely dissected,
 and then feed them through the real parsing code paths in
-``oida.protocols.discovery.dhcp``. No parsing logic is mocked away. Only the
+``oida.protocols.discovery.active.dhcp``. No parsing logic is mocked away. Only the
 two pure-network helpers that touch the live host (``is_valid_discovered_ip``
 and ``get_interface_networks``) are patched, because they query real interfaces.
 """
@@ -20,10 +20,10 @@ scapy_all = require_import("scapy.all")
 
 from scapy.all import BOOTP, DHCP, IP, UDP, Ether  # noqa: E402
 
-import oida.protocols.discovery.dhcp as dhcpmod  # noqa: E402
+import oida.protocols.discovery.active.dhcp as dhcpmod  # noqa: E402
 import oida.protocols.discovery.passive.dhcp as passive_dhcpmod  # noqa: E402
 from oida.protocols.discovery.passive.dhcp import DHCPPassiveListener  # noqa: E402
-from oida.protocols.discovery.dhcp import DHCPServerScanner  # noqa: E402
+from oida.protocols.discovery.active.dhcp import DHCPServerScanner  # noqa: E402
 
 CLIENT_MAC = "aa:bb:cc:dd:ee:01"
 CLIENT_MAC_BYTES = bytes.fromhex("aabbccddee01")

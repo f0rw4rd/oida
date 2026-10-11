@@ -15,7 +15,8 @@ from unittest.mock import MagicMock, patch
 from tests.service_gate import require_import
 
 from oida.protocols.discovery.codecs.mdns import MDNS_PORT
-from oida.protocols.discovery.mdns import DNSSDScanner, MDNSScanner
+from oida.protocols.discovery.active.dnssd import DNSSDScanner
+from oida.protocols.discovery.active.mdns import MDNSScanner
 from oida.protocols.discovery.passive.mdns import MDNSPassiveListener
 
 scapy = require_import("scapy", reason="scapy not installed")

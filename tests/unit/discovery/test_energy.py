@@ -1,5 +1,5 @@
 """
-Tests for energy/solar active discovery scanners (oida.protocols.discovery.energy).
+Tests for energy/solar active discovery scanners (oida.protocols.discovery.active.sma_speedwire).
 
 Probe + discovery-response magic are taken verbatim from the FHEM SMA-Speedwire
 tool: https://github.com/kettenbach-it/FHEM-SMA-Speedwire/blob/master/discover.py
@@ -43,20 +43,20 @@ class _FakeSMASocket:
 
 class TestSMAInit:
     def test_valid_init(self):
-        from oida.protocols.discovery.energy import SMASpeedwireScanner
+        from oida.protocols.discovery.active.sma_speedwire import SMASpeedwireScanner
 
         scanner = SMASpeedwireScanner(interface="eth0", timeout=10)
         assert scanner.interface == "eth0"
         assert scanner.discovered_devices == {}
 
     def test_init_invalid_timeout(self):
-        from oida.protocols.discovery.energy import SMASpeedwireScanner
+        from oida.protocols.discovery.active.sma_speedwire import SMASpeedwireScanner
 
         with pytest.raises(ValueError, match="must be positive"):
             SMASpeedwireScanner(interface="eth0", timeout=0)
 
     def test_constants(self):
-        from oida.protocols.discovery.energy import SMASpeedwireScanner
+        from oida.protocols.discovery.active.sma_speedwire import SMASpeedwireScanner
 
         assert SMASpeedwireScanner.MULTICAST_ADDR == "239.12.255.254"
         assert SMASpeedwireScanner.PORT == 9522
@@ -65,7 +65,7 @@ class TestSMAInit:
 
 class TestSMAProbe:
     def test_probe_is_exact_reference_bytes(self):
-        from oida.protocols.discovery.energy import SMASpeedwireScanner
+        from oida.protocols.discovery.active.sma_speedwire import SMASpeedwireScanner
 
         scanner = SMASpeedwireScanner(interface="eth0")
         assert scanner._build_probe() == SMA_PROBE
@@ -75,7 +75,7 @@ class TestSMAProbe:
 
 class TestSMAParseResponse:
     def test_discovery_response_recognized(self):
-        from oida.protocols.discovery.energy import SMASpeedwireScanner
+        from oida.protocols.discovery.active.sma_speedwire import SMASpeedwireScanner
 
         scanner = SMASpeedwireScanner(interface="eth0")
         device = scanner._parse_response(SMA_DISCOVERY_RESPONSE, "192.168.1.50")
@@ -89,7 +89,7 @@ class TestSMAParseResponse:
 
     def test_any_sma_magic_datagram_recognized(self):
         """Energy-meter datagrams also start with SMA\\0 - recognize them too."""
-        from oida.protocols.discovery.energy import SMASpeedwireScanner
+        from oida.protocols.discovery.active.sma_speedwire import SMASpeedwireScanner
 
         scanner = SMASpeedwireScanner(interface="eth0")
         # An energy-meter style datagram (SMA\0 magic, different tag payload).
@@ -100,7 +100,7 @@ class TestSMAParseResponse:
         assert device.sma_data["discovery_response"] is False
 
     def test_rejects_non_sma(self):
-        from oida.protocols.discovery.energy import SMASpeedwireScanner
+        from oida.protocols.discovery.active.sma_speedwire import SMASpeedwireScanner
 
         scanner = SMASpeedwireScanner(interface="eth0")
         assert scanner._parse_response(b"not an sma packet", "1.2.3.4") is None
@@ -110,8 +110,8 @@ class TestSMAParseResponse:
 
 class TestSMAScanRoundTrip:
     def test_scan_discovers_device_end_to_end(self, monkeypatch):
-        import oida.protocols.discovery.energy as energy
-        from oida.protocols.discovery.energy import SMASpeedwireScanner
+        import oida.protocols.discovery.active.sma_speedwire as energy
+        from oida.protocols.discovery.active.sma_speedwire import SMASpeedwireScanner
 
         fake = _FakeSMASocket(SMA_DISCOVERY_RESPONSE, ("192.168.1.50", 9522))
         monkeypatch.setattr(energy, "create_udp_socket", lambda *a, **k: fake)
@@ -132,7 +132,7 @@ class TestSMAScanRoundTrip:
 class TestSMARegistration:
     def test_sma_registered(self):
         from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
-        from oida.protocols.discovery.energy import SMASpeedwireScanner
+        from oida.protocols.discovery.active.sma_speedwire import SMASpeedwireScanner
 
         assert "sma" in _SCANNER_CONFIGS
         assert _SCANNER_CONFIGS["sma"][0] is SMASpeedwireScanner

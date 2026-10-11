@@ -1,7 +1,7 @@
 """
 Tests for IT infrastructure broadcast discovery scanners.
 
-Tests cover all 9 scanners in oida.protocols.discovery.infra:
+Tests cover all 9 scanners in oida.protocols.discovery.active.services:
 - HIDScanner, MSSQLBrowserScanner, BJNPScanner, SonicWallScanner,
   DB2Scanner, SybaseScanner, XDMCPScanner, JenkinsScanner, PCAnywhereScanner
 """
@@ -16,7 +16,7 @@ import pytest
 # ---------------------------------------------------------------------------
 class TestHIDScannerInit:
     def test_valid_init(self):
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         scanner = HIDScanner(interface="eth0", timeout=5.0)
         assert scanner.interface == "eth0"
@@ -25,37 +25,37 @@ class TestHIDScannerInit:
         assert scanner.discovered_devices == {}
 
     def test_init_with_subnet(self):
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         scanner = HIDScanner(interface="eth0", subnet="192.168.1.0/24", timeout=3.0)
         assert scanner.subnet == "192.168.1.0/24"
 
     def test_init_invalid_interface_empty(self):
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         with pytest.raises(ValueError, match="cannot be empty"):
             HIDScanner(interface="")
 
     def test_init_invalid_timeout_zero(self):
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         with pytest.raises(ValueError, match="must be positive"):
             HIDScanner(interface="eth0", timeout=0)
 
     def test_init_invalid_timeout_negative(self):
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         with pytest.raises(ValueError, match="must be positive"):
             HIDScanner(interface="eth0", timeout=-1)
 
     def test_init_invalid_subnet(self):
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         with pytest.raises(ValueError, match="Invalid subnet"):
             HIDScanner(interface="eth0", subnet="invalid")
 
     def test_hid_constants(self):
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         assert HIDScanner.PORT == 4070
         assert HIDScanner.DISCOVERY_PROBE == b"discover;013;"
@@ -68,7 +68,7 @@ class TestHIDScannerParseResponse:
         Format confirmed by Metasploit exploit module:
         discovered;length;MAC;name;IP;unknown;model;version;build_date
         """
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         scanner = HIDScanner(interface="eth0")
         response = (
@@ -91,7 +91,7 @@ class TestHIDScannerParseResponse:
         assert device.hid_data["build_date"] == "2024-01-15"
 
     def test_rejects_response_without_discovered_marker(self):
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         scanner = HIDScanner(interface="eth0")
         # Missing "discovered" prefix
@@ -100,7 +100,7 @@ class TestHIDScannerParseResponse:
         assert device is None
 
     def test_rejects_too_few_fields(self):
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         scanner = HIDScanner(interface="eth0")
         # Only 5 fields, needs 9
@@ -109,14 +109,14 @@ class TestHIDScannerParseResponse:
         assert device is None
 
     def test_empty_response(self):
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         scanner = HIDScanner(interface="eth0")
         device = scanner._parse_response(b"", "192.168.1.1")
         assert device is None
 
     def test_no_semicolons(self):
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         scanner = HIDScanner(interface="eth0")
         device = scanner._parse_response(b"nosemicolons", "192.168.1.1")
@@ -124,7 +124,7 @@ class TestHIDScannerParseResponse:
 
     def test_vertx_evo_response(self):
         """Test with VertX EVO model (known vulnerable model from Metasploit)."""
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         scanner = HIDScanner(interface="eth0")
         response = b"discovered;82;AA:BB:CC:DD:EE:FF;Lobby Controller;10.0.0.5;1;V2-V2000;3.5.1.1483;2023-06-01"
@@ -137,7 +137,7 @@ class TestHIDScannerParseResponse:
 
 class TestHIDScannerScan:
     def test_scan_returns_empty_dict_on_no_responses(self):
-        from oida.protocols.discovery.infra import HIDScanner
+        from oida.protocols.discovery.active.services.hid import HIDScanner
 
         scanner = HIDScanner(interface="nonexistent_interface_xyz", timeout=0.01)
         result = scanner.scan()
@@ -149,7 +149,7 @@ class TestHIDScannerScan:
 # ---------------------------------------------------------------------------
 class TestMSSQLBrowserScannerInit:
     def test_valid_init(self):
-        from oida.protocols.discovery.infra import MSSQLBrowserScanner
+        from oida.protocols.discovery.active.services.mssql_browser import MSSQLBrowserScanner
 
         scanner = MSSQLBrowserScanner(interface="eth0", timeout=5.0)
         assert scanner.interface == "eth0"
@@ -157,19 +157,19 @@ class TestMSSQLBrowserScannerInit:
         assert scanner.discovered_devices == {}
 
     def test_init_invalid_interface_empty(self):
-        from oida.protocols.discovery.infra import MSSQLBrowserScanner
+        from oida.protocols.discovery.active.services.mssql_browser import MSSQLBrowserScanner
 
         with pytest.raises(ValueError, match="cannot be empty"):
             MSSQLBrowserScanner(interface="")
 
     def test_init_invalid_timeout(self):
-        from oida.protocols.discovery.infra import MSSQLBrowserScanner
+        from oida.protocols.discovery.active.services.mssql_browser import MSSQLBrowserScanner
 
         with pytest.raises(ValueError, match="must be positive"):
             MSSQLBrowserScanner(interface="eth0", timeout=0)
 
     def test_mssql_constants(self):
-        from oida.protocols.discovery.infra import MSSQLBrowserScanner
+        from oida.protocols.discovery.active.services.mssql_browser import MSSQLBrowserScanner
 
         assert MSSQLBrowserScanner.PORT == 1434
         assert MSSQLBrowserScanner.DISCOVERY_PROBE == b"\x02"
@@ -177,7 +177,7 @@ class TestMSSQLBrowserScannerInit:
 
 class TestMSSQLBrowserScannerParseResponse:
     def test_valid_response(self):
-        from oida.protocols.discovery.infra import MSSQLBrowserScanner
+        from oida.protocols.discovery.active.services.mssql_browser import MSSQLBrowserScanner
 
         scanner = MSSQLBrowserScanner(interface="eth0")
         # Build typical SQL Browser response
@@ -205,7 +205,7 @@ class TestMSSQLBrowserScannerParseResponse:
 
     def test_multiple_instances(self):
         """Test multi-instance parsing (instances separated by ;;)."""
-        from oida.protocols.discovery.infra import MSSQLBrowserScanner
+        from oida.protocols.discovery.active.services.mssql_browser import MSSQLBrowserScanner
 
         scanner = MSSQLBrowserScanner(interface="eth0")
         payload = (
@@ -224,21 +224,21 @@ class TestMSSQLBrowserScannerParseResponse:
         assert "+1 more" in device.description
 
     def test_response_too_short(self):
-        from oida.protocols.discovery.infra import MSSQLBrowserScanner
+        from oida.protocols.discovery.active.services.mssql_browser import MSSQLBrowserScanner
 
         scanner = MSSQLBrowserScanner(interface="eth0")
         device = scanner._parse_response(b"\x05\x00", "192.168.1.1")
         assert device is None
 
     def test_empty_payload(self):
-        from oida.protocols.discovery.infra import MSSQLBrowserScanner
+        from oida.protocols.discovery.active.services.mssql_browser import MSSQLBrowserScanner
 
         scanner = MSSQLBrowserScanner(interface="eth0")
         device = scanner._parse_response(b"\x05\x00\x00", "192.168.1.1")
         assert device is None
 
     def test_description_with_version_and_instance(self):
-        from oida.protocols.discovery.infra import MSSQLBrowserScanner
+        from oida.protocols.discovery.active.services.mssql_browser import MSSQLBrowserScanner
 
         scanner = MSSQLBrowserScanner(interface="eth0")
         payload = "ServerName;DB01;InstanceName;MYINST;Version;15.0.4;"
@@ -252,7 +252,7 @@ class TestMSSQLBrowserScannerParseResponse:
 
 class TestMSSQLBrowserScannerScan:
     def test_scan_returns_empty_dict_on_no_responses(self):
-        from oida.protocols.discovery.infra import MSSQLBrowserScanner
+        from oida.protocols.discovery.active.services.mssql_browser import MSSQLBrowserScanner
 
         scanner = MSSQLBrowserScanner(interface="nonexistent_interface_xyz", timeout=0.01)
         result = scanner.scan()
@@ -264,7 +264,7 @@ class TestMSSQLBrowserScannerScan:
 # ---------------------------------------------------------------------------
 class TestBJNPScannerInit:
     def test_valid_init(self):
-        from oida.protocols.discovery.infra import BJNPScanner
+        from oida.protocols.discovery.active.services.bjnp import BJNPScanner
 
         scanner = BJNPScanner(interface="eth0", timeout=5.0)
         assert scanner.interface == "eth0"
@@ -272,19 +272,19 @@ class TestBJNPScannerInit:
         assert scanner.discovered_devices == {}
 
     def test_init_invalid_interface_empty(self):
-        from oida.protocols.discovery.infra import BJNPScanner
+        from oida.protocols.discovery.active.services.bjnp import BJNPScanner
 
         with pytest.raises(ValueError, match="cannot be empty"):
             BJNPScanner(interface="")
 
     def test_init_invalid_timeout(self):
-        from oida.protocols.discovery.infra import BJNPScanner
+        from oida.protocols.discovery.active.services.bjnp import BJNPScanner
 
         with pytest.raises(ValueError, match="must be positive"):
             BJNPScanner(interface="eth0", timeout=0)
 
     def test_bjnp_constants(self):
-        from oida.protocols.discovery.infra import BJNPScanner
+        from oida.protocols.discovery.active.services.bjnp import BJNPScanner
 
         assert BJNPScanner.PORTS == [8611, 8612]
         assert BJNPScanner.BJNP_MAGIC == b"BJNP"
@@ -292,7 +292,7 @@ class TestBJNPScannerInit:
 
 class TestBJNPScannerBuildProbe:
     def test_probe_structure(self):
-        from oida.protocols.discovery.infra import BJNPScanner
+        from oida.protocols.discovery.active.services.bjnp import BJNPScanner
 
         scanner = BJNPScanner(interface="eth0")
         probe = scanner._build_probe(dev_type=1)
@@ -303,7 +303,7 @@ class TestBJNPScannerBuildProbe:
         assert probe[5] == 0x01  # code = discover
 
     def test_probe_scan_type(self):
-        from oida.protocols.discovery.infra import BJNPScanner
+        from oida.protocols.discovery.active.services.bjnp import BJNPScanner
 
         scanner = BJNPScanner(interface="eth0")
         probe = scanner._build_probe(dev_type=2)
@@ -313,7 +313,7 @@ class TestBJNPScannerBuildProbe:
 
 class TestBJNPScannerParseResponse:
     def test_valid_response(self):
-        from oida.protocols.discovery.infra import BJNPScanner
+        from oida.protocols.discovery.active.services.bjnp import BJNPScanner
 
         scanner = BJNPScanner(interface="eth0")
         # Build BJNP response: magic(4) + type(1) + code(1) + seq(2) + session(2) + length(4) + pad(2)
@@ -329,14 +329,14 @@ class TestBJNPScannerParseResponse:
         assert device.bjnp_data is not None
 
     def test_response_too_short(self):
-        from oida.protocols.discovery.infra import BJNPScanner
+        from oida.protocols.discovery.active.services.bjnp import BJNPScanner
 
         scanner = BJNPScanner(interface="eth0")
         device = scanner._parse_response(b"BJNP" + b"\x00" * 5, "192.168.1.1")
         assert device is None
 
     def test_wrong_magic(self):
-        from oida.protocols.discovery.infra import BJNPScanner
+        from oida.protocols.discovery.active.services.bjnp import BJNPScanner
 
         scanner = BJNPScanner(interface="eth0")
         response = struct.pack(">4sBBHHI2x", b"XXXX", 1, 0x01, 0, 0, 0)
@@ -344,7 +344,7 @@ class TestBJNPScannerParseResponse:
         assert device is None
 
     def test_response_with_payload(self):
-        from oida.protocols.discovery.infra import BJNPScanner
+        from oida.protocols.discovery.active.services.bjnp import BJNPScanner
 
         scanner = BJNPScanner(interface="eth0")
         payload = b"hello world"
@@ -362,7 +362,7 @@ class TestBJNPScannerParseResponse:
 
 class TestBJNPScannerScan:
     def test_scan_returns_empty_dict_on_no_responses(self):
-        from oida.protocols.discovery.infra import BJNPScanner
+        from oida.protocols.discovery.active.services.bjnp import BJNPScanner
 
         scanner = BJNPScanner(interface="nonexistent_interface_xyz", timeout=0.01)
         result = scanner.scan()
@@ -374,7 +374,7 @@ class TestBJNPScannerScan:
 # ---------------------------------------------------------------------------
 class TestSonicWallScannerInit:
     def test_valid_init(self):
-        from oida.protocols.discovery.infra import SonicWallScanner
+        from oida.protocols.discovery.active.services.sonicwall import SonicWallScanner
 
         scanner = SonicWallScanner(interface="eth0", timeout=5.0)
         assert scanner.interface == "eth0"
@@ -382,19 +382,19 @@ class TestSonicWallScannerInit:
         assert scanner.discovered_devices == {}
 
     def test_init_invalid_interface_empty(self):
-        from oida.protocols.discovery.infra import SonicWallScanner
+        from oida.protocols.discovery.active.services.sonicwall import SonicWallScanner
 
         with pytest.raises(ValueError, match="cannot be empty"):
             SonicWallScanner(interface="")
 
     def test_init_invalid_timeout(self):
-        from oida.protocols.discovery.infra import SonicWallScanner
+        from oida.protocols.discovery.active.services.sonicwall import SonicWallScanner
 
         with pytest.raises(ValueError, match="must be positive"):
             SonicWallScanner(interface="eth0", timeout=0)
 
     def test_sonicwall_constants(self):
-        from oida.protocols.discovery.infra import SonicWallScanner
+        from oida.protocols.discovery.active.services.sonicwall import SonicWallScanner
 
         assert SonicWallScanner.PORT == 26214
         assert SonicWallScanner.DISCOVERY_PROBE == b"ackfin ping\x00"
@@ -402,7 +402,7 @@ class TestSonicWallScannerInit:
 
 class TestSonicWallScannerParseResponse:
     def test_valid_response(self):
-        from oida.protocols.discovery.infra import SonicWallScanner
+        from oida.protocols.discovery.active.services.sonicwall import SonicWallScanner
 
         scanner = SonicWallScanner(interface="eth0")
 
@@ -428,14 +428,14 @@ class TestSonicWallScannerParseResponse:
         assert device.sonicwall_data["firmware"] == "SonicOS 7.0.1"
 
     def test_response_too_short(self):
-        from oida.protocols.discovery.infra import SonicWallScanner
+        from oida.protocols.discovery.active.services.sonicwall import SonicWallScanner
 
         scanner = SonicWallScanner(interface="eth0")
         device = scanner._parse_response(b"\x00" * 30, "10.0.0.1")
         assert device is None
 
     def test_minimal_response_no_firmware(self):
-        from oida.protocols.discovery.infra import SonicWallScanner
+        from oida.protocols.discovery.active.services.sonicwall import SonicWallScanner
 
         scanner = SonicWallScanner(interface="eth0")
         # Exactly 54 bytes, no firmware field
@@ -452,7 +452,7 @@ class TestSonicWallScannerParseResponse:
 
 class TestSonicWallScannerScan:
     def test_scan_returns_empty_dict_on_no_responses(self):
-        from oida.protocols.discovery.infra import SonicWallScanner
+        from oida.protocols.discovery.active.services.sonicwall import SonicWallScanner
 
         scanner = SonicWallScanner(interface="nonexistent_interface_xyz", timeout=0.01)
         result = scanner.scan()
@@ -464,7 +464,7 @@ class TestSonicWallScannerScan:
 # ---------------------------------------------------------------------------
 class TestDB2ScannerInit:
     def test_valid_init(self):
-        from oida.protocols.discovery.infra import DB2Scanner
+        from oida.protocols.discovery.active.services.db2 import DB2Scanner
 
         scanner = DB2Scanner(interface="eth0", timeout=5.0)
         assert scanner.interface == "eth0"
@@ -472,19 +472,19 @@ class TestDB2ScannerInit:
         assert scanner.discovered_devices == {}
 
     def test_init_invalid_interface_empty(self):
-        from oida.protocols.discovery.infra import DB2Scanner
+        from oida.protocols.discovery.active.services.db2 import DB2Scanner
 
         with pytest.raises(ValueError, match="cannot be empty"):
             DB2Scanner(interface="")
 
     def test_init_invalid_timeout(self):
-        from oida.protocols.discovery.infra import DB2Scanner
+        from oida.protocols.discovery.active.services.db2 import DB2Scanner
 
         with pytest.raises(ValueError, match="must be positive"):
             DB2Scanner(interface="eth0", timeout=0)
 
     def test_db2_constants(self):
-        from oida.protocols.discovery.infra import DB2Scanner
+        from oida.protocols.discovery.active.services.db2 import DB2Scanner
 
         assert DB2Scanner.PORT == 523
         assert DB2Scanner.DISCOVERY_PROBE == b"DB2GETADDR\x00SQL09010\x00"
@@ -492,7 +492,7 @@ class TestDB2ScannerInit:
 
 class TestDB2ScannerParseResponse:
     def test_valid_response(self):
-        from oida.protocols.discovery.infra import DB2Scanner
+        from oida.protocols.discovery.active.services.db2 import DB2Scanner
 
         scanner = DB2Scanner(interface="eth0")
         response = b"DB2RETADDR\x00SQL11050\x00DBSERVER01\x00"
@@ -510,21 +510,21 @@ class TestDB2ScannerParseResponse:
         assert "SQL11050" in device.description
 
     def test_no_db2retaddr_marker(self):
-        from oida.protocols.discovery.infra import DB2Scanner
+        from oida.protocols.discovery.active.services.db2 import DB2Scanner
 
         scanner = DB2Scanner(interface="eth0")
         device = scanner._parse_response(b"SOMETHING_ELSE\x00", "192.168.1.1")
         assert device is None
 
     def test_empty_response(self):
-        from oida.protocols.discovery.infra import DB2Scanner
+        from oida.protocols.discovery.active.services.db2 import DB2Scanner
 
         scanner = DB2Scanner(interface="eth0")
         device = scanner._parse_response(b"", "192.168.1.1")
         assert device is None
 
     def test_response_without_version(self):
-        from oida.protocols.discovery.infra import DB2Scanner
+        from oida.protocols.discovery.active.services.db2 import DB2Scanner
 
         scanner = DB2Scanner(interface="eth0")
         response = b"DB2RETADDR\x00MYSERVER\x00"
@@ -537,7 +537,7 @@ class TestDB2ScannerParseResponse:
 
 class TestDB2ScannerScan:
     def test_scan_returns_empty_dict_on_no_responses(self):
-        from oida.protocols.discovery.infra import DB2Scanner
+        from oida.protocols.discovery.active.services.db2 import DB2Scanner
 
         scanner = DB2Scanner(interface="nonexistent_interface_xyz", timeout=0.01)
         result = scanner.scan()
@@ -549,7 +549,7 @@ class TestDB2ScannerScan:
 # ---------------------------------------------------------------------------
 class TestSybaseScannerInit:
     def test_valid_init(self):
-        from oida.protocols.discovery.infra import SybaseScanner
+        from oida.protocols.discovery.active.services.sybase import SybaseScanner
 
         scanner = SybaseScanner(interface="eth0", timeout=5.0)
         assert scanner.interface == "eth0"
@@ -557,26 +557,26 @@ class TestSybaseScannerInit:
         assert scanner.discovered_devices == {}
 
     def test_init_invalid_interface_empty(self):
-        from oida.protocols.discovery.infra import SybaseScanner
+        from oida.protocols.discovery.active.services.sybase import SybaseScanner
 
         with pytest.raises(ValueError, match="cannot be empty"):
             SybaseScanner(interface="")
 
     def test_init_invalid_timeout(self):
-        from oida.protocols.discovery.infra import SybaseScanner
+        from oida.protocols.discovery.active.services.sybase import SybaseScanner
 
         with pytest.raises(ValueError, match="must be positive"):
             SybaseScanner(interface="eth0", timeout=0)
 
     def test_sybase_constants(self):
-        from oida.protocols.discovery.infra import SybaseScanner
+        from oida.protocols.discovery.active.services.sybase import SybaseScanner
 
         assert SybaseScanner.PORT == 2638
 
 
 class TestSybaseScannerBuildProbe:
     def test_probe_structure(self):
-        from oida.protocols.discovery.infra import SybaseScanner
+        from oida.protocols.discovery.active.services.sybase import SybaseScanner
 
         scanner = SybaseScanner(interface="eth0")
         probe = scanner._build_probe()
@@ -587,7 +587,7 @@ class TestSybaseScannerBuildProbe:
 
 class TestSybaseScannerParseResponse:
     def test_valid_response_with_name(self):
-        from oida.protocols.discovery.infra import SybaseScanner
+        from oida.protocols.discovery.active.services.sybase import SybaseScanner
 
         scanner = SybaseScanner(interface="eth0")
         # Build a response with a readable server name
@@ -603,14 +603,14 @@ class TestSybaseScannerParseResponse:
         assert device.sybase_data is not None
 
     def test_response_too_short(self):
-        from oida.protocols.discovery.infra import SybaseScanner
+        from oida.protocols.discovery.active.services.sybase import SybaseScanner
 
         scanner = SybaseScanner(interface="eth0")
         device = scanner._parse_response(b"\x1a", "192.168.1.1")
         assert device is None
 
     def test_empty_response(self):
-        from oida.protocols.discovery.infra import SybaseScanner
+        from oida.protocols.discovery.active.services.sybase import SybaseScanner
 
         scanner = SybaseScanner(interface="eth0")
         device = scanner._parse_response(b"", "192.168.1.1")
@@ -619,7 +619,7 @@ class TestSybaseScannerParseResponse:
 
 class TestSybaseScannerScan:
     def test_scan_returns_empty_dict_on_no_responses(self):
-        from oida.protocols.discovery.infra import SybaseScanner
+        from oida.protocols.discovery.active.services.sybase import SybaseScanner
 
         scanner = SybaseScanner(interface="nonexistent_interface_xyz", timeout=0.01)
         result = scanner.scan()
@@ -631,7 +631,7 @@ class TestSybaseScannerScan:
 # ---------------------------------------------------------------------------
 class TestXDMCPScannerInit:
     def test_valid_init(self):
-        from oida.protocols.discovery.infra import XDMCPScanner
+        from oida.protocols.discovery.active.services.xdmcp import XDMCPScanner
 
         scanner = XDMCPScanner(interface="eth0", timeout=5.0)
         assert scanner.interface == "eth0"
@@ -639,26 +639,26 @@ class TestXDMCPScannerInit:
         assert scanner.discovered_devices == {}
 
     def test_init_invalid_interface_empty(self):
-        from oida.protocols.discovery.infra import XDMCPScanner
+        from oida.protocols.discovery.active.services.xdmcp import XDMCPScanner
 
         with pytest.raises(ValueError, match="cannot be empty"):
             XDMCPScanner(interface="")
 
     def test_init_invalid_timeout(self):
-        from oida.protocols.discovery.infra import XDMCPScanner
+        from oida.protocols.discovery.active.services.xdmcp import XDMCPScanner
 
         with pytest.raises(ValueError, match="must be positive"):
             XDMCPScanner(interface="eth0", timeout=0)
 
     def test_xdmcp_constants(self):
-        from oida.protocols.discovery.infra import XDMCPScanner
+        from oida.protocols.discovery.active.services.xdmcp import XDMCPScanner
 
         assert XDMCPScanner.PORT == 177
 
 
 class TestXDMCPScannerBuildProbe:
     def test_probe_structure(self):
-        from oida.protocols.discovery.infra import XDMCPScanner
+        from oida.protocols.discovery.active.services.xdmcp import XDMCPScanner
 
         scanner = XDMCPScanner(interface="eth0")
         probe = scanner._build_probe()
@@ -673,7 +673,7 @@ class TestXDMCPScannerBuildProbe:
 
 class TestXDMCPScannerParseResponse:
     def test_valid_willing_response(self):
-        from oida.protocols.discovery.infra import XDMCPScanner
+        from oida.protocols.discovery.active.services.xdmcp import XDMCPScanner
 
         scanner = XDMCPScanner(interface="eth0")
 
@@ -697,7 +697,7 @@ class TestXDMCPScannerParseResponse:
         assert device.name == "workstation01"
 
     def test_wrong_opcode(self):
-        from oida.protocols.discovery.infra import XDMCPScanner
+        from oida.protocols.discovery.active.services.xdmcp import XDMCPScanner
 
         scanner = XDMCPScanner(interface="eth0")
         # opcode=3 (BROADCAST_QUERY, not WILLING)
@@ -706,14 +706,14 @@ class TestXDMCPScannerParseResponse:
         assert device is None
 
     def test_response_too_short(self):
-        from oida.protocols.discovery.infra import XDMCPScanner
+        from oida.protocols.discovery.active.services.xdmcp import XDMCPScanner
 
         scanner = XDMCPScanner(interface="eth0")
         device = scanner._parse_response(b"\x00\x01", "192.168.1.1")
         assert device is None
 
     def test_willing_with_auth_name(self):
-        from oida.protocols.discovery.infra import XDMCPScanner
+        from oida.protocols.discovery.active.services.xdmcp import XDMCPScanner
 
         scanner = XDMCPScanner(interface="eth0")
         auth = b"MIT-MAGIC-COOKIE-1"
@@ -730,7 +730,7 @@ class TestXDMCPScannerParseResponse:
 
 class TestXDMCPScannerScan:
     def test_scan_returns_empty_dict_on_no_responses(self):
-        from oida.protocols.discovery.infra import XDMCPScanner
+        from oida.protocols.discovery.active.services.xdmcp import XDMCPScanner
 
         scanner = XDMCPScanner(interface="nonexistent_interface_xyz", timeout=0.01)
         result = scanner.scan()
@@ -742,7 +742,7 @@ class TestXDMCPScannerScan:
 # ---------------------------------------------------------------------------
 class TestJenkinsScannerInit:
     def test_valid_init(self):
-        from oida.protocols.discovery.infra import JenkinsScanner
+        from oida.protocols.discovery.active.services.jenkins import JenkinsScanner
 
         scanner = JenkinsScanner(interface="eth0", timeout=5.0)
         assert scanner.interface == "eth0"
@@ -750,26 +750,26 @@ class TestJenkinsScannerInit:
         assert scanner.discovered_devices == {}
 
     def test_init_invalid_interface_empty(self):
-        from oida.protocols.discovery.infra import JenkinsScanner
+        from oida.protocols.discovery.active.services.jenkins import JenkinsScanner
 
         with pytest.raises(ValueError, match="cannot be empty"):
             JenkinsScanner(interface="")
 
     def test_init_invalid_timeout(self):
-        from oida.protocols.discovery.infra import JenkinsScanner
+        from oida.protocols.discovery.active.services.jenkins import JenkinsScanner
 
         with pytest.raises(ValueError, match="must be positive"):
             JenkinsScanner(interface="eth0", timeout=0)
 
     def test_jenkins_constants(self):
-        from oida.protocols.discovery.infra import JenkinsScanner
+        from oida.protocols.discovery.active.services.jenkins import JenkinsScanner
 
         assert JenkinsScanner.PORT == 33848
 
 
 class TestJenkinsScannerParseResponse:
     def test_valid_hudson_response(self):
-        from oida.protocols.discovery.infra import JenkinsScanner
+        from oida.protocols.discovery.active.services.jenkins import JenkinsScanner
 
         scanner = JenkinsScanner(interface="eth0")
         response = (
@@ -796,7 +796,7 @@ class TestJenkinsScannerParseResponse:
         assert "2.426.3" in device.description
 
     def test_jenkins_tag_response(self):
-        from oida.protocols.discovery.infra import JenkinsScanner
+        from oida.protocols.discovery.active.services.jenkins import JenkinsScanner
 
         scanner = JenkinsScanner(interface="eth0")
         response = b"<jenkins><version>2.400</version></jenkins>"
@@ -806,21 +806,21 @@ class TestJenkinsScannerParseResponse:
         assert device.jenkins_data["version"] == "2.400"
 
     def test_non_jenkins_response(self):
-        from oida.protocols.discovery.infra import JenkinsScanner
+        from oida.protocols.discovery.active.services.jenkins import JenkinsScanner
 
         scanner = JenkinsScanner(interface="eth0")
         device = scanner._parse_response(b"random garbage data", "192.168.1.1")
         assert device is None
 
     def test_empty_response(self):
-        from oida.protocols.discovery.infra import JenkinsScanner
+        from oida.protocols.discovery.active.services.jenkins import JenkinsScanner
 
         scanner = JenkinsScanner(interface="eth0")
         device = scanner._parse_response(b"", "192.168.1.1")
         assert device is None
 
     def test_version_only_response(self):
-        from oida.protocols.discovery.infra import JenkinsScanner
+        from oida.protocols.discovery.active.services.jenkins import JenkinsScanner
 
         scanner = JenkinsScanner(interface="eth0")
         response = b"<hudson><version>2.300</version></hudson>"
@@ -833,7 +833,7 @@ class TestJenkinsScannerParseResponse:
 
 class TestJenkinsScannerScan:
     def test_scan_returns_empty_dict_on_no_responses(self):
-        from oida.protocols.discovery.infra import JenkinsScanner
+        from oida.protocols.discovery.active.services.jenkins import JenkinsScanner
 
         scanner = JenkinsScanner(interface="nonexistent_interface_xyz", timeout=0.01)
         result = scanner.scan()
@@ -845,7 +845,7 @@ class TestJenkinsScannerScan:
 # ---------------------------------------------------------------------------
 class TestPCAnywhereScannerInit:
     def test_valid_init(self):
-        from oida.protocols.discovery.infra import PCAnywhereScanner
+        from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
 
         scanner = PCAnywhereScanner(interface="eth0", timeout=5.0)
         assert scanner.interface == "eth0"
@@ -853,19 +853,19 @@ class TestPCAnywhereScannerInit:
         assert scanner.discovered_devices == {}
 
     def test_init_invalid_interface_empty(self):
-        from oida.protocols.discovery.infra import PCAnywhereScanner
+        from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
 
         with pytest.raises(ValueError, match="cannot be empty"):
             PCAnywhereScanner(interface="")
 
     def test_init_invalid_timeout(self):
-        from oida.protocols.discovery.infra import PCAnywhereScanner
+        from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
 
         with pytest.raises(ValueError, match="must be positive"):
             PCAnywhereScanner(interface="eth0", timeout=0)
 
     def test_pcanywhere_constants(self):
-        from oida.protocols.discovery.infra import PCAnywhereScanner
+        from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
 
         assert PCAnywhereScanner.PORT == 5632
         assert PCAnywhereScanner.NQ_PROBE == b"NQ"
@@ -875,7 +875,7 @@ class TestPCAnywhereScannerInit:
 
 class TestPCAnywhereScannerParseResponse:
     def test_valid_nr_response(self):
-        from oida.protocols.discovery.infra import PCAnywhereScanner
+        from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
 
         scanner = PCAnywhereScanner(interface="eth0")
         # Build Metasploit-style NR response: NR + 24-byte name + 8-byte caps
@@ -896,21 +896,21 @@ class TestPCAnywhereScannerParseResponse:
         assert device.name == "WORKSTATION01"
 
     def test_wrong_prefix(self):
-        from oida.protocols.discovery.infra import PCAnywhereScanner
+        from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
 
         scanner = PCAnywhereScanner(interface="eth0")
         device = scanner._parse_nr_response(b"XX" + b"SERVER\x00", "192.168.1.1")
         assert device is None
 
     def test_response_too_short(self):
-        from oida.protocols.discovery.infra import PCAnywhereScanner
+        from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
 
         scanner = PCAnywhereScanner(interface="eth0")
         device = scanner._parse_nr_response(b"N", "192.168.1.1")
         assert device is None
 
     def test_nr_only_no_name(self):
-        from oida.protocols.discovery.infra import PCAnywhereScanner
+        from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
 
         scanner = PCAnywhereScanner(interface="eth0")
         device = scanner._parse_nr_response(b"NR\x00", "192.168.1.1")
@@ -919,7 +919,7 @@ class TestPCAnywhereScannerParseResponse:
         assert "192.168.1.1" in device.name
 
     def test_st_response_available(self):
-        from oida.protocols.discovery.infra import PCAnywhereScanner
+        from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
 
         scanner = PCAnywhereScanner(interface="eth0")
         # Set up a discovered device first
@@ -937,7 +937,7 @@ class TestPCAnywhereScannerParseResponse:
         assert scanner.discovered_devices["192.168.1.90"].pcanywhere_data["status"] == "Available"
 
     def test_st_response_busy(self):
-        from oida.protocols.discovery.infra import PCAnywhereScanner
+        from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
 
         scanner = PCAnywhereScanner(interface="eth0")
         from oida.protocols.discovery.model import DiscoveredDevice
@@ -955,7 +955,7 @@ class TestPCAnywhereScannerParseResponse:
 
 class TestPCAnywhereScannerScan:
     def test_scan_returns_empty_dict_on_no_responses(self):
-        from oida.protocols.discovery.infra import PCAnywhereScanner
+        from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
 
         scanner = PCAnywhereScanner(interface="nonexistent_interface_xyz", timeout=0.01)
         result = scanner.scan()

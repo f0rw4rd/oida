@@ -129,7 +129,9 @@ class TestLLMNRPassiveMode:
         """Test that scanner joins LLMNR multicast group"""
         scanner = llmnr_scanner_class("eth0", timeout=1)
 
-        with patch("oida.protocols.discovery.network.get_interface_ip", return_value="192.0.2.1"):
+        with patch(
+            "oida.protocols.discovery.active.llmnr.get_interface_ip", return_value="192.0.2.1"
+        ):
             with patch("socket.socket") as mock_socket_class:
                 mock_socket = MagicMock()
                 mock_socket_class.return_value = mock_socket
@@ -144,7 +146,9 @@ class TestLLMNRPassiveMode:
         """Test that scanner listens on LLMNR port"""
         scanner = llmnr_scanner_class("eth0", timeout=1)
 
-        with patch("oida.protocols.discovery.network.get_interface_ip", return_value="192.0.2.1"):
+        with patch(
+            "oida.protocols.discovery.active.llmnr.get_interface_ip", return_value="192.0.2.1"
+        ):
             with patch("socket.socket") as mock_socket_class:
                 mock_socket = MagicMock()
                 mock_socket_class.return_value = mock_socket
@@ -309,8 +313,12 @@ class TestLLMNRScan:
         """Test that scan returns discovered devices"""
         scanner = llmnr_scanner_class("eth0", timeout=1)
 
-        with patch("oida.protocols.discovery.network.get_interface_ip", return_value="192.0.2.1"):
-            with patch("oida.protocols.discovery.network.get_interface_network", return_value=None):
+        with patch(
+            "oida.protocols.discovery.active.llmnr.get_interface_ip", return_value="192.0.2.1"
+        ):
+            with patch(
+                "oida.protocols.discovery.active.llmnr.get_interface_network", return_value=None
+            ):
                 with patch("socket.socket") as mock_socket_class:
                     mock_socket = MagicMock()
                     mock_socket_class.return_value = mock_socket

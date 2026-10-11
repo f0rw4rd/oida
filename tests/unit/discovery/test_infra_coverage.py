@@ -1,5 +1,5 @@
 """
-Behavioral coverage tests for oida.protocols.discovery.infra.
+Behavioral coverage tests for the infra probes in oida.protocols.discovery.active.services.
 
 Targets paths the existing test_infra.py does not exercise:
 - the scan() send/receive/parse/store loop (driven through a mocked UDP
@@ -13,16 +13,55 @@ Targets paths the existing test_infra.py does not exercise:
 
 import socket
 import struct
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from unittest.mock import MagicMock, patch
 
 
-from oida.protocols.discovery import infra
+from oida.protocols.discovery.active.services.bjnp import BJNPScanner
+from oida.protocols.discovery.active.services.db2 import DB2Scanner
+from oida.protocols.discovery.active.services.hid import HIDScanner
+from oida.protocols.discovery.active.services.ipmi import IPMIScanner
+from oida.protocols.discovery.active.services.jenkins import JenkinsScanner
+from oida.protocols.discovery.active.services.mssql_browser import MSSQLBrowserScanner
+from oida.protocols.discovery.active.services.pcanywhere import PCAnywhereScanner
+from oida.protocols.discovery.active.services.slp import SLPScanner
+from oida.protocols.discovery.active.services.sonicwall import SonicWallScanner
+from oida.protocols.discovery.active.services.sybase import SybaseScanner
+from oida.protocols.discovery.active.services.xdmcp import XDMCPScanner
+from oida.protocols.discovery.active.services import (
+    bjnp,
+    db2,
+    hid,
+    ipmi,
+    jenkins,
+    mssql_browser,
+    pcanywhere,
+    slp,
+    sonicwall,
+    sybase,
+    xdmcp,
+)
+
+# Every infra probe module: driven_socket patches the socket/broadcast seams
+# in all of them, as it did when they shared one module.
+_SERVICE_MODULES = (
+    bjnp,
+    db2,
+    hid,
+    ipmi,
+    jenkins,
+    mssql_browser,
+    pcanywhere,
+    slp,
+    sonicwall,
+    sybase,
+    xdmcp,
+)
 
 
 @contextmanager
 def driven_socket(responses, broadcasts=("192.168.1.255",)):
-    """Patch infra's UDP socket + broadcast enumeration with a scripted socket.
+    """Patch the infra probes' UDP socket + broadcast enumeration with a scripted socket.
 
     responses: list of (data, (ip, port)) tuples returned by recvfrom, then
     socket.timeout repeats until the scan loop's wall-clock deadline expires.
@@ -38,10 +77,14 @@ def driven_socket(responses, broadcasts=("192.168.1.255",)):
 
     mock_sock.recvfrom.side_effect = _recvfrom
 
-    with (
-        patch.object(infra, "create_udp_socket", return_value=mock_sock),
-        patch.object(infra, "get_all_broadcast_addresses", return_value=list(broadcasts)),
-    ):
+    with ExitStack() as stack:
+        for mod in _SERVICE_MODULES:
+            if hasattr(mod, "create_udp_socket"):
+                stack.enter_context(patch.object(mod, "create_udp_socket", return_value=mock_sock))
+            if hasattr(mod, "get_all_broadcast_addresses"):
+                stack.enter_context(
+                    patch.object(mod, "get_all_broadcast_addresses", return_value=list(broadcasts))
+                )
         yield mock_sock
 
 
@@ -50,7 +93,7 @@ def driven_socket(responses, broadcasts=("192.168.1.255",)):
 # ---------------------------------------------------------------------------
 class TestHIDScanFlow:
     def test_scan_stores_parsed_device(self):
-        scanner = infra.HIDScanner(interface="eth0", timeout=0.3)
+        scanner = HIDScanner(interface="eth0", timeout=0.3)
         response = (
             b"discovered;70;00:11:22:33:44:55;Front Door;192.168.1.50;1;iCLASS SE;4.2.1;2024-01-15"
         )
@@ -64,14 +107,14 @@ class TestHIDScanFlow:
         assert devices["192.168.1.50"].model == "iCLASS SE"
 
     def test_scan_skips_duplicate_ip(self):
-        scanner = infra.HIDScanner(interface="eth0", timeout=0.3)
+        scanner = HIDScanner(interface="eth0", timeout=0.3)
         resp = b"discovered;70;00:11:22:33:44:55;Door;192.168.1.50;1;EH400;3.5;2023-01-01"
         with driven_socket([(resp, ("192.168.1.50", 4070)), (resp, ("192.168.1.50", 4070))]):
             devices = scanner.scan()
         assert list(devices) == ["192.168.1.50"]
 
     def test_scan_ignores_unparseable_response(self):
-        scanner = infra.HIDScanner(interface="eth0", timeout=0.2)
+        scanner = HIDScanner(interface="eth0", timeout=0.2)
         with driven_socket([(b"garbage-no-marker", ("192.168.1.99", 4070))]):
             devices = scanner.scan()
         assert devices == {}
@@ -86,7 +129,7 @@ class TestMSSQLScanFlow:
         return b"\x05" + struct.pack("<H", len(body)) + body
 
     def test_scan_parses_instance(self):
-        scanner = infra.MSSQLBrowserScanner(interface="eth0", timeout=0.3)
+        scanner = MSSQLBrowserScanner(interface="eth0", timeout=0.3)
         body = b"ServerName;SQLPROD;InstanceName;MSSQLSERVER;Version;15.0.2000.5;tcp;1433;"
         with driven_socket([(self._ssrp(body), ("192.168.1.60", 1434))]):
             devices = scanner.scan()
@@ -99,7 +142,7 @@ class TestMSSQLScanFlow:
         assert d["instance_count"] == 1
 
     def test_multi_instance_response(self):
-        scanner = infra.MSSQLBrowserScanner(interface="eth0")
+        scanner = MSSQLBrowserScanner(interface="eth0")
         body = (
             b"ServerName;HOST;InstanceName;INST1;Version;15.0;tcp;1433;;"
             b"ServerName;HOST;InstanceName;INST2;Version;15.0;tcp;1434;"
@@ -115,7 +158,7 @@ class TestMSSQLScanFlow:
 # ---------------------------------------------------------------------------
 class TestBJNP:
     def test_build_probe_layout(self):
-        scanner = infra.BJNPScanner(interface="eth0")
+        scanner = BJNPScanner(interface="eth0")
         probe = scanner._build_probe(dev_type=1)
         assert probe[:4] == b"BJNP"
         assert probe[4] == 1  # device type (print)
@@ -123,7 +166,7 @@ class TestBJNP:
         assert len(probe) == 16
 
     def test_scan_discovers_then_queries_identity(self):
-        scanner = infra.BJNPScanner(interface="eth0", timeout=0.3)
+        scanner = BJNPScanner(interface="eth0", timeout=0.3)
         # Valid BJNP response header (>=16 bytes, magic + type/code + zero len)
         resp = b"BJNP" + bytes([1, 0]) + b"\x00" * 10
         with driven_socket([(resp, ("192.168.1.70", 8611))]):
@@ -145,7 +188,7 @@ class TestBJNP:
         assert dev.bjnp_data["version"] == "1.05"
 
     def test_query_identity_handles_socket_error(self):
-        scanner = infra.BJNPScanner(interface="eth0")
+        scanner = BJNPScanner(interface="eth0")
         from oida.protocols.discovery.model import DiscoveredDevice
 
         device = DiscoveredDevice(ip_addresses=["1.2.3.4"], bjnp_data={})
@@ -160,7 +203,7 @@ class TestBJNP:
 # ---------------------------------------------------------------------------
 class TestIPMI:
     def test_build_probe(self):
-        scanner = infra.IPMIScanner(interface="eth0")
+        scanner = IPMIScanner(interface="eth0")
         probe = scanner._build_probe()
         assert len(probe) == 12
         assert probe[:4] == b"\x06\x00\xff\x06"  # RMCP header
@@ -180,7 +223,7 @@ class TestIPMI:
         return rmcp + asf + block
 
     def test_parse_ipmi_supported_with_vendor(self):
-        scanner = infra.IPMIScanner(interface="eth0")
+        scanner = IPMIScanner(interface="eth0")
         device = scanner._parse_response(self._pong(enterprise=343), "10.0.0.30")
         assert device is not None
         assert device.manufacturer == "Intel"
@@ -193,7 +236,7 @@ class TestIPMI:
         assert ipmi["iana_enterprise"] == 343
 
     def test_parse_non_ipmi_asf_device(self):
-        scanner = infra.IPMIScanner(interface="eth0")
+        scanner = IPMIScanner(interface="eth0")
         # entities bit7 clear -> not IPMI; unknown enterprise -> no vendor
         device = scanner._parse_response(self._pong(enterprise=99999, entities=0x01), "10.0.0.31")
         assert device is not None
@@ -202,23 +245,23 @@ class TestIPMI:
         assert device.manufacturer == "Unknown"
 
     def test_parse_rejects_wrong_class(self):
-        scanner = infra.IPMIScanner(interface="eth0")
+        scanner = IPMIScanner(interface="eth0")
         # RMCP class byte not ASF (0x06) -> rejected
         bad = b"\x06\x00\xff\x07" + b"\x00" * 24
         assert scanner._parse_response(bad, "10.0.0.32") is None
 
     def test_parse_rejects_non_pong(self):
-        scanner = infra.IPMIScanner(interface="eth0")
+        scanner = IPMIScanner(interface="eth0")
         rmcp = b"\x06\x00\xff\x06"
         asf = struct.pack(">I", 4542) + bytes((0x80, 0x10)) + b"\x00\x00"  # Ping, not Pong
         assert scanner._parse_response(rmcp + asf + b"\x00" * 16, "10.0.0.33") is None
 
     def test_parse_too_short(self):
-        scanner = infra.IPMIScanner(interface="eth0")
+        scanner = IPMIScanner(interface="eth0")
         assert scanner._parse_response(b"\x06\x00\xff\x06", "10.0.0.34") is None
 
     def test_scan_stores_bmc(self):
-        scanner = infra.IPMIScanner(interface="eth0", timeout=0.3)
+        scanner = IPMIScanner(interface="eth0", timeout=0.3)
         with driven_socket([(self._pong(), ("10.0.0.30", 623))]):
             devices = scanner.scan()
         assert "10.0.0.30" in devices
@@ -242,7 +285,7 @@ class TestSLPAdverts:
         return header + body
 
     def test_saadvert(self):
-        scanner = infra.SLPScanner(interface="eth0")
+        scanner = SLPScanner(interface="eth0")
         url = b"service:service-agent://10.0.0.40"
         body = struct.pack(">H", len(url)) + url
         device = scanner._parse_response(self._slp(11, body), "10.0.0.40")
@@ -251,7 +294,7 @@ class TestSLPAdverts:
         assert device.slp_data["urls"] == [url.decode()]
 
     def test_daadvert(self):
-        scanner = infra.SLPScanner(interface="eth0")
+        scanner = SLPScanner(interface="eth0")
         url = b"service:directory-agent://10.0.0.41"
         body = struct.pack(">H", 0) + struct.pack(">I", 12345) + struct.pack(">H", len(url)) + url
         device = scanner._parse_response(self._slp(8, body), "10.0.0.41")
@@ -260,11 +303,11 @@ class TestSLPAdverts:
         assert device.slp_data["urls"] == [url.decode()]
 
     def test_unknown_function_rejected(self):
-        scanner = infra.SLPScanner(interface="eth0")
+        scanner = SLPScanner(interface="eth0")
         assert scanner._parse_response(self._slp(99, b""), "10.0.0.42") is None
 
     def test_scan_collects_agent(self):
-        scanner = infra.SLPScanner(interface="eth0", timeout=0.3)
+        scanner = SLPScanner(interface="eth0", timeout=0.3)
         url = b"service:service-agent://10.0.0.40"
         body = struct.pack(">H", len(url)) + url
         # SLP uses multicast (no broadcast list), so just patch the socket
@@ -278,7 +321,7 @@ class TestSLPAdverts:
             return item
 
         mock_sock.recvfrom.side_effect = _recvfrom
-        with patch.object(infra, "create_udp_socket", return_value=mock_sock):
+        with patch.object(slp, "create_udp_socket", return_value=mock_sock):
             devices = scanner.scan()
         assert "10.0.0.40" in devices
 
@@ -288,7 +331,7 @@ class TestSLPAdverts:
 # ---------------------------------------------------------------------------
 class TestProbeLayouts:
     def test_xdmcp_probe(self):
-        scanner = infra.XDMCPScanner(interface="eth0")
+        scanner = XDMCPScanner(interface="eth0")
         probe = scanner._build_probe()
         # version=1, opcode=3 (BroadcastQuery), length=1, then 1 auth byte
         version, opcode, length = struct.unpack(">HHH", probe[:6])
@@ -298,7 +341,7 @@ class TestProbeLayouts:
         assert len(probe) == 7
 
     def test_xdmcp_parse_willing(self):
-        scanner = infra.XDMCPScanner(interface="eth0")
+        scanner = XDMCPScanner(interface="eth0")
         # version(2)+opcode=5(2)+length(2)+auth_len(2)=0+host_len(2)+host+status_len(2)+status
         host = b"xterm-host"
         status = b"Linux 6.1"
@@ -316,18 +359,18 @@ class TestProbeLayouts:
         assert device.xdmcp_data["status"] == "Linux 6.1"
 
     def test_xdmcp_rejects_non_willing(self):
-        scanner = infra.XDMCPScanner(interface="eth0")
+        scanner = XDMCPScanner(interface="eth0")
         # opcode 7 != WILLING(5)
         assert scanner._parse_response(struct.pack(">HHH", 1, 7, 0), "10.0.0.81") is None
 
     def test_sybase_probe_layout(self):
-        scanner = infra.SybaseScanner(interface="eth0")
+        scanner = SybaseScanner(interface="eth0")
         probe = scanner._build_probe()
         assert probe[0] == 0x1A  # TDS_MGMT type
         assert len(probe) == 61
 
     def test_sybase_parse_extracts_readable_strings(self):
-        scanner = infra.SybaseScanner(interface="eth0")
+        scanner = SybaseScanner(interface="eth0")
         data = b"\x00\x01ASADEMO\x00\x02\x03prodserver\x00"
         device = scanner._parse_response(data, "10.0.0.90")
         assert device is not None
@@ -341,7 +384,7 @@ class TestProbeLayouts:
 # ---------------------------------------------------------------------------
 class TestPCAnywhere:
     def test_scan_nr_then_st_status(self):
-        scanner = infra.PCAnywhereScanner(interface="eth0", timeout=0.4)
+        scanner = PCAnywhereScanner(interface="eth0", timeout=0.4)
         # NR: "NR" + 24-byte name (underscore padded) + 8-byte caps
         name = b"WIN_SERVER" + b"_" * 14  # 24 bytes
         caps = b"REMOTE__"  # 8 bytes
@@ -357,7 +400,7 @@ class TestPCAnywhere:
         assert pc["status"] == "Available"
 
     def test_st_busy_status(self):
-        scanner = infra.PCAnywhereScanner(interface="eth0")
+        scanner = PCAnywhereScanner(interface="eth0")
         from oida.protocols.discovery.model import DiscoveredDevice
 
         # Seed a device, then apply a Busy ST response
@@ -373,7 +416,7 @@ class TestPCAnywhere:
 # ---------------------------------------------------------------------------
 class TestOtherScanFlows:
     def test_db2_scan(self):
-        scanner = infra.DB2Scanner(interface="eth0", timeout=0.3)
+        scanner = DB2Scanner(interface="eth0", timeout=0.3)
         resp = b"DB2RETADDR\x00SQL09010\x00DB2INST1\x00"
         with driven_socket([(resp, ("10.0.0.110", 523))]):
             devices = scanner.scan()
@@ -383,7 +426,7 @@ class TestOtherScanFlows:
         assert d["server_name"] == "DB2INST1"
 
     def test_sonicwall_scan(self):
-        scanner = infra.SonicWallScanner(interface="eth0", timeout=0.3)
+        scanner = SonicWallScanner(interface="eth0", timeout=0.3)
         # >=54 bytes; IP@40, netmask@44, serial@48, firmware@54
         resp = bytearray(b"\x00" * 54)
         resp[40:44] = socket.inet_aton("192.168.1.1")
@@ -399,7 +442,7 @@ class TestOtherScanFlows:
         assert sw["firmware"] == "SonicOS 7.0"
 
     def test_sybase_scan(self):
-        scanner = infra.SybaseScanner(interface="eth0", timeout=0.3)
+        scanner = SybaseScanner(interface="eth0", timeout=0.3)
         resp = b"\x00\x01ASADEMO\x00\x02\x03demoserver\x00"
         with driven_socket([(resp, ("10.0.0.140", 2638))]):
             devices = scanner.scan()
@@ -407,7 +450,7 @@ class TestOtherScanFlows:
         assert devices["10.0.0.140"].sybase_data["instance_name"] == "ASADEMO"
 
     def test_xdmcp_scan(self):
-        scanner = infra.XDMCPScanner(interface="eth0", timeout=0.3)
+        scanner = XDMCPScanner(interface="eth0", timeout=0.3)
         host = b"display-mgr"
         status = b"Willing to manage"
         payload = (
@@ -424,7 +467,7 @@ class TestOtherScanFlows:
         assert devices["10.0.0.150"].xdmcp_data["hostname"] == "display-mgr"
 
     def test_jenkins_scan(self):
-        scanner = infra.JenkinsScanner(interface="eth0", timeout=0.3)
+        scanner = JenkinsScanner(interface="eth0", timeout=0.3)
         xml = (
             b"<hudson><version>2.426.1</version><url>http://ci.local/</url>"
             b"<server-id>abc123</server-id><slave-port>50000</slave-port></hudson>"

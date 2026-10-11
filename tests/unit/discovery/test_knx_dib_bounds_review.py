@@ -18,7 +18,7 @@ KNX device.
 import struct
 import threading
 
-from oida.protocols.discovery.ics import KNXScanner
+from oida.protocols.discovery.active.ics_knx import KNXScanner
 
 
 def _make_knx():

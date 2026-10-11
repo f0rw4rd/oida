@@ -82,7 +82,7 @@ def test_arp_passive_listener_survives_bad_hwlen():
 def test_arp_active_scan_survives_bad_hwlen_reply():
     """ARPScanner's answered-loop runs outside try/except; a hostile reply
     with hwlen != 6 must not propagate out of the scan."""
-    from oida.protocols.discovery import arp as arp_mod
+    from oida.protocols.discovery.active import arp as arp_mod
 
     scanner = arp_mod.ARPScanner.__new__(arp_mod.ARPScanner)
     scanner.interface = "lo"

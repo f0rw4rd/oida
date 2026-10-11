@@ -1,8 +1,8 @@
 """
 Tests for BMC / network-equipment discovery scanners.
 
-- IPMI (oida.protocols.discovery.infra.IPMIScanner)
-- Ubiquiti + MikroTik MNDP (oida.protocols.discovery.netgear)
+- IPMI (oida.protocols.discovery.active.services.ipmi.IPMIScanner)
+- Ubiquiti + MikroTik MNDP (oida.protocols.discovery.active.ubiquiti, .mikrotik_mndp)
 
 Golden bytes are built from the documented packet layouts:
 - IPMI/ASF: DMTF DSP0136 + https://github.com/google/gopacket layers/asf*.go
@@ -34,7 +34,7 @@ def _asf_pong(entities=0x81, interactions=0xA0, enterprise=343):
 
 class TestIPMIProbe:
     def test_probe_exact_bytes(self):
-        from oida.protocols.discovery.infra import IPMIScanner
+        from oida.protocols.discovery.active.services.ipmi import IPMIScanner
 
         scanner = IPMIScanner(interface="eth0")
         probe = scanner._build_probe()
@@ -48,7 +48,7 @@ class TestIPMIProbe:
 
 class TestIPMIParseResponse:
     def test_golden_pong_ipmi_supported(self):
-        from oida.protocols.discovery.infra import IPMIScanner
+        from oida.protocols.discovery.active.services.ipmi import IPMIScanner
 
         scanner = IPMIScanner(interface="eth0")
         device = scanner._parse_response(_asf_pong(), "10.0.0.5")
@@ -63,7 +63,7 @@ class TestIPMIParseResponse:
         assert "ipmi" in device.discovered_by
 
     def test_pong_without_ipmi_bit(self):
-        from oida.protocols.discovery.infra import IPMIScanner
+        from oida.protocols.discovery.active.services.ipmi import IPMIScanner
 
         scanner = IPMIScanner(interface="eth0")
         device = scanner._parse_response(_asf_pong(entities=0x01), "10.0.0.6")
@@ -72,7 +72,7 @@ class TestIPMIParseResponse:
         assert device.device_type == "ASF-RMCP Device"
 
     def test_rejects_non_pong(self):
-        from oida.protocols.discovery.infra import IPMIScanner
+        from oida.protocols.discovery.active.services.ipmi import IPMIScanner
 
         scanner = IPMIScanner(interface="eth0")
         # Right RMCP/ASF framing but message type 0x00 (not a Pong).
@@ -101,7 +101,7 @@ def _ubiquiti_reply():
 
 class TestUbiquitiParse:
     def test_golden_reply(self):
-        from oida.protocols.discovery.netgear import UbiquitiScanner
+        from oida.protocols.discovery.active.ubiquiti import UbiquitiScanner
 
         scanner = UbiquitiScanner(interface="eth0")
         device = scanner._parse_response(_ubiquiti_reply(), "192.168.1.20")
@@ -116,14 +116,14 @@ class TestUbiquitiParse:
         assert device.ubiquiti_data["hostname"] == "UAP-AC"
 
     def test_probe_constants(self):
-        from oida.protocols.discovery.netgear import UbiquitiScanner
+        from oida.protocols.discovery.active.ubiquiti import UbiquitiScanner
 
         assert UbiquitiScanner.PORT == 10001
         assert UbiquitiScanner.PROBE_V1 == b"\x01\x00\x00\x00"
         assert UbiquitiScanner.PROBE_V2 == b"\x02\x08\x00\x00"
 
     def test_rejects_bad_version(self):
-        from oida.protocols.discovery.netgear import UbiquitiScanner
+        from oida.protocols.discovery.active.ubiquiti import UbiquitiScanner
 
         scanner = UbiquitiScanner(interface="eth0")
         assert scanner._parse_response(b"\x09\x00\x00\x00", "1.2.3.4") is None
@@ -152,7 +152,7 @@ def _mndp_announce():
 
 class TestMNDPParse:
     def test_golden_announce(self):
-        from oida.protocols.discovery.netgear import MNDPScanner
+        from oida.protocols.discovery.active.mikrotik_mndp import MNDPScanner
 
         scanner = MNDPScanner(interface="eth0")
         device = scanner._parse_response(_mndp_announce(), "192.168.88.1")
@@ -168,7 +168,7 @@ class TestMNDPParse:
         assert device.mndp_data["uptime"] == 98765
 
     def test_rejects_header_only_and_junk(self):
-        from oida.protocols.discovery.netgear import MNDPScanner
+        from oida.protocols.discovery.active.mikrotik_mndp import MNDPScanner
 
         scanner = MNDPScanner(interface="eth0")
         assert scanner._parse_response(b"\x00\x00\x00\x01", "1.2.3.4") is None
@@ -208,8 +208,8 @@ class _FakeSocket:
 
 class TestScanRoundTrips:
     def test_ipmi_scan(self, monkeypatch):
-        import oida.protocols.discovery.infra as infra
-        from oida.protocols.discovery.infra import IPMIScanner
+        import oida.protocols.discovery.active.services.ipmi as infra
+        from oida.protocols.discovery.active.services.ipmi import IPMIScanner
 
         fake = _FakeSocket(_asf_pong(), ("10.0.0.5", 623))
         monkeypatch.setattr(infra, "create_udp_socket", lambda *a, **k: fake)
@@ -224,8 +224,8 @@ class TestScanRoundTrips:
         assert fake.sent[0][1] == ("255.255.255.255", 623)
 
     def test_mndp_scan(self, monkeypatch):
-        import oida.protocols.discovery.netgear as netgear
-        from oida.protocols.discovery.netgear import MNDPScanner
+        import oida.protocols.discovery.active.mikrotik_mndp as netgear
+        from oida.protocols.discovery.active.mikrotik_mndp import MNDPScanner
 
         fake = _FakeSocket(_mndp_announce(), ("192.168.88.1", 5678))
         monkeypatch.setattr(netgear, "create_udp_socket", lambda *a, **k: fake)

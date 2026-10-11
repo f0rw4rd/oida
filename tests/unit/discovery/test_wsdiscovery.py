@@ -137,10 +137,10 @@ class TestWSDiscoveryProbe:
 
         with (
             patch(
-                "oida.protocols.discovery.ssdp.create_udp_socket",
+                "oida.protocols.discovery.active.wsdiscovery.create_udp_socket",
                 return_value=mock_sock,
             ),
-            patch("oida.protocols.discovery.ssdp.sendto") as mock_sendto,
+            patch("oida.protocols.discovery.active.wsdiscovery.sendto") as mock_sendto,
             patch("time.time", side_effect=lambda: next(clock)),
         ):
             scanner.scan()

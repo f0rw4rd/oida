@@ -20,7 +20,8 @@ from unittest import mock
 
 import pytest
 
-from oida.protocols.discovery.ics import ADSScanner, BACnetScanner
+from oida.protocols.discovery.active.ics_ads import ADSScanner
+from oida.protocols.discovery.active.ics_bacnet import BACnetScanner
 from oida.protocols.discovery.passive.lldp import LLDPPassiveListener
 from oida.protocols.discovery import scanner as scanner_module
 
@@ -133,7 +134,9 @@ class TestADSTLVWalkerBoundary:
             calls.append(fmt)
             return real_unpack(fmt, buf)
 
-        with mock.patch("oida.protocols.discovery.ics.struct.unpack", side_effect=spy_unpack):
+        with mock.patch(
+            "oida.protocols.discovery.active.ics_ads.struct.unpack", side_effect=spy_unpack
+        ):
             result = s._parse_tlv_tags(data)
 
         assert calls, "TLV walker never inspected the final complete tag header"

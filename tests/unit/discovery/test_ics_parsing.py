@@ -1,6 +1,6 @@
 """
 Behavioral parsing tests for ICS discovery scanners in
-``oida.protocols.discovery.ics``.
+``oida.protocols.discovery.active.ics_*``.
 
 These exercise the wire-format parsers (KNX SearchResponse DIB, BACnet I-Am
 APDU, CODESYS V3 discovery response, Beckhoff ADS UDP TLV) with crafted
@@ -17,12 +17,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from oida.protocols.discovery.ics import (
-    ADSScanner,
-    BACnetScanner,
-    CODESYSScanner,
-    KNXScanner,
-)
+from oida.protocols.discovery.active.ics_ads import ADSScanner
+from oida.protocols.discovery.active.ics_bacnet import BACnetScanner
+from oida.protocols.discovery.active.ics_codesys import CODESYSScanner
+from oida.protocols.discovery.active.ics_knx import KNXScanner
 
 # The scan-loop tests here drive mock clocks (itertools.count) and iterator-backed
 # sockets whose exhaustion semantics and asyncio/timeout interactions have already
@@ -454,11 +452,16 @@ class TestKNXScanLoop:
         )
 
         with (
-            patch("oida.protocols.discovery.ics.create_udp_socket", return_value=mock_sock),
-            patch("oida.protocols.discovery.ics.get_interface_ip", return_value="192.168.1.100"),
-            patch("oida.protocols.discovery.ics.sendto") as mock_sendto,
             patch(
-                "oida.protocols.discovery.ics.time.time",
+                "oida.protocols.discovery.active.ics_knx.create_udp_socket", return_value=mock_sock
+            ),
+            patch(
+                "oida.protocols.discovery.active.ics_knx.get_interface_ip",
+                return_value="192.168.1.100",
+            ),
+            patch("oida.protocols.discovery.active.ics_knx.sendto") as mock_sendto,
+            patch(
+                "oida.protocols.discovery.active.ics_knx.time.time",
                 # Strictly increasing, unbounded clock: guarantees every scan
                 # loop (including multi-port loops that re-capture start_time)
                 # terminates regardless of how many time.time() calls a given
@@ -474,7 +477,7 @@ class TestKNXScanLoop:
 
     def test_scan_no_local_ip_returns_empty(self):
         scanner = KNXScanner("eth0", timeout=1)
-        with patch("oida.protocols.discovery.ics.get_interface_ip", return_value=None):
+        with patch("oida.protocols.discovery.active.ics_knx.get_interface_ip", return_value=None):
             assert scanner.scan() == {}
 
 
@@ -490,14 +493,17 @@ class TestBACnetScanLoop:
         )
 
         with (
-            patch("oida.protocols.discovery.ics.create_udp_socket", return_value=mock_sock),
             patch(
-                "oida.protocols.discovery.ics.get_all_broadcast_addresses",
+                "oida.protocols.discovery.active.ics_bacnet.create_udp_socket",
+                return_value=mock_sock,
+            ),
+            patch(
+                "oida.protocols.discovery.active.ics_bacnet.get_all_broadcast_addresses",
                 return_value=["192.168.1.255"],
             ),
-            patch("oida.protocols.discovery.ics.sendto") as mock_sendto,
+            patch("oida.protocols.discovery.active.ics_bacnet.sendto") as mock_sendto,
             patch(
-                "oida.protocols.discovery.ics.time.time",
+                "oida.protocols.discovery.active.ics_bacnet.time.time",
                 # Strictly increasing, unbounded clock: guarantees every scan
                 # loop (including multi-port loops that re-capture start_time)
                 # terminates regardless of how many time.time() calls a given
@@ -527,14 +533,16 @@ class TestADSScanLoop:
         )
 
         with (
-            patch("oida.protocols.discovery.ics.create_udp_socket", return_value=mock_sock),
             patch(
-                "oida.protocols.discovery.ics.get_all_broadcast_addresses",
+                "oida.protocols.discovery.active.ics_ads.create_udp_socket", return_value=mock_sock
+            ),
+            patch(
+                "oida.protocols.discovery.active.ics_ads.get_all_broadcast_addresses",
                 return_value=["10.1.1.255"],
             ),
-            patch("oida.protocols.discovery.ics.sendto"),
+            patch("oida.protocols.discovery.active.ics_ads.sendto"),
             patch(
-                "oida.protocols.discovery.ics.time.time",
+                "oida.protocols.discovery.active.ics_ads.time.time",
                 side_effect=itertools.count(0.0, 0.3),
             ),
         ):
@@ -564,15 +572,18 @@ class TestCODESYSScanLoop:
         )
 
         with (
-            patch("oida.protocols.discovery.ics.create_udp_socket", return_value=mock_sock),
             patch(
-                "oida.protocols.discovery.ics.get_all_broadcast_addresses",
+                "oida.protocols.discovery.active.ics_codesys.create_udp_socket",
+                return_value=mock_sock,
+            ),
+            patch(
+                "oida.protocols.discovery.active.ics_codesys.get_all_broadcast_addresses",
                 return_value=["10.2.2.255"],
             ),
-            patch("oida.protocols.discovery.ics.sendto"),
-            patch("oida.protocols.discovery.ics.time.sleep"),
+            patch("oida.protocols.discovery.active.ics_codesys.sendto"),
+            patch("oida.protocols.discovery.active.ics_codesys.time.sleep"),
             patch(
-                "oida.protocols.discovery.ics.time.time",
+                "oida.protocols.discovery.active.ics_codesys.time.time",
                 # Strictly increasing, unbounded clock: guarantees every scan
                 # loop (including multi-port loops that re-capture start_time)
                 # terminates regardless of how many time.time() calls a given
@@ -662,7 +673,7 @@ class TestEtherNetIPScanner:
         return mod
 
     def test_devices_converted(self):
-        from oida.protocols.discovery.ics import EtherNetIPScanner
+        from oida.protocols.discovery.active.ics_enip import EtherNetIPScanner
 
         scanner = EtherNetIPScanner("eth0", timeout=1)
         devices = [
@@ -688,8 +699,11 @@ class TestEtherNetIPScanner:
         lazy.return_value = fake
 
         with (
-            patch("oida.protocols.discovery.ics._ethernetip", lazy),
-            patch("oida.protocols.discovery.ics.get_interface_ip", return_value="192.168.1.1"),
+            patch("oida.protocols.discovery.active.ics_enip._ethernetip", lazy),
+            patch(
+                "oida.protocols.discovery.active.ics_enip.get_interface_ip",
+                return_value="192.168.1.1",
+            ),
         ):
             result = scanner.scan()
 
@@ -702,7 +716,7 @@ class TestEtherNetIPScanner:
         assert dev.ethernetip_data["state_name"] == "Operational"
 
     def test_string_revision_passed_through(self):
-        from oida.protocols.discovery.ics import EtherNetIPScanner
+        from oida.protocols.discovery.active.ics_enip import EtherNetIPScanner
 
         scanner = EtherNetIPScanner("eth0", timeout=1)
         devices = [{"ip_address": "192.168.1.91", "revision": "v5"}]
@@ -712,15 +726,18 @@ class TestEtherNetIPScanner:
         lazy.return_value = fake
 
         with (
-            patch("oida.protocols.discovery.ics._ethernetip", lazy),
-            patch("oida.protocols.discovery.ics.get_interface_ip", return_value="192.168.1.1"),
+            patch("oida.protocols.discovery.active.ics_enip._ethernetip", lazy),
+            patch(
+                "oida.protocols.discovery.active.ics_enip.get_interface_ip",
+                return_value="192.168.1.1",
+            ),
         ):
             result = scanner.scan()
 
         assert result["192.168.1.91"].ethernetip_data["revision"] == "v5"
 
     def test_device_without_ip_skipped(self):
-        from oida.protocols.discovery.ics import EtherNetIPScanner
+        from oida.protocols.discovery.active.ics_enip import EtherNetIPScanner
 
         scanner = EtherNetIPScanner("eth0", timeout=1)
         fake = self._fake_ethernetip([{"ip_address": "", "product_name": "ghost"}])
@@ -729,33 +746,36 @@ class TestEtherNetIPScanner:
         lazy.return_value = fake
 
         with (
-            patch("oida.protocols.discovery.ics._ethernetip", lazy),
-            patch("oida.protocols.discovery.ics.get_interface_ip", return_value="192.168.1.1"),
+            patch("oida.protocols.discovery.active.ics_enip._ethernetip", lazy),
+            patch(
+                "oida.protocols.discovery.active.ics_enip.get_interface_ip",
+                return_value="192.168.1.1",
+            ),
         ):
             result = scanner.scan()
 
         assert result == {}
 
     def test_module_unavailable_returns_empty(self):
-        from oida.protocols.discovery.ics import EtherNetIPScanner
+        from oida.protocols.discovery.active.ics_enip import EtherNetIPScanner
 
         scanner = EtherNetIPScanner("eth0", timeout=1)
         lazy = MagicMock()
         lazy.is_available = False
 
-        with patch("oida.protocols.discovery.ics._ethernetip", lazy):
+        with patch("oida.protocols.discovery.active.ics_enip._ethernetip", lazy):
             assert scanner.scan() == {}
 
     def test_no_local_ip_returns_empty(self):
-        from oida.protocols.discovery.ics import EtherNetIPScanner
+        from oida.protocols.discovery.active.ics_enip import EtherNetIPScanner
 
         scanner = EtherNetIPScanner("eth0", timeout=1)
         lazy = MagicMock()
         lazy.is_available = True
 
         with (
-            patch("oida.protocols.discovery.ics._ethernetip", lazy),
-            patch("oida.protocols.discovery.ics.get_interface_ip", return_value=None),
+            patch("oida.protocols.discovery.active.ics_enip._ethernetip", lazy),
+            patch("oida.protocols.discovery.active.ics_enip.get_interface_ip", return_value=None),
         ):
             assert scanner.scan() == {}
 

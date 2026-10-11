@@ -1,5 +1,5 @@
 """
-Tests for AV / lighting-control discovery scanners (oida.protocols.discovery.av).
+Tests for AV / lighting-control discovery scanners (oida.protocols.discovery.active.crestron, .artnet).
 
 Golden response bytes are constructed strictly from the documented field
 offsets / regexes of the authoritative sources (no captured blob was published):
@@ -30,7 +30,7 @@ GOLDEN_CRESTRON = _crestron_reply(b"DIN-AP-7F74F65F", b"DIN-AP3 [v1.503.3318.268
 
 class TestCrestronProbe:
     def test_probe_exact_bytes(self):
-        from oida.protocols.discovery.av import CrestronCIPScanner
+        from oida.protocols.discovery.active.crestron import CrestronCIPScanner
 
         scanner = CrestronCIPScanner(interface="eth0")
         probe = scanner._build_probe()
@@ -41,14 +41,14 @@ class TestCrestronProbe:
         assert probe[14:] == b"\x00" * 252
 
     def test_constants(self):
-        from oida.protocols.discovery.av import CrestronCIPScanner
+        from oida.protocols.discovery.active.crestron import CrestronCIPScanner
 
         assert CrestronCIPScanner.PORT == 41794
 
 
 class TestCrestronParseResponse:
     def test_golden_reply(self):
-        from oida.protocols.discovery.av import CrestronCIPScanner
+        from oida.protocols.discovery.active.crestron import CrestronCIPScanner
 
         scanner = CrestronCIPScanner(interface="eth0")
         device = scanner._parse_response(GOLDEN_CRESTRON, "192.168.1.7")
@@ -63,14 +63,14 @@ class TestCrestronParseResponse:
         assert "v1.503" in device.crestron_data["firmware"]
 
     def test_rejects_wrong_control_byte(self):
-        from oida.protocols.discovery.av import CrestronCIPScanner
+        from oida.protocols.discovery.active.crestron import CrestronCIPScanner
 
         scanner = CrestronCIPScanner(interface="eth0")
         # Control byte 0x14 is the probe, not a reply.
         assert scanner._parse_response(b"\x14" + b"\x00" * 393, "1.2.3.4") is None
 
     def test_rejects_short_and_empty(self):
-        from oida.protocols.discovery.av import CrestronCIPScanner
+        from oida.protocols.discovery.active.crestron import CrestronCIPScanner
 
         scanner = CrestronCIPScanner(interface="eth0")
         assert scanner._parse_response(b"\x15short", "1.2.3.4") is None
@@ -103,7 +103,7 @@ GOLDEN_ARTNET = _artpollreply(
 
 class TestArtNetProbe:
     def test_probe_exact_bytes(self):
-        from oida.protocols.discovery.av import ArtNetScanner
+        from oida.protocols.discovery.active.artnet import ArtNetScanner
 
         scanner = ArtNetScanner(interface="eth0")
         probe = scanner._build_probe()
@@ -113,14 +113,14 @@ class TestArtNetProbe:
         assert len(probe) == 14
 
     def test_constants(self):
-        from oida.protocols.discovery.av import ArtNetScanner
+        from oida.protocols.discovery.active.artnet import ArtNetScanner
 
         assert ArtNetScanner.PORT == 6454
 
 
 class TestArtNetParseResponse:
     def test_golden_artpollreply(self):
-        from oida.protocols.discovery.av import ArtNetScanner
+        from oida.protocols.discovery.active.artnet import ArtNetScanner
 
         scanner = ArtNetScanner(interface="eth0")
         device = scanner._parse_response(GOLDEN_ARTNET, "192.168.1.40")
@@ -135,7 +135,7 @@ class TestArtNetParseResponse:
         assert "artnet" in device.discovered_by
 
     def test_rejects_artpoll_not_reply(self):
-        from oida.protocols.discovery.av import ArtNetScanner
+        from oida.protocols.discovery.active.artnet import ArtNetScanner
 
         scanner = ArtNetScanner(interface="eth0")
         # An ArtPoll (OpCode 0x2000) is the request, not a reply.
@@ -143,7 +143,7 @@ class TestArtNetParseResponse:
         assert scanner._parse_response(artpoll, "1.2.3.4") is None
 
     def test_rejects_non_artnet(self):
-        from oida.protocols.discovery.av import ArtNetScanner
+        from oida.protocols.discovery.active.artnet import ArtNetScanner
 
         scanner = ArtNetScanner(interface="eth0")
         assert scanner._parse_response(b"not artnet", "1.2.3.4") is None
@@ -153,7 +153,8 @@ class TestArtNetParseResponse:
 class TestAVRegistration:
     def test_registered(self):
         from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
-        from oida.protocols.discovery.av import CrestronCIPScanner, ArtNetScanner
+        from oida.protocols.discovery.active.crestron import CrestronCIPScanner
+        from oida.protocols.discovery.active.artnet import ArtNetScanner
 
         assert _SCANNER_CONFIGS["crestron"][0] is CrestronCIPScanner
         assert _SCANNER_CONFIGS["artnet"][0] is ArtNetScanner

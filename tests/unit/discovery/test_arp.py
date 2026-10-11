@@ -53,17 +53,17 @@ class TestARPScannerScan:
 
         mock_sent = MagicMock()
 
-        with patch("oida.protocols.discovery.arp.get_interface_network") as mock_get_net:
+        with patch("oida.protocols.discovery.active.arp.get_interface_network") as mock_get_net:
             mock_get_net.return_value = "192.168.1.0/24"
 
-            with patch("oida.protocols.discovery.arp.scapy_srp") as mock_srp:
+            with patch("oida.protocols.discovery.active.arp.scapy_srp") as mock_srp:
                 mock_srp.return_value = ([(mock_sent, mock_response)], [])
 
                 with patch("scapy.all.Ether"):
                     with patch("scapy.all.ARP"):
                         with patch("scapy.all.conf"):
                             with patch(
-                                "oida.protocols.discovery.arp.lookup_mac_vendor"
+                                "oida.protocols.discovery.active.arp.lookup_mac_vendor"
                             ) as mock_vendor:
                                 mock_vendor.return_value = "TestVendor"
 
@@ -79,10 +79,10 @@ class TestARPScannerScan:
         """Test that subnet is auto-detected from interface"""
         scanner = arp_scanner_class("eth0")
 
-        with patch("oida.protocols.discovery.arp.get_interface_network") as mock_get_net:
+        with patch("oida.protocols.discovery.active.arp.get_interface_network") as mock_get_net:
             mock_get_net.return_value = "10.0.0.0/24"
 
-            with patch("oida.protocols.discovery.arp.scapy_srp") as mock_srp:
+            with patch("oida.protocols.discovery.active.arp.scapy_srp") as mock_srp:
                 mock_srp.return_value = ([], [])
 
                 with patch("scapy.all.Ether"):
@@ -95,7 +95,7 @@ class TestARPScannerScan:
         """Test scan with no ARP responses"""
         scanner = arp_scanner_class("eth0", subnet="192.168.1.0/24")
 
-        with patch("oida.protocols.discovery.arp.scapy_srp") as mock_srp:
+        with patch("oida.protocols.discovery.active.arp.scapy_srp") as mock_srp:
             mock_srp.return_value = ([], [])
 
             with patch("scapy.all.Ether"):
@@ -117,13 +117,15 @@ class TestARPScannerScan:
             mock_sent = MagicMock()
             responses.append((mock_sent, mock_response))
 
-        with patch("oida.protocols.discovery.arp.scapy_srp") as mock_srp:
+        with patch("oida.protocols.discovery.active.arp.scapy_srp") as mock_srp:
             mock_srp.return_value = (responses, [])
 
             with patch("scapy.all.Ether"):
                 with patch("scapy.all.ARP"):
                     with patch("scapy.all.conf"):
-                        with patch("oida.protocols.discovery.arp.lookup_mac_vendor") as mock_vendor:
+                        with patch(
+                            "oida.protocols.discovery.active.arp.lookup_mac_vendor"
+                        ) as mock_vendor:
                             mock_vendor.return_value = "Unknown"
 
                             devices = scanner.scan()
@@ -134,7 +136,7 @@ class TestARPScannerScan:
         scanner = arp_scanner_class("eth0", subnet="192.168.1.0/24")
 
         # Temporarily mark lazy import as unavailable
-        from oida.protocols.discovery import arp
+        from oida.protocols.discovery.active import arp
 
         lazy_mod = arp._scapy_all
         orig_available = lazy_mod._available
@@ -149,7 +151,7 @@ class TestARPScannerScan:
         """Test scan with invalid interface"""
         scanner = arp_scanner_class("nonexistent_if", subnet="192.168.1.0/24")
 
-        with patch("oida.protocols.discovery.arp.scapy_srp") as mock_srp:
+        with patch("oida.protocols.discovery.active.arp.scapy_srp") as mock_srp:
             mock_srp.side_effect = OSError("Interface not found")
 
             with patch("scapy.all.Ether"):
@@ -162,7 +164,7 @@ class TestARPScannerScan:
         """Test scan when subnet cannot be determined"""
         scanner = arp_scanner_class("eth0")
 
-        with patch("oida.protocols.discovery.arp.get_interface_network") as mock_get_net:
+        with patch("oida.protocols.discovery.active.arp.get_interface_network") as mock_get_net:
             mock_get_net.return_value = None
 
             devices = scanner.scan()
@@ -177,13 +179,15 @@ class TestARPScannerScan:
         mock_response.hwsrc = "00:0e:8c:12:34:56"  # Siemens OUI
         mock_sent = MagicMock()
 
-        with patch("oida.protocols.discovery.arp.scapy_srp") as mock_srp:
+        with patch("oida.protocols.discovery.active.arp.scapy_srp") as mock_srp:
             mock_srp.return_value = ([(mock_sent, mock_response)], [])
 
             with patch("scapy.all.Ether"):
                 with patch("scapy.all.ARP"):
                     with patch("scapy.all.conf"):
-                        with patch("oida.protocols.discovery.arp.lookup_mac_vendor") as mock_vendor:
+                        with patch(
+                            "oida.protocols.discovery.active.arp.lookup_mac_vendor"
+                        ) as mock_vendor:
                             mock_vendor.return_value = "Siemens AG"
 
                             devices = scanner.scan()
@@ -201,13 +205,15 @@ class TestARPScannerScan:
         mock_response.hwsrc = "aa:bb:cc:dd:ee:ff"
         mock_sent = MagicMock()
 
-        with patch("oida.protocols.discovery.arp.scapy_srp") as mock_srp:
+        with patch("oida.protocols.discovery.active.arp.scapy_srp") as mock_srp:
             mock_srp.return_value = ([(mock_sent, mock_response)], [])
 
             with patch("scapy.all.Ether"):
                 with patch("scapy.all.ARP"):
                     with patch("scapy.all.conf"):
-                        with patch("oida.protocols.discovery.arp.lookup_mac_vendor") as mock_vendor:
+                        with patch(
+                            "oida.protocols.discovery.active.arp.lookup_mac_vendor"
+                        ) as mock_vendor:
                             mock_vendor.return_value = "Unknown"
 
                             devices = scanner.scan()
@@ -229,7 +235,7 @@ class TestARPScannerScan:
         mock_response.hwsrc = ""  # Empty MAC
         mock_sent = MagicMock()
 
-        with patch("oida.protocols.discovery.arp.scapy_srp") as mock_srp:
+        with patch("oida.protocols.discovery.active.arp.scapy_srp") as mock_srp:
             mock_srp.return_value = ([(mock_sent, mock_response)], [])
 
             with patch("scapy.all.Ether"):
@@ -247,7 +253,7 @@ class TestARPScannerScan:
         mock_response.hwsrc = "aa:bb:cc:dd:ee:ff"
         mock_sent = MagicMock()
 
-        with patch("oida.protocols.discovery.arp.scapy_srp") as mock_srp:
+        with patch("oida.protocols.discovery.active.arp.scapy_srp") as mock_srp:
             mock_srp.return_value = ([(mock_sent, mock_response)], [])
 
             with patch("scapy.all.Ether"):
@@ -265,13 +271,15 @@ class TestARPScannerScan:
         mock_response.hwsrc = "aa:bb:cc:dd:ee:ff"
         mock_sent = MagicMock()
 
-        with patch("oida.protocols.discovery.arp.scapy_srp") as mock_srp:
+        with patch("oida.protocols.discovery.active.arp.scapy_srp") as mock_srp:
             mock_srp.return_value = ([(mock_sent, mock_response)], [])
 
             with patch("scapy.all.Ether"):
                 with patch("scapy.all.ARP"):
                     with patch("scapy.all.conf"):
-                        with patch("oida.protocols.discovery.arp.lookup_mac_vendor") as mock_vendor:
+                        with patch(
+                            "oida.protocols.discovery.active.arp.lookup_mac_vendor"
+                        ) as mock_vendor:
                             mock_vendor.return_value = "Unknown"
 
                             devices = scanner.scan()

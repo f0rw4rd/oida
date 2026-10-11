@@ -79,7 +79,7 @@ class TestDHCPServerScannerNetworkMismatch:
         mock_logger = MagicMock()
         scanner = scanner_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.active.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
             scanner._check_network_mismatch(
@@ -98,7 +98,7 @@ class TestDHCPServerScannerNetworkMismatch:
         mock_logger = MagicMock()
         scanner = scanner_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.active.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
             scanner._check_network_mismatch(
@@ -114,7 +114,7 @@ class TestDHCPServerScannerNetworkMismatch:
         mock_logger = MagicMock()
         scanner = scanner_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.active.dhcp.get_interface_networks") as mock_networks:
             # Multi-homed: two networks on same interface
             mock_networks.return_value = [
                 ("192.168.1.5", "192.168.1.0/24"),
@@ -135,7 +135,7 @@ class TestDHCPServerScannerNetworkMismatch:
         mock_logger = MagicMock()
         scanner = scanner_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.active.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
             scanner._check_network_mismatch(
@@ -151,7 +151,7 @@ class TestDHCPServerScannerNetworkMismatch:
         mock_logger = MagicMock()
         scanner = scanner_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.active.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = []  # No local networks
 
             scanner._check_network_mismatch(
@@ -166,10 +166,10 @@ class TestDHCPServerScannerNetworkMismatch:
         """Test that standard logger is used when nxc_logger is None."""
         scanner = scanner_class("eth0", nxc_logger=None)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.active.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
-            with patch("oida.protocols.discovery.dhcp.logger") as mock_std_logger:
+            with patch("oida.protocols.discovery.active.dhcp.logger") as mock_std_logger:
                 scanner._check_network_mismatch(
                     offered_ip="10.0.0.50",
                     subnet_mask="255.255.255.0",

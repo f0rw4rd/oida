@@ -23,7 +23,7 @@ class TestFINSScanner:
     @pytest.fixture
     def fins_scanner(self):
         """Create FINSScanner instance."""
-        from oida.protocols.discovery.fins import FINSScanner
+        from oida.protocols.discovery.active.ics_fins import FINSScanner
 
         return FINSScanner(interface="eth0", subnet="192.168.1.0/24", timeout=1.0)
 
@@ -373,7 +373,7 @@ class TestIGMPQueryScanner:
     @pytest.fixture
     def igmp_scanner(self):
         """Create IGMPQueryScanner instance."""
-        from oida.protocols.discovery.igmp import IGMPQueryScanner
+        from oida.protocols.discovery.active.igmp_query import IGMPQueryScanner
 
         return IGMPQueryScanner(interface="eth0", timeout=1.0)
 
@@ -422,7 +422,7 @@ class TestDHCPv6ServerScanner:
     @pytest.fixture
     def dhcpv6_scanner(self):
         """Create DHCPv6ServerScanner instance."""
-        from oida.protocols.discovery.dhcpv6 import DHCPv6ServerScanner
+        from oida.protocols.discovery.active.dhcpv6 import DHCPv6ServerScanner
 
         return DHCPv6ServerScanner(interface="eth0", timeout=1.0)
 
@@ -502,7 +502,7 @@ class TestDHCPServerScanner:
     @pytest.fixture
     def dhcp_scanner(self):
         """Create DHCPServerScanner instance."""
-        from oida.protocols.discovery.dhcp import DHCPServerScanner
+        from oida.protocols.discovery.active.dhcp import DHCPServerScanner
 
         return DHCPServerScanner(interface="eth0", timeout=1.0)
 
@@ -606,14 +606,14 @@ class TestScannerRegistration:
     def test_scanner_class_types(self):
         """Test that scanner configs point to correct classes."""
         from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
-        from oida.protocols.discovery.fins import FINSScanner
+        from oida.protocols.discovery.active.ics_fins import FINSScanner
         from oida.protocols.discovery.passive.fins import FINSPassiveListener
         from oida.protocols.discovery.passive.hsrp import HSRPPassiveListener
         from oida.protocols.discovery.passive.igmp import IGMPPassiveListener
         from oida.protocols.discovery.passive.dhcpv6 import DHCPv6PassiveListener
-        from oida.protocols.discovery.dhcpv6 import DHCPv6ServerScanner
+        from oida.protocols.discovery.active.dhcpv6 import DHCPv6ServerScanner
         from oida.protocols.discovery.passive.dhcp import DHCPPassiveListener
-        from oida.protocols.discovery.dhcp import DHCPServerScanner
+        from oida.protocols.discovery.active.dhcp import DHCPServerScanner
 
         assert _SCANNER_CONFIGS["fins"][0] == FINSScanner
         assert _SCANNER_CONFIGS["fins-passive"][0] == FINSPassiveListener
@@ -676,7 +676,7 @@ class TestProtocolConstants:
 
     def test_igmp_constants(self):
         """Test IGMP protocol constants."""
-        from oida.protocols.discovery.igmp import IGMP_PROTOCOL
+        from oida.protocols.discovery.active.igmp_query import IGMP_PROTOCOL
         from oida.protocols.discovery.passive.igmp import (
             IGMP_MEMBERSHIP_QUERY,
             IGMP_V2_MEMBERSHIP_REPORT,

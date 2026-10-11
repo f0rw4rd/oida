@@ -54,66 +54,66 @@ _LAZY_IMPORTS = {
     # Core utilities (loaded eagerly as they're lightweight)
     # -- see below for eager imports --
     # ARP scanners
-    "ARPScanner": (".arp", "ARPScanner"),
+    "ARPScanner": (".active.arp", "ARPScanner"),
     "ARPPassiveListener": (".passive.arp", "ARPPassiveListener"),
     "EthernetPassiveListener": (".passive.ethernet", "EthernetPassiveListener"),
     # DHCP scanners
     "DHCPPassiveListener": (".passive.dhcp", "DHCPPassiveListener"),
-    "DHCPServerScanner": (".dhcp", "DHCPServerScanner"),
+    "DHCPServerScanner": (".active.dhcp", "DHCPServerScanner"),
     # FINS/Omron scanners
     "FINSPassiveListener": (".passive.fins", "FINSPassiveListener"),
-    "FINSScanner": (".fins", "FINSScanner"),
+    "FINSScanner": (".active.ics_fins", "FINSScanner"),
     # HSRP router discovery
     "HSRPPassiveListener": (".passive.hsrp", "HSRPPassiveListener"),
     # IGMP multicast discovery
     "IGMPPassiveListener": (".passive.igmp", "IGMPPassiveListener"),
     # DHCPv6 discovery
     "DHCPv6PassiveListener": (".passive.dhcpv6", "DHCPv6PassiveListener"),
-    "DHCPv6ServerScanner": (".dhcpv6", "DHCPv6ServerScanner"),
+    "DHCPv6ServerScanner": (".active.dhcpv6", "DHCPv6ServerScanner"),
     # ICS protocol scanners
-    "ADSScanner": (".ics", "ADSScanner"),
-    "BACnetScanner": (".ics", "BACnetScanner"),
-    "CODESYSScanner": (".ics", "CODESYSScanner"),
-    "EtherNetIPScanner": (".ics", "EtherNetIPScanner"),
-    "KNXScanner": (".ics", "KNXScanner"),
+    "ADSScanner": (".active.ics_ads", "ADSScanner"),
+    "BACnetScanner": (".active.ics_bacnet", "BACnetScanner"),
+    "CODESYSScanner": (".active.ics_codesys", "CODESYSScanner"),
+    "EtherNetIPScanner": (".active.ics_enip", "EtherNetIPScanner"),
+    "KNXScanner": (".active.ics_knx", "KNXScanner"),
     # IPv6 scanners
     "IPv6PassiveListener": (".passive.ipv6_ndp", "IPv6PassiveListener"),
-    "IPv6Scanner": (".ipv6", "IPv6Scanner"),
+    "IPv6Scanner": (".active.ipv6_ndp", "IPv6Scanner"),
     # mDNS/DNS-SD scanners
-    "DNSSDScanner": (".mdns", "DNSSDScanner"),
-    "MDNSScanner": (".mdns", "MDNSScanner"),
+    "DNSSDScanner": (".active.dnssd", "DNSSDScanner"),
+    "MDNSScanner": (".active.mdns", "MDNSScanner"),
     # Network protocol scanners
     "CDPPassiveListener": (".passive.cdp", "CDPPassiveListener"),
-    "LLMNRScanner": (".network", "LLMNRScanner"),
+    "LLMNRScanner": (".active.llmnr", "LLMNRScanner"),
     "NetBIOSPassiveListener": (".passive.netbios", "NetBIOSPassiveListener"),
-    "NetBIOSScanner": (".network", "NetBIOSScanner"),
+    "NetBIOSScanner": (".active.netbios", "NetBIOSScanner"),
     "STPPassiveListener": (".passive.stp", "STPPassiveListener"),
     # Main scanner and NXC-style connection
     "DiscoveryScanner": (".scanner", "DiscoveryScanner"),
     "discovery": (".scanner", "discovery"),
     # SSDP/WS-Discovery scanners
-    "SSDPScanner": (".ssdp", "SSDPScanner"),
-    "WSDiscoveryScanner": (".ssdp", "WSDiscoveryScanner"),
+    "SSDPScanner": (".active.ssdp", "SSDPScanner"),
+    "WSDiscoveryScanner": (".active.wsdiscovery", "WSDiscoveryScanner"),
     # Vendor-specific scanners
-    "LantronixScanner": (".vendor", "LantronixScanner"),
-    "MoxaScanner": (".vendor", "MoxaScanner"),
+    "LantronixScanner": (".active.lantronix", "LantronixScanner"),
+    "MoxaScanner": (".active.moxa", "MoxaScanner"),
     # IT infrastructure scanners
-    "HIDScanner": (".infra", "HIDScanner"),
-    "MSSQLBrowserScanner": (".infra", "MSSQLBrowserScanner"),
-    "BJNPScanner": (".infra", "BJNPScanner"),
-    "SonicWallScanner": (".infra", "SonicWallScanner"),
-    "DB2Scanner": (".infra", "DB2Scanner"),
-    "SybaseScanner": (".infra", "SybaseScanner"),
-    "XDMCPScanner": (".infra", "XDMCPScanner"),
-    "JenkinsScanner": (".infra", "JenkinsScanner"),
-    "PCAnywhereScanner": (".infra", "PCAnywhereScanner"),
+    "HIDScanner": (".active.services.hid", "HIDScanner"),
+    "MSSQLBrowserScanner": (".active.services.mssql_browser", "MSSQLBrowserScanner"),
+    "BJNPScanner": (".active.services.bjnp", "BJNPScanner"),
+    "SonicWallScanner": (".active.services.sonicwall", "SonicWallScanner"),
+    "DB2Scanner": (".active.services.db2", "DB2Scanner"),
+    "SybaseScanner": (".active.services.sybase", "SybaseScanner"),
+    "XDMCPScanner": (".active.services.xdmcp", "XDMCPScanner"),
+    "JenkinsScanner": (".active.services.jenkins", "JenkinsScanner"),
+    "PCAnywhereScanner": (".active.services.pcanywhere", "PCAnywhereScanner"),
     # NetManage (Schneider Electric) discovery
-    "NetManageScanner": (".netmanage", "NetManageScanner"),
+    "NetManageScanner": (".active.netmanage", "NetManageScanner"),
     "NetManagePassiveListener": (".passive.netmanage", "NetManagePassiveListener"),
     "NetManageDevice": (".codecs.netmanage", "NetManageDevice"),
     "NetManageHeader": (".codecs.netmanage", "NetManageHeader"),
     "decode_netmanage_packet": (".codecs.netmanage", "decode_netmanage_packet"),
-    "discover_netmanage": (".netmanage", "discover_netmanage"),
+    "discover_netmanage": (".active.netmanage", "discover_netmanage"),
     # Passive traffic statistics (Wireshark-style)
     # Moved to the pcap module (its only user); still exported here.
     "PassiveStatistics": ("oida.protocols.pcap.stats", "PassiveStatistics"),

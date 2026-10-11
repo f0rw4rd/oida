@@ -1,6 +1,6 @@
 """
 Behavioral tests for the Schneider Electric NetManage discovery protocol in
-``oida.protocols.discovery.netmanage``.
+``oida.protocols.discovery.active.netmanage``.
 
 Covers the XOR codec, RFC-1071 checksum, header/data-block (de)serialization,
 ResponsePublish field parsing, the active scanner request/response round trip,
@@ -16,7 +16,7 @@ from unittest.mock import MagicMock, patch
 
 from tests.service_gate import require_import
 import oida.protocols.discovery.codecs.netmanage as nm
-import oida.protocols.discovery.netmanage as nm_netmanage
+import oida.protocols.discovery.active.netmanage as nm_netmanage
 import oida.protocols.discovery.passive.netmanage as nm_passive
 from oida.protocols.discovery.codecs.netmanage import (
     NetManageDataBlock,
@@ -24,7 +24,7 @@ from oida.protocols.discovery.codecs.netmanage import (
     NetManageHeader,
 )
 from oida.protocols.discovery.passive.netmanage import NetManagePassiveListener
-from oida.protocols.discovery.netmanage import NetManageScanner
+from oida.protocols.discovery.active.netmanage import NetManageScanner
 
 
 # ---------------------------------------------------------------------------
@@ -363,10 +363,12 @@ class TestNetManageScannerScanLoop:
         ]
 
         with (
-            patch("oida.protocols.discovery.netmanage.socket.socket", return_value=mock_sock),
-            patch("oida.protocols.discovery.netmanage.sendto") as mock_sendto,
             patch(
-                "oida.protocols.discovery.netmanage.time.time",
+                "oida.protocols.discovery.active.netmanage.socket.socket", return_value=mock_sock
+            ),
+            patch("oida.protocols.discovery.active.netmanage.sendto") as mock_sendto,
+            patch(
+                "oida.protocols.discovery.active.netmanage.time.time",
                 side_effect=[0, 0, 0.5, 2.0],
             ),
         ):
@@ -387,9 +389,11 @@ class TestNetManageScannerScanLoop:
         mock_sock.recvfrom.side_effect = [TimeoutError()]
 
         with (
-            patch("oida.protocols.discovery.netmanage.socket.socket", return_value=mock_sock),
-            patch("oida.protocols.discovery.netmanage.sendto") as mock_sendto,
-            patch("oida.protocols.discovery.netmanage.time.time", side_effect=[0, 0, 2.0]),
+            patch(
+                "oida.protocols.discovery.active.netmanage.socket.socket", return_value=mock_sock
+            ),
+            patch("oida.protocols.discovery.active.netmanage.sendto") as mock_sendto,
+            patch("oida.protocols.discovery.active.netmanage.time.time", side_effect=[0, 0, 2.0]),
         ):
             devices = scanner.scan()
 
@@ -408,10 +412,12 @@ class TestNetManageScannerScanLoop:
         ]
 
         with (
-            patch("oida.protocols.discovery.netmanage.socket.socket", return_value=mock_sock),
-            patch("oida.protocols.discovery.netmanage.sendto"),
             patch(
-                "oida.protocols.discovery.netmanage.time.time",
+                "oida.protocols.discovery.active.netmanage.socket.socket", return_value=mock_sock
+            ),
+            patch("oida.protocols.discovery.active.netmanage.sendto"),
+            patch(
+                "oida.protocols.discovery.active.netmanage.time.time",
                 side_effect=[0, 0, 0.3, 0.6, 2.0],
             ),
         ):
