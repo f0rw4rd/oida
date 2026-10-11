@@ -194,14 +194,12 @@ class astm(FramingMixin, RecordsMixin, EnumerationMixin, SecurityMixin, NetworkC
         )
 
         # Send header frame
-        if self._send_frame(header):
+        header_accepted = self._send_frame(header)
+        if header_accepted:
             self.logger.success("Header record accepted")
-            self.results["data"]["header_accepted"] = True
-            # Try to identify server from any response
-            self._identify_server()
         else:
             self.logger.warning("Header record rejected")
-            self.results["data"]["header_accepted"] = False
+        self.results["data"]["header_accepted"] = header_accepted
 
         # Step 3: Send terminator
         terminator = self.record_builder.build_terminator()
@@ -209,6 +207,14 @@ class astm(FramingMixin, RecordsMixin, EnumerationMixin, SecurityMixin, NetworkC
 
         # Step 4: End transmission
         self._send_eot()
+
+        # Step 5: identification is its own session (ENQ ... EOT). It used to
+        # run right after the header, inside the open transfer: a second ENQ
+        # mid-message, then the outer L frame sent with no ENQ after the inner
+        # EOT. Conformant receivers NAK that and abort ("ENQ failed before
+        # query"); only a receiver that ACKs ENQ in any state accepted it.
+        if header_accepted:
+            self._identify_server()
 
     def _identify_server(self):
         """Try to identify the ASTM server/analyzer from responses or probing"""
@@ -247,6 +253,11 @@ class astm(FramingMixin, RecordsMixin, EnumerationMixin, SecurityMixin, NetworkC
 
         except Exception as e:
             self.logger.debug("identify server failed: %s", e)
+
+    def _on_peer_frames(self, frames: list) -> None:
+        """Frames the peer sent after winning an ENQ contention."""
+        for frame_bytes in frames:
+            self._extract_analyzer_info(frame_bytes)
 
     def _receive_server_response(self):
         """Receive server response frames and extract analyzer info.
