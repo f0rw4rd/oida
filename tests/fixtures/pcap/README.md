@@ -227,6 +227,7 @@ or, for non-native protocols, kept as a raw fixture for a future parser.
 | `ldap/oida_ldap_binds_two_connections.pcap` | `oida_` generated (two DelRequests in one segment, then simple binds cn=u1/cn=u2 on two connections, both messageID 1) | `ldap` (native, TCP 389) | binds from 40001/40002, resultCode 49 to 40001, 0 to 40002 |
 | `sip/oida_sip_cancel_and_challenge.pcap` | `oida_` generated (call cancelled before answer; call challenged with 407 then answered) | `sip` (native, UDP 5060) | cancelcall INVITE/180/CANCEL/200/487, authcall INVITE/407/INVITE/200/ACK |
 | `ibmmq/oida_ibmmq_heartbeat_both_ways.pcap` | `oida_` generated (TSH-only HEARTBEAT from each end) | `mq` (native, TCP 1414) | 4 HEARTBEAT, CtlFlag1 0x01 request / 0x00 reply |
+| `hart/oida_hartip_hipserver_icmp_unreachable.pcapng` | `oida_` captured on lo: hartip-py against the FieldComm hipserver (5094) and hipflow HART 7 (5102) mocks, plus 2 Session Initiate to closed UDP 15999 | `hart_ip` (native 5094; decode-as for 5102/15999) | 20 frames; 2 `ip:icmp:ip:udp:hart_ip` port-unreachable quoting HART-IP |
 
 **Not tshark-native (raw fixtures only - no pyshark drop-in until a raw parser
 or Wireshark plugin is added):**
