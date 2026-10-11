@@ -1,19 +1,19 @@
 """
-IO-Link Protocol Scanner
+IO-Link Protocol Scanner (ifm IoT Core, experimental)
 
-Scans IO-Link masters over their HTTP/JSON engineering interface for:
-- Port inventory (count, per-port status)
-- Connected device identity (vendor, product, serial)
+Scans IO-Link masters over the ifm IoT Core HTTP/JSON interface for:
+- Master identity (deviceinfo, devicetag/applicationtag)
+- Port inventory (gettree on iolinkmaster)
+- Connected device identity (vendorid, deviceid, productname, serial)
 - Process-data (pdin) samples per connected port
 
 Read-only by design: master configuration and output data are never
-touched. Both field dialects are auto-detected (iotcore = ifm IoT Core
-POST style, rest = Balluff/Turck GET style).
+touched. Built from the ifm AL1331 operating instructions; not yet
+checked against a real master.
 
 CLI examples:
-    oida iolink 192.168.1.10                      # auto-detect, full inventory
-    oida iolink 192.168.1.10 --flavor iotcore     # ifm IoT Core master
-    oida iolink 192.168.1.10 --flavor rest --port 1088
+    oida iolink 192.168.1.10                      # full inventory
+    oida iolink 192.168.1.10 --device-detail      # include empty ports
 """
 
 from oida.protocols.iolink.cli_runner import iolink

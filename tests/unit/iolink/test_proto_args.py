@@ -21,22 +21,28 @@ class TestIOLinkProtoArgs:
         args = _parse()
         assert args.port == 80
         assert args.timeout == 10
-        assert args.flavor == "auto"
         assert args.device_detail is False
+        assert not hasattr(args, "flavor")
 
     def test_port(self):
         assert _parse("--port", "8085").port == 8085
 
-    def test_flavor_choices(self):
-        assert _parse("--flavor", "iotcore").flavor == "iotcore"
-        assert _parse("--flavor", "rest").flavor == "rest"
-        assert _parse("--flavor", "auto").flavor == "auto"
-
-    def test_flavor_invalid_rejected(self, capsys):
+    def test_flavor_flag_removed(self, capsys):
+        # Only the ifm IoT Core API is supported; the rest dialect is gone.
         import pytest
 
         with pytest.raises(SystemExit):
-            _parse("--flavor", "opcua")
+            _parse("--flavor", "rest")
+
+    def test_help_marks_experimental(self):
+        main = argparse.ArgumentParser()
+        subparsers = main.add_subparsers()
+        proto_args(subparsers, [argparse.ArgumentParser(add_help=False)])
+        sub = subparsers.choices["iolink"]
+        text = sub.format_help()
+        assert "EXPERIMENTAL" in text
+        assert "IoT Core" in text
+        assert "Balluff" not in text and "Turck" not in text
 
     def test_device_detail_flag(self):
         assert _parse("--device-detail").device_detail is True

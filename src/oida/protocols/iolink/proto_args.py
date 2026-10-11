@@ -18,26 +18,28 @@ def proto_args(parser, parents):
     iolink_parser = create_protocol_parser(
         parser,
         name="iolink",
-        help_text="IO-Link master HTTP/JSON scanner (port + device inventory, read-only)",
-        description="Scan IO-Link masters over their engineering/IIoT HTTP interface. "
-        "Enumerates ports and connected IO-Link devices (vendor, product, serial, "
-        "process data). Read-only: master configuration and output data are never "
-        "touched. Both field dialects are supported and auto-detected: iotcore "
-        "(ifm IoT Core POST style) and rest (Balluff/Turck GET style).",
+        help_text="IO-Link master ifm IoT Core scanner (EXPERIMENTAL, read-only)",
+        description="Scan IO-Link masters over the ifm IoT Core HTTP/JSON interface. "
+        "Reads the master identity (deviceinfo, devicetag), enumerates ports via "
+        "gettree and the connected IO-Link devices (vendor ID, device ID, product "
+        "name, serial, process data). Read-only: master configuration and output "
+        "data are never touched. EXPERIMENTAL: built from the documented IoT Core "
+        "API (ifm AL1331 operating instructions), not yet checked against a real "
+        "device.",
         parents=parents,
         epilog="""
+EXPERIMENTAL: only the ifm IoT Core API is supported, implemented from the
+ifm documentation and not yet verified against a real master.
+
 Examples:
-  # Auto-detect dialect, full port + device inventory (default)
+  # Master identity + full port and device inventory
   oida iolink 192.168.1.10
-
-  # ifm IoT Core master on the default port
-  oida iolink 192.168.1.10 --flavor iotcore
-
-  # Balluff/Turck REST master
-  oida iolink 192.168.1.10 --flavor rest --port 1088
 
   # Non-default port
   oida iolink 192.168.1.10 --port 8085
+
+  # Per-port table including empty ports
+  oida iolink 192.168.1.10 --device-detail
 
   # Export results
   oida iolink 192.168.1.10 -o ./results -f json
@@ -47,26 +49,18 @@ Examples:
     # Standard target argument
     add_target_argument(iolink_parser)
 
-    # Network Options (port + timeout) - ifm IoT Core default 80
+    # Network Options (port + timeout) - IoT Core plain HTTP on 80
     add_network_options(
         iolink_parser,
         default_port=80,
         default_timeout=10,
-        port_help="Master port (default: 80; Balluff/Turck REST masters run 1088)",
+        port_help="IoT Core HTTP port (default: 80)",
         timeout_help="HTTP timeout in seconds (default: 10)",
     )
     # =========================================================================
     # Discovery Options
     # =========================================================================
     discovery_group = iolink_parser.add_argument_group("Discovery Options")
-
-    discovery_group.add_argument(
-        "--flavor",
-        choices=["auto", "iotcore", "rest"],
-        default="auto",
-        help="Interface dialect: auto-detect (default), iotcore (ifm POST "
-        "style), or rest (Balluff/Turck GET style)",
-    )
 
     discovery_group.add_argument(
         "--device-detail",

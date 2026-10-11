@@ -1,61 +1,89 @@
 """
-IO-Link Layer-1 scanner.
+IO-Link Layer-1 scanner (ifm IoT Core, experimental).
 
-Read-only client for an IO-Link master's HTTP/JSON interface (the
-"webservices" surface every modern master exposes for engineering and
-IIoT integration). Two dialects exist in the field:
+Read-only client for the ifm IoT Core HTTP/JSON interface of an IO-Link
+master. Reference: ifm AL1331 operating instructions 80284124/03
+(10/2021), chapter 9.2 "ifm IoT Core" and the IoT Core appendix:
 
-- ``iotcore`` (ifm IoT Core style): one endpoint; every read is a POST
-  carrying ``{"code": "request", "cid": N, "adr": "/iolinkmaster/..."}`
-  and answers ``{"cid": N, "code": 200, "data": {...}}``.
-- ``rest`` (Balluff/Turck style): plain GET of the same
-  ``/iolinkmaster/...`` paths.
+- p.36: POST request ``{"code": "request", "cid": N, "adr":
+  "data_point/service"}``; return ``{"cid": N, "data": {...}, "code":
+  diag_code}``. Every address carries a service suffix (``/getdata``);
+  a bare data point is not a request.
+- p.37: diagnostic codes 200 OK, 230-233 OK variants, 400, 401, 403,
+  500, 503 "Service Unavailable (e.g. IO-Link port in wrong operating
+  mode; no IO-Link device at IO-Link port)", 530-532. There is no 404.
+- p.38/39, p.126: ``gettree`` (optionally ``data: {"adr", "level"}``)
+  returns the device description; the master's ports are the
+  ``port[n]`` subs of ``iolinkmaster``. No port-count data point exists.
+- p.54 (9.2.14): ``iolinkmaster/port[n]/iolinkdevice/{status, vendorid,
+  deviceid, productname, serial}``; p.49 (9.2.11): ``.../pdin``.
+- p.55 (9.2.17): master identity under ``deviceinfo/``; p.57 (9.2.20):
+  ``devicetag/applicationtag``.
 
-The walk enumerates ports, then per connected port reads the device
-identity (vendor/product) and one process-data (pdin) sample. No write
-path exists in this scanner.
-
-Wire reference: IO-Link Interface and System Specification, part 3
-(Webservices / JSON interfaces), and verified against the in-repo mocks
-(iotcore on :8085, rest on :8086).
+Not yet checked against a real master; the CLI marks it experimental.
+No write path exists in this scanner.
 """
 
 import json
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Tuple
 
 from oida.utils.base_scanner import BaseScanner
 from oida.utils.lazy_import import lazy_import
 
 requests = lazy_import("requests", "iolink")
 
-# JSON responses are small (port status, one pdin sample); anything past
-# 256 KiB is a broken or hostile master, not a document.
+# The device tree and single data points are small; anything past 256 KiB
+# is a broken or hostile master, not a document.
 MAX_RESPONSE_BYTES = 262_144
 
-# Port enumeration bounds: masters ship 1..16 ports; the count query is
-# trusted but clamped so a hostile "count": 10**9 cannot drive the walk.
+# Port enumeration bound: masters ship 1..16 ports. gettree output is
+# trusted only up to this many port[n] entries.
 MAX_PORTS = 16
 
-# Well-known IoT Core application error codes (subset that matter here).
-_IOTCORE_NOT_FOUND = 404
+# IoT Core diagnostic codes (AL1331 manual p.37).
+IOTCORE_OK = 200
+IOTCORE_OK_CODES = frozenset({200, 230, 231, 232, 233})
+IOTCORE_UNAVAILABLE = 503  # no IO-Link device at the port / wrong port mode
+IOTCORE_CODE_TEXT = {
+    400: "Bad request",
+    401: "Unauthorized; security mode active?",
+    403: "Forbidden",
+    500: "Internal Server Error",
+    503: "Service Unavailable",
+    530: "The requested data is invalid",
+    531: "IO-Link error",
+    532: "PLC connected Error",
+}
 
-_DEVICE_KEYS = (
-    "vendorid",
-    "productid",
-    "serialnumber",
-    "productname",
-    "devicealias",
+# Master identity (deviceinfo, p.55) and application tag (devicetag, p.57).
+MASTER_DATAPOINTS = (
+    "deviceinfo/vendor",
+    "deviceinfo/productcode",
+    "deviceinfo/serialnumber",
+    "deviceinfo/hwrevision",
+    "deviceinfo/revision",
+    "devicetag/applicationtag",
 )
+
+# Device identity under iolinkmaster/port[n]/iolinkdevice (p.54).
+DEVICE_KEYS = ("vendorid", "deviceid", "productname", "serial")
+
+_PORT_ID = re.compile(r"^port\[(\d+)\]$")
+
+
+class IOLinkError(ValueError):
+    """The peer is not an IoT Core endpoint or answered with an error code."""
 
 
 class IOLinkScanner(BaseScanner):
-    """Read-only IO-Link master JSON-interface client."""
+    """Read-only ifm IoT Core client for IO-Link masters."""
 
     def get_protocol_name(self) -> str:
         return "iolink"
 
     def get_default_port(self) -> int:
-        # ifm IoT Core default; Balluff/Turck run 1088 - always overridable.
+        # IoT Core plain-HTTP interface (AL1331 manual p.123, tcp_if: port 80).
         return 80
 
     def check_dependencies(self) -> bool:
@@ -70,145 +98,155 @@ class IOLinkScanner(BaseScanner):
         self.protocol_name = "IO-Link"
         self.base_url = ""
         self.timeout = 10
-        # "auto" resolves on first successful read; pinned by --flavor.
-        self.flavor = "auto"
+        self._cid = 0
 
     # ── HTTP plumbing ─────────────────────────────────────────────────────
 
-    def configure(self, host: str, port: int, timeout: int, flavor: str = "auto") -> None:
+    def configure(self, host: str, port: int, timeout: int) -> None:
         self.base_url = f"http://{host}:{port}"
         self.timeout = timeout
-        self.flavor = flavor
 
-    def _read(self, adr: str, cid: int = 1) -> Optional[Any]:
-        """One logical read through the active (or both, for auto) dialect.
+    def request(self, adr: str, data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """One IoT Core POST request; returns the parsed return envelope.
 
-        Returns the ``value`` payload on success, None on a clean
-        application-level miss (unknown path / no device). Transport and
-        parse errors raise - the caller classifies them.
+        Raises IOLinkError when the answer is not an IoT Core envelope.
+        Transport errors (requests.exceptions.ConnectionError, Timeout)
+        propagate unchanged for the runner to classify.
         """
-        if self.flavor in ("auto", "iotcore"):
-            try:
-                value = self._post_iotcore(adr, cid)
-            except _DialectMismatch:
-                if self.flavor == "iotcore":
-                    raise
-                value = None
-            except _requests_errors():
-                # A server that is not an IoT Core endpoint answers POST /
-                # with a 200 HTML page (SPA catch-all), a redirect, or a 5xx
-                # - none of which say "wrong dialect" by status alone, but
-                # all of which fail JSON envelope parsing. In auto mode that
-                # is a dialect miss, not a dead master: fall through to the
-                # REST dialect before giving up. A pinned iotcore flavor
-                # keeps the error (the operator chose it).
-                if self.flavor == "iotcore":
-                    raise
-                value = None
-            else:
-                if self.flavor == "auto" and adr != _PROBE_PATH:
-                    # First iotcore answer wins: pin auto for the session.
-                    self.flavor = "iotcore"
-                return value
-        return self._get_rest(adr)
-
-    def _post_iotcore(self, adr: str, cid: int) -> Any:
         import requests as _requests
 
-        resp = _requests.post(
-            self.base_url + "/",
-            json={"code": "request", "cid": cid, "adr": adr},
-            timeout=self.timeout,
-        )
-        if resp.status_code == 405 or resp.status_code == 404:
-            # Endpoint shape says "not an IoT Core server here".
-            raise _DialectMismatch(f"POST / -> HTTP {resp.status_code}")
-        resp.raise_for_status()
-        self._cap(resp)
-        envelope = json.loads(resp.text)
-        code = envelope.get("code")
-        if code == _IOTCORE_NOT_FOUND:
-            return None
-        if code != 200:
-            raise ValueError(
-                f"IO-Link master at {self.base_url} returned iotcore code {code} for {adr}"
-            )
-        return envelope.get("data", {}).get("value")
-
-    def _get_rest(self, adr: str) -> Any:
-        import requests as _requests
-
-        resp = _requests.get(self.base_url + adr, timeout=self.timeout)
-        if resp.status_code == 404:
-            return None
-        resp.raise_for_status()
-        self._cap(resp)
-        doc = json.loads(resp.text)
-        if isinstance(doc, dict):
-            return doc.get("value", doc)
-        return doc
-
-    @staticmethod
-    def _cap(resp: Any) -> None:
+        self._cid += 1
+        body: Dict[str, Any] = {"code": "request", "cid": self._cid, "adr": adr}
+        if data is not None:
+            body["data"] = data
+        resp = _requests.post(self.base_url + "/", json=body, timeout=self.timeout)
         if len(resp.content) > MAX_RESPONSE_BYTES:
-            raise ValueError(
-                f"IO-Link master at {resp.url} returned more than "
+            raise IOLinkError(
+                f"IO-Link master at {self.base_url} returned more than "
                 f"{MAX_RESPONSE_BYTES} bytes; refused (response size cap)"
             )
+        try:
+            envelope = json.loads(resp.text)
+        except ValueError:
+            raise IOLinkError(
+                f"{self.base_url} is not an ifm IoT Core endpoint "
+                f"(HTTP {resp.status_code}, non-JSON answer to {adr})"
+            ) from None
+        code = envelope.get("code") if isinstance(envelope, dict) else None
+        if not isinstance(code, int) or isinstance(code, bool):
+            raise IOLinkError(
+                f"{self.base_url} is not an ifm IoT Core endpoint "
+                f"(HTTP {resp.status_code}, no diagnostic code in answer to {adr})"
+            )
+        cid = envelope.get("cid")
+        if cid is not None and cid != self._cid:
+            raise IOLinkError(
+                f"IO-Link master at {self.base_url} answered cid {cid!r} "
+                f"to request cid {self._cid} ({adr})"
+            )
+        return envelope
+
+    def _getdata(self, datapoint: str) -> Tuple[int, Any]:
+        """``<datapoint>/getdata`` -> (diagnostic code, value or None)."""
+        adr = f"/{datapoint.strip('/')}/getdata"
+        envelope = self.request(adr)
+        code = envelope["code"]
+        if code not in IOTCORE_OK_CODES:
+            return code, None
+        data = envelope.get("data")
+        if not isinstance(data, dict) or "value" not in data:
+            raise IOLinkError(
+                f"IO-Link master at {self.base_url} returned no value for {adr} (code {code})"
+            )
+        return code, data["value"]
+
+    def getdata(self, datapoint: str) -> Optional[Any]:
+        """The data point's value; None on 503 (unavailable); other codes raise."""
+        code, value = self._getdata(datapoint)
+        if code in IOTCORE_OK_CODES:
+            return value
+        if code == IOTCORE_UNAVAILABLE:
+            return None
+        raise IOLinkError(
+            f"IO-Link master at {self.base_url} returned IoT Core code "
+            f"{_code_text(code)} for /{datapoint.strip('/')}/getdata"
+        )
+
+    def gettree(self, adr: str, level: int) -> Dict[str, Any]:
+        """``gettree`` for one subtree (manual p.39, p.126)."""
+        envelope = self.request("/gettree", {"adr": adr, "level": level})
+        code = envelope["code"]
+        if code not in IOTCORE_OK_CODES:
+            raise IOLinkError(
+                f"IO-Link master at {self.base_url} returned IoT Core code "
+                f"{_code_text(code)} for gettree {adr}"
+            )
+        tree = envelope.get("data")
+        if not isinstance(tree, dict) or not isinstance(tree.get("subs"), list):
+            raise IOLinkError(
+                f"IO-Link master at {self.base_url} returned no subtree for gettree {adr}"
+            )
+        return tree
 
     # ── Enumeration walk ──────────────────────────────────────────────────
 
+    def list_ports(self) -> List[int]:
+        """Port numbers from the ``iolinkmaster`` subtree (port[n] subs)."""
+        tree = self.gettree("iolinkmaster", 1)
+        ports = set()
+        for sub in tree["subs"]:
+            if not isinstance(sub, dict):
+                continue
+            m = _PORT_ID.match(str(sub.get("identifier", "")))
+            if m:
+                n = int(m.group(1))
+                if 1 <= n <= MAX_PORTS:
+                    ports.add(n)
+        return sorted(ports)
+
+    def master_info(self) -> Dict[str, Any]:
+        """Master identity; data points this firmware lacks are left out."""
+        info: Dict[str, Any] = {}
+        for dp in MASTER_DATAPOINTS:
+            code, value = self._getdata(dp)
+            if code in IOTCORE_OK_CODES and value is not None:
+                info[dp.split("/", 1)[1]] = value
+        return info
+
     def probe(self) -> Dict[str, Any]:
-        """Port inventory + per-port device identity + one pdin sample."""
-        raw_count = self._read(_PROBE_PATH)
-        if raw_count is None:
-            raise ValueError(
-                f"IO-Link master at {self.base_url} returned no port count for {_PROBE_PATH}"
-            )
-        try:
-            # Clamp both ends: a hostile count of 0, -3, or 10**9 must not
-            # produce an empty walk, a negative export field, or an OverflowError.
-            port_count = min(max(int(raw_count), 0), MAX_PORTS)
-        except (TypeError, ValueError, OverflowError):
-            raise ValueError(
-                f"IO-Link master at {self.base_url} returned a non-numeric port count: {raw_count!r}"
-            ) from None
-        ports: List[Dict[str, Any]] = []
-        for n in range(1, port_count + 1):
-            ports.append(self._port(n))
+        """Port inventory + master identity + per-port device identity."""
+        port_numbers = self.list_ports()
+        master = self.master_info()
+        ports = [self._port(n) for n in port_numbers]
         return {
-            # "auto" only resolves once an iotcore envelope answered; a master
-            # with zero ports makes no further reads, so report it honestly.
-            "flavor": self.flavor if self.flavor != "auto" else "rest",
-            "port_count": port_count,
+            "dialect": "iotcore",
+            "master": master,
+            "port_count": len(ports),
             "ports": ports,
             "connected": sum(1 for p in ports if p["connected"]),
         }
 
     def _port(self, n: int) -> Dict[str, Any]:
-        base = f"/iolinkmaster/port[{n}]"
-        status = self._read(f"{base}/status")
-        connected = _is_connected(status)
-        info: Dict[str, Any] = {
-            "port": n,
-            "connected": connected,
-            "status": status,
-        }
-        if not info["connected"]:
-            return info
+        base = f"iolinkmaster/port[{n}]/iolinkdevice"
+        status = self.getdata(f"{base}/status")
         device: Dict[str, Any] = {}
-        for key in _DEVICE_KEYS:
-            value = self._read(f"{base}/iolinkdevice/{key}/getdata")
+        for key in DEVICE_KEYS:
+            value = self.getdata(f"{base}/{key}")
             if value is not None:
                 device[key] = value
-        pdin = self._read(f"{base}/iolinkdevice/pdin/getdata")
+        # 503 on the identity data points = no IO-Link device at the port
+        # (manual p.37); the status value itself is reported raw.
+        info: Dict[str, Any] = {"port": n, "connected": bool(device), "status": status}
+        if not device:
+            return info
+        pdin = self.getdata(f"{base}/pdin")
         if pdin is not None:
             device["pdin"] = pdin
         info["device"] = device
         return info
 
-    # BaseScanner surface: HTTP fetch/response cycle - connect IS the first
-    # read, discovery is the port walk.
+    # BaseScanner surface: HTTP request/response cycle - connect IS the
+    # first read, discovery is the port walk.
     def connect(self) -> Any:
         return self.probe()
 
@@ -219,32 +257,6 @@ class IOLinkScanner(BaseScanner):
         return connection if isinstance(connection, dict) else {}
 
 
-# The autodetect sentinel read: every master answers the port count.
-_PROBE_PATH = "/iolinkmaster/port/count"
-
-
-class _DialectMismatch(Exception):
-    """The peer answered in a way only the OTHER dialect would."""
-
-
-def _is_connected(status: Any) -> bool:
-    """Port attached <=> status nonzero. Some dialects answer JSON strings
-    ("0"/"5"); a bare truthiness check reads the string "0" as connected."""
-    if isinstance(status, str):
-        try:
-            return bool(int(status.strip(), 0))
-        except ValueError:
-            return bool(status.strip())
-    return bool(status)
-
-
-def _requests_errors() -> tuple:
-    """(JSONDecodeError-subset, HTTPError) tuple for except-clauses.
-
-    json.JSONDecodeError subclasses ValueError, so catching ValueError
-    covers non-JSON bodies; requests' raise_for_status HTTPError covers
-    5xx/redirect-to-error answers. Imported lazily: requests is optional.
-    """
-    import requests as _requests
-
-    return (ValueError, _requests.exceptions.HTTPError)
+def _code_text(code: int) -> str:
+    text = IOTCORE_CODE_TEXT.get(code)
+    return f"{code} ({text})" if text else str(code)

@@ -1,9 +1,10 @@
 """
-IO-Link NXC-style Connection Class
+IO-Link NXC-style Connection Class (ifm IoT Core, experimental)
 
 Provides the NXC-style callable ``iolink`` class that auto-executes on
-instantiation. Read-only master-interface scan: port inventory, device
-identity, process-data sample. No write path exists.
+instantiation. Read-only ifm IoT Core scan: master identity, port
+inventory, device identity, process-data sample. No write path exists.
+Not yet checked against a real master.
 """
 
 from typing import Any, Optional
@@ -15,8 +16,8 @@ from oida.protocols.iolink.scanner import IOLinkScanner
 class iolink(NetworkConnection):
     """IO-Link master HTTP/JSON scanner (NXC-style, read-only)."""
 
-    # True only after the master answered a real port-count document - a
-    # bare TCP connect to any HTTP server must not report success.
+    # True only after the master answered a real IoT Core gettree envelope -
+    # a bare TCP connect to any HTTP server must not report success.
     _iolink_document_seen: bool = False
 
     def __init__(self, args: Any, db: Optional[Any], host: str):
@@ -30,12 +31,11 @@ class iolink(NetworkConnection):
         args = self.args
         port = int(getattr(args, "port", None) or self.default_port)
         timeout = int(getattr(args, "timeout", 10) or 10)
-        flavor = getattr(args, "flavor", "auto") or "auto"
 
         self.logger.info(f"Connecting to {self.host}:{port}")
 
         self.scanner = IOLinkScanner(self._convert_args_to_dict())
-        self.scanner.configure(self.ip, port, timeout, flavor)
+        self.scanner.configure(self.ip, port, timeout)
 
         if not self.enum_host_info():
             return
@@ -49,7 +49,7 @@ class iolink(NetworkConnection):
     # ── stages ─────────────────────────────────────────────────────────────
 
     def create_conn_obj(self) -> bool:
-        """First read (port count) proves a live IO-Link master answers."""
+        """First read (gettree iolinkmaster) proves a live IoT Core answers."""
         import requests as _requests
 
         from oida.utils.protocol_helpers import classify_connection_failure
@@ -77,8 +77,15 @@ class iolink(NetworkConnection):
             return False
         probe_doc = self.results["data"].get("probe", {})
         ports = probe_doc.get("ports", [])
+        master = probe_doc.get("master", {})
         self.results["data"]["master_info"] = {
-            "dialect": probe_doc.get("flavor", ""),
+            "dialect": probe_doc.get("dialect", ""),
+            "vendor": master.get("vendor", ""),
+            "productcode": master.get("productcode", ""),
+            "serialnumber": master.get("serialnumber", ""),
+            "hwrevision": master.get("hwrevision", ""),
+            "firmware": master.get("revision", ""),
+            "applicationtag": master.get("applicationtag", ""),
             "port_count": probe_doc.get("port_count", 0),
             "connected_devices": probe_doc.get("connected", 0),
         }
@@ -89,9 +96,10 @@ class iolink(NetworkConnection):
                 devices.append(
                     {
                         "port": p["port"],
-                        "vendor": dev.get("vendorid", ""),
-                        "product": dev.get("productname") or dev.get("productid", ""),
-                        "serial": dev.get("serialnumber", ""),
+                        "vendorid": dev.get("vendorid", ""),
+                        "deviceid": dev.get("deviceid", ""),
+                        "product": dev.get("productname", ""),
+                        "serial": dev.get("serial", ""),
                         "pdin": dev.get("pdin", ""),
                     }
                 )
@@ -103,16 +111,29 @@ class iolink(NetworkConnection):
         if not info:
             return
         self.logger.display(f"  Dialect:       {info.get('dialect', '')}")
+        master = " ".join(
+            str(info[k]) for k in ("vendor", "productcode") if info.get(k) not in ("", None)
+        )
+        if master:
+            self.logger.display(f"  Master:        {master}")
+        for label, key in (
+            ("Serial", "serialnumber"),
+            ("Firmware", "firmware"),
+            ("Hardware", "hwrevision"),
+            ("App tag", "applicationtag"),
+        ):
+            if info.get(key) not in ("", None):
+                self.logger.display(f"  {label + ':':<15}{info[key]}")
         self.logger.display(f"  Ports:         {info.get('port_count', 0)}")
         self.logger.display(f"  Connected:     {info.get('connected_devices', 0)}")
         for d in self.results["data"].get("devices", []):
             self.logger.display(
-                f"  Device:        port {d['port']}: {d['vendor']}/{d['product']} "
-                f"serial={d['serial']}"
+                f"  Device:        port {d['port']}: {d['product']} "
+                f"vendorid={d['vendorid']} deviceid={d['deviceid']} serial={d['serial']}"
             )
         if bool(getattr(self.args, "device_detail", False)):
-            # Full per-port table incl. empty ports: status codes are the
-            # master's own diagnostics (fault codes, overload, comms state).
+            # Full per-port table incl. empty ports: status is the raw
+            # iolinkdevice/status value (None when the master answered 503).
             for p in self.results["data"].get("probe", {}).get("ports", []):
                 if p.get("device"):
                     self.logger.display(

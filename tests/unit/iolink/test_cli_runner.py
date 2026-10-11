@@ -10,23 +10,26 @@ from unittest.mock import MagicMock
 import pytest
 
 from oida.protocols.iolink.cli_runner import iolink as IOLinkConnection
+from oida.protocols.iolink.scanner import IOLinkError
 
 pytestmark = pytest.mark.core
 
 PROBE_DOC = {
-    "flavor": "iotcore",
+    "dialect": "iotcore",
+    "master": {"vendor": "ifm electronic gmbh", "productcode": "AL1331"},
     "port_count": 4,
     "connected": 2,
     "ports": [
         {
             "port": 1,
             "connected": True,
-            "status": 5,
+            "status": 2,
             "device": {
-                "vendorid": 260,
-                "productname": "VVB001 distance sensor",
-                "serialnumber": "2024-AB-0117",
-                "pdin": 1234,
+                "vendorid": 310,
+                "deviceid": 1342,
+                "productname": "VVB001",
+                "serial": "000008512993",
+                "pdin": "03C9",
             },
         },
         {"port": 2, "connected": False, "status": 0},
@@ -40,7 +43,6 @@ def _make_conn(**arg_overrides):
         "confirm": False,
         "verbose": 0,
         "debug": False,
-        "flavor": "auto",
         "device_detail": False,
         "timeout": 5,
     }
@@ -88,8 +90,8 @@ class TestDocumentGate:
     def test_wrong_shape_server_is_not_connect_failure(self):
         conn = _make_conn()
         conn.scanner = MagicMock()
-        conn.scanner.probe.side_effect = ValueError(
-            "IO-Link master at http://127.0.0.1:8083 returned a non-numeric port count: 'x'"
+        conn.scanner.probe.side_effect = IOLinkError(
+            "http://127.0.0.1:8083 is not an ifm IoT Core endpoint (HTTP 200, non-JSON answer)"
         )
         assert conn.create_conn_obj() is False
         assert conn.results["success"] is False
@@ -121,11 +123,21 @@ class TestProtoFlow:
         scanner = MagicMock()
         scanner.probe.return_value = PROBE_DOC
         conn = self._flow(scanner)
-        assert conn.results["data"]["master_info"]["dialect"] == "iotcore"
-        assert conn.results["data"]["master_info"]["port_count"] == 4
+        info = conn.results["data"]["master_info"]
+        assert info["dialect"] == "iotcore"
+        assert info["productcode"] == "AL1331"
+        assert info["port_count"] == 4
         devices = conn.results["data"]["devices"]
-        assert len(devices) == 1
-        assert devices[0]["product"] == "VVB001 distance sensor"
+        assert devices == [
+            {
+                "port": 1,
+                "vendorid": 310,
+                "deviceid": 1342,
+                "product": "VVB001",
+                "serial": "000008512993",
+                "pdin": "03C9",
+            }
+        ]
         assert conn._iolink_document_seen is True
 
     def test_security_findings(self):
@@ -144,6 +156,65 @@ class TestProtoFlow:
         scanner.probe.side_effect = requests.exceptions.ConnectionError("refused")
         conn = self._flow(scanner)
         assert conn.results["success"] is False
+
+
+class TestRealScannerFlow:
+    """proto_flow with the real IOLinkScanner; only requests.post is faked.
+
+    Envelope shapes follow the ifm AL1331 manual (80284124/03) p.36-37.
+    """
+
+    def _run(self, monkeypatch, post):
+        import requests
+
+        monkeypatch.setattr(requests, "post", post)
+        conn = _make_conn(port=80)
+        conn.proto_flow()
+        return conn
+
+    def test_documented_master_succeeds(self, monkeypatch):
+        from tests.unit.iolink.test_scanner import FakeIoTCore
+
+        conn = self._run(monkeypatch, FakeIoTCore().post)
+        assert conn.results["success"] is not False
+        assert conn._iolink_document_seen is True
+        assert [d["port"] for d in conn.results["data"]["devices"]] == [1, 3]
+        assert conn.results["data"]["devices"][1]["serial"] == "000174210147"
+
+    def test_non_iotcore_http_server_fails_cleanly(self, monkeypatch):
+        # A web server that answers POST / with an HTML page: no IoT Core
+        # envelope -> success False, no findings, no inventory.
+        from tests.unit.iolink.test_scanner import FakeResponse
+
+        conn = self._run(monkeypatch, lambda *a, **k: FakeResponse("<html>hi</html>", 200))
+        assert conn.results["success"] is False
+        assert "not an ifm IoT Core endpoint" in conn.results["error"]
+        assert "refused" not in conn.results["error"]
+        conn.logger.security_finding.assert_not_called()
+        assert "devices" not in conn.results["data"]
+        assert "probe" not in conn.results["data"]
+
+    def test_json_api_without_envelope_fails_cleanly(self, monkeypatch):
+        from tests.unit.iolink.test_scanner import FakeResponse
+
+        conn = self._run(monkeypatch, lambda *a, **k: FakeResponse({"value": 4}, 200))
+        assert conn.results["success"] is False
+        conn.logger.security_finding.assert_not_called()
+        assert "devices" not in conn.results["data"]
+
+    def test_unreachable_master_fails_cleanly(self, monkeypatch):
+        import requests
+
+        def refused(*a, **k):
+            raise requests.exceptions.ConnectionError(
+                "HTTPConnectionPool: Max retries exceeded ... Connection refused"
+            )
+
+        conn = self._run(monkeypatch, refused)
+        assert conn.results["success"] is False
+        assert "refused" in (conn.results["error"] or "")
+        conn.logger.security_finding.assert_not_called()
+        assert "devices" not in conn.results["data"]
 
 
 class TestCleanup:
