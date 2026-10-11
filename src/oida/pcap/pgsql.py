@@ -433,28 +433,6 @@ class PostgreSQLPassiveListener(PySharkListenerBase):
                 packet, pgsql_layer, src_ip, dst_ip, src_port, dst_port, src_mac, dst_mac, flow_id
             )
 
-    @staticmethod
-    def _pdu_layers(pgsql_layer) -> List[Any]:
-        """One layer per PostgreSQL message in the TCP segment.
-
-        A segment with several messages (AuthenticationOk, ParameterStatus,
-        ..., ReadyForQuery) makes the EK layer's ``_fields_dict`` a list
-        with one dict per message; read as one layer it had no usable
-        fields and became a bare "Multi-message" row, so the AuthOK that
-        confirms a login was never seen. Split them into one synthetic EK
-        layer each.
-        """
-        try:
-            fd = object.__getattribute__(pgsql_layer, "_fields_dict")
-        except AttributeError:
-            return [pgsql_layer]
-        if not isinstance(fd, list):
-            return [pgsql_layer]
-        from pyshark.packet.layers.ek_layer import EkLayer as _EkLayer
-
-        layers = [_EkLayer(pgsql_layer._layer_name, d) for d in fd if isinstance(d, dict)]
-        return layers or [pgsql_layer]
-
     def _process_message(
         self,
         packet,

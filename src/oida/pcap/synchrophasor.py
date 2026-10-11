@@ -209,27 +209,6 @@ class SynchrophasorPassiveListener(PySharkListenerBase):
         for syn in self._pdu_layers(packet.synphasor):
             self._process_frame(packet, syn, src_ip, dst_ip, flow_id, src_mac, dst_mac)
 
-    @staticmethod
-    def _pdu_layers(syn) -> List[Any]:
-        """One layer per C37.118 frame in the packet.
-
-        Several C37.118 frames in one TCP segment turn the EK layer's
-        ``_fields_dict`` into a list with one dict per frame; get_field()
-        then comma-joins every value (frtype "0x0000,0x0000"), which did
-        not parse and dropped the whole segment. Split them into one
-        synthetic EK layer each.
-        """
-        try:
-            fd = object.__getattribute__(syn, "_fields_dict")
-        except AttributeError:
-            return [syn]
-        if not isinstance(fd, list):
-            return [syn]
-        from pyshark.packet.layers.ek_layer import EkLayer as _EkLayer
-
-        layers = [_EkLayer(syn._layer_name, d) for d in fd if isinstance(d, dict)]
-        return layers or [syn]
-
     def _process_frame(
         self,
         packet,

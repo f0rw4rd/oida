@@ -243,27 +243,6 @@ class OpenSAFETYPassiveListener(PySharkListenerBase):
                 stream_id,
             )
 
-    @staticmethod
-    def _pdu_layers(os_layer) -> List[Any]:
-        """One layer per openSAFETY message in the frame.
-
-        A frame often carries several openSAFETY messages (e.g. two SPDOs on
-        SERCOS III). In EK mode the layer's ``_fields_dict`` is then a list
-        with one dict per message, and get_field() comma-joins every value
-        ("0x06,0x06"), which parsed as no message type at all. Split them
-        into one synthetic EK layer each.
-        """
-        try:
-            fd = object.__getattribute__(os_layer, "_fields_dict")
-        except AttributeError:
-            return [os_layer]
-        if not isinstance(fd, list):
-            return [os_layer]
-        from pyshark.packet.layers.ek_layer import EkLayer as _EkLayer
-
-        layers = [_EkLayer(os_layer._layer_name, d) for d in fd if isinstance(d, dict)]
-        return layers or [os_layer]
-
     def _first(self, layer, *names: str) -> Any:
         """First value of the first present field among ``names``.
 

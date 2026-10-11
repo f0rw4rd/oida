@@ -321,6 +321,28 @@ class PySharkListenerBase(ABC):
     # -------------------------------------------------------------------------
 
     @staticmethod
+    def _pdu_layers(layer) -> List[Any]:
+        """One layer per protocol PDU in the frame.
+
+        Several PDUs in one frame or TCP segment (MQTT control packets,
+        openSAFETY messages, PostgreSQL messages, C37.118 frames) turn the EK
+        layer's ``_fields_dict`` into a list with one dict per PDU, and
+        get_field() comma-joins every value ("3,14"), which parses as no
+        message at all. Split them into one synthetic EK layer each; a
+        single-PDU or non-EK layer comes back as-is.
+        """
+        try:
+            fd = object.__getattribute__(layer, "_fields_dict")
+        except AttributeError:
+            return [layer]
+        if not isinstance(fd, list):
+            return [layer]
+        from pyshark.packet.layers.ek_layer import EkLayer as _EkLayer
+
+        layers = [_EkLayer(layer._layer_name, d) for d in fd if isinstance(d, dict)]
+        return layers or [layer]
+
+    @staticmethod
     def _resolve_value(val, default=None):
         """Unwrap EkMultiField values from pyshark EK mode.
 

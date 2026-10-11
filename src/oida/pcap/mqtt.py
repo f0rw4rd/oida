@@ -135,26 +135,6 @@ class MQTTPassiveListener(PySharkListenerBase):
         for pdu in self._pdu_layers(mqtt):
             self._process_pdu(pdu, src_ip, dst_ip, flow_id, src_port, dst_port, stream_id)
 
-    @staticmethod
-    def _pdu_layers(mqtt) -> List[Any]:
-        """One layer per MQTT control packet in the frame.
-
-        Several control packets in one TCP segment (e.g. PUBLISH followed by
-        DISCONNECT) turn the EK layer's ``_fields_dict`` into a list of dicts;
-        get_field() would comma-join them into msgtype "3,14". Split them into
-        one synthetic EK layer each so every packet is handled on its own.
-        """
-        try:
-            fd = object.__getattribute__(mqtt, "_fields_dict")
-        except AttributeError:
-            return [mqtt]
-        if not isinstance(fd, list):
-            return [mqtt]
-        from pyshark.packet.layers.ek_layer import EkLayer as _EkLayer
-
-        layers = [_EkLayer(mqtt._layer_name, d) for d in fd if isinstance(d, dict)]
-        return layers or [mqtt]
-
     def _process_pdu(
         self,
         mqtt,
