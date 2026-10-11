@@ -112,14 +112,15 @@ MOCK_PORTS: Dict[str, int] = {
     # HART-IP
     "hart": 5094,
     "hart_tls": 5095,
-    "hart_secondary_tcp": 5096,
-    "hart_secondary_udp": 5097,
-    "hart_tertiary_tcp": 5098,
-    "hart_tertiary_udp": 5099,
-    "hart_pymock_tcp": 5090,
-    "hart_pymock_udp": 5091,
-    "hart_pymock_multidrop_tcp": 5092,
-    "hart_pymock_multidrop_udp": 5093,
+    # compose publishes UDP on the even port and TCP on the odd one
+    "hart_secondary_udp": 5096,
+    "hart_secondary_tcp": 5097,
+    "hart_tertiary_udp": 5098,
+    "hart_tertiary_tcp": 5099,
+    "hart_pymock_udp": 5090,
+    "hart_pymock_tcp": 5091,
+    "hart_pymock_multidrop_udp": 5092,
+    "hart_pymock_multidrop_tcp": 5093,
     "hart_hipflow_hart5": 5100,
     "hart_hipflow_hart7": 5102,
     # SNMP
