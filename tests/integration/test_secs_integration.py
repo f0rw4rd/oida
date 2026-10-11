@@ -237,10 +237,10 @@ class TestSecsIntegration(BaseProtocolIntegrationTest):
         assert "communicating" in text
 
     def test_device_id_mismatch_is_honest(self, cli_runner, target, port):
-        """Mock matches any session id; a mismatched peer would timeout [B]"""
+        """Permissive mock accepts any session id, so id 0 connects [A]"""
         # The seeded mock accepts device id 0..0xFFFF without complaint, so
-        # there is no mismatch surface to assert against; the unit suite
-        # covers the SecsLinkError vocabulary. Kept as the conditional slot.
+        # id 0 must reach COMMUNICATING exactly like the default id. The
+        # real mismatch path is covered by the strict mock tests below.
         result = cli_runner.run(
             self.protocol_name,
             target,
@@ -252,7 +252,9 @@ class TestSecsIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=45,
         )
-        assert result.success in (True, False)
+        assert result.success, f"Permissive mock must accept id 0: {result.stdout[:300]}"
+        text = _combined_text(result, result.scan_log)
+        assert "communicating" in text
 
     # ========================================================================
     # Strict id-checking equipment (:5511, hand-rolled HSMS, device id 7)
