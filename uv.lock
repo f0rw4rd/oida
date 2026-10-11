@@ -1956,6 +1956,7 @@ all = [
     { name = "python-snap7" },
     { name = "pyyaml" },
     { name = "requests" },
+    { name = "s7commplus" },
     { name = "scapy" },
     { name = "secsgem" },
     { name = "sqlalchemy" },
@@ -2095,6 +2096,10 @@ pcap = [
 profinet = [
     { name = "profinet-py" },
 ]
+s7 = [
+    { name = "python-snap7" },
+    { name = "s7commplus" },
+]
 secs = [
     { name = "secsgem" },
 ]
@@ -2103,6 +2108,7 @@ serial = [
 ]
 snap7 = [
     { name = "python-snap7" },
+    { name = "s7commplus" },
 ]
 snmp = [
     { name = "pysnmp" },
@@ -2149,7 +2155,7 @@ requires-dist = [
     { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=4.0.1,<5" },
     { name = "oida-ics", extras = ["ads", "astm", "bacnet", "bacnetsc", "can", "coap", "dicom", "discovery", "dnp3", "ethercat"], marker = "extra == 'all'" },
     { name = "oida-ics", extras = ["ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "iolink", "knx", "mc", "mms", "mtconnect", "secs"], marker = "extra == 'all'" },
-    { name = "oida-ics", extras = ["fuzz", "modbus", "mqtt", "ocpp", "opcua", "pcap", "profinet", "serial", "snap7", "snmp", "tase2"], marker = "extra == 'all'" },
+    { name = "oida-ics", extras = ["fuzz", "modbus", "mqtt", "ocpp", "opcua", "pcap", "profinet", "s7", "serial", "snmp", "tase2"], marker = "extra == 'all'" },
     { name = "oida-pyshark", marker = "extra == 'pcap'", specifier = "==0.6.1.post1" },
     { name = "paho-mqtt", marker = "extra == 'mqtt'", specifier = "==2.1.0" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.5.1" },
@@ -2178,6 +2184,7 @@ requires-dist = [
     { name = "pytest-timeout", marker = "extra == 'dev'", specifier = ">=2.4.0" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.8.0" },
     { name = "python-can", marker = "extra == 'can'", specifier = "==4.6.1" },
+    { name = "python-snap7", marker = "extra == 's7'", specifier = "==3.2.0" },
     { name = "python-snap7", marker = "extra == 'snap7'", specifier = "==3.2.0" },
     { name = "pyyaml", marker = "extra == 'bacnet'", specifier = "==6.0.3" },
     { name = "pyyaml", marker = "extra == 'bacnetsc'", specifier = "==6.0.3" },
@@ -2186,6 +2193,8 @@ requires-dist = [
     { name = "requests", marker = "extra == 'iolink'", specifier = "==2.34.2" },
     { name = "requests", marker = "extra == 'mtconnect'", specifier = "==2.34.2" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.15.1" },
+    { name = "s7commplus", marker = "extra == 's7'", specifier = "==0.2.0" },
+    { name = "s7commplus", marker = "extra == 'snap7'", specifier = "==0.2.0" },
     { name = "scapy", marker = "extra == 'discovery'", specifier = "==2.7.0" },
     { name = "scapy", marker = "extra == 'fuzz'", specifier = "==2.7.0" },
     { name = "secsgem", marker = "extra == 'secs'", specifier = "==0.3.0" },
@@ -2203,7 +2212,7 @@ requires-dist = [
     { name = "yadnp3", marker = "extra == 'dnp3'", specifier = "==3.2.1.2" },
     { name = "zeroconf", marker = "extra == 'discovery'", specifier = "==0.151.5" },
 ]
-provides-extras = ["ads", "bacnet", "bacnetsc", "can", "coap", "dtls", "dicom", "discovery", "dnp3", "ethercat", "ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "knx", "mms", "mc", "modbus", "secs", "mtconnect", "iolink", "fins", "mqtt", "opcua", "pcap", "profinet", "snap7", "snmp", "tase2", "astm", "ocpp", "serial", "fuzz", "all", "dev", "docs"]
+provides-extras = ["ads", "bacnet", "bacnetsc", "can", "coap", "dtls", "dicom", "discovery", "dnp3", "ethercat", "ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "knx", "mms", "mc", "modbus", "secs", "mtconnect", "iolink", "fins", "mqtt", "opcua", "pcap", "profinet", "s7", "snap7", "snmp", "tase2", "astm", "ocpp", "serial", "fuzz", "all", "dev", "docs"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pyinstaller", specifier = ">=6.22.3" }]
@@ -3261,6 +3270,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/3d/02/7f10ef4700bc223c30a3fdd10631a29830c45524b810a3c7ed947af64591/ruff-0.16.8-py3-none-win32.whl", hash = "sha256:55793ba85c69921e89be061426d91a78652d6e50317c962240922747a4eb713f", size = 10093472, upload-time = "2026-09-16T15:54:37.47Z" },
     { url = "https://files.pythonhosted.org/packages/1e/5d/a509c07d714b6da88f2c518b4637cf6f1d46b074be8f0f1e5fb9ff5126fe/ruff-0.16.8-py3-none-win_amd64.whl", hash = "sha256:a6b85621fd3c81e31fc5f5add09c9c078b430db3595ca632efafdec9e64ebfaa", size = 10586899, upload-time = "2026-09-16T15:54:40.488Z" },
     { url = "https://files.pythonhosted.org/packages/fe/a0/50787329e4f20bf9dc9f6230015d46ec69c51a97ace5bc202dae4755365d/ruff-0.16.8-py3-none-win_arm64.whl", hash = "sha256:d075e820af612102ce217f07cc93e69f9490b10ec13ea85fa87bd03d996cef8a", size = 10386316, upload-time = "2026-09-16T15:54:43.332Z" },
+]
+
+[[package]]
+name = "s7commplus"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c2/84/33ee8ea967421c2fe7cf0ec2a55f84d4f5bb5724c48272de86eb85e0a064/s7commplus-0.2.0.tar.gz", hash = "sha256:ace4771c43dc2ec37770a3569df78a7aa0f4990e189ef0ecec07d4bfb7eb334a", size = 423702, upload-time = "2026-10-08T05:28:04.945Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d7/d8/4019b75924ea4d50097d5365681e20e2c97a95239c0e9a9168d0b4c8e6dc/s7commplus-0.2.0-py3-none-any.whl", hash = "sha256:9bc114e2f2a1d87ae1e546eb813d53623faa644e1a9b5ffc21a5b8729a064c12", size = 227320, upload-time = "2026-10-08T05:28:03.156Z" },
 ]
 
 [[package]]
