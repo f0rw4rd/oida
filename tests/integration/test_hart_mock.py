@@ -7,6 +7,7 @@ These tests run against the HART mock server started by docker-compose.
 Run: make mock-start first, then pytest tests/integration/test_hart_mock.py
 """
 
+import os
 import pytest
 import socket
 import struct
@@ -19,14 +20,55 @@ pytestmark = [
     pytest.mark.hart,
 ]
 
+# Ports of the hart-pymock containers (compose: 5090/udp, 5091/tcp and
+# multidrop 5092/udp, 5093/tcp). Overridable so the mock can be run from a
+# checkout on other ports (HART_UDP_PORT=... python hart_server.py).
+PYMOCK_UDP = int(os.environ.get("OIDA_HART_PYMOCK_UDP", "5090"))
+PYMOCK_TCP = int(os.environ.get("OIDA_HART_PYMOCK_TCP", "5091"))
 
-def is_mock_running(host: str = "127.0.0.1", port: int = 5091) -> bool:
+# HART-IP header per spec: Version(1) MessageType(1) MessageID(1) Status(1)
+# SequenceNumber(2) ByteCount(2), ByteCount = total length incl. header.
+# This file used to build and parse frames with the mock's own non-spec
+# ">BBHBBH" layout, so test and mock agreed with each other while both
+# disagreed with the spec (tshark flagged every reply as malformed).
+HARTIP_HEADER = ">BBBBHH"
+MSG_SESSION_INIT, MSG_SESSION_CLOSE, MSG_KEEP_ALIVE, MSG_PASS_THROUGH = 0, 1, 2, 3
+
+
+def hartip_frame(msg_id: int, body: bytes = b"", sequence: int = 1) -> bytes:
+    """A spec-correct HART-IP request frame."""
+    return struct.pack(HARTIP_HEADER, 1, 0, msg_id, 0, sequence, 8 + len(body)) + body
+
+
+def parse_hartip_header(data: bytes) -> dict:
+    """Parse a reply header and enforce ByteCount == message length."""
+    assert len(data) >= 8, f"reply shorter than a header: {data.hex()}"
+    version, msg_type, msg_id, status, sequence, byte_count = struct.unpack(HARTIP_HEADER, data[:8])
+    assert byte_count == len(data), (
+        f"ByteCount {byte_count} != message length {len(data)} (must include the header)"
+    )
+    return {
+        "version": version,
+        "msg_type": msg_type,
+        "msg_id": msg_id,
+        "status": status,
+        "sequence": sequence,
+    }
+
+
+def short_frame_pdu(command: int, address: int = 0, data: bytes = b"") -> bytes:
+    """HART short-frame request PDU with XOR checksum."""
+    pdu = bytes([0x02, address, command, len(data)]) + data
+    checksum = 0
+    for b in pdu:
+        checksum ^= b
+    return pdu + bytes([checksum])
+
+
+def is_mock_running(host: str = "127.0.0.1", port: int = PYMOCK_TCP) -> bool:
     """Check the pure-Python HART-IP mock (hart-pymock) is up and answering.
 
-    Sends a pass-through (msg_id=3) Command 0 over TCP and expects a HART
-    response PDU. The mock's HART-IP header is ``>BBHBBH`` (version, msg_type,
-    msg_id[2], status, sequence[1], payload_len[2]); msg_id 3 is the
-    pass-through HART command (msg_id 1 is Session Close and returns no PDU).
+    Sends a pass-through Command 0 over TCP and expects a HART response PDU.
     """
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.settimeout(5)
@@ -34,15 +76,7 @@ def is_mock_running(host: str = "127.0.0.1", port: int = 5091) -> bool:
         if sock.connect_ex((host, port)) != 0:
             return False
 
-        # HART PDU: short frame, address 0, Command 0, no data + XOR checksum
-        pdu = bytes([0x02, 0x00, 0x00, 0x00])
-        checksum = 0
-        for b in pdu:
-            checksum ^= b
-        pdu += bytes([checksum])
-
-        header = struct.pack(">BBHBBH", 1, 0, 3, 0, 1, len(pdu))
-        sock.sendall(header + pdu)
+        sock.sendall(hartip_frame(MSG_PASS_THROUGH, short_frame_pdu(0)))
 
         data = sock.recv(1024)
         # A real command response carries an 8-byte header + a HART PDU.
@@ -69,44 +103,21 @@ class TestHARTMockBasic:
     """Tests against basic HART mock server"""
 
     HOST = "127.0.0.1"
-    UDP_PORT = 5090
-    TCP_PORT = 5091
+    UDP_PORT = PYMOCK_UDP
+    TCP_PORT = PYMOCK_TCP
 
     def build_hart_request(self, command: int, address: int = 0, data: bytes = b"") -> bytes:
-        """Build a HART-IP request frame"""
-        # Build PDU
-        delimiter = 0x02  # Short frame
-        byte_count = len(data)
-
-        pdu = bytes([delimiter, address, command, byte_count]) + data
-
-        # Calculate checksum (XOR of all PDU bytes)
-        checksum = 0
-        for b in pdu:
-            checksum ^= b
-        pdu += bytes([checksum])
-
-        # Build header
-        header = struct.pack(
-            ">BBHBBH",
-            1,  # version
-            0,  # msg_type (request)
-            3,  # msg_id (3 = pass-through HART command; 1 is Session Close)
-            0,  # status
-            1,  # sequence
-            len(pdu),  # payload_len
-        )
-
-        return header + pdu
+        """Build a HART-IP pass-through request frame"""
+        return hartip_frame(MSG_PASS_THROUGH, short_frame_pdu(command, address, data))
 
     def parse_response(self, data: bytes) -> dict:
         """Parse HART-IP response"""
-        if len(data) < 8:
-            return {"error": "Response too short"}
-
-        # Parse header
-        version, msg_type, msg_id, status, sequence, payload_len = struct.unpack(
-            ">BBHBBH", data[:8]
+        hdr = parse_hartip_header(data)
+        version, msg_type, msg_id, status = (
+            hdr["version"],
+            hdr["msg_type"],
+            hdr["msg_id"],
+            hdr["status"],
         )
 
         pdu = data[8:]
@@ -308,6 +319,62 @@ class TestHARTMockBasic:
         finally:
             sock.close()
 
+    @pytest.mark.parametrize(
+        "msg_id", [MSG_SESSION_INIT, MSG_SESSION_CLOSE, MSG_KEEP_ALIVE, MSG_PASS_THROUGH]
+    )
+    def test_every_message_type_gets_a_spec_reply_over_udp(self, msg_id):
+        """Session Close and Keep Alive went unanswered: the old header layout
+        read MessageID+Status as one 16-bit id (0x0100 = 256, not 1)."""
+        body = {
+            MSG_SESSION_INIT: b"\x01\x00\x00\x75\x30",
+            MSG_PASS_THROUGH: short_frame_pdu(0),
+        }.get(msg_id, b"")
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(3)
+        try:
+            sock.sendto(hartip_frame(msg_id, body, sequence=0x1234), (self.HOST, self.UDP_PORT))
+            data, _ = sock.recvfrom(1024)
+            hdr = parse_hartip_header(data)
+            assert hdr["msg_type"] == 1  # response
+            assert hdr["msg_id"] == msg_id
+            assert hdr["sequence"] == 0x1234  # full 16-bit sequence echoed
+        finally:
+            sock.close()
+
+    def test_tcp_frames_by_byte_count(self):
+        """Two requests in one TCP write must yield two framed replies."""
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(3)
+        try:
+            sock.connect((self.HOST, self.TCP_PORT))
+            sock.sendall(self.build_hart_request(0) + self.build_hart_request(1))
+            buf = b""
+            while len(buf) < 16:
+                buf += sock.recv(1024)
+            first_len = struct.unpack(">H", buf[6:8])[0]
+            while len(buf) < first_len + 8:
+                buf += sock.recv(1024)
+            second_len = struct.unpack(">H", buf[first_len + 6 : first_len + 8])[0]
+            while len(buf) < first_len + second_len:
+                buf += sock.recv(1024)
+            assert self.parse_response(buf[:first_len])["command"] == 0
+            assert self.parse_response(buf[first_len : first_len + second_len])["command"] == 1
+        finally:
+            sock.close()
+
+    @pytest.mark.parametrize("transport", ["udp", "tcp"])
+    def test_hartip_py_client_session(self, transport):
+        """The real hartip-py client (spec-correct) completes a session.
+        Over TCP it frames by ByteCount, so the old header-less ByteCount cut
+        every reply 8 bytes short; that is why scanner-over-TCP tests against
+        this mock had been dropped."""
+        hartip = pytest.importorskip("hartip")
+        port = self.UDP_PORT if transport == "udp" else self.TCP_PORT
+        with hartip.HARTIPClient(self.HOST, port=port, protocol=transport, timeout=3) as c:
+            resp = c.read_unique_id()
+            assert resp.pdu is not None
+            assert resp.pdu.command == 0
+
 
 class TestHARTMockMultidrop:
     """Tests against multi-drop HART mock server"""
@@ -317,26 +384,12 @@ class TestHARTMockMultidrop:
     TCP_PORT = 5093
 
     def build_hart_request(self, command: int, address: int = 0, data: bytes = b"") -> bytes:
-        """Build a HART-IP request frame"""
-        delimiter = 0x02
-        byte_count = len(data)
-        pdu = bytes([delimiter, address, command, byte_count]) + data
-        checksum = 0
-        for b in pdu:
-            checksum ^= b
-        pdu += bytes([checksum])
-
-        header = struct.pack(">BBHBBH", 1, 0, 3, 0, 1, len(pdu))
-        return header + pdu
+        """Build a HART-IP pass-through request frame"""
+        return hartip_frame(MSG_PASS_THROUGH, short_frame_pdu(command, address, data))
 
     def parse_response(self, data: bytes) -> dict:
         """Parse HART-IP response"""
-        if len(data) < 8:
-            return {"error": "Response too short"}
-
-        version, msg_type, msg_id, status, sequence, payload_len = struct.unpack(
-            ">BBHBBH", data[:8]
-        )
+        parse_hartip_header(data)
 
         pdu = data[8:]
         if len(pdu) < 5:
@@ -425,11 +478,11 @@ class TestHARTMockMultidrop:
 
 # NOTE: scanner-level coverage (version probe, tag/device-info reads, variable
 # reads) lives in test_hart_integration.py, which exercises the oida HART
-# scanner CLI against the FieldComm C hipserver (the reference HART-IP server
-# the hartip-py client is designed for). Those scanner.* class-API checks were
-# removed from this file: this module covers the pure-Python mock's raw
-# protocol behaviour, which doesn't implement the full HART-IP session the
-# hartip-py client needs for version probing / TCP sessions.
+# scanner CLI against the FieldComm C hipserver. Scanner checks were once
+# dropped from this file because TCP sessions "did not work" against this
+# mock; the real cause was its non-spec ByteCount (header excluded), which
+# made hartip-py's ByteCount-framed TCP reads 8 bytes short. With the header
+# fixed, test_hartip_py_client_session covers a real client over UDP and TCP.
 
 
 class TestHARTScannerAdditionalStatus:
