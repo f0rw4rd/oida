@@ -7,7 +7,7 @@ Behavioral parsing tests for the LLDP discovery code.
 These tests build *real* LLDP frames with scapy (Ethernet + LLDPDU + a chain
 of TLVs), round-trip them through ``bytes()`` so they are genuinely dissected,
 and then feed them through the real parsing code paths in
-``oida.protocols.discovery.lldp``. No parsing logic is mocked away -- only the
+``oida.protocols.discovery.passive.lldp``. No parsing logic is mocked away -- only the
 absence of a live capture interface is avoided by calling the public testing
 API (``feed_packet`` / ``_process_lldp_packet``) directly.
 
@@ -41,8 +41,8 @@ from scapy.contrib.lldp import (  # noqa: E402
     LLDPDUTimeToLive,
 )
 
-import oida.protocols.discovery.lldp as lldpmod  # noqa: E402
-from oida.protocols.discovery.lldp import (  # noqa: E402
+import oida.protocols.discovery.passive.lldp as lldpmod  # noqa: E402
+from oida.protocols.discovery.passive.lldp import (  # noqa: E402
     LLDPDevice,
     LLDPPassiveListener,
     LLDPScanner,

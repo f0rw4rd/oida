@@ -17,7 +17,7 @@ import struct
 from datetime import datetime
 from typing import List
 
-from oida.protocols.discovery.base import PassiveListenerBase
+from oida.protocols.discovery.listener_base import PassiveListenerBase
 from oida.protocols.discovery.model import DiscoveredDevice
 from oida.shared.pim_constants import PIM_HELLO_OPTIONS, PIM_MULTICAST, PIM_PROTOCOL, PIM_TYPES  # noqa: F401
 from oida.utils.ics_logger import get_module_logger

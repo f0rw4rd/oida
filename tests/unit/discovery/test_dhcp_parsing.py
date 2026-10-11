@@ -21,10 +21,9 @@ scapy_all = require_import("scapy.all")
 from scapy.all import BOOTP, DHCP, IP, UDP, Ether  # noqa: E402
 
 import oida.protocols.discovery.dhcp as dhcpmod  # noqa: E402
-from oida.protocols.discovery.dhcp import (  # noqa: E402
-    DHCPPassiveListener,
-    DHCPServerScanner,
-)
+import oida.protocols.discovery.passive.dhcp as passive_dhcpmod  # noqa: E402
+from oida.protocols.discovery.passive.dhcp import DHCPPassiveListener  # noqa: E402
+from oida.protocols.discovery.dhcp import DHCPServerScanner  # noqa: E402
 
 CLIENT_MAC = "aa:bb:cc:dd:ee:01"
 CLIENT_MAC_BYTES = bytes.fromhex("aabbccddee01")
@@ -80,12 +79,12 @@ def build_server_response(
     return Ether(bytes(pkt))
 
 
-def _patch_network():
-    """Patch the live-host helpers so server tracking does not hit real ifaces."""
+def _patch_network(mod=passive_dhcpmod):
+    """Patch the live-host helpers of `mod` so server tracking does not hit real ifaces."""
     return (
-        patch.object(dhcpmod, "is_valid_discovered_ip", return_value=True),
+        patch.object(passive_dhcpmod, "is_valid_discovered_ip", return_value=True),
         patch.object(
-            dhcpmod, "get_interface_networks", return_value=[("192.168.1.5", "192.168.1.0/24")]
+            mod, "get_interface_networks", return_value=[("192.168.1.5", "192.168.1.0/24")]
         ),
     )
 
@@ -219,9 +218,9 @@ class TestDHCPPassiveServer:
         mock_logger = MagicMock()
         listener = DHCPPassiveListener("eth0", nxc_logger=mock_logger)
         with (
-            patch.object(dhcpmod, "is_valid_discovered_ip", return_value=True),
+            patch.object(passive_dhcpmod, "is_valid_discovered_ip", return_value=True),
             patch.object(
-                dhcpmod,
+                passive_dhcpmod,
                 "get_interface_networks",
                 return_value=[("192.168.1.5", "192.168.1.0/24")],
             ),
@@ -333,7 +332,7 @@ class TestDHCPServerScannerOffer:
             ],
             bootp_kw=dict(siaddr="192.168.1.2", sname=b"dhcp-srv", file=b"pxelinux.0"),
         )
-        p1, p2 = _patch_network()
+        p1, p2 = _patch_network(dhcpmod)
         with p1, p2, patch.object(dhcpmod, "lookup_mac_vendor", return_value="TestVendor"):
             scanner._process_offer(offer)
 
@@ -384,7 +383,7 @@ class TestDHCPServerScannerOffer:
             ],
             bootp_kw=dict(siaddr="192.168.1.2", sname=b"srv", file=b"pxe.0"),
         )
-        p1, p2 = _patch_network()
+        p1, p2 = _patch_network(dhcpmod)
         with p1, p2, patch.object(dhcpmod, "lookup_mac_vendor", return_value="V"):
             scanner._process_offer(offer)
 
@@ -409,7 +408,7 @@ class TestDHCPServerScannerOffer:
         offer = build_server_response(
             "offer", yiaddr="192.168.1.51", options=[("subnet_mask", "255.255.255.0")]
         )
-        p1, p2 = _patch_network()
+        p1, p2 = _patch_network(dhcpmod)
         with p1, p2, patch.object(dhcpmod, "lookup_mac_vendor", return_value="Unknown"):
             scanner._process_offer(offer)
         # IP source from builder is 192.168.1.1
@@ -426,7 +425,7 @@ class TestDHCPServerScannerOffer:
             / DHCP(options=[("message-type", "offer"), ("server_id", "0.0.0.0"), "end"])
         )
         pkt = Ether(bytes(pkt))
-        p1, p2 = _patch_network()
+        p1, p2 = _patch_network(dhcpmod)
         with p1, p2:
             scanner._process_offer(pkt)
         assert scanner.servers == {}
@@ -436,7 +435,7 @@ class TestDHCPServerScannerOffer:
         offer = build_server_response(
             "offer", options=[("server_id", "192.168.1.1"), ("subnet_mask", "255.255.255.0")]
         )
-        p1, p2 = _patch_network()
+        p1, p2 = _patch_network(dhcpmod)
         with p1, p2, patch.object(dhcpmod, "lookup_mac_vendor", return_value="V1"):
             scanner._process_offer(offer)
             first = scanner.servers["192.168.1.1"]
@@ -451,7 +450,7 @@ class TestDHCPServerScannerOffer:
         offer = build_server_response(
             "offer", options=[("server_id", "192.168.1.1"), ("subnet_mask", "255.255.255.0")]
         )
-        p1, p2 = _patch_network()
+        p1, p2 = _patch_network(dhcpmod)
         with p1, p2, patch.object(dhcpmod, "lookup_mac_vendor", return_value="Unknown"):
             scanner._process_offer(offer)
         data = scanner.servers["192.168.1.1"].dhcp_data

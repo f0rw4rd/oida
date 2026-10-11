@@ -55,20 +55,20 @@ _LAZY_IMPORTS = {
     # -- see below for eager imports --
     # ARP scanners
     "ARPScanner": (".arp", "ARPScanner"),
-    "ARPPassiveListener": (".arp", "ARPPassiveListener"),
-    "EthernetPassiveListener": (".arp", "EthernetPassiveListener"),
+    "ARPPassiveListener": (".passive.arp", "ARPPassiveListener"),
+    "EthernetPassiveListener": (".passive.ethernet", "EthernetPassiveListener"),
     # DHCP scanners
-    "DHCPPassiveListener": (".dhcp", "DHCPPassiveListener"),
+    "DHCPPassiveListener": (".passive.dhcp", "DHCPPassiveListener"),
     "DHCPServerScanner": (".dhcp", "DHCPServerScanner"),
     # FINS/Omron scanners
-    "FINSPassiveListener": (".fins", "FINSPassiveListener"),
+    "FINSPassiveListener": (".passive.fins", "FINSPassiveListener"),
     "FINSScanner": (".fins", "FINSScanner"),
     # HSRP router discovery
-    "HSRPPassiveListener": (".hsrp", "HSRPPassiveListener"),
+    "HSRPPassiveListener": (".passive.hsrp", "HSRPPassiveListener"),
     # IGMP multicast discovery
-    "IGMPPassiveListener": (".igmp", "IGMPPassiveListener"),
+    "IGMPPassiveListener": (".passive.igmp", "IGMPPassiveListener"),
     # DHCPv6 discovery
-    "DHCPv6PassiveListener": (".dhcpv6", "DHCPv6PassiveListener"),
+    "DHCPv6PassiveListener": (".passive.dhcpv6", "DHCPv6PassiveListener"),
     "DHCPv6ServerScanner": (".dhcpv6", "DHCPv6ServerScanner"),
     # ICS protocol scanners
     "ADSScanner": (".ics", "ADSScanner"),
@@ -77,17 +77,17 @@ _LAZY_IMPORTS = {
     "EtherNetIPScanner": (".ics", "EtherNetIPScanner"),
     "KNXScanner": (".ics", "KNXScanner"),
     # IPv6 scanners
-    "IPv6PassiveListener": (".ipv6", "IPv6PassiveListener"),
+    "IPv6PassiveListener": (".passive.ipv6_ndp", "IPv6PassiveListener"),
     "IPv6Scanner": (".ipv6", "IPv6Scanner"),
     # mDNS/DNS-SD scanners
     "DNSSDScanner": (".mdns", "DNSSDScanner"),
     "MDNSScanner": (".mdns", "MDNSScanner"),
     # Network protocol scanners
-    "CDPPassiveListener": (".network", "CDPPassiveListener"),
+    "CDPPassiveListener": (".passive.cdp", "CDPPassiveListener"),
     "LLMNRScanner": (".network", "LLMNRScanner"),
-    "NetBIOSPassiveListener": (".network", "NetBIOSPassiveListener"),
+    "NetBIOSPassiveListener": (".passive.netbios", "NetBIOSPassiveListener"),
     "NetBIOSScanner": (".network", "NetBIOSScanner"),
-    "STPPassiveListener": (".network", "STPPassiveListener"),
+    "STPPassiveListener": (".passive.stp", "STPPassiveListener"),
     # Main scanner and NXC-style connection
     "DiscoveryScanner": (".scanner", "DiscoveryScanner"),
     "discovery": (".scanner", "discovery"),
@@ -109,10 +109,10 @@ _LAZY_IMPORTS = {
     "PCAnywhereScanner": (".infra", "PCAnywhereScanner"),
     # NetManage (Schneider Electric) discovery
     "NetManageScanner": (".netmanage", "NetManageScanner"),
-    "NetManagePassiveListener": (".netmanage", "NetManagePassiveListener"),
-    "NetManageDevice": (".netmanage", "NetManageDevice"),
-    "NetManageHeader": (".netmanage", "NetManageHeader"),
-    "decode_netmanage_packet": (".netmanage", "decode_netmanage_packet"),
+    "NetManagePassiveListener": (".passive.netmanage", "NetManagePassiveListener"),
+    "NetManageDevice": (".codecs.netmanage", "NetManageDevice"),
+    "NetManageHeader": (".codecs.netmanage", "NetManageHeader"),
+    "decode_netmanage_packet": (".codecs.netmanage", "decode_netmanage_packet"),
     "discover_netmanage": (".netmanage", "discover_netmanage"),
     # Passive traffic statistics (Wireshark-style)
     # Moved to the pcap module (its only user); still exported here.

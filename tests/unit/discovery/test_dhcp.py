@@ -194,7 +194,7 @@ class TestDHCPPassiveListenerNetworkMismatch:
         mock_logger = MagicMock()
         listener = listener_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.passive.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
             listener._check_network_mismatch(
@@ -213,7 +213,7 @@ class TestDHCPPassiveListenerNetworkMismatch:
         mock_logger = MagicMock()
         listener = listener_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.passive.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
             listener._check_network_mismatch(
@@ -229,7 +229,7 @@ class TestDHCPPassiveListenerNetworkMismatch:
         mock_logger = MagicMock()
         listener = listener_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.passive.dhcp.get_interface_networks") as mock_networks:
             # Multi-homed: two networks on same interface
             mock_networks.return_value = [
                 ("192.168.1.5", "192.168.1.0/24"),
@@ -250,7 +250,7 @@ class TestDHCPPassiveListenerNetworkMismatch:
         mock_logger = MagicMock()
         listener = listener_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.passive.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
             # compute_network_cidr returns None for invalid IP

@@ -42,11 +42,11 @@ protocols/discovery/energy.py:100
 protocols/discovery/ics.py:86
 protocols/discovery/ics.py:261
 protocols/discovery/infra.py:1635
-protocols/discovery/lldp.py:304
-protocols/discovery/network.py:119
-protocols/discovery/network.py:180
-protocols/discovery/ssdp.py:76
-protocols/discovery/ssdp.py:299
+protocols/discovery/network.py:113
+protocols/discovery/network.py:174
+protocols/discovery/passive/lldp.py:304
+protocols/discovery/ssdp.py:74
+protocols/discovery/ssdp.py:297
 protocols/discovery/vendor.py:425
 protocols/dnp3/scanner.py:617
 protocols/knx/ets.py:140

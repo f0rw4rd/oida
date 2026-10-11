@@ -1,6 +1,6 @@
 """Regression tests for the scapy discovery file-carving listener.
 
-Covers two bugs in src/oida/protocols/discovery/file_carving.py:
+Covers two bugs in src/oida/protocols/discovery/passive/file_carving.py:
 
 1. FileCarvingListener inherits self.nxc_logger (not self.logger) from
    PassiveListenerBase, but FileCarvingMixin._record_file/_save_file call
@@ -19,10 +19,7 @@ packets -- no pcap fixture needed.
 
 from tests.service_gate import require_import
 
-from oida.protocols.discovery.file_carving import (
-    _STREAM_BUFFER_MAX,
-    FileCarvingListener,
-)
+from oida.protocols.discovery.passive.file_carving import _STREAM_BUFFER_MAX, FileCarvingListener
 
 scapy_all = require_import("scapy.all")
 IP = scapy_all.IP

@@ -125,7 +125,7 @@ class TestRunLldpPassive:
             ]
         }
 
-        with patch("oida.protocols.discovery.lldp.LLDPScanner", return_value=fake_scanner):
+        with patch("oida.protocols.discovery.passive.lldp.LLDPScanner", return_value=fake_scanner):
             devices = s._run_lldp_passive()
 
         assert "00:1b:1b:11:22:33" in devices
@@ -139,13 +139,13 @@ class TestRunLldpPassive:
         s = scanner_class({"target": "eth0"})
         fake_scanner = MagicMock()
         fake_scanner.connect.return_value = None
-        with patch("oida.protocols.discovery.lldp.LLDPScanner", return_value=fake_scanner):
+        with patch("oida.protocols.discovery.passive.lldp.LLDPScanner", return_value=fake_scanner):
             assert s._run_lldp_passive() == {}
 
     def test_permission_error_returns_empty(self, scanner_class):
         s = scanner_class({"target": "eth0"})
         with patch(
-            "oida.protocols.discovery.lldp.LLDPScanner",
+            "oida.protocols.discovery.passive.lldp.LLDPScanner",
             side_effect=PermissionError("need root"),
         ):
             assert s._run_lldp_passive() == {}
@@ -155,7 +155,7 @@ class TestRunLldpPassive:
         fake_scanner = MagicMock()
         fake_scanner.connect.return_value = "eth0"
         fake_scanner.discover.return_value = {"devices": [{"mac_address": "", "system_name": "x"}]}
-        with patch("oida.protocols.discovery.lldp.LLDPScanner", return_value=fake_scanner):
+        with patch("oida.protocols.discovery.passive.lldp.LLDPScanner", return_value=fake_scanner):
             assert s._run_lldp_passive() == {}
 
 

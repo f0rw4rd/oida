@@ -144,7 +144,7 @@ class TestNetBIOSScannerScanFlow:
 class TestNetBIOSPassiveListener:
     @pytest.fixture
     def listener(self):
-        from oida.protocols.discovery.network import NetBIOSPassiveListener
+        from oida.protocols.discovery.passive.netbios import NetBIOSPassiveListener
 
         return NetBIOSPassiveListener(interface="eth0")
 
@@ -281,7 +281,7 @@ class TestNetBIOSPassiveListener:
 class TestSTPParseBpdu:
     @pytest.fixture
     def listener(self):
-        from oida.protocols.discovery.network import STPPassiveListener
+        from oida.protocols.discovery.passive.stp import STPPassiveListener
 
         return STPPassiveListener(interface="eth0")
 
@@ -368,12 +368,12 @@ class TestSTPParseBpdu:
 
 
 # ---------------------------------------------------------------------------
-# CDP address extraction + capability bitmask  (network.py copies)
+# CDP address extraction + capability bitmask  (passive/cdp.py copies)
 # ---------------------------------------------------------------------------
 class TestCDPAddressExtraction:
     @pytest.fixture
     def listener(self):
-        from oida.protocols.discovery.network import CDPPassiveListener
+        from oida.protocols.discovery.passive.cdp import CDPPassiveListener
 
         return CDPPassiveListener(interface="eth0")
 

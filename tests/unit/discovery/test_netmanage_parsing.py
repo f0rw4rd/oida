@@ -15,14 +15,16 @@ from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 from tests.service_gate import require_import
-from oida.protocols.discovery import netmanage as nm
-from oida.protocols.discovery.netmanage import (
+import oida.protocols.discovery.codecs.netmanage as nm
+import oida.protocols.discovery.netmanage as nm_netmanage
+import oida.protocols.discovery.passive.netmanage as nm_passive
+from oida.protocols.discovery.codecs.netmanage import (
     NetManageDataBlock,
     NetManageDevice,
     NetManageHeader,
-    NetManagePassiveListener,
-    NetManageScanner,
 )
+from oida.protocols.discovery.passive.netmanage import NetManagePassiveListener
+from oida.protocols.discovery.netmanage import NetManageScanner
 
 
 # ---------------------------------------------------------------------------
@@ -515,15 +517,17 @@ class TestNetManagePassiveListener:
 
 class TestDiscoverNetmanage:
     def test_active_uses_scanner(self):
-        with patch.object(nm.NetManageScanner, "scan", return_value={"x": "dev"}) as mock_scan:
-            result = nm.discover_netmanage(interface="eth0", timeout=1, active=True)
+        with patch.object(
+            nm_netmanage.NetManageScanner, "scan", return_value={"x": "dev"}
+        ) as mock_scan:
+            result = nm_netmanage.discover_netmanage(interface="eth0", timeout=1, active=True)
         assert mock_scan.called
         assert result == {"x": "dev"}
 
     def test_passive_uses_listener(self):
         with patch.object(
-            nm.NetManagePassiveListener, "scan", return_value={"y": "dev"}
+            nm_passive.NetManagePassiveListener, "scan", return_value={"y": "dev"}
         ) as mock_scan:
-            result = nm.discover_netmanage(interface="eth0", timeout=1, active=False)
+            result = nm_netmanage.discover_netmanage(interface="eth0", timeout=1, active=False)
         assert mock_scan.called
         assert result == {"y": "dev"}

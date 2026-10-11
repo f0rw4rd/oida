@@ -13,7 +13,7 @@ Based on BruteShark's FileExtractingModule approach.
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from oida.protocols.discovery.base import PassiveListenerBase
+from oida.protocols.discovery.listener_base import PassiveListenerBase
 from oida.shared.file_carving_common import ExtractedFile, FileCarvingMixin, StreamBuffer
 from oida.utils.ics_logger import get_module_logger
 from oida.utils.lazy_import import lazy_import

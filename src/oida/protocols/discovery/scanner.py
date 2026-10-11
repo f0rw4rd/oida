@@ -34,12 +34,17 @@ _scapy = lazy_import("scapy", "discovery")
 _profinet = lazy_import("profinet", "PROFINET")
 from oida.utils import iface_info as _netifaces
 
-from oida.protocols.discovery.arp import ARPScanner, ARPPassiveListener, EthernetPassiveListener
-from oida.protocols.discovery.dhcp import DHCPPassiveListener, DHCPServerScanner
-from oida.protocols.discovery.fins import FINSScanner, FINSPassiveListener
-from oida.protocols.discovery.hsrp import HSRPPassiveListener
-from oida.protocols.discovery.igmp import IGMPPassiveListener
-from oida.protocols.discovery.dhcpv6 import DHCPv6PassiveListener, DHCPv6ServerScanner
+from oida.protocols.discovery.arp import ARPScanner
+from oida.protocols.discovery.passive.arp import ARPPassiveListener
+from oida.protocols.discovery.passive.ethernet import EthernetPassiveListener
+from oida.protocols.discovery.passive.dhcp import DHCPPassiveListener
+from oida.protocols.discovery.dhcp import DHCPServerScanner
+from oida.protocols.discovery.fins import FINSScanner
+from oida.protocols.discovery.passive.fins import FINSPassiveListener
+from oida.protocols.discovery.passive.hsrp import HSRPPassiveListener
+from oida.protocols.discovery.passive.igmp import IGMPPassiveListener
+from oida.protocols.discovery.passive.dhcpv6 import DHCPv6PassiveListener
+from oida.protocols.discovery.dhcpv6 import DHCPv6ServerScanner
 from oida.protocols.discovery.model import (
     DiscoveredDevice,
     OutOfScopeWarning,
@@ -68,19 +73,20 @@ from oida.protocols.discovery.enrich import (
     MDNSEnrichScanner,
 )
 from oida.protocols.discovery.ipv4_resolve import IPv4ResolveScanner
-from oida.protocols.discovery.ipv6 import IPv6PassiveListener, IPv6Scanner
-from oida.protocols.discovery.lldp import LLDPPassiveListener, LLDPScanner
-from oida.protocols.discovery.mdns import DNSSDScanner, MDNSScanner, MDNSPassiveListener
-from oida.protocols.discovery.netmanage import NetManageScanner, NetManagePassiveListener
-from oida.protocols.discovery.network import (
-    CDPPassiveListener,
-    LLMNRScanner,
-    NetBIOSScanner,
-    NetBIOSPassiveListener,
-    STPPassiveListener,
-)
-from oida.protocols.discovery.ntp import NTPPassiveListener
-from oida.protocols.discovery.ssdp import SSDPScanner, SSDPPassiveListener, WSDiscoveryScanner
+from oida.protocols.discovery.passive.ipv6_ndp import IPv6PassiveListener
+from oida.protocols.discovery.ipv6 import IPv6Scanner
+from oida.protocols.discovery.passive.lldp import LLDPPassiveListener, LLDPScanner
+from oida.protocols.discovery.mdns import DNSSDScanner, MDNSScanner
+from oida.protocols.discovery.passive.mdns import MDNSPassiveListener
+from oida.protocols.discovery.netmanage import NetManageScanner
+from oida.protocols.discovery.passive.netmanage import NetManagePassiveListener
+from oida.protocols.discovery.passive.cdp import CDPPassiveListener
+from oida.protocols.discovery.network import LLMNRScanner, NetBIOSScanner
+from oida.protocols.discovery.passive.netbios import NetBIOSPassiveListener
+from oida.protocols.discovery.passive.stp import STPPassiveListener
+from oida.protocols.discovery.passive.ntp import NTPPassiveListener
+from oida.protocols.discovery.ssdp import SSDPScanner, WSDiscoveryScanner
+from oida.protocols.discovery.passive.ssdp import SSDPPassiveListener
 from oida.protocols.discovery.vendor import LantronixScanner, MoxaScanner, ADDPScanner
 from oida.protocols.discovery.cameras import HikvisionSADPScanner, DahuaDHDiscoverScanner
 from oida.protocols.discovery.energy import SMASpeedwireScanner
@@ -99,16 +105,16 @@ from oida.protocols.discovery.infra import (
     IPMIScanner,
     SLPScanner,
 )
-from oida.protocols.discovery.vrrp import VRRPPassiveListener
+from oida.protocols.discovery.passive.vrrp import VRRPPassiveListener
 
 # Routing protocol passive listeners
-from oida.protocols.discovery.ospf_passive import OSPFPassiveListener
-from oida.protocols.discovery.eigrp_passive import EIGRPPassiveListener
-from oida.protocols.discovery.rip_passive import RIPPassiveListener
-from oida.protocols.discovery.pim_passive import PIMPassiveListener
+from oida.protocols.discovery.passive.ospf import OSPFPassiveListener
+from oida.protocols.discovery.passive.eigrp import EIGRPPassiveListener
+from oida.protocols.discovery.passive.rip import RIPPassiveListener
+from oida.protocols.discovery.passive.pim import PIMPassiveListener
 
 # Scapy-based file carving listener
-from oida.protocols.discovery.file_carving import FileCarvingListener
+from oida.protocols.discovery.passive.file_carving import FileCarvingListener
 
 logger = get_module_logger(__name__)
 
@@ -1502,7 +1508,7 @@ class DiscoveryScanner(SerialScanner):
 
     def _run_lldp_passive(self) -> Dict[str, DiscoveredDevice]:
         """Run LLDP passive listening"""
-        from oida.protocols.discovery.lldp import LLDPScanner
+        from oida.protocols.discovery.passive.lldp import LLDPScanner
 
         try:
             scanner = LLDPScanner(

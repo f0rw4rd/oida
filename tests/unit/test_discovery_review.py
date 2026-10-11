@@ -21,7 +21,7 @@ from unittest import mock
 import pytest
 
 from oida.protocols.discovery.ics import ADSScanner, BACnetScanner
-from oida.protocols.discovery.lldp import LLDPPassiveListener
+from oida.protocols.discovery.passive.lldp import LLDPPassiveListener
 from oida.protocols.discovery import scanner as scanner_module
 
 

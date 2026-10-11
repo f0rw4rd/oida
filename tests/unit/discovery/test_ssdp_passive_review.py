@@ -11,7 +11,7 @@ import threading
 import pytest
 
 from tests.service_gate import require_import
-from oida.protocols.discovery.ssdp import SSDPPassiveListener
+from oida.protocols.discovery.passive.ssdp import SSDPPassiveListener
 
 scapy_all = require_import("scapy.all")
 Ether = scapy_all.Ether

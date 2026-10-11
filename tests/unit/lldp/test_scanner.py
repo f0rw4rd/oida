@@ -115,7 +115,7 @@ class TestLLDPScannerInit(unittest.TestCase):
     """Test LLDP scanner initialization"""
 
     def setUp(self):
-        from oida.protocols.discovery.lldp import LLDPScanner
+        from oida.protocols.discovery.passive.lldp import LLDPScanner
 
         self.LLDPScanner = LLDPScanner
 
@@ -144,16 +144,16 @@ class TestLLDPProtocolLogic(unittest.TestCase):
     """Test LLDP protocol implementation logic"""
 
     def setUp(self):
-        from oida.protocols.discovery.lldp import LLDPScanner, LLDPDevice
+        from oida.protocols.discovery.passive.lldp import LLDPScanner, LLDPDevice
 
         self.LLDPScanner = LLDPScanner
         self.LLDPDevice = LLDPDevice
         self.args = {"interface": "eth0"}
 
-    @patch("oida.protocols.discovery.lldp.check_raw_socket_capability")
+    @patch("oida.protocols.discovery.passive.lldp.check_raw_socket_capability")
     def test_interface_validation(self, mock_raw_socket):
         """Test network interface validation"""
-        from oida.protocols.discovery import lldp
+        from oida.protocols.discovery.passive import lldp
 
         scanner = self.LLDPScanner(self.args)
         mock_raw_socket.return_value = (True, "")
@@ -219,15 +219,15 @@ class TestLLDPMockOperations(unittest.TestCase):
     """Test LLDP operations with mocked dependencies"""
 
     def setUp(self):
-        from oida.protocols.discovery.lldp import LLDPScanner
+        from oida.protocols.discovery.passive.lldp import LLDPScanner
 
         self.LLDPScanner = LLDPScanner
         self.args = {"interface": "eth0"}
 
-    @patch("oida.protocols.discovery.lldp.sleep")
+    @patch("oida.protocols.discovery.passive.lldp.sleep")
     def test_packet_capture_workflow(self, mock_sleep):
         """Test LLDP packet capture workflow"""
-        from oida.protocols.discovery import lldp
+        from oida.protocols.discovery.passive import lldp
 
         scanner = self.LLDPScanner(self.args)
         scanner.capture_time = 2  # Short capture for testing
@@ -273,7 +273,7 @@ class TestLLDPMockOperations(unittest.TestCase):
 
     def test_tlv_processing(self):
         """Test LLDP TLV processing doesn't crash with unknown TLV types"""
-        from oida.protocols.discovery.lldp import LLDPDevice
+        from oida.protocols.discovery.passive.lldp import LLDPDevice
 
         scanner = self.LLDPScanner(self.args)
         device = LLDPDevice(mac_address="aa:bb:cc:dd:ee:ff")
@@ -294,7 +294,7 @@ class TestLLDPMockOperations(unittest.TestCase):
 
     def test_industrial_device_filtering(self):
         """Test industrial device filtering"""
-        from oida.protocols.discovery.lldp import LLDPDevice
+        from oida.protocols.discovery.passive.lldp import LLDPDevice
 
         scanner = self.LLDPScanner(self.args)
 
@@ -331,7 +331,7 @@ class TestLLDPMockOperations(unittest.TestCase):
         scanner = self.LLDPScanner(self.args)
 
         # Add test devices
-        from oida.protocols.discovery.lldp import LLDPDevice
+        from oida.protocols.discovery.passive.lldp import LLDPDevice
 
         device1 = LLDPDevice(mac_address="aa:bb:cc:dd:ee:f1", capabilities=["Bridge", "Router"])
         device2 = LLDPDevice(mac_address="aa:bb:cc:dd:ee:f2", capabilities=["Bridge"])
@@ -339,7 +339,7 @@ class TestLLDPMockOperations(unittest.TestCase):
         scanner.discovered_devices = {device1.mac_address: device1, device2.mac_address: device2}
         scanner.packet_count = 50
 
-        with patch("oida.protocols.discovery.lldp.lookup_mac_vendor", return_value="Cisco"):
+        with patch("oida.protocols.discovery.passive.lldp.lookup_mac_vendor", return_value="Cisco"):
             stats = scanner._generate_statistics()
 
         self.assertEqual(stats["total_devices"], 2)
@@ -353,15 +353,15 @@ class TestLLDPErrorHandling(unittest.TestCase):
     """Test LLDP error handling"""
 
     def setUp(self):
-        from oida.protocols.discovery.lldp import LLDPScanner
+        from oida.protocols.discovery.passive.lldp import LLDPScanner
 
         self.LLDPScanner = LLDPScanner
         self.args = {"interface": "eth0"}
 
-    @patch("oida.protocols.discovery.lldp.check_raw_socket_capability")
+    @patch("oida.protocols.discovery.passive.lldp.check_raw_socket_capability")
     def test_invalid_interface(self, mock_raw_socket):
         """Test handling of invalid network interface"""
-        from oida.protocols.discovery import lldp
+        from oida.protocols.discovery.passive import lldp
 
         scanner = self.LLDPScanner(self.args)
         mock_raw_socket.return_value = (True, "")
@@ -397,7 +397,7 @@ class TestLLDPErrorHandling(unittest.TestCase):
     def test_tlv_processing_error(self):
         """Test handling of TLV processing errors"""
         scanner = self.LLDPScanner(self.args)
-        from oida.protocols.discovery.lldp import LLDPDevice
+        from oida.protocols.discovery.passive.lldp import LLDPDevice
 
         device = LLDPDevice(mac_address="aa:bb:cc:dd:ee:ff")
 
@@ -413,7 +413,7 @@ class TestLLDPErrorHandling(unittest.TestCase):
 
     def test_capture_error(self):
         """Test handling of packet capture errors"""
-        from oida.protocols.discovery import lldp
+        from oida.protocols.discovery.passive import lldp
 
         scanner = self.LLDPScanner(self.args)
 

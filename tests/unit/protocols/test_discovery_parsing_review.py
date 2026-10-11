@@ -69,7 +69,7 @@ def test_normalize_mac_survives_bytes_hwsrc():
 
 def test_arp_passive_listener_survives_bad_hwlen():
     """A hostile ARP frame must not raise out of process_packet()."""
-    from oida.protocols.discovery.arp import ARPPassiveListener
+    from oida.protocols.discovery.passive.arp import ARPPassiveListener
 
     listener = ARPPassiveListener(interface="lo", timeout=1)
 
@@ -113,7 +113,7 @@ def test_normalize_mac_control_well_formed_inputs():
 
 def test_arp_passive_listener_control_well_formed_reply():
     """A well-formed ARP reply is still recorded exactly as before."""
-    from oida.protocols.discovery.arp import ARPPassiveListener
+    from oida.protocols.discovery.passive.arp import ARPPassiveListener
 
     listener = ARPPassiveListener(interface="lo", timeout=1)
     packet = Ether(
