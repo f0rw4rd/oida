@@ -115,7 +115,8 @@ _LAZY_IMPORTS = {
     "decode_netmanage_packet": (".netmanage", "decode_netmanage_packet"),
     "discover_netmanage": (".netmanage", "discover_netmanage"),
     # Passive traffic statistics (Wireshark-style)
-    "PassiveStatistics": (".stats", "PassiveStatistics"),
+    # Moved to the pcap module (its only user); still exported here.
+    "PassiveStatistics": ("oida.protocols.pcap.stats", "PassiveStatistics"),
 }
 
 # Core utilities - loaded eagerly as they're lightweight and commonly used

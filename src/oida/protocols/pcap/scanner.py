@@ -26,7 +26,7 @@ logger = get_module_logger(__name__)
 
 _pyshark = lazy_import("pyshark", "pcap", install_hint="pip install oida-ics[pcap]")
 _file_extraction = lazy_import(
-    "oida.protocols.discovery.file_extraction", "pcap", install_hint="pip install oida-ics[pcap]"
+    "oida.protocols.pcap.file_extraction", "pcap", install_hint="pip install oida-ics[pcap]"
 )
 
 # Default decode-as hints for common ICS protocols on non-standard ports.
@@ -229,7 +229,7 @@ class PcapScanner:
         self.logger.info(f"PCAP analysis: {self.pcap_file}")
 
         # Initialize traffic statistics
-        from oida.protocols.discovery.stats import PassiveStatistics
+        from oida.protocols.pcap.stats import PassiveStatistics
 
         # Run PyShark pipeline with retry on tshark crash (intermittent retcode 255).
         # Truncated pcap files ("cut short") always exit non-zero - don't retry those.
@@ -1349,7 +1349,7 @@ class PcapScanner:
         if not hasattr(packet, "eth"):
             return
 
-        from oida.protocols.discovery.stats import _str
+        from oida.protocols.pcap.stats import _str
 
         src_mac = _str(getattr(packet.eth, "src", None)).lower()
         dst_mac = _str(getattr(packet.eth, "dst", None)).lower()
