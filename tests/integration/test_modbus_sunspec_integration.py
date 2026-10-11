@@ -660,7 +660,7 @@ class TestModbusSunSpecSecurityAssessment(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # UNCONDITIONAL: scanner must at least attempt SunSpec discovery
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["sunspec", "marker", "model"]), (
@@ -703,7 +703,7 @@ class TestModbusSunSpecSecurityAssessment(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # UNCONDITIONAL: scanner must produce some output
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["sunspec", "marker", "model", "security"]), (
@@ -732,7 +732,7 @@ class TestModbusSunSpecSecurityAssessment(BaseProtocolIntegrationTest):
         )
 
         # Should not crash (might fail but handle gracefully)
-        assert result.returncode != -1, "Scanner should not hang"
+        assert result.returncode == 0, "Scanner should not hang"
         text = _combined_text(result, result.scan_log)
         # Should either report marker not found or produce an error
         assert any(
@@ -753,7 +753,8 @@ class TestModbusSunSpecSecurityAssessment(BaseProtocolIntegrationTest):
         )
 
         # Should fail but not crash
-        assert result.returncode != -1, "Should not hang on unreachable port"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: refused" in result.combined_output
         text = result.combined_output.lower()
         assert any(term in text for term in ["error", "fail", "refused", "timeout", "connect"]), (
             f"Expected error message for unreachable port: {text[:500]}"
@@ -773,7 +774,7 @@ class TestModbusSunSpecSecurityAssessment(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # UNCONDITIONAL: both features should have attempted execution
         text = _combined_text(result, result.scan_log)
         assert any(
