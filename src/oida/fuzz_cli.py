@@ -17,6 +17,7 @@ Examples:
 import argparse
 import logging
 import random
+import re
 
 from oida.targets import split_host_port
 from oida.utils.ics_logger import get_logger, get_module_logger
@@ -81,6 +82,20 @@ WELL_KNOWN_PORTS = {
 # The host:port splitter is shared with the scanner CLI (oida.targets); the
 # private alias is kept so existing callers/tests keep resolving.
 _split_target_port = split_host_port
+
+
+def default_session_name(protocol: str, target: str, port) -> str:
+    """Build a per-target session (database) name.
+
+    The session DB keys its test_cases and crashes tables on the integer
+    test-case id alone, so two different targets written to the same DB file
+    overwrite each other's rows. When the user does not pass --session we
+    therefore derive a name that includes the target and port, keeping each
+    target's crash history in its own file. Non-filesystem-safe characters
+    (e.g. the colons in an IPv6 literal) are collapsed to underscores.
+    """
+    raw = f"{protocol}_{target}_{port}_session"
+    return re.sub(r"[^A-Za-z0-9._-]", "_", raw)
 
 
 def setup_fuzz_logging(verbose: bool = False):
@@ -211,8 +226,9 @@ For protocol-specific options: oida fuzz <protocol> --show-options
         "--session",
         "-s",
         type=str,
-        default="oida_fuzz_session",
-        help="Session name for database storage (default: oida_fuzz_session)",
+        default=None,
+        help="Session name for database storage "
+        "(default: a per-target name so different targets never share a DB)",
     )
     fuzz_parser.add_argument(
         "--nolog",
@@ -1512,7 +1528,17 @@ def run_fuzzing(args, protocol, target):
     # ==================== STARTUP INFO ====================
     import os
 
-    session_name = getattr(args, "session", "oida_fuzz_session")
+    session_name = getattr(args, "session", None)
+    if not session_name:
+        # No explicit --session: derive a per-target default. The session DB
+        # keys test_cases/crashes on the integer case id only, so two targets
+        # sharing one DB file overwrite each other's crash rows. A per-target
+        # default file keeps them isolated unless the user deliberately picks
+        # one shared --session name.
+        session_name = default_session_name(protocol, target, port)
+    # Pin it back so the application layer (which reads args.session) and the
+    # resume/display paths below all use the same resolved name.
+    args.session = session_name
     db_path = f"{session_name}.db"
     check_interval = getattr(args, "check_interval", 100)
     buffer_size = max(2 * check_interval, 100)  # Rolling buffer size
@@ -1647,7 +1673,7 @@ def run_fuzzing(args, protocol, target):
     wrapped.ip = target
     wrapped.port = port or 0
     wrapped.protocol = protocol
-    wrapped.session = getattr(args, "session", "oida_fuzz_session")
+    wrapped.session = args.session
     wrapped.nolog = getattr(args, "nolog", False)
     wrapped.store_all_payloads = getattr(args, "store_all_payloads", False)
     wrapped.boofuzz_db = getattr(args, "boofuzz_db", False)

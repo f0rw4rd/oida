@@ -369,9 +369,9 @@ class TestSTPPassiveListenerScan:
         """Test that scan handles missing scapy gracefully"""
         scanner = stp_scanner_class("eth0", timeout=1)
 
-        from oida.protocols.discovery import network
+        from oida.protocols.discovery.passive import stp
 
-        lazy_mod = network._scapy_all
+        lazy_mod = stp._scapy_all
         orig_available = lazy_mod._available
         lazy_mod._available = False
         try:

@@ -8,6 +8,8 @@ import socket
 import ssl
 from typing import Optional, Any, Tuple
 
+from oida.utils.exceptions import ConfigurationError
+
 
 def get_local_ip(target_host: str, fallback: str = "127.0.0.1") -> Tuple[str, Optional[Exception]]:
     """Detect the local IP that would be used to reach ``target_host``.
@@ -95,8 +97,13 @@ def build_tls_context(
             if logger:
                 logger.display(f"Verifying server certificate against CA: {tls_ca}")
         except Exception as e:
+            # The operator explicitly asked to verify against this CA. If it
+            # cannot be loaded we must NOT fall through to the CERT_NONE
+            # default and silently open an unverified session (fail-open MITM
+            # window) - abort instead.
             if logger:
                 logger.fail(f"Failed to load CA certificate: {e}")
+            raise ConfigurationError(f"Failed to load CA certificate {tls_ca!r}: {e}") from e
 
     if tls_cert:
         try:
@@ -104,8 +111,11 @@ def build_tls_context(
             if logger:
                 logger.display(f"Using client certificate: {tls_cert}")
         except Exception as e:
+            # A requested client certificate that cannot be loaded would
+            # silently downgrade mTLS to a one-way handshake; abort instead.
             if logger:
                 logger.fail(f"Failed to load client certificate: {e}")
+            raise ConfigurationError(f"Failed to load client certificate {tls_cert!r}: {e}") from e
 
     return context
 

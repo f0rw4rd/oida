@@ -66,19 +66,23 @@ class goose(SerialConnection):
             self.results.setdefault("error", "R-GOOSE mode not supported (no scan performed)")
         else:
             # Passive GOOSE sniffing - needs raw socket
+            self.logger.info(f"Connecting to {self.host}")
             has_cap, msg = check_raw_socket_capability()
             if not has_cap:
-                self.logger.fail(
-                    "Raw socket access required for GOOSE sniffing. "
-                    "Run as root or with CAP_NET_RAW capability."
+                self.record_connect_failure(
+                    "permission", detail=msg or "raw socket required for GOOSE sniffing"
                 )
-                if msg:
-                    self.logger.fail(f"  Detail: {msg}")
-                self.results["success"] = False
-                self.results.setdefault(
-                    "error",
-                    "Raw socket access required for GOOSE sniffing (capability missing)",
-                )
+                return
+
+            # Layer-2 interface validation, same path as every capture
+            # protocol (GH #73): goose previously did this inside the
+            # scanner's connect() with a bare strerror message and no
+            # canonical cause.
+            from oida.utils.interface_check import validate_capture_interface
+
+            ok, iface_msg = validate_capture_interface(self.interface)
+            if not ok:
+                self.record_connect_failure("interface", detail=iface_msg, probed=True)
                 return
 
             self.create_conn_obj()
@@ -105,8 +109,9 @@ class goose(SerialConnection):
             # effective port (proto_flow stamped it, including the TLS switch).
             mms_host = self.args.mms_enum
             self.logger.info(f"Connecting via MMS to {mms_host}:{self.results['port']}")
-        else:
-            self.logger.info(f"Connecting to {self.host}")
+        # Passive mode prints its Connecting banner in proto_flow (before
+        # capability/interface checks) - printing it here too would double
+        # the banner for that path (GH #59 one-banner contract).
         self.conn = self.scanner.connect()
         if self.conn:
             conn_type = self.conn.get("type", "unknown")
@@ -195,6 +200,14 @@ class goose(SerialConnection):
         self.logger.display("Executing GOOSE scan...")
         scan_results = self.scanner.discover(self.conn)
         self.results["data"]["scan_results"] = scan_results
+
+        # discover() reports a capture that never listened (subscriber failed
+        # to start, raised) or a discovery exception in "error"; without this
+        # the run kept success=None -> True with nothing captured.
+        if scan_results and scan_results.get("error"):
+            self.results["success"] = False
+            self.results["error"] = scan_results["error"]
+            return
 
         # Positive result: GOOSE frames were actually captured on the wire.
         # GOOSE (IEC 61850) is plaintext-by-design with no native encryption

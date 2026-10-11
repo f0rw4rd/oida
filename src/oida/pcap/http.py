@@ -26,13 +26,17 @@ Uses PyShark for packet dissection with Wireshark's HTTP dissector.
 
 import base64
 import re
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
+
+# Unanswered requests kept per connection; the oldest drop off a pipeline
+# whose responses were not captured.
+_MAX_PENDING = 64
 
 
 @dataclass
@@ -148,8 +152,11 @@ class HTTPPassiveListener(PySharkListenerBase):
         # URL map: (server_ip, server_port) -> {(method, path): HTTPEndpoint}
         self._url_map: Dict[Tuple[str, int], Dict[Tuple[str, str], HTTPEndpoint]] = {}
 
-        # Pending requests for response correlation: (client_ip, server_ip, server_port) -> (method, path)
-        self._pending_requests: Dict[Tuple[str, str, int], Tuple[str, str]] = {}
+        # Pending requests for response correlation, one FIFO per connection:
+        # (client_ip, client_port, server_ip, server_port) -> deque[(method, path)].
+        # HTTP/1.1 answers requests on a connection in order, so a pipelined
+        # or concurrent request must not overwrite an unanswered one.
+        self._pending_requests: Dict[Tuple[str, int, str, int], deque] = {}
 
     def process_packet(self, packet) -> None:
         """Process captured HTTP packet using PyShark's HTTP dissector."""
@@ -208,6 +215,7 @@ class HTTPPassiveListener(PySharkListenerBase):
                 server_port=dst_port,
                 http_layer=http_layer,
                 request_method=request_method,
+                client_port=src_port,
             )
         elif response_code:
             # This is an HTTP response
@@ -251,6 +259,7 @@ class HTTPPassiveListener(PySharkListenerBase):
                 client_ip=dst_ip,
                 server_port=src_port,
                 http_layer=http_layer,
+                client_port=dst_port,
             )
         else:
             # HTTP-layer packet with no request method and no response code.
@@ -320,7 +329,12 @@ class HTTPPassiveListener(PySharkListenerBase):
         return path, param_names
 
     def _process_http_response(
-        self, server_ip: str, client_ip: str, server_port: int, http_layer
+        self,
+        server_ip: str,
+        client_ip: str,
+        server_port: int,
+        http_layer,
+        client_port: int = 0,
     ) -> None:
         """Process HTTP response and extract server info."""
         # Extract fields from PyShark HTTP layer
@@ -344,8 +358,16 @@ class HTTPPassiveListener(PySharkListenerBase):
         auth_methods = self._extract_auth_methods(www_auth)
 
         # Correlate response with pending request to update endpoint
-        req_key = (client_ip, server_ip, server_port)
-        pending = self._pending_requests.pop(req_key, None)
+        req_key = (client_ip, client_port, server_ip, server_port)
+        queue = self._pending_requests.get(req_key)
+        pending = None
+        # A 1xx interim response (100 Continue) precedes the final one for the
+        # same request; leave the request queued for it.
+        interim = response_code.startswith("1") and response_code != "101"
+        if queue and not interim:
+            pending = queue.popleft()
+            if not queue:
+                del self._pending_requests[req_key]
         if pending and response_code:
             method, path = pending
             server_key = (server_ip, server_port)
@@ -431,6 +453,7 @@ class HTTPPassiveListener(PySharkListenerBase):
         server_port: int,
         http_layer,
         request_method: str,
+        client_port: int = 0,
     ) -> None:
         """Process HTTP request and extract client info and credentials."""
         # Extract fields from PyShark HTTP layer
@@ -471,7 +494,9 @@ class HTTPPassiveListener(PySharkListenerBase):
         ep.params.update(param_names)
 
         # Store pending request for response correlation
-        self._pending_requests[(client_ip, server_ip, server_port)] = (request_method, path)
+        self._pending_requests.setdefault(
+            (client_ip, client_port, server_ip, server_port), deque(maxlen=_MAX_PENDING)
+        ).append((request_method, path))
 
         # Track client
         client_key = f"http-client:{client_ip}"

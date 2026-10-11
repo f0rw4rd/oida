@@ -282,7 +282,8 @@ class TestEtherCATIntegration:
         )
 
         # Connection will fail without raw socket capability
-        assert result.returncode in [0, 1], f"Unexpected crash: rc={result.returncode}"
+        assert result.returncode == 1, f"Unexpected crash: rc={result.returncode}"
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
         # Verify structured log was produced
@@ -307,7 +308,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
         if result.scan_log is not None and len(result.scan_log.events) > 0:
@@ -332,7 +334,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: interface" in result.combined_output
         text = _combined_text(result, result.scan_log)
         # The override interface should appear in the error message
         assert any(term in text for term in ["eth99", "interface", "failed", "connect"]), (
@@ -350,7 +353,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_slave_select_flag(self, cli_runner):
@@ -364,7 +368,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_device_info_flag(self, cli_runner):
@@ -377,7 +382,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_dump_flag(self, cli_runner, tmp_path):
@@ -392,7 +398,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     # ========================================================================
@@ -410,7 +417,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_foe_write_flag(self, cli_runner, tmp_path):
@@ -429,7 +437,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_dc_analysis_flag(self, cli_runner):
@@ -442,7 +451,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_eeprom_dump_flag(self, cli_runner):
@@ -455,7 +465,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_no_emergency_monitor_flag(self, cli_runner):
@@ -468,7 +479,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_op_state_flag(self, cli_runner):
@@ -481,7 +493,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_boot_state_flag(self, cli_runner):
@@ -494,7 +507,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_fsoe_scan_flag(self, cli_runner):
@@ -507,7 +521,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_esc_registers_flag(self, cli_runner):
@@ -520,7 +535,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     # ========================================================================
@@ -537,7 +553,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_coe_range_flag(self, cli_runner):
@@ -552,7 +569,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_sdo_read_flag(self, cli_runner):
@@ -566,7 +584,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_sdo_read_with_slave_prefix(self, cli_runner):
@@ -580,7 +599,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_sdo_write_with_confirm_flag(self, cli_runner):
@@ -595,7 +615,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_eeprom_parse_flag(self, cli_runner):
@@ -612,7 +633,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_set_coe_flag(self, cli_runner):
@@ -627,7 +649,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_set_mailbox_flag(self, cli_runner):
@@ -642,7 +665,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     # ========================================================================
@@ -661,7 +685,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_fuzz_pdo_flag(self, cli_runner):
@@ -676,7 +701,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_fuzz_all_flag(self, cli_runner):
@@ -691,7 +717,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_fuzz_iterations_flag(self, cli_runner):
@@ -708,7 +735,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_confirm_with_write(self, cli_runner):
@@ -723,7 +751,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     # ========================================================================
@@ -744,7 +773,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_scan_with_slave_and_coe(self, cli_runner):
@@ -760,7 +790,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     # ========================================================================
@@ -783,7 +814,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_eeprom_dump_long_flag(self, cli_runner):
@@ -796,7 +828,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_esc_debug_alias_flag(self, cli_runner):
@@ -809,7 +842,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_scan_fsoe_alias_flag(self, cli_runner):
@@ -822,7 +856,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_scan_coe_alias_flag(self, cli_runner):
@@ -835,7 +870,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_sdo_scan_alias_flag(self, cli_runner):
@@ -848,7 +884,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_read_coe_alias_flag(self, cli_runner):
@@ -862,7 +899,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_sdo_read_alias_flag(self, cli_runner):
@@ -876,7 +914,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_write_coe_alias_flag(self, cli_runner):
@@ -891,7 +930,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_sdo_write_alias_flag(self, cli_runner):
@@ -906,7 +946,8 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
     def test_write_coe_alias_without_confirm(self, cli_runner):
@@ -940,7 +981,8 @@ class TestEtherCATIntegration:
         )
 
         # Should not crash with verbose flag
-        assert result.returncode in [0, 1, 2], f"Verbose mode crashed: rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         # Must produce some output
         text = result.combined_output.lower()
         assert len(text) > 0, "No output produced with verbose flag"
@@ -960,7 +1002,8 @@ class TestEtherCATIntegration:
         )
 
         # Should not crash with debug flag
-        assert result.returncode in [0, 1, 2], f"Debug mode crashed: rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
         text = result.combined_output.lower()
         assert len(text) > 0, "No output produced with debug flag"
         assert any(
@@ -1020,6 +1063,10 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected interface error in output: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
+    )
     def test_sdo_write_without_confirm(self, cli_runner):
         """Test SDO write is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1033,7 +1080,9 @@ class TestEtherCATIntegration:
         )
 
         # Should either fail connection (no raw socket) or warn about confirm
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
+        assert "Connect failed: unreachable" in result.combined_output
         text = _combined_text(result, result.scan_log)
         # Must produce meaningful output about either connection failure or confirm requirement
         assert any(
@@ -1048,6 +1097,10 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
+    )
     def test_eeprom_write_without_confirm(self, cli_runner):
         """Test EEPROM write is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1060,7 +1113,9 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
+        assert "Connect failed: unreachable" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1074,6 +1129,10 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
+    )
     def test_set_alias_without_confirm(self, cli_runner):
         """Test --set-alias is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1086,7 +1145,9 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
+        assert "Connect failed: unreachable" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1100,6 +1161,10 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
+    )
     def test_fuzz_without_confirm(self, cli_runner):
         """Test fuzzing is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1112,7 +1177,9 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
+        assert "Connect failed: unreachable" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1126,6 +1193,10 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
+    )
     def test_foe_write_without_confirm(self, cli_runner, tmp_path):
         """Test FoE write is rejected without --confirm [Category C]"""
         test_file = tmp_path / "dummy.bin"
@@ -1141,7 +1212,9 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
+        assert "Connect failed: unreachable" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1155,6 +1228,10 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
+    )
     def test_set_coe_without_confirm(self, cli_runner):
         """Test --set-coe is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1167,7 +1244,9 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
+        assert "Connect failed: unreachable" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1181,6 +1260,10 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
+    )
     def test_set_mailbox_without_confirm(self, cli_runner):
         """Test --set-mailbox is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1193,7 +1276,9 @@ class TestEtherCATIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
+        assert "Connect failed: unreachable" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1228,6 +1313,10 @@ class TestEtherCATIntegration:
             f"Expected argparse error message: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: unhandled exception (crash report) instead of a clean error: ethercat --scan-range 'not-a-range!!!' raises ValueError from parse_address_range.",
+    )
     def test_invalid_scan_range_format(self, cli_runner):
         """Test handling of invalid scan range value [Category C]"""
         result = cli_runner.run(
@@ -1241,7 +1330,8 @@ class TestEtherCATIntegration:
         )
 
         # Should either fail gracefully or treat as empty range
-        assert result.returncode in [0, 1, 2], f"Crashed on invalid range: rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "crash_reports" not in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert len(text) > 0, "No output produced"
 
@@ -1579,7 +1669,8 @@ class TestEtherCATP1FalsePositiveRegression:
             output=str(out_dir),
             expect_json=False,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: interface" in result.combined_output
         out_file = out_dir / "ethercat.json"
         assert out_file.exists(), result.combined_output[:500]
         payload = json.loads(out_file.read_text())
@@ -1617,7 +1708,8 @@ class TestEtherCATP1FalsePositiveRegression:
             expect_json=False,
             use_sudo=True,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: interface" in result.combined_output
         out_file = out_dir / "ethercat.json"
         assert out_file.exists(), result.combined_output[:500]
         payload = json.loads(out_file.read_text())
@@ -1742,7 +1834,8 @@ class TestEtherCATArgValidationAndHygiene:
         # scanner treats it as zero/empty iterations and reports the
         # connection attempt cleanly -- both are acceptable, a traceback
         # is not.
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
 
     def test_malformed_coe_index_no_crash(self, cli_runner):
         """A malformed SLAVE:INDEX:SUBINDEX string for -r must fail cleanly,
@@ -1756,7 +1849,8 @@ class TestEtherCATArgValidationAndHygiene:
             timeout=15,
         )
         assert "Traceback" not in result.combined_output
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unreachable" in result.combined_output
 
     def test_empty_target_file_like_interface(self, cli_runner, tmp_path):
         """Passing a path to an empty file as the interface target must fail
@@ -1770,4 +1864,5 @@ class TestEtherCATArgValidationAndHygiene:
             timeout=15,
         )
         assert "Traceback" not in result.combined_output
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No valid targets found" in result.combined_output

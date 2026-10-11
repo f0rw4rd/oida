@@ -1,5 +1,5 @@
 """
-Tests for oida.protocols.discovery.stats.PassiveStatistics.
+Tests for oida.protocols.pcap.stats.PassiveStatistics.
 
 PassiveStatistics is a pure packet-processing collector (no I/O): it takes
 PyShark-style packet objects and tracks protocol hierarchy, MAC/IP
@@ -12,7 +12,7 @@ from datetime import datetime
 
 import pytest
 
-from oida.protocols.discovery.stats import (
+from oida.protocols.pcap.stats import (
     COMMON_SERVER_PORTS,
     EPHEMERAL_PORT_MIN,
     SERVICE_PORTS,

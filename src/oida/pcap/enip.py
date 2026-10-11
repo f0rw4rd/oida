@@ -47,12 +47,13 @@ References:
 - Wireshark dissectors: packet-enip.c, packet-cip.c
 """
 
+import ipaddress
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 
 # EtherNet/IP encapsulation commands
@@ -179,6 +180,9 @@ class EtherNetIPPassiveListener(PySharkListenerBase):
     REQUIRED_LAYERS = ("enip", "cip")
     SERVER_PORTS = (44818,)
     PROTOCOL_COLUMNS = ("operation", "path", "status", "data")
+    # Each CIP-carrying packet records both the encapsulation command and the
+    # CIP service; rank the CIP service in --summary.
+    SUMMARY_SKIP_OPERATIONS = frozenset({"SendUnitData", "SendRRData"})
 
     def __init__(
         self,
@@ -468,12 +472,14 @@ class EtherNetIPPassiveListener(PySharkListenerBase):
         conn_id = details.get("cpf_sai_connid", "?")
         summary = f"CIP I/O conn={conn_id}"
 
+        direction = self._io_direction(src_ip, dst_ip, src_port, dst_port, flow_id)
+
         # Record per-packet interaction so coverage tests see every packet
         self._record_interaction(
             now,
             src_ip,
             dst_ip,
-            "request",
+            direction,
             "I/O Data",
             details,
             summary,
@@ -488,6 +494,37 @@ class EtherNetIPPassiveListener(PySharkListenerBase):
         self._io_counts[pair] = self._io_counts.get(pair, 0) + 1
 
         self._update_devices(src_ip, dst_ip, details, src_mac, dst_mac)
+
+    def _io_direction(
+        self, src_ip: str, dst_ip: str, src_port: int, dst_port: int, flow_id: str
+    ) -> str:
+        """Direction of an implicit I/O frame by the sender's role.
+
+        Class-1 I/O flows both ways (O->T and T->O, both on UDP 2222), so the
+        frame itself says nothing. The originator (scanner) is the side that
+        opened the connection with Forward_Open, i.e. the explicit-messaging
+        client of the pair; T->O data sent to a multicast group comes from the
+        target. Otherwise fall back to the first sender seen in the flow.
+        """
+        if (src_ip, dst_ip) in self.sessions:
+            return "request"
+        if (dst_ip, src_ip) in self.sessions:
+            return "response"
+        try:
+            if ipaddress.ip_address(dst_ip).is_multicast:
+                return "response"
+        except ValueError as e:
+            self.logger.debug(f"ENIP I/O: destination {dst_ip!r} is not an IP address: {e}")
+        pair_key = flow_id or "<->".join(sorted((src_ip, dst_ip)))
+        return self.resolve_direction(
+            None,
+            None,
+            src_ip=src_ip,
+            dst_ip=dst_ip,
+            src_port=src_port,
+            dst_port=dst_port,
+            flow_id=pair_key,
+        ).direction
 
     def _process_cip(
         self,

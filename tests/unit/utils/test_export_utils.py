@@ -24,6 +24,7 @@ from oida.utils.export_utils import (
     print_table,
     export_data,
     configure_from_args,
+    export_bytes,
 )
 
 
@@ -688,3 +689,36 @@ class TestIntegration(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestExportBytes(unittest.TestCase):
+    """export_bytes(): binary writes into a caller-chosen directory."""
+
+    def test_writes_bytes_and_creates_dir(self):
+        logger = MagicMock()
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = os.path.join(tmp, "dl")
+            path = export_bytes(b"\x00FW\xff", out_dir, "fw.bin", logger=logger)
+            self.assertEqual(path, Path(os.path.realpath(out_dir)) / "fw.bin")
+            self.assertEqual(path.read_bytes(), b"\x00FW\xff")
+        logger.success.assert_called_once()
+
+    def test_directory_parts_are_stripped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = export_bytes(b"X", tmp, "../../etc/passwd", logger=MagicMock())
+            self.assertEqual(path, Path(os.path.realpath(tmp)) / "passwd")
+            self.assertTrue(path.exists())
+
+    def test_unsafe_name_returns_none(self):
+        logger = MagicMock()
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(export_bytes(b"X", tmp, "", logger=logger))
+            self.assertEqual(os.listdir(tmp), [])
+        logger.fail.assert_called_once()
+
+    def test_write_error_returns_none(self):
+        logger = MagicMock()
+        with tempfile.TemporaryDirectory() as tmp:
+            # "." resolves to the directory itself: write_bytes raises.
+            self.assertIsNone(export_bytes(b"X", tmp, ".", logger=logger))
+        logger.fail.assert_called_once()

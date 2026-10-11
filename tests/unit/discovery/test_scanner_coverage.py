@@ -125,7 +125,7 @@ class TestRunLldpPassive:
             ]
         }
 
-        with patch("oida.protocols.discovery.lldp.LLDPScanner", return_value=fake_scanner):
+        with patch("oida.protocols.discovery.passive.lldp.LLDPScanner", return_value=fake_scanner):
             devices = s._run_lldp_passive()
 
         assert "00:1b:1b:11:22:33" in devices
@@ -139,13 +139,13 @@ class TestRunLldpPassive:
         s = scanner_class({"target": "eth0"})
         fake_scanner = MagicMock()
         fake_scanner.connect.return_value = None
-        with patch("oida.protocols.discovery.lldp.LLDPScanner", return_value=fake_scanner):
+        with patch("oida.protocols.discovery.passive.lldp.LLDPScanner", return_value=fake_scanner):
             assert s._run_lldp_passive() == {}
 
     def test_permission_error_returns_empty(self, scanner_class):
         s = scanner_class({"target": "eth0"})
         with patch(
-            "oida.protocols.discovery.lldp.LLDPScanner",
+            "oida.protocols.discovery.passive.lldp.LLDPScanner",
             side_effect=PermissionError("need root"),
         ):
             assert s._run_lldp_passive() == {}
@@ -155,7 +155,7 @@ class TestRunLldpPassive:
         fake_scanner = MagicMock()
         fake_scanner.connect.return_value = "eth0"
         fake_scanner.discover.return_value = {"devices": [{"mac_address": "", "system_name": "x"}]}
-        with patch("oida.protocols.discovery.lldp.LLDPScanner", return_value=fake_scanner):
+        with patch("oida.protocols.discovery.passive.lldp.LLDPScanner", return_value=fake_scanner):
             assert s._run_lldp_passive() == {}
 
 
@@ -211,7 +211,7 @@ class TestConvertDcpDevices:
 class TestRunDcpActive:
     def test_profinet_unavailable_returns_empty(self, scanner_class):
         s = scanner_class({"target": "eth0"})
-        with patch("oida.protocols.discovery.scanner._profinet") as mock_pf:
+        with patch("oida.protocols.discovery.cli_runner._profinet") as mock_pf:
             mock_pf.is_available = False
             assert s._run_dcp_active() == {}
 
@@ -392,7 +392,7 @@ class TestRunIpv4ResolveScanner:
         fake_scanner.scan.return_value = {"aa:bb:cc:dd:ee:ff": resolved_dev}
 
         with patch(
-            "oida.protocols.discovery.scanner.IPv4ResolveScanner", return_value=fake_scanner
+            "oida.protocols.discovery.cli_runner.IPv4ResolveScanner", return_value=fake_scanner
         ):
             resolved = s._run_ipv4_resolve_scanner()
 
@@ -524,12 +524,14 @@ class TestEnrichmentPhase:
         fake.scan.return_value = {"k": s.discovered_devices["k"]}
 
         with (
-            patch("oida.protocols.discovery.scanner.PingEnrichScanner", return_value=fake) as p,
+            patch("oida.protocols.discovery.cli_runner.PingEnrichScanner", return_value=fake) as p,
             patch(
-                "oida.protocols.discovery.scanner.ReverseDNSEnrichScanner", return_value=fake
+                "oida.protocols.discovery.cli_runner.ReverseDNSEnrichScanner", return_value=fake
             ) as r,
-            patch("oida.protocols.discovery.scanner.NetBIOSEnrichScanner", return_value=fake) as n,
-            patch("oida.protocols.discovery.scanner.MDNSEnrichScanner", return_value=fake) as m,
+            patch(
+                "oida.protocols.discovery.cli_runner.NetBIOSEnrichScanner", return_value=fake
+            ) as n,
+            patch("oida.protocols.discovery.cli_runner.MDNSEnrichScanner", return_value=fake) as m,
         ):
             s._run_enrichment_phase()
 
@@ -567,7 +569,7 @@ class TestReportAndWrite:
             ],
             "statistics": {"total_devices": 2, "devices_with_mac": 1},
         }
-        with patch("oida.protocols.discovery.scanner.export_data") as mock_export:
+        with patch("oida.protocols.discovery.cli_runner.export_data") as mock_export:
             s._report_findings(results)
         assert mock_export.called
         # The table rows passed to export_data should contain the discovered MAC
@@ -600,7 +602,7 @@ class TestReportAndWrite:
                 "oida.utils.export_utils.get_config",
                 return_value={"output_dir": str(tmp_path)},
             ),
-            patch("oida.protocols.discovery.scanner.export_data"),
+            patch("oida.protocols.discovery.cli_runner.export_data"),
         ):
             s._write_output_files(results)
 
@@ -627,7 +629,7 @@ class TestPcapCapture:
         s = scanner_class({"target": "eth0", "pcap": True})
         with (
             patch("scapy.all.AsyncSniffer"),
-            patch("oida.protocols.discovery.core.is_interface_up", return_value=False),
+            patch("oida.protocols.discovery.netutil.is_interface_up", return_value=False),
         ):
             assert s._start_pcap_capture("/tmp") is False
 
@@ -636,7 +638,7 @@ class TestPcapCapture:
         sniffer = MagicMock()
         with (
             patch("scapy.all.AsyncSniffer", return_value=sniffer),
-            patch("oida.protocols.discovery.core.is_interface_up", return_value=True),
+            patch("oida.protocols.discovery.netutil.is_interface_up", return_value=True),
         ):
             assert s._start_pcap_capture("/tmp") is True
         sniffer.start.assert_called_once()
@@ -652,7 +654,7 @@ class TestPcapCapture:
 
         with (
             patch("scapy.all.wrpcap") as mock_wrpcap,
-            patch("oida.protocols.discovery.core.is_interface_up", return_value=True),
+            patch("oida.protocols.discovery.netutil.is_interface_up", return_value=True),
         ):
             out = s._stop_pcap_capture()
 
@@ -670,7 +672,7 @@ class TestPcapCapture:
         s._pcap_last_packet_time = __import__("time").time()
         with (
             patch("scapy.all.wrpcap") as mock_wrpcap,
-            patch("oida.protocols.discovery.core.is_interface_up", return_value=True),
+            patch("oida.protocols.discovery.netutil.is_interface_up", return_value=True),
         ):
             assert s._stop_pcap_capture() is None
         mock_wrpcap.assert_not_called()
@@ -688,7 +690,7 @@ class TestDiscoverGuards:
     def test_raw_socket_permission_error(self, scanner_class):
         s = scanner_class({"target": "eth0"})
         with patch(
-            "oida.protocols.discovery.scanner.check_raw_socket_capability",
+            "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
             return_value=(False, "permission_error"),
         ):
             results = s.discover(connection="eth0")
@@ -697,7 +699,7 @@ class TestDiscoverGuards:
     def test_raw_socket_other_error(self, scanner_class):
         s = scanner_class({"target": "eth0"})
         with patch(
-            "oida.protocols.discovery.scanner.check_raw_socket_capability",
+            "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
             return_value=(False, "some other error"),
         ):
             results = s.discover(connection="eth0")
@@ -709,7 +711,7 @@ class TestDiscoverGuards:
 # ---------------------------------------------------------------------------
 class TestRateLimitInit:
     def test_rate_limit_configured(self, scanner_class):
-        with patch("oida.protocols.discovery.scanner.set_rate_limit") as mock_set:
+        with patch("oida.protocols.discovery.cli_runner.set_rate_limit") as mock_set:
             s = scanner_class({"target": "eth0", "active": True, "rate_limit": 10})
         assert s.rate_limit_pps == 10.0
         mock_set.assert_called_once_with(10.0)
@@ -731,11 +733,11 @@ class TestRunScanner:
         patching the module-level name has no effect. We swap the class in the
         tuple instead (the only external dependency: the real scapy scanner).
         """
-        from oida.protocols.discovery import scanner as scanner_mod
+        from oida.protocols.discovery import registry
 
-        orig = scanner_mod._SCANNER_CONFIGS[name]
+        orig = registry._SCANNER_CONFIGS[name]
         new_tuple = (fake_cls,) + tuple(orig[1:])
-        return patch.dict(scanner_mod._SCANNER_CONFIGS, {name: new_tuple})
+        return patch.dict(registry._SCANNER_CONFIGS, {name: new_tuple})
 
     def test_dispatches_to_registry_class(self, scanner_class, device_class):
         s = scanner_class({"target": "eth0"})
@@ -817,7 +819,9 @@ class TestResolveMacsViaArp:
 
         recv = MagicMock()
         recv.hwsrc = "66:77:88:99:AA:BB"
-        with patch("oida.protocols.discovery.scanner.scapy_srp", return_value=([(None, recv)], [])):
+        with patch(
+            "oida.protocols.discovery.cli_runner.scapy_srp", return_value=([(None, recv)], [])
+        ):
             resolved = s._resolve_macs_via_arp()
 
         assert resolved == 1
@@ -846,7 +850,7 @@ class TestDiscoverHappyPath:
 
         with (
             patch(
-                "oida.protocols.discovery.scanner.check_raw_socket_capability",
+                "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
                 return_value=(True, None),
             ),
             patch.object(s, "_run_scanner", side_effect=fake_run_scanner),
@@ -856,7 +860,7 @@ class TestDiscoverHappyPath:
             patch.object(s, "_resolve_ipv4_for_mac_only", return_value=0),
             patch.object(s, "_run_ipv4_resolve_scanner", return_value=0),
             patch.object(s, "_ping_eui64_addresses", return_value=0),
-            patch("oida.protocols.discovery.scanner.export_data"),
+            patch("oida.protocols.discovery.cli_runner.export_data"),
         ):
             results = s.discover(connection="eth0")
 
@@ -890,7 +894,7 @@ class TestDiscoverHappyPath:
 
         with (
             patch(
-                "oida.protocols.discovery.scanner.check_raw_socket_capability",
+                "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
                 return_value=(True, None),
             ),
             patch.object(s, "_run_scanner", side_effect=fake_run_scanner),
@@ -900,7 +904,7 @@ class TestDiscoverHappyPath:
             patch.object(s, "_resolve_ipv4_for_mac_only", return_value=0),
             patch.object(s, "_run_ipv4_resolve_scanner", return_value=0),
             patch.object(s, "_ping_eui64_addresses", return_value=0),
-            patch("oida.protocols.discovery.scanner.export_data"),
+            patch("oida.protocols.discovery.cli_runner.export_data"),
         ):
             results = s.discover(connection="eth0")
 
@@ -929,7 +933,7 @@ class TestRunContinuous:
         with (
             patch.object(s, "_run_lldp_passive", return_value={}),
             patch.object(s, "_run_scanner", return_value={}),
-            patch("oida.protocols.discovery.scanner.export_data"),
+            patch("oida.protocols.discovery.cli_runner.export_data"),
         ):
             results = s._run_continuous(
                 {
@@ -980,7 +984,7 @@ class TestRunContinuous:
             patch.object(s, "_run_dcp_active", return_value={}),
             patch.object(s, "_run_scanner", side_effect=fake_run_scanner),
             patch.object(s, "_merge_devices_live", side_effect=merge_then_stop),
-            patch("oida.protocols.discovery.scanner.export_data"),
+            patch("oida.protocols.discovery.cli_runner.export_data"),
         ):
             results = s._run_continuous(
                 {
@@ -1028,7 +1032,7 @@ class TestDiscoveryNxcClass:
         return ns
 
     def test_proto_flow_runs_scan(self):
-        from oida.protocols.discovery.scanner import discovery
+        from oida.protocols.discovery.cli_runner import discovery
 
         # Avoid SerialConnection.__init__ side effects by constructing without
         # calling __init__, then wiring the attributes proto_flow needs.
@@ -1050,9 +1054,11 @@ class TestDiscoveryNxcClass:
 
         with (
             patch.object(discovery, "_convert_args_to_dict", return_value={"interface": "eth0"}),
-            patch("oida.protocols.discovery.scanner.DiscoveryScanner", return_value=fake_scanner),
             patch(
-                "oida.protocols.discovery.scanner.check_raw_socket_capability",
+                "oida.protocols.discovery.cli_runner.DiscoveryScanner", return_value=fake_scanner
+            ),
+            patch(
+                "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
                 return_value=(True, None),
             ),
         ):
@@ -1062,7 +1068,7 @@ class TestDiscoveryNxcClass:
         assert d._scan_results["devices"][0]["mac_address"] == "aa:bb:cc:dd:ee:ff"
 
     def test_proto_flow_aborts_on_bad_interface(self):
-        from oida.protocols.discovery.scanner import discovery
+        from oida.protocols.discovery.cli_runner import discovery
 
         d = discovery.__new__(discovery)
         d.interface = "eth0"
@@ -1075,7 +1081,9 @@ class TestDiscoveryNxcClass:
 
         with (
             patch.object(discovery, "_convert_args_to_dict", return_value={"interface": "eth0"}),
-            patch("oida.protocols.discovery.scanner.DiscoveryScanner", return_value=fake_scanner),
+            patch(
+                "oida.protocols.discovery.cli_runner.DiscoveryScanner", return_value=fake_scanner
+            ),
         ):
             d.proto_flow()
 
@@ -1084,8 +1092,43 @@ class TestDiscoveryNxcClass:
         assert not fake_scanner.discover.called
         assert d._scan_error == "failed to initialize interface eth0"
 
+    def test_proto_flow_reclassifies_bad_interface_as_configuration_error(self):
+        """Bad --interface/target must surface as ConfigurationError, not a
+        bare ValueError: connection.run()'s crash reporter writes reports to
+        ~/.oida only for non-operational exceptions, and ValueError is
+        reportable while ConfigurationError is not (bacnet precedent,
+        6c0053d)."""
+        from oida.protocols.discovery.cli_runner import discovery
+        from oida.utils.crash_report import is_reportable_exception
+        from oida.utils.exceptions import ConfigurationError
+
+        d = discovery.__new__(discovery)
+        d.interface = "eth0"
+        d.logger = MagicMock()
+        d.args = self._make_args()
+        d._scan_results = None
+
+        with (
+            patch.object(
+                discovery, "_convert_args_to_dict", return_value={"interface": "no_such_iface0"}
+            ),
+            patch(
+                "oida.protocols.discovery.cli_runner.DiscoveryScanner",
+                side_effect=ValueError("Interface 'no_such_iface0' not found"),
+            ),
+            pytest.raises(ConfigurationError, match="not found") as excinfo,
+        ):
+            d.proto_flow()
+
+        # The chained original stays a ValueError (library contract intact),
+        # but the surfaced exception must be operational so no crash report
+        # is written.
+        assert isinstance(excinfo.value.__cause__, ValueError)
+        assert not is_reportable_exception(excinfo.value)
+        assert "Available interfaces:" in str(excinfo.value)
+
     def test_get_results_success(self):
-        from oida.protocols.discovery.scanner import discovery
+        from oida.protocols.discovery.cli_runner import discovery
 
         d = discovery.__new__(discovery)
         d.interface = "eth0"
@@ -1100,7 +1143,7 @@ class TestDiscoveryNxcClass:
         assert out["data"]["devices"][0]["mac_address"] == "x"
 
     def test_get_results_failure(self):
-        from oida.protocols.discovery.scanner import discovery
+        from oida.protocols.discovery.cli_runner import discovery
 
         d = discovery.__new__(discovery)
         d.interface = "eth0"
@@ -1110,7 +1153,7 @@ class TestDiscoveryNxcClass:
         assert out["success"] is False
 
     def test_get_results_ran_nothing_is_failure(self):
-        from oida.protocols.discovery.scanner import discovery
+        from oida.protocols.discovery.cli_runner import discovery
 
         # Early-return path from discover(): keys present, zero scan tasks.
         # Must not export as success (GH issue #60).
@@ -1130,7 +1173,7 @@ class TestDiscoveryNxcClass:
         assert "raw socket" in out["error"]
 
     def test_cleanup_calls_disconnect(self):
-        from oida.protocols.discovery.scanner import discovery
+        from oida.protocols.discovery.cli_runner import discovery
 
         d = discovery.__new__(discovery)
         d.scanner = MagicMock()
@@ -1138,7 +1181,7 @@ class TestDiscoveryNxcClass:
         d.scanner.disconnect.assert_called_once_with(None)
 
     def test_create_conn_obj_success(self):
-        from oida.protocols.discovery.scanner import discovery
+        from oida.protocols.discovery.cli_runner import discovery
 
         d = discovery.__new__(discovery)
         d.interface = "eth0"
@@ -1146,13 +1189,13 @@ class TestDiscoveryNxcClass:
         d.scanner = MagicMock()
         d.scanner.connect.return_value = "eth0"
         with patch(
-            "oida.protocols.discovery.scanner.check_raw_socket_capability",
+            "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
             return_value=(True, None),
         ):
             assert d.create_conn_obj() is True
 
     def test_create_conn_obj_denied_raw_socket(self):
-        from oida.protocols.discovery.scanner import discovery
+        from oida.protocols.discovery.cli_runner import discovery
 
         # Capability preflight runs BEFORE the "[+] Listening" banner:
         # denial must fail create_conn_obj without printing success.
@@ -1163,7 +1206,7 @@ class TestDiscoveryNxcClass:
         d.scanner.connect.return_value = "eth0"
         with (
             patch(
-                "oida.protocols.discovery.scanner.check_raw_socket_capability",
+                "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
                 return_value=(False, "permission_error"),
             ),
             patch("oida.utils.permissions.raw_socket_help_lines", return_value=["hint"]),
@@ -1173,7 +1216,7 @@ class TestDiscoveryNxcClass:
         assert "raw socket" in d._scan_error
 
     def test_create_conn_obj_failure(self):
-        from oida.protocols.discovery.scanner import discovery
+        from oida.protocols.discovery.cli_runner import discovery
 
         d = discovery.__new__(discovery)
         d.interface = "eth0"
@@ -1183,7 +1226,7 @@ class TestDiscoveryNxcClass:
         assert d.create_conn_obj() is False
 
     def test_execute_scan_handles_exception(self):
-        from oida.protocols.discovery.scanner import discovery
+        from oida.protocols.discovery.cli_runner import discovery
 
         d = discovery.__new__(discovery)
         d.interface = "eth0"

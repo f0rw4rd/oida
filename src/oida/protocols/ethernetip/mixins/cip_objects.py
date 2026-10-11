@@ -35,9 +35,15 @@ class CipObjectsMixin(_ScannerBase):
 
     def _enumerate_ports(self, conn: Any) -> List[Dict[str, Any]]:
         """
-        Enumerate Port Object instances to discover network interfaces.
+        Enumerate Port Object (0xF4) instances to discover network interfaces.
 
-        Tries both class 0xF4 (Rockwell/ODVA) and 0x47 (other vendors).
+        Instance attributes per the CIP spec (see cip_definitions 0xF4):
+        1 Port Type (UINT), 2 Port Number (UINT), 4 Port Name (SHORT_STRING).
+        This used to read type from attr 2, number from attr 3 and name from
+        attr 7 (Node Address), take the type as one byte, and fall back to
+        class 0x47, which is the Device Level Ring object, not a port. On a
+        stack that answers any attribute with Success + one 0x00 byte that
+        reported nine "Any/Undefined" ports.
 
         Args:
             conn: Active pycomm3 connection
@@ -45,30 +51,21 @@ class CipObjectsMixin(_ScannerBase):
         Returns:
             List of port info dicts with type, number, and optional name.
         """
-        ports = []
+        ports: List[Dict[str, Any]] = []
+        port_class = 0xF4
 
-        # Try 0xF4 first (Rockwell/ODVA standard), then 0x47 (some vendors)
-        port_classes = [0xF4, 0x47]
-        port_class = None
-
-        for try_class in port_classes:
-            test = self._read_cip_attribute(conn, try_class, 1, 2)
-            if test is not None:
-                port_class = try_class
-                break
-
-        if port_class is None:
+        trustworthy = getattr(self, "_class_replies_trustworthy", None)
+        if callable(trustworthy) and not trustworthy(conn, port_class):
             return ports
 
         for port_instance in range(1, 10):
-            # Port Type (attr 2), Port Number (attr 3), Port Name (attr 7)
-            port_type = self._read_cip_attribute(conn, port_class, port_instance, 2)
-            if port_type is None:
+            port_type = self._read_cip_attribute(conn, port_class, port_instance, 1)
+            if port_type is None or len(port_type) < 2:
                 continue
 
             port_info = {
                 "instance": port_instance,
-                "type_raw": port_type[0] if port_type else 0,
+                "type_raw": struct.unpack("<H", port_type[:2])[0],
             }
 
             # CIP Port Type values (Vol 1, Section 7-3.4.2)
@@ -86,17 +83,17 @@ class CipObjectsMixin(_ScannerBase):
                 port_info["type_raw"], f"Unknown ({port_info['type_raw']})"
             )
 
-            # Get port number
-            port_num = self._read_cip_attribute(conn, port_class, port_instance, 3)
-            if port_num:
-                port_info["port_number"] = port_num[0] if len(port_num) >= 1 else 0
+            # Port Number (attr 2, UINT)
+            port_num = self._read_cip_attribute(conn, port_class, port_instance, 2)
+            if port_num and len(port_num) >= 2:
+                port_info["port_number"] = struct.unpack("<H", port_num[:2])[0]
 
-            # Get port name (optional, may not be supported)
-            port_name = self._read_cip_attribute(conn, port_class, port_instance, 7)
-            if port_name and len(port_name) > 2:
-                name_len = struct.unpack("<H", port_name[:2])[0]
-                if name_len > 0 and len(port_name) >= 2 + name_len:
-                    port_info["name"] = port_name[2 : 2 + name_len].decode(
+            # Port Name (attr 4, SHORT_STRING: 1-byte length; optional)
+            port_name = self._read_cip_attribute(conn, port_class, port_instance, 4)
+            if port_name and len(port_name) >= 1:
+                name_len = port_name[0]
+                if name_len > 0 and len(port_name) >= 1 + name_len:
+                    port_info["name"] = port_name[1 : 1 + name_len].decode(
                         "ascii", errors="replace"
                     )
 

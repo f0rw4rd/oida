@@ -150,6 +150,13 @@ class ASTMHandler(socketserver.BaseRequestHandler):
     def _handle_enq(self):
         """Handle ENQ (enquiry) - start of transmission"""
         log.info("Received ENQ")
+        if self.in_transmission:
+            # E1381: an ENQ while a transfer is open is not a new bid. ACKing
+            # it (as this mock used to) hid a client that nested a whole
+            # session inside its own transfer.
+            log.warning("ENQ during an open transfer - NAK")
+            self.request.sendall(NAK)
+            return
         self.in_transmission = True
         self.current_records = []
         self.request.sendall(ACK)
@@ -404,12 +411,13 @@ class ASTMHandler(socketserver.BaseRequestHandler):
             log.warning("Timeout waiting for ACK")
             return
 
-        # Send each record as a frame
+        # One record per frame, each ending CR ETX; frame numbers run
+        # 1..7, 0, 1.. (E1381). This used to end every non-last record with
+        # ETB, so a receiver joined all records into one, and wrapped 7 -> 1.
         frame_num = 1
         for record in records:
-            is_last = record == records[-1]
-            self._send_frame(record, frame_num, is_last)
-            frame_num = (frame_num % 7) + 1
+            self._send_frame(record, frame_num)
+            frame_num = (frame_num + 1) % 8
 
             # Wait for ACK
             try:
@@ -425,11 +433,12 @@ class ASTMHandler(socketserver.BaseRequestHandler):
         self.request.sendall(EOT)
         log.info("Response complete")
 
-    def _send_frame(self, record: str, frame_num: int, is_last: bool):
-        """Send single ASTM frame"""
-        end_marker = ETX if is_last else ETB
+    def _send_frame(self, record: str, frame_num: int):
+        """Send one record as a single ASTM frame: FN, text, CR, ETX."""
+        end_marker = ETX
         frame_num_byte = str(frame_num % 8).encode()
-        record_bytes = record.encode("utf-8")
+        # The record terminator CR is part of the frame text, before ETX.
+        record_bytes = record.encode("utf-8") + CR
 
         # Build frame content for checksum
         frame_content = frame_num_byte + record_bytes + end_marker

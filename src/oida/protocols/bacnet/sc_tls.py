@@ -24,6 +24,7 @@ Two responsibilities:
 from __future__ import annotations
 
 import datetime
+import logging
 import ssl
 import tempfile
 from typing import Optional
@@ -36,7 +37,7 @@ def build_client_context(
     *,
     min_version: Optional[int] = None,
     max_version: Optional[int] = None,
-) -> ssl.SSLContext:
+) -> Optional[ssl.SSLContext]:
     """Build a PERMISSIVE TLS client context for BACnet/SC.
 
     Server-cert verification is intentionally disabled (CERT_NONE,
@@ -44,6 +45,9 @@ def build_client_context(
     default for this tool. A supplied client cert/key is still loaded and
     presented for mutual-auth testing. min/max_version let the audit probes pin
     a TLS version (e.g. force 1.2 to test downgrade acceptance).
+
+    Returns None (after logging) when a supplied ``ca`` cannot be loaded, so
+    callers fail loud instead of scanning with no CA verification.
     """
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False
@@ -57,8 +61,14 @@ def build_client_context(
     if ca:
         try:
             ctx.load_verify_locations(cafile=ca)
-        except Exception:
-            pass
+        except Exception as e:
+            # A bad --ca (wrong path, wrong format) must not degrade to a
+            # silent CERT_NONE scan: the operator asked for CA verification
+            # and would otherwise get an unverifiable "success" with no
+            # trace of the failure anywhere.
+            log = logging.getLogger("oida.bacnet.sc_tls")
+            log.error("BACnet/SC: failed to load CA file %s: %s", ca, e)
+            return None
     return ctx
 
 

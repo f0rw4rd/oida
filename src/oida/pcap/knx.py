@@ -32,7 +32,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 import logging
 
@@ -91,6 +91,12 @@ REQUEST_SERVICES = {
     0x0953,
     0x0955,
 }
+
+KNXIP_PORT = 3671
+
+# Services sent by either end of a tunnel or config connection; direction
+# comes from the sender's role, not the service type.
+SYMMETRIC_SERVICES = {0x0310, 0x0311, 0x0420, 0x0421}
 
 # KNX Secure service types
 SECURE_SERVICES = {0x0950, 0x0951, 0x0952, 0x0953, 0x0954, 0x0955}
@@ -345,6 +351,8 @@ class KNXPassiveListener(PySharkListenerBase):
 
         service_name = KNXIP_SERVICES.get(service_type, f"Unknown(0x{service_type:04x})")
         is_request = service_type in REQUEST_SERVICES
+        if service_type in SYMMETRIC_SERVICES:
+            is_request = self._sender_is_client(src_ip, dst_ip, src_port, dst_port, is_request)
         direction = "request" if is_request else "response"
 
         # Parse service family (knxip.service.family)
@@ -617,6 +625,25 @@ class KNXPassiveListener(PySharkListenerBase):
 
         if info:
             self._gateway_info[gateway_ip] = info
+
+    def _sender_is_client(
+        self, src_ip: str, dst_ip: str, src_port: int, dst_port: int, default: bool
+    ) -> bool:
+        """Whether the sender of a two-way service is the tunnel client.
+
+        TUNNELING_REQUEST/ACK and DEVICE_CONFIGURATION_REQUEST/ACK are sent
+        by both ends (the gateway forwards bus telegrams as its own
+        TUNNELING_REQUEST), so the service type alone does not say who sent
+        it. Use the session already established by the pair, then the
+        KNXnet/IP port when only one side is on it.
+        """
+        if (src_ip, dst_ip) in self.sessions:
+            return True
+        if (dst_ip, src_ip) in self.sessions:
+            return False
+        if (dst_port == KNXIP_PORT) != (src_port == KNXIP_PORT):
+            return dst_port == KNXIP_PORT
+        return default
 
     def _ensure_session(self, client_ip: str, gateway_ip: str) -> KNXSession:
         """Ensure a session exists and return it."""

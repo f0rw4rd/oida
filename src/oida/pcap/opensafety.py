@@ -78,7 +78,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip
+from oida.protocols.discovery.netutil import is_valid_discovered_ip
 
 # openSAFETY message type categories
 OPENSAFETY_MSG_TYPES = {
@@ -223,38 +223,98 @@ class OpenSAFETYPassiveListener(PySharkListenerBase):
         if not hasattr(packet, "opensafety"):
             return
 
-        os_layer = packet.opensafety
-
         # Extract network info (transport-dependent)
         src_ip, dst_ip = self.get_ip_info(packet)
         src_mac, dst_mac = self.get_mac_info(packet)
         src_port, dst_port = self.get_port_info(packet)
         flow_id = self.get_flow_id(packet)
         stream_id = self.get_stream_id(packet)
+
+        for os_layer in self._pdu_layers(packet.opensafety):
+            self._process_message(
+                os_layer,
+                src_ip,
+                dst_ip,
+                src_mac,
+                dst_mac,
+                src_port,
+                dst_port,
+                flow_id,
+                stream_id,
+            )
+
+    @staticmethod
+    def _pdu_layers(os_layer) -> List[Any]:
+        """One layer per openSAFETY message in the frame.
+
+        A frame often carries several openSAFETY messages (e.g. two SPDOs on
+        SERCOS III). In EK mode the layer's ``_fields_dict`` is then a list
+        with one dict per message, and get_field() comma-joins every value
+        ("0x06,0x06"), which parsed as no message type at all. Split them
+        into one synthetic EK layer each.
+        """
+        try:
+            fd = object.__getattribute__(os_layer, "_fields_dict")
+        except AttributeError:
+            return [os_layer]
+        if not isinstance(fd, list):
+            return [os_layer]
+        from pyshark.packet.layers.ek_layer import EkLayer as _EkLayer
+
+        layers = [_EkLayer(os_layer._layer_name, d) for d in fd if isinstance(d, dict)]
+        return layers or [os_layer]
+
+    def _first(self, layer, *names: str) -> Any:
+        """First value of the first present field among ``names``.
+
+        Inside one message some fields repeat (opensafety.msg.node and
+        .msg.network appear for both the sender and the addressed node); a
+        comma-joined "0x0002,0x0001" does not parse as an int.
+        """
+        for name in names:
+            vals = self.get_field_values(layer, name, None)
+            if vals:
+                return vals[0]
+        return None
+
+    def _process_message(
+        self,
+        os_layer,
+        src_ip: str,
+        dst_ip: str,
+        src_mac: str,
+        dst_mac: str,
+        src_port: int,
+        dst_port: int,
+        flow_id: str,
+        stream_id: str,
+    ) -> None:
+        """Process one openSAFETY message."""
         now = datetime.now().isoformat()
 
         # Extract openSAFETY header fields
-        msg_type_raw = self.get_field(os_layer, "msg_type")
+        msg_type_raw = self._first(os_layer, "msg_type")
         msg_type = self._parse_int(msg_type_raw, None)
 
-        # openSAFETY dissector abbreviations: the safety node address is
-        # opensafety.msg.node ("Safety Node"), the safety domain is
-        # opensafety.msg.network, the consecutive time lives on the SPDO
-        # sub-tree (opensafety.spdo.ct), and the frame length is
-        # opensafety.length -- none are under a "msg_*" alias.
-        sadr = self._parse_int(self.get_field_any(os_layer, "msg_node", "msg_sender"), 0)
-        sdn = self._parse_int(self.get_field(os_layer, "msg_network"), 0)
-        ct = self._parse_int(self.get_field(os_layer, "spdo_ct"), 0)
-        msg_direction = self.get_field(os_layer, "msg_direction")
-        msg_len = self._parse_int(self.get_field(os_layer, "length"), 0)
+        # openSAFETY dissector abbreviations: the sending safety node is
+        # opensafety.msg.sender ("SN send from"); opensafety.msg.node
+        # ("Safety Node") repeats for every node the message names, so it is
+        # only the fallback. The safety domain is opensafety.msg.network, the
+        # consecutive time lives on the SPDO sub-tree (opensafety.spdo.ct),
+        # and the frame length is opensafety.length.
+        sadr = self._parse_int(self._first(os_layer, "msg_sender", "msg_node"), 0)
+        sdn = self._parse_int(self._first(os_layer, "msg_network"), 0)
+        ct = self._parse_int(self._first(os_layer, "spdo_ct"), 0)
+        msg_direction = self._first(os_layer, "msg_direction")
+        msg_len = self._parse_int(self._first(os_layer, "length"), 0)
 
         # CRC validation
-        crc_valid = self.get_field(os_layer, "crc_valid")
-        crc_type = self.get_field(os_layer, "crc_type")
+        crc_valid = self._first(os_layer, "crc_valid")
+        crc_type = self._first(os_layer, "crc_type")
 
         # Device IDs
-        scm_udid = str(self.get_field(os_layer, "scm_udid") or "")
-        sn_udid = str(self.get_field(os_layer, "snmt_udid") or "")
+        scm_udid = str(self._first(os_layer, "scm_udid") or "")
+        sn_udid = str(self._first(os_layer, "snmt_udid") or "")
 
         # Determine message type name
         msg_type_name = (

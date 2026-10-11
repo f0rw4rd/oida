@@ -107,7 +107,7 @@ def bind_socket_to_interface(sock: socket.socket, interface: str) -> bool:
 
     # Fallback: try to bind to interface IP (works on all platforms)
     try:
-        from oida.protocols.discovery.core import get_interface_ip
+        from oida.protocols.discovery.netutil import get_interface_ip
 
         ip = get_interface_ip(interface)
         if ip:

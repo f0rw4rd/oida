@@ -49,7 +49,7 @@ CANopen (CiA 301):
 Enhanced UDS:
   oida can can0 --uds-sessions --uds-target-id 0x7E0
   oida can can0 --uds-dids 0xF180-0xF19F       # Scan standard F-DIDs
-  oida can can0 --uds-seeds --seed-level 0x01 --seed-count 20
+  oida can can0 --uds-seeds --seed-level 0x01 --seed-count 20 --confirm
   oida can can0 --uds-routines                  # Enumerate available routines
   oida can can0 --uds-reset --confirm           # Reset ECU (requires --confirm)
 
@@ -364,7 +364,7 @@ Replay:
     uds_group.add_argument(
         "--uds-seeds",
         action="store_true",
-        help="Collect SecurityAccess (0x27) seeds for randomness analysis",
+        help="Collect SecurityAccess (0x27) seeds for randomness analysis (requires --confirm)",
     )
 
     uds_group.add_argument(
@@ -380,7 +380,7 @@ Replay:
         type=int,
         default=10,
         metavar="N",
-        help="Number of seeds to collect (default: 10)",
+        help="Number of seeds to collect, 1-256 (default: 10)",
     )
 
     uds_group.add_argument(

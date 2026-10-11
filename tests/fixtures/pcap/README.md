@@ -217,6 +217,17 @@ or, for non-native protocols, kept as a raw fixture for a future parser.
 | `tte/` | `wireshark_` (briliant-ben mirror) | `tte`/`tte_pcf` (native) | 4 TTEthernet frames |
 | `ieee1722/` | `oida_` generated (AVTP subtypes) | `ieee1722` (native, ethertype 0x22F0) | aaf/crf/cvf/iec61883 subtypes decode |
 | `modbus/oida_*` | `oida_` generated (UDP + RTU-over-TCP) | `mbudp` / `mbrtu` (native) | FC1/3/6/16 + exception; RTU unit-ids |
+| `mongodb/oida_mongodb_opmsg_writes.pcap` | `oida_` generated (OP_MSG insert/find/delete + replies) | `mongo` (native, TCP 27017) | 6 OP_MSG, first `mongo.element.name` insert/find/delete |
+| `redis/oida_redis_pipeline.pcap` | `oida_` generated (pipelined SET,SET,DEL + INCRBY/HDEL/UNLINK) | `resp` (native, TCP 6379) | client `resp.array.length` 3,3,2 / 3 / 3 / 2 = 6 commands |
+| `knx/oida_knx_tunnel_both_ways.pcap` | `oida_` generated (tunnel connect, client write, gateway L_Data.ind) | `kip` (native, UDP 3671) | TunnelReq/TunnelAck from both ends, 6 frames |
+| `amqp/oida_amqp_broker_ack_close.pcap` | `oida_` generated (publish, broker Basic.Ack, broker Channel.Close) | `amqp` (native, TCP 5672) | Publish/Close-Ok from client, Ack/Close from broker |
+| `hl7/oida_hl7_adt_ack.pcap` | `oida_` generated (MLLP ADT^A01, ACK, two ADTs in one segment) | `hl7` (native, TCP 2575) | 4 messages, `hl7.message.type` ADT/ACK/ADT,ADT |
+| `http/oida_http_concurrent_pipelined.pcap` | `oida_` generated (two connections, then two pipelined GETs) | `http` (native, TCP 80) | /a 200, /b 404, /p1 301, /p2 500 |
+| `pcom/oida_pcom_ascii_commands.pcap` | `oida_` generated (16 PCOM/TCP ASCII requests to unit "01": ST RU RST INI SW SB SF SD UP DP GF ID RW RE RD RNH) | `pcomtcp`/`pcomascii` (native, TCP 20256) | `pcomascii.unitid` 0x3031; `command_code` only for SW SB SF GF ID RW RE RNH, the rest in `pcomascii.command` |
+| `ldap/oida_ldap_binds_two_connections.pcap` | `oida_` generated (two DelRequests in one segment, then simple binds cn=u1/cn=u2 on two connections, both messageID 1) | `ldap` (native, TCP 389) | binds from 40001/40002, resultCode 49 to 40001, 0 to 40002 |
+| `sip/oida_sip_cancel_and_challenge.pcap` | `oida_` generated (call cancelled before answer; call challenged with 407 then answered) | `sip` (native, UDP 5060) | cancelcall INVITE/180/CANCEL/200/487, authcall INVITE/407/INVITE/200/ACK |
+| `ibmmq/oida_ibmmq_heartbeat_both_ways.pcap` | `oida_` generated (TSH-only HEARTBEAT from each end) | `mq` (native, TCP 1414) | 4 HEARTBEAT, CtlFlag1 0x01 request / 0x00 reply |
+| `hart/oida_hartip_hipserver_icmp_unreachable.pcapng` | `oida_` captured on lo: hartip-py against the FieldComm hipserver (5094) and hipflow HART 7 (5102) mocks, plus 2 Session Initiate to closed UDP 15999 | `hart_ip` (native 5094; decode-as for 5102/15999) | 20 frames; 2 `ip:icmp:ip:udp:hart_ip` port-unreachable quoting HART-IP |
 
 **Not tshark-native (raw fixtures only - no pyshark drop-in until a raw parser
 or Wireshark plugin is added):**

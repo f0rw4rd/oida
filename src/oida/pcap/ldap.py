@@ -40,7 +40,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 # LDAP ports
 LDAP_PORT = 389
@@ -194,8 +194,10 @@ class LDAPPassiveListener(PySharkListenerBase):
             nxc_logger: Optional NXC-style logger
         """
         super().__init__(interface, timeout, nxc_logger)
-        # Track LDAP sessions by (client_ip, server_ip, message_id) tuple
-        self._sessions: Dict[Tuple[str, str, int], LDAPSession] = {}
+        # Track LDAP binds by (client_ip, client_port, server_ip, server_port,
+        # message_id): message IDs restart at 1 on every connection, so
+        # without the ports two connections' binds share one slot.
+        self._sessions: Dict[Tuple[str, int, str, int, int], LDAPSession] = {}
 
         # Extracted credentials
         self.credentials: List[LDAPCredential] = []
@@ -605,7 +607,9 @@ class LDAPPassiveListener(PySharkListenerBase):
 
         # Only extract credentials for simple bind with password
         if password and not is_sasl:
-            self._process_bind_request(src_ip, dst_ip, dst_port, src_mac, dst_mac, fields)
+            self._process_bind_request(
+                src_ip, dst_ip, dst_port, src_mac, dst_mac, fields, client_port=src_port
+            )
         else:
             # Still track devices even for SASL/anonymous binds
             self._update_client_device(src_ip, dst_ip, src_mac)
@@ -671,7 +675,7 @@ class LDAPPassiveListener(PySharkListenerBase):
         )
 
         # Update credential success (server -> client, so client=dst, server=src)
-        self._process_bind_response(dst_ip, src_ip, src_port, fields)
+        self._process_bind_response(dst_ip, src_ip, src_port, fields, client_port=dst_port)
 
     # -------------------------------------------------------------------------
     # Search request/result handling
@@ -1119,6 +1123,7 @@ class LDAPPassiveListener(PySharkListenerBase):
         client_mac: str,
         server_mac: str,
         fields: Dict[str, str],
+        client_port: int = 0,
     ) -> None:
         """Process LDAP Bind Request and extract credentials."""
         message_id_str = fields.get("ldap.messageID", "0")
@@ -1151,7 +1156,7 @@ class LDAPPassiveListener(PySharkListenerBase):
             ldap_version = 3
 
         # Create/update session
-        session = self._get_session(client_ip, server_ip, message_id, server_port)
+        session = self._get_session(client_ip, server_ip, message_id, server_port, client_port)
         session.bind_dn = bind_dn
         session.password = password
         session.ldap_version = ldap_version
@@ -1169,7 +1174,12 @@ class LDAPPassiveListener(PySharkListenerBase):
         self._update_server_device(server_ip, server_port, server_mac)
 
     def _process_bind_response(
-        self, client_ip: str, server_ip: str, server_port: int, fields: Dict[str, str]
+        self,
+        client_ip: str,
+        server_ip: str,
+        server_port: int,
+        fields: Dict[str, str],
+        client_port: int = 0,
     ) -> None:
         """Process LDAP Bind Response to update credential success status."""
         message_id_str = fields.get("ldap.messageID", "0")
@@ -1183,8 +1193,8 @@ class LDAPPassiveListener(PySharkListenerBase):
             result_code_str = fields.get("ldap.bindResponse_resultCode", "")
         result_code = self._parse_result_code(result_code_str)
 
-        # Find matching session
-        key = (client_ip, server_ip, message_id)
+        # Find matching session (same connection, same message ID)
+        key = (client_ip, client_port, server_ip, server_port, message_id)
         if key not in self._sessions:
             return
 
@@ -1304,9 +1314,10 @@ class LDAPPassiveListener(PySharkListenerBase):
         server_ip: str,
         message_id: int,
         server_port: int = LDAP_PORT,
+        client_port: int = 0,
     ) -> LDAPSession:
-        """Get or create LDAP session tracker."""
-        key = (client_ip, server_ip, message_id)
+        """Get or create LDAP session tracker for one bind on one connection."""
+        key = (client_ip, client_port, server_ip, server_port, message_id)
         if key not in self._sessions:
             self._sessions[key] = LDAPSession(
                 client_ip=client_ip,

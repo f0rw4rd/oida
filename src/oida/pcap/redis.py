@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap._mongodb_redis_common import WriteOpsHarvestMixin
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 # Standard Redis port
 REDIS_PORT = 6379
@@ -54,24 +54,101 @@ ADMIN_COMMANDS = {
     "SCRIPT",
     "MODULE",
 }
+# Commands that modify keyspace data (strings, keys, hashes, lists, sets,
+# sorted sets, streams, HyperLogLog, bitmaps, geo).  Server-wide wipes
+# (FLUSHALL/FLUSHDB) are tracked as ADMIN_COMMANDS.
 WRITE_COMMANDS = {
+    # strings
     "SET",
-    "DEL",
-    "MSET",
-    "HSET",
-    "LPUSH",
-    "RPUSH",
-    "SADD",
-    "ZADD",
     "SETEX",
     "PSETEX",
     "SETNX",
+    "SETRANGE",
+    "MSET",
+    "MSETNX",
+    "GETSET",
+    "GETDEL",
+    "GETEX",
     "APPEND",
     "INCR",
+    "INCRBY",
+    "INCRBYFLOAT",
     "DECR",
+    "DECRBY",
+    # keys
+    "DEL",
+    "UNLINK",
     "EXPIRE",
+    "EXPIREAT",
+    "PEXPIRE",
+    "PEXPIREAT",
     "PERSIST",
     "RENAME",
+    "RENAMENX",
+    "MOVE",
+    "COPY",
+    "RESTORE",
+    # hashes
+    "HSET",
+    "HSETNX",
+    "HMSET",
+    "HDEL",
+    "HINCRBY",
+    "HINCRBYFLOAT",
+    # lists
+    "LPUSH",
+    "RPUSH",
+    "LPUSHX",
+    "RPUSHX",
+    "LPOP",
+    "RPOP",
+    "BLPOP",
+    "BRPOP",
+    "LMPOP",
+    "BLMPOP",
+    "LSET",
+    "LREM",
+    "LTRIM",
+    "LINSERT",
+    "RPOPLPUSH",
+    "BRPOPLPUSH",
+    "LMOVE",
+    "BLMOVE",
+    # sets
+    "SADD",
+    "SREM",
+    "SPOP",
+    "SMOVE",
+    "SINTERSTORE",
+    "SUNIONSTORE",
+    "SDIFFSTORE",
+    # sorted sets
+    "ZADD",
+    "ZREM",
+    "ZINCRBY",
+    "ZPOPMIN",
+    "ZPOPMAX",
+    "BZPOPMIN",
+    "BZPOPMAX",
+    "ZMPOP",
+    "BZMPOP",
+    "ZREMRANGEBYSCORE",
+    "ZREMRANGEBYRANK",
+    "ZREMRANGEBYLEX",
+    "ZUNIONSTORE",
+    "ZINTERSTORE",
+    "ZDIFFSTORE",
+    "ZRANGESTORE",
+    # streams, HyperLogLog, bitmaps, geo
+    "XADD",
+    "XDEL",
+    "XTRIM",
+    "PFADD",
+    "PFMERGE",
+    "SETBIT",
+    "BITOP",
+    "BITFIELD",
+    "GEOADD",
 }
 
 
@@ -203,8 +280,7 @@ class RedisPassiveListener(WriteOpsHarvestMixin, PySharkListenerBase):
             values = self._parse_bulk_values(bulk_values_raw)
 
             if values:
-                command = values[0].upper() if values else ""
-                args = values[1:] if len(values) > 1 else []
+                command = values[0].upper()
 
                 # Determine direction. Payload shape alone (first element looks
                 # like a bare alphabetic command word) is ambiguous: server
@@ -241,19 +317,24 @@ class RedisPassiveListener(WriteOpsHarvestMixin, PySharkListenerBase):
                     else:
                         client_mac, server_mac = dst_mac, src_mac
 
-                    self._process_command(
-                        now,
-                        client_ip,
-                        client_port,
-                        server_ip,
-                        server_port,
-                        client_mac,
-                        server_mac,
-                        command,
-                        args,
-                        flow_id,
-                        stream_id,
-                    )
+                    # A pipelined segment carries several command arrays;
+                    # tshark lists one array_length per array and flattens
+                    # all bulk strings into one list.  Split them back so
+                    # every command is recorded (and counted as a write).
+                    for cmd_values in self._split_pipelined(resp, values):
+                        self._process_command(
+                            now,
+                            client_ip,
+                            client_port,
+                            server_ip,
+                            server_port,
+                            client_mac,
+                            server_mac,
+                            cmd_values[0].upper(),
+                            cmd_values[1:],
+                            flow_id,
+                            stream_id,
+                        )
                     return
                 else:
                     # Array response (e.g., CONFIG GET result) -- native=False:
@@ -431,6 +512,24 @@ class RedisPassiveListener(WriteOpsHarvestMixin, PySharkListenerBase):
             dst_port=dst_port,
             stream_id=stream_id,
         )
+
+    def _split_pipelined(self, resp, values: List[str]) -> List[List[str]]:
+        """Split the flattened bulk strings of a request into one list per command.
+
+        Only splits when the per-array lengths account for every bulk string
+        exactly (flat command arrays); anything else (nested arrays, missing
+        lengths) is kept as a single command, the previous behaviour.
+        """
+        lengths_raw = self.get_field_values(resp, "array_length", None) or []
+        lengths = [self._parse_int(x, -1) for x in lengths_raw]
+        if len(lengths) < 2 or any(n <= 0 for n in lengths) or sum(lengths) != len(values):
+            return [values]
+        chunks: List[List[str]] = []
+        pos = 0
+        for n in lengths:
+            chunks.append(values[pos : pos + n])
+            pos += n
+        return chunks
 
     def _get_raw_field(self, layer, field_name, default=None):
         """Get a field value without get_field's list-to-string conversion.

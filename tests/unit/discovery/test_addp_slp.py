@@ -34,14 +34,14 @@ def _addp_response():
 
 class TestADDPProbe:
     def test_probe_is_verbatim_reference(self):
-        from oida.protocols.discovery.vendor import ADDPScanner
+        from oida.protocols.discovery.active.digi_addp import ADDPScanner
 
         scanner = ADDPScanner(interface="eth0")
         # Verbatim from christophgysin/addp doc/protocol hex dump.
         assert scanner._build_probe() == bytes.fromhex("4449474900010006ffffffffffff")
 
     def test_constants(self):
-        from oida.protocols.discovery.vendor import ADDPScanner
+        from oida.protocols.discovery.active.digi_addp import ADDPScanner
 
         assert ADDPScanner.MULTICAST_ADDR == "224.0.5.128"
         assert ADDPScanner.PORT == 2362
@@ -49,7 +49,7 @@ class TestADDPProbe:
 
 class TestADDPParse:
     def test_golden_response(self):
-        from oida.protocols.discovery.vendor import ADDPScanner
+        from oida.protocols.discovery.active.digi_addp import ADDPScanner
 
         scanner = ADDPScanner(interface="eth0")
         device = scanner._parse_response(_addp_response(), "192.168.1.30")
@@ -66,7 +66,7 @@ class TestADDPParse:
         assert "addp" in device.discovered_by
 
     def test_rejects_request_type_and_junk(self):
-        from oida.protocols.discovery.vendor import ADDPScanner
+        from oida.protocols.discovery.active.digi_addp import ADDPScanner
 
         scanner = ADDPScanner(interface="eth0")
         # Discovery Request type 0x0001 is not a response.
@@ -96,7 +96,7 @@ def _slp_srvrply(url="service:service-agent://192.168.1.10"):
 
 class TestSLPProbe:
     def test_probe_matches_rfc_computed_golden(self):
-        from oida.protocols.discovery.infra import SLPScanner
+        from oida.protocols.discovery.active.services.slp import SLPScanner
 
         scanner = SLPScanner(interface="eth0")
         # 54-byte SrvRqst for service:service-agent / scope DEFAULT (RFC 2608).
@@ -115,7 +115,7 @@ class TestSLPProbe:
         assert len(scanner._build_probe()) == 54
 
     def test_constants(self):
-        from oida.protocols.discovery.infra import SLPScanner
+        from oida.protocols.discovery.active.services.slp import SLPScanner
 
         assert SLPScanner.MULTICAST_ADDR == "239.255.255.253"
         assert SLPScanner.PORT == 427
@@ -123,7 +123,7 @@ class TestSLPProbe:
 
 class TestSLPParse:
     def test_srvrply_urls(self):
-        from oida.protocols.discovery.infra import SLPScanner
+        from oida.protocols.discovery.active.services.slp import SLPScanner
 
         scanner = SLPScanner(interface="eth0")
         device = scanner._parse_response(_slp_srvrply(), "192.168.1.10")
@@ -136,7 +136,7 @@ class TestSLPParse:
         assert "slp" in device.discovered_by
 
     def test_rejects_wrong_version(self):
-        from oida.protocols.discovery.infra import SLPScanner
+        from oida.protocols.discovery.active.services.slp import SLPScanner
 
         scanner = SLPScanner(interface="eth0")
         assert scanner._parse_response(b"\x01" + b"\x00" * 20, "1.2.3.4") is None
@@ -145,9 +145,9 @@ class TestSLPParse:
 
 class TestRegistration:
     def test_registered(self):
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
-        from oida.protocols.discovery.vendor import ADDPScanner
-        from oida.protocols.discovery.infra import SLPScanner
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
+        from oida.protocols.discovery.active.digi_addp import ADDPScanner
+        from oida.protocols.discovery.active.services.slp import SLPScanner
 
         assert _SCANNER_CONFIGS["addp"][0] is ADDPScanner
         assert _SCANNER_CONFIGS["slp"][0] is SLPScanner

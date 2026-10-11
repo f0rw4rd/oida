@@ -56,7 +56,7 @@ def _hostile_arp_packet():
 
 def test_normalize_mac_survives_bytes_hwsrc():
     """normalize_mac() must not raise on a raw-bytes hwsrc from a bad ARP."""
-    from oida.protocols.discovery.core import is_valid_mac, normalize_mac
+    from oida.protocols.discovery.netutil import is_valid_mac, normalize_mac
 
     raw_hwsrc = _hostile_arp_packet()[ARP].hwsrc
 
@@ -69,7 +69,7 @@ def test_normalize_mac_survives_bytes_hwsrc():
 
 def test_arp_passive_listener_survives_bad_hwlen():
     """A hostile ARP frame must not raise out of process_packet()."""
-    from oida.protocols.discovery.arp import ARPPassiveListener
+    from oida.protocols.discovery.passive.arp import ARPPassiveListener
 
     listener = ARPPassiveListener(interface="lo", timeout=1)
 
@@ -82,7 +82,7 @@ def test_arp_passive_listener_survives_bad_hwlen():
 def test_arp_active_scan_survives_bad_hwlen_reply():
     """ARPScanner's answered-loop runs outside try/except; a hostile reply
     with hwlen != 6 must not propagate out of the scan."""
-    from oida.protocols.discovery import arp as arp_mod
+    from oida.protocols.discovery.active import arp as arp_mod
 
     scanner = arp_mod.ARPScanner.__new__(arp_mod.ARPScanner)
     scanner.interface = "lo"
@@ -101,7 +101,7 @@ def test_arp_active_scan_survives_bad_hwlen_reply():
 
 def test_normalize_mac_control_well_formed_inputs():
     """Pin the existing behaviour for well-formed input (no semantic change)."""
-    from oida.protocols.discovery.core import is_valid_mac, normalize_mac
+    from oida.protocols.discovery.netutil import is_valid_mac, normalize_mac
 
     assert normalize_mac("00:11:22:33:44:55") == "00:11:22:33:44:55"
     assert normalize_mac("00-11-22-33-44-55") == "00:11:22:33:44:55"
@@ -113,7 +113,7 @@ def test_normalize_mac_control_well_formed_inputs():
 
 def test_arp_passive_listener_control_well_formed_reply():
     """A well-formed ARP reply is still recorded exactly as before."""
-    from oida.protocols.discovery.arp import ARPPassiveListener
+    from oida.protocols.discovery.passive.arp import ARPPassiveListener
 
     listener = ARPPassiveListener(interface="lo", timeout=1)
     packet = Ether(

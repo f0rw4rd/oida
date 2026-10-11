@@ -170,6 +170,36 @@ class CipSecurityMixin(_ScannerBase):
 
         return security_dump
 
+    # Per class: an instance attribute whose spec type is multi-byte, and that
+    # size. CIP Security 0x5D attr 2 Security Profiles is a UINT; EtherNet/IP
+    # Security 0x5E attr 2 Capability Flags is a DWORD; Port 0xF4 attr 1 Port
+    # Type is a UINT.
+    _TYPE_CHECK_ATTRIBUTE = {0x5D: (2, 2), 0x5E: (2, 4), 0xF4: (1, 2)}
+
+    def _class_replies_trustworthy(self, conn: Any, class_id: int) -> bool:
+        """False when the class answers a multi-byte attribute with too few bytes.
+
+        Some stacks (cpppo-based servers, seen on the ethernetip mock) answer
+        Get_Attribute_Single on classes they do not implement with status
+        Success and a single 0x00 byte for every attribute. Read as a USINT
+        state that 0x00 is "Factory Default", which produced false "CIP
+        Security NOT CONFIGURED" findings. A conformant device returns the
+        attribute at its spec size or an error status; a short success reply
+        means the class is not really implemented, so it is treated that way.
+        """
+        check = self._TYPE_CHECK_ATTRIBUTE.get(class_id)
+        if check is None:
+            return True
+        attr_id, size = check
+        data = self._read_cip_attribute(conn, class_id, 1, attr_id)
+        if data is None or len(data) >= size:
+            return True
+        self.logger.debug(
+            f"Class 0x{class_id:02X} answered attribute {attr_id} ({size}-byte type) "
+            f"with {len(data)} byte(s) {data.hex()}; ignoring its replies"
+        )
+        return False
+
     def _dump_cip_security_object(self, conn: Any) -> Optional[Dict[str, Any]]:
         """Dump CIP Security Object (0x5D) attributes"""
         info = {"class_id": 0x5D, "class_name": "CIP Security"}
@@ -177,6 +207,8 @@ class CipSecurityMixin(_ScannerBase):
         # Attr 1: State (USINT)
         state_data = self._read_cip_attribute(conn, 0x5D, 1, 1)
         if state_data is None:
+            return None
+        if not self._class_replies_trustworthy(conn, 0x5D):
             return None
 
         info["accessible"] = True
@@ -225,6 +257,8 @@ class CipSecurityMixin(_ScannerBase):
         state_data = self._read_cip_attribute(conn, 0x5E, 1, 1)
         if state_data is None:
             return None
+        if not self._class_replies_trustworthy(conn, 0x5E):
+            return None
 
         info["accessible"] = True
 
@@ -234,10 +268,11 @@ class CipSecurityMixin(_ScannerBase):
             info["state"] = state_names.get(state, f"Unknown ({state})")
             self.logger.debug(f"  EIP Security State: {info['state']}")
 
-        # Attr 2: Capability Flags (USINT)
+        # Attr 2: Capability Flags (DWORD per the CIP Security spec; it was read
+        # as a USINT, so a short reply was accepted and bits above 7 ignored)
         caps_data = self._read_cip_attribute(conn, 0x5E, 1, 2)
-        if caps_data and len(caps_data) >= 1:
-            caps = caps_data[0]
+        if caps_data and len(caps_data) >= 4:
+            caps = struct.unpack("<I", caps_data[:4])[0]
             info["capabilities_raw"] = caps
             info["capabilities"] = []
             if caps & 0x01:

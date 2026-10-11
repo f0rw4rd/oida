@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import time
+from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -25,7 +26,7 @@ logger = get_module_logger(__name__)
 
 _pyshark = lazy_import("pyshark", "pcap", install_hint="pip install oida-ics[pcap]")
 _file_extraction = lazy_import(
-    "oida.protocols.discovery.file_extraction", "pcap", install_hint="pip install oida-ics[pcap]"
+    "oida.protocols.pcap.file_extraction", "pcap", install_hint="pip install oida-ics[pcap]"
 )
 
 # Default decode-as hints for common ICS protocols on non-standard ports.
@@ -53,6 +54,95 @@ def _extract_tshark_error(exc: Exception) -> str:
         if line.startswith("tshark:"):
             return line
     return lines[0] if lines else "Unknown error"
+
+
+# Operations shown by name per summary line before the rest fold into "N other".
+SUMMARY_TOP_OPERATIONS = 3
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def _sum_operation_counts(listener: Any, getter: str, key: str) -> Optional[int]:
+    """Total ``key`` over ``listener.<getter>()``; None when the listener lacks it.
+
+    None means "this listener does not classify writes/control", as opposed
+    to 0, which means it does and saw none.
+    """
+    if not hasattr(listener, getter):
+        return None
+    try:
+        return sum(int(op.get(key, 0) or 0) for op in getattr(listener, getter)())
+    except Exception as e:
+        logger.debug("%s() failed for %s: %s", getter, type(listener).__name__, e)
+        return None
+
+
+def _summarize_interactions(
+    interactions: List[Any],
+    listeners_by_proto: Dict[str, Any],
+    verbose: bool = False,
+) -> List[str]:
+    """One summary console line per protocol, sorted by count desc then name.
+
+    Shape: ``PROTO: N interactions (R req, C clients -> S servers)
+    - W writes, K control - Op A, Op B, Op C, X other``.
+
+    Peers come from request-direction interactions only (src = client,
+    dst = server); without requests the peer part is dropped and only
+    ``(0 req)`` remains. The operation breakdown counts requests (all
+    interactions when there are none), shows the top
+    SUMMARY_TOP_OPERATIONS and folds the remaining interactions into
+    ``X other``; ``verbose`` lists every operation. The writes/control
+    segment appears only for listeners exposing get_write_operations /
+    get_control_operations; ``listeners_by_proto`` is keyed like
+    ``ProtocolInteraction.protocol`` (PROTOCOL_NAME.upper()). Operations in
+    the listener's SUMMARY_SKIP_OPERATIONS are left out of the ranking
+    (and of ``X other``) unless they are all there is.
+    """
+    by_proto: Dict[str, List[Any]] = {}
+    for ix in interactions:
+        by_proto.setdefault(ix.protocol, []).append(ix)
+
+    lines = []
+    for proto, ixs in sorted(by_proto.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        requests = [ix for ix in ixs if ix.direction == "request"]
+        head = f"{proto}: {len(ixs)} interactions ({len(requests)} req"
+        if requests:
+            clients = len({ix.src_ip for ix in requests})
+            servers = len({ix.dst_ip for ix in requests})
+            head += f", {_plural(clients, 'client')} -> {_plural(servers, 'server')}"
+        segments = [head + ")"]
+
+        listener = listeners_by_proto.get(proto)
+        writes = _sum_operation_counts(listener, "get_write_operations", "write_count")
+        controls = _sum_operation_counts(listener, "get_control_operations", "control_count")
+        op_parts = []
+        if writes is not None:
+            op_parts.append(_plural(writes, "write"))
+        if controls is not None:
+            op_parts.append(f"{controls} control")
+        if op_parts:
+            segments.append(", ".join(op_parts))
+
+        ops = Counter(ix.operation or "?" for ix in (requests or ixs))
+        skip = getattr(listener, "SUMMARY_SKIP_OPERATIONS", frozenset())
+        if any(op not in skip for op in ops):
+            # Rank the operations that say something (what an envelope
+            # carries, not the envelope or link ACKs); a protocol seen only
+            # as skipped operations keeps them so the breakdown isn't empty.
+            ops = Counter({op: n for op, n in ops.items() if op not in skip})
+        ranked = sorted(ops.items(), key=lambda kv: (-kv[1], kv[0]))
+        shown = ranked if verbose else ranked[:SUMMARY_TOP_OPERATIONS]
+        breakdown = [f"{op} {n}" for op, n in shown]
+        folded = sum(n for _, n in ranked[len(shown) :])
+        if folded:
+            breakdown.append(f"{folded} other")
+        segments.append(", ".join(breakdown))
+
+        lines.append(" - ".join(segments))
+    return lines
 
 
 class PcapScanner:
@@ -113,6 +203,7 @@ class PcapScanner:
 
         if not os.path.isfile(self.pcap_file):
             self.logger.fail(f"PCAP file not found: {self.pcap_file}")
+            self.results["error"] = f"PCAP file not found: {self.pcap_file}"
             return self.results
 
         # Honor -W/--full-width when rendering console tables (e.g. the
@@ -138,7 +229,7 @@ class PcapScanner:
         self.logger.info(f"PCAP analysis: {self.pcap_file}")
 
         # Initialize traffic statistics
-        from oida.protocols.discovery.stats import PassiveStatistics
+        from oida.protocols.pcap.stats import PassiveStatistics
 
         # Run PyShark pipeline with retry on tshark crash (intermittent retcode 255).
         # Truncated pcap files ("cut short") always exit non-zero - don't retry those.
@@ -157,7 +248,9 @@ class PcapScanner:
                     break
                 # File format errors - show tshark message, don't retry
                 if "isn't a capture file" in err_msg or "not a capture file" in err_msg:
-                    self.logger.fail(_extract_tshark_error(e))
+                    # Nothing was analyzed: the runner must not report success.
+                    self.results["error"] = _extract_tshark_error(e)
+                    self.logger.fail(self.results["error"])
                     break
                 # Only retry a genuine tshark crash (retcode/crashed). Any other
                 # exception (e.g. an AttributeError/KeyError in our own pipeline)
@@ -173,7 +266,8 @@ class PcapScanner:
                     time.sleep(0.5)
                     continue
                 # Final attempt exhausted - show clean tshark error
-                self.logger.fail(_extract_tshark_error(e))
+                self.results["error"] = _extract_tshark_error(e)
+                self.logger.fail(self.results["error"])
         elapsed = time.time() - scan_start
         self.logger.debug(
             "run_scan: pyshark pipeline completed in %.2fs (%d packets)", elapsed, packet_count
@@ -800,13 +894,30 @@ class PcapScanner:
                         json_row[k] = v
                 json_rows.append(json_row)
             title = f"Protocol Interactions ({len(rows)})"
-            export_data(
-                data=rows,
-                headers=["#", "Protocol", "Src", "Dst", "Operation", "Details"],
-                output_format="console",
-                title=title,
-                logger=self.logger,
-            )
+            if not self.args.get("interactions"):
+                # Summary by default: the full table runs to thousands of rows
+                # on a real capture and buries everything else, so show one
+                # line per protocol; --interactions restores the table.
+                # Console only: the table is still appended to all_tables
+                # below for file export. --summary is accepted as a no-op.
+                verbose = (
+                    bool(self.args.get("verbose"))
+                    or bool(self.args.get("debug"))
+                    or bool(getattr(self.logger, "verbose", False))
+                )
+                for line in _summarize_interactions(all_interactions, proto_map, verbose):
+                    self.logger.info(line)
+                self.logger.info(
+                    "Full interactions table: --interactions (file exports keep every row)"
+                )
+            else:
+                export_data(
+                    data=rows,
+                    headers=["#", "Protocol", "Src", "Dst", "Operation", "Details"],
+                    output_format="console",
+                    title=title,
+                    logger=self.logger,
+                )
             all_tables.append(
                 {
                     "headers": ["#", "Protocol", "Src", "Dst", "Operation", "Details"],
@@ -947,7 +1058,7 @@ class PcapScanner:
         MAC address (fallback: IP address for MAC-less devices), keep the
         richest device as the primary, and merge_from() the rest.
         """
-        from oida.protocols.discovery.core import normalize_ipv6
+        from oida.protocols.discovery.netutil import normalize_ipv6
 
         devices = self.discovered_devices
         original_count = len(devices)
@@ -1238,7 +1349,7 @@ class PcapScanner:
         if not hasattr(packet, "eth"):
             return
 
-        from oida.protocols.discovery.stats import _str
+        from oida.protocols.pcap.stats import _str
 
         src_mac = _str(getattr(packet.eth, "src", None)).lower()
         dst_mac = _str(getattr(packet.eth, "dst", None)).lower()
@@ -1267,11 +1378,8 @@ class PcapScanner:
         2. Endpoint tracker (IP->MAC from every packet)
         3. Stats open ports (per-IP service detection)
         """
-        from oida.protocols.discovery.core import (
-            DiscoveredDevice,
-            build_device_description,
-            lookup_mac_vendor,
-        )
+        from oida.protocols.discovery.model import DiscoveredDevice, build_device_description
+        from oida.protocols.discovery.netutil import lookup_mac_vendor
 
         # ── Merge stats IP->MAC into endpoint tracker ──
         # Stats collects IP->MAC from conversations; merge so endpoint tracker
@@ -1376,7 +1484,8 @@ class PcapScanner:
         Only writes when -o / --output provides an output directory.
         Reuses the same format as the discovery scanner for consistency.
         """
-        from oida.protocols.discovery.core import build_device_description, lookup_mac_vendor
+        from oida.protocols.discovery.model import build_device_description
+        from oida.protocols.discovery.netutil import lookup_mac_vendor
 
         output_dir = self.args.get("output") or self.args.get("output_dir")
         if not output_dir:
@@ -1534,6 +1643,18 @@ class pcap(SerialConnection):
     def get_results(self) -> ScanResult:
         """Return scan results"""
         if self._scan_results:
+            # PcapScanner.run_scan() stamps "error" when tshark could not read
+            # the file at all (not a capture, repeated crash, missing file);
+            # its results dict is still non-empty, so check the stamp.
+            error = self._scan_results.get("error")
+            if error:
+                return {
+                    "host": self.host,
+                    "protocol": "pcap",
+                    "success": False,
+                    "error": error,
+                    "data": self._scan_results,
+                }
             return {
                 "host": self.host,
                 "protocol": "pcap",

@@ -1,6 +1,6 @@
 """
 Behavioral tests for the scapy-based passive mDNS listener
-(``oida.protocols.discovery.mdns.MDNSPassiveListener``) and the
+(``oida.protocols.discovery.passive.mdns.MDNSPassiveListener``) and the
 DNS-SD active scanner's service-handling path.
 
 Real scapy DNS packets are crafted and fed through ``feed_packet`` /
@@ -14,12 +14,10 @@ from unittest.mock import MagicMock, patch
 
 from tests.service_gate import require_import
 
-from oida.protocols.discovery.mdns import (
-    MDNS_PORT,
-    DNSSDScanner,
-    MDNSPassiveListener,
-    MDNSScanner,
-)
+from oida.protocols.discovery.codecs.mdns import MDNS_PORT
+from oida.protocols.discovery.active.dnssd import DNSSDScanner
+from oida.protocols.discovery.active.mdns import MDNSScanner
+from oida.protocols.discovery.passive.mdns import MDNSPassiveListener
 
 scapy = require_import("scapy", reason="scapy not installed")
 
@@ -440,8 +438,8 @@ class TestMDNSPassiveLiveCapture:
         lazy.return_value = fake_scapy
 
         with (
-            patch("oida.protocols.discovery.mdns._scapy_all", lazy),
-            patch("oida.protocols.discovery.mdns.time.sleep"),
+            patch("oida.protocols.discovery.passive.mdns._scapy_all", lazy),
+            patch("oida.protocols.discovery.passive.mdns.time.sleep"),
         ):
             result = listener.scan()
 
@@ -453,5 +451,5 @@ class TestMDNSPassiveLiveCapture:
         listener = MDNSPassiveListener("eth0", timeout=1)
         lazy = MagicMock()
         lazy.is_available = False
-        with patch("oida.protocols.discovery.mdns._scapy_all", lazy):
+        with patch("oida.protocols.discovery.passive.mdns._scapy_all", lazy):
             assert listener.scan() == {}

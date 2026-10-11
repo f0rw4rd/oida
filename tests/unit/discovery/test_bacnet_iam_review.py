@@ -1,4 +1,4 @@
-"""Regression tests for BACnet I-Am parsing in discovery.ics.BACnetScanner.
+"""Regression tests for BACnet I-Am parsing in discovery.active.ics_bacnet.BACnetScanner.
 
 Covers two bugs found in the discovery bug hunt:
 
@@ -15,7 +15,7 @@ import threading
 
 import pytest
 
-from oida.protocols.discovery.ics import BACnetScanner
+from oida.protocols.discovery.active.ics_bacnet import BACnetScanner
 
 # Conformant I-Am APDU:
 #   10       unconfirmed-request PDU

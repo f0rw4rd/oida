@@ -9,6 +9,8 @@ from typing import Optional
 
 import logging
 
+from boofuzz import exception as boofuzz_exception
+
 logger = logging.getLogger(__name__)
 
 
@@ -112,15 +114,22 @@ class RawSocketConnection:
             Number of bytes sent
         """
         if not self._sock:
-            raise ConnectionError("Socket not open")
+            raise boofuzz_exception.BoofuzzTargetConnectionAborted(
+                socket_errno=None, socket_errmsg="Socket not open"
+            )
 
         try:
             # Raw IP socket: send to destination. (There is no AF_PACKET/
             # ethernet path here -- the L2 ethernet fuzzer that would have
             # needed one was removed as non-functional.)
             return self._sock.sendto(data, (self.host, 0))
-        except Exception as e:
-            raise ConnectionError(f"Failed to send data: {e}")
+        except OSError as e:
+            # boofuzz's session only catches its own BoofuzzTargetConnection*
+            # types; a builtin ConnectionError aborted the whole campaign
+            # instead of recording the failed case (same mapping as udp.py).
+            raise boofuzz_exception.BoofuzzTargetConnectionAborted(
+                socket_errno=e.errno, socket_errmsg=f"Failed to send data: {e}"
+            ) from e
 
     def recv(self, max_bytes: int = 65535) -> bytes:
         """
@@ -133,7 +142,9 @@ class RawSocketConnection:
             Received packet bytes
         """
         if not self._sock:
-            raise ConnectionError("Socket not open")
+            raise boofuzz_exception.BoofuzzTargetConnectionAborted(
+                socket_errno=None, socket_errmsg="Socket not open"
+            )
 
         try:
             data, addr = self._sock.recvfrom(max_bytes)
@@ -141,8 +152,10 @@ class RawSocketConnection:
         except socket.timeout as e:
             logger.debug(f"recvfrom timed out: {e}")
             return b""
-        except Exception as e:
-            raise ConnectionError(f"Failed to receive data: {e}")
+        except OSError as e:
+            raise boofuzz_exception.BoofuzzTargetConnectionAborted(
+                socket_errno=e.errno, socket_errmsg=f"Failed to receive data: {e}"
+            ) from e
 
     # Compatibility methods for boofuzz interface
     def __enter__(self):

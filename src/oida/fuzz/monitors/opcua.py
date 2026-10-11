@@ -116,14 +116,13 @@ class OPCUAMonitor(ProtocolMonitor):
         Returns:
             True if valid Acknowledge, False otherwise
         """
-        if len(response) < 28:  # Minimum ACK size: 8 header + 20 body
-            self.logger.warning(f"Response too short for ACK ({len(response)} bytes)")
-            return False
-
         # Check message type
         msg_type = response[:3]
         chunk_type = response[3:4]
 
+        # ERR is checked before the ACK length floor: a minimal ERR (header +
+        # StatusCode + null Reason) is only 16 bytes, so testing for the
+        # 28-byte ACK size first discarded the server's status code.
         if msg_type == self.MSG_ERROR:
             # Error response - parse status code and reason
             if len(response) >= 16:
@@ -135,6 +134,10 @@ class OPCUAMonitor(ProtocolMonitor):
                 self.logger.warning(
                     f"OPC UA Error: StatusCode=0x{status_code:08X}, Reason={reason}"
                 )
+            return False
+
+        if len(response) < 28:  # Minimum ACK size: 8 header + 20 body
+            self.logger.warning(f"Response too short for ACK ({len(response)} bytes)")
             return False
 
         if msg_type != self.MSG_ACKNOWLEDGE:
@@ -167,6 +170,8 @@ class OPCUAMonitor(ProtocolMonitor):
             sock.settimeout(self.timeout)
             self.logger.debug(f"Connecting to OPC UA server {self.host}:{self.port}")
             sock.connect((self.host, self.port))
+            # Connected: a failure from here on is UNRESPONSIVE-class.
+            self._set_probe_evidence("timeout")
 
             # Send Hello message
             hello_msg = self._build_hello_message()
@@ -176,6 +181,9 @@ class OPCUAMonitor(ProtocolMonitor):
             # Receive response
             response = sock.recv(1024)
             self.logger.debug(f"Received: {response[:20].hex() if response else 'empty'}...")
+
+            if response:
+                self._set_probe_evidence("bad-reply")
 
             # Parse and validate response
             if not self._parse_acknowledge(response):
@@ -209,6 +217,7 @@ class OPCUAMonitor(ProtocolMonitor):
 
             # Compare against baseline (check key fields)
             if self.baseline is None:
+                self._set_probe_evidence("ok")
                 return True
             baseline_version = self.baseline.get_field("protocol_version")
             if baseline_version is not None and self.server_protocol_version != baseline_version:
@@ -223,19 +232,23 @@ class OPCUAMonitor(ProtocolMonitor):
                 return False
 
             self.logger.debug("Hello/Acknowledge successful")
+            self._set_probe_evidence("ok")
             return True
 
-        except socket.timeout:
+        except socket.timeout as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"OPC UA connection timeout ({self.timeout}s)")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info("OPCUAMonitor: Connection timeout")
             return False
-        except ConnectionRefusedError:
+        except ConnectionRefusedError as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning("OPC UA connection refused")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info("OPCUAMonitor: Connection refused")
             return False
         except Exception as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"OPC UA error: {e}")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"OPCUAMonitor: Error - {str(e)}")

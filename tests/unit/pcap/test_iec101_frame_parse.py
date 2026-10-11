@@ -1485,3 +1485,64 @@ class TestColumnFormatterDetails:
         ix.details["cot_name"] = ""
         cols = listener._format_protocol_columns(ix)
         assert cols[4] == "activation"
+
+
+# ---------------------------------------------------------------------------
+# Direction follows the sender's role (CODE_REVIEW D1)
+# ---------------------------------------------------------------------------
+
+
+def _feed_from(listener, src, dst, prm, typeid, cot):
+    listener.get_ip_info = lambda packet: (src, dst)
+    return _feed(
+        listener,
+        _Packet(
+            {"linkaddr": "1", "ctrl_prm": prm},
+            asdu_fields={"typeid": typeid, "causetx": cot, "addr": "1", "ioa": "5"},
+        ),
+    )
+
+
+class TestDirectionBySenderRole:
+    """The outstation's actcon/actterm echo the command type back; they are
+    responses from the controlled station, not requests. Tagging by type made
+    one command look like three requests."""
+
+    def test_unbalanced_actcon_actterm_are_responses(self):
+        listener = _make_listener()
+        m, s = CONTROLLING_IP, CONTROLLED_IP
+        dirs = [
+            _feed_from(listener, m, s, "1", "45", "6").direction,
+            _feed_from(listener, s, m, "0", "45", "7").direction,
+            _feed_from(listener, s, m, "0", "45", "10").direction,
+        ]
+        assert dirs == ["request", "response", "response"]
+        assert list(listener.sessions) == [(m, s)]
+        assert listener.sessions[(m, s)].control_count == 1
+
+    def test_file_transfer_is_not_control(self):
+        # CODE_REVIEW W7: an outstation's file upload (F_FR_NA_1, F_SR_NA_1,
+        # F_SG_NA_1, F_DR_TA_1 with COT 13) is not a control command.
+        listener = _make_listener()
+        m, s = CONTROLLING_IP, CONTROLLED_IP
+        for typeid in ("120", "121", "125", "126"):
+            ix = _feed_from(listener, s, m, "0", typeid, "13")
+            assert ix.details["rw"] == "file"
+            assert ix.summary.startswith("MON ")
+        session = listener.sessions[(m, s)]
+        assert session.control_count == 0
+        assert session.monitor_count == 4
+        assert listener.get_control_operations() == []
+
+    def test_balanced_mode_outstation_prm1_is_still_controlled(self):
+        # Balanced mode: the outstation is a primary station too (PRM=1), so
+        # PRM alone would make it the controlling station.
+        listener = _make_listener()
+        m, s = CONTROLLING_IP, CONTROLLED_IP
+        dirs = [
+            _feed_from(listener, m, s, "1", "45", "6").direction,
+            _feed_from(listener, s, m, "1", "45", "7").direction,
+            _feed_from(listener, s, m, "1", "45", "10").direction,
+        ]
+        assert dirs == ["request", "response", "response"]
+        assert list(listener.sessions) == [(m, s)]

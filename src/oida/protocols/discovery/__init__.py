@@ -36,6 +36,18 @@ Usage:
     oida discovery eth0                    # Passive only (default)
     oida discovery eth0 --active           # Passive + Active
     oida discovery eth0 --active --no-passive  # Active only
+
+Package layout:
+    cli_runner.py     dispatched class ``discovery`` and DiscoveryScanner
+    proto_args.py     CLI flags
+    registry.py       scanner registry (_SCANNER_CONFIGS), task categories
+    model.py          DiscoveredDevice and device classification
+    netutil.py        interface / IP / IPv6 / MAC / socket helpers
+    listener_base.py  PassiveListenerBase
+    active/           one module per active probe (protocol or vendor)
+    passive/          one module per passive listener (protocol)
+    codecs/           wire helpers shared by a protocol's active and passive halves
+    core.py           deprecated re-export shim for model.py + netutil.py
 """
 
 import warnings
@@ -48,82 +60,75 @@ import warnings
 # functions, bypassing lazy_import's scoped filter.
 warnings.filterwarnings("ignore", message=".*deprecated and support will be removed.*")
 
-# Lazy import mapping: attribute name -> (module, name)
-# This defers all heavy imports until actually accessed
+# Lazy import mapping: attribute name -> (module, name).
+# Defers every scanner/listener import (scapy, zeroconf, ...) until first access.
 _LAZY_IMPORTS = {
-    # Core utilities (loaded eagerly as they're lightweight)
-    # -- see below for eager imports --
-    # ARP scanners
-    "ARPScanner": (".arp", "ARPScanner"),
-    "ARPPassiveListener": (".arp", "ARPPassiveListener"),
-    "EthernetPassiveListener": (".arp", "EthernetPassiveListener"),
-    # DHCP scanners
-    "DHCPPassiveListener": (".dhcp", "DHCPPassiveListener"),
-    "DHCPServerScanner": (".dhcp", "DHCPServerScanner"),
-    # FINS/Omron scanners
-    "FINSPassiveListener": (".fins", "FINSPassiveListener"),
-    "FINSScanner": (".fins", "FINSScanner"),
-    # HSRP router discovery
-    "HSRPPassiveListener": (".hsrp", "HSRPPassiveListener"),
-    # IGMP multicast discovery
-    "IGMPPassiveListener": (".igmp", "IGMPPassiveListener"),
-    # DHCPv6 discovery
-    "DHCPv6PassiveListener": (".dhcpv6", "DHCPv6PassiveListener"),
-    "DHCPv6ServerScanner": (".dhcpv6", "DHCPv6ServerScanner"),
-    # ICS protocol scanners
-    "ADSScanner": (".ics", "ADSScanner"),
-    "BACnetScanner": (".ics", "BACnetScanner"),
-    "CODESYSScanner": (".ics", "CODESYSScanner"),
-    "EtherNetIPScanner": (".ics", "EtherNetIPScanner"),
-    "KNXScanner": (".ics", "KNXScanner"),
-    # IPv6 scanners
-    "IPv6PassiveListener": (".ipv6", "IPv6PassiveListener"),
-    "IPv6Scanner": (".ipv6", "IPv6Scanner"),
-    # mDNS/DNS-SD scanners
-    "DNSSDScanner": (".mdns", "DNSSDScanner"),
-    "MDNSScanner": (".mdns", "MDNSScanner"),
-    # Network protocol scanners
-    "CDPPassiveListener": (".network", "CDPPassiveListener"),
-    "LLMNRScanner": (".network", "LLMNRScanner"),
-    "NetBIOSPassiveListener": (".network", "NetBIOSPassiveListener"),
-    "NetBIOSScanner": (".network", "NetBIOSScanner"),
-    "STPPassiveListener": (".network", "STPPassiveListener"),
-    # Main scanner and NXC-style connection
-    "DiscoveryScanner": (".scanner", "DiscoveryScanner"),
-    "discovery": (".scanner", "discovery"),
-    # SSDP/WS-Discovery scanners
-    "SSDPScanner": (".ssdp", "SSDPScanner"),
-    "WSDiscoveryScanner": (".ssdp", "WSDiscoveryScanner"),
-    # Vendor-specific scanners
-    "LantronixScanner": (".vendor", "LantronixScanner"),
-    "MoxaScanner": (".vendor", "MoxaScanner"),
-    # IT infrastructure scanners
-    "HIDScanner": (".infra", "HIDScanner"),
-    "MSSQLBrowserScanner": (".infra", "MSSQLBrowserScanner"),
-    "BJNPScanner": (".infra", "BJNPScanner"),
-    "SonicWallScanner": (".infra", "SonicWallScanner"),
-    "DB2Scanner": (".infra", "DB2Scanner"),
-    "SybaseScanner": (".infra", "SybaseScanner"),
-    "XDMCPScanner": (".infra", "XDMCPScanner"),
-    "JenkinsScanner": (".infra", "JenkinsScanner"),
-    "PCAnywhereScanner": (".infra", "PCAnywhereScanner"),
-    # NetManage (Schneider Electric) discovery
-    "NetManageScanner": (".netmanage", "NetManageScanner"),
-    "NetManagePassiveListener": (".netmanage", "NetManagePassiveListener"),
-    "NetManageDevice": (".netmanage", "NetManageDevice"),
-    "NetManageHeader": (".netmanage", "NetManageHeader"),
-    "decode_netmanage_packet": (".netmanage", "decode_netmanage_packet"),
-    "discover_netmanage": (".netmanage", "discover_netmanage"),
-    # Passive traffic statistics (Wireshark-style)
-    "PassiveStatistics": (".stats", "PassiveStatistics"),
+    # CLI runner (dispatched class) and the DiscoveryScanner it wraps
+    "DiscoveryScanner": (".cli_runner", "DiscoveryScanner"),
+    "discovery": (".cli_runner", "discovery"),
+    # Active probes (active/)
+    "ARPScanner": (".active.arp", "ARPScanner"),
+    "DHCPServerScanner": (".active.dhcp", "DHCPServerScanner"),
+    "DHCPv6ServerScanner": (".active.dhcpv6", "DHCPv6ServerScanner"),
+    "DNSSDScanner": (".active.dnssd", "DNSSDScanner"),
+    "ADSScanner": (".active.ics_ads", "ADSScanner"),
+    "BACnetScanner": (".active.ics_bacnet", "BACnetScanner"),
+    "CODESYSScanner": (".active.ics_codesys", "CODESYSScanner"),
+    "EtherNetIPScanner": (".active.ics_enip", "EtherNetIPScanner"),
+    "FINSScanner": (".active.ics_fins", "FINSScanner"),
+    "KNXScanner": (".active.ics_knx", "KNXScanner"),
+    "IPv6Scanner": (".active.ipv6_ndp", "IPv6Scanner"),
+    "LantronixScanner": (".active.lantronix", "LantronixScanner"),
+    "LLMNRScanner": (".active.llmnr", "LLMNRScanner"),
+    "MDNSScanner": (".active.mdns", "MDNSScanner"),
+    "MoxaScanner": (".active.moxa", "MoxaScanner"),
+    "NetBIOSScanner": (".active.netbios", "NetBIOSScanner"),
+    "NetManageScanner": (".active.netmanage", "NetManageScanner"),
+    "discover_netmanage": (".active.netmanage", "discover_netmanage"),
+    "BJNPScanner": (".active.services.bjnp", "BJNPScanner"),
+    "DB2Scanner": (".active.services.db2", "DB2Scanner"),
+    "HIDScanner": (".active.services.hid", "HIDScanner"),
+    "JenkinsScanner": (".active.services.jenkins", "JenkinsScanner"),
+    "MSSQLBrowserScanner": (".active.services.mssql_browser", "MSSQLBrowserScanner"),
+    "PCAnywhereScanner": (".active.services.pcanywhere", "PCAnywhereScanner"),
+    "SonicWallScanner": (".active.services.sonicwall", "SonicWallScanner"),
+    "SybaseScanner": (".active.services.sybase", "SybaseScanner"),
+    "XDMCPScanner": (".active.services.xdmcp", "XDMCPScanner"),
+    "SSDPScanner": (".active.ssdp", "SSDPScanner"),
+    "WSDiscoveryScanner": (".active.wsdiscovery", "WSDiscoveryScanner"),
+    # Passive listeners (passive/)
+    "ARPPassiveListener": (".passive.arp", "ARPPassiveListener"),
+    "CDPPassiveListener": (".passive.cdp", "CDPPassiveListener"),
+    "DHCPPassiveListener": (".passive.dhcp", "DHCPPassiveListener"),
+    "DHCPv6PassiveListener": (".passive.dhcpv6", "DHCPv6PassiveListener"),
+    "EthernetPassiveListener": (".passive.ethernet", "EthernetPassiveListener"),
+    "FINSPassiveListener": (".passive.fins", "FINSPassiveListener"),
+    "HSRPPassiveListener": (".passive.hsrp", "HSRPPassiveListener"),
+    "IGMPPassiveListener": (".passive.igmp", "IGMPPassiveListener"),
+    "IPv6PassiveListener": (".passive.ipv6_ndp", "IPv6PassiveListener"),
+    "NetBIOSPassiveListener": (".passive.netbios", "NetBIOSPassiveListener"),
+    "NetManagePassiveListener": (".passive.netmanage", "NetManagePassiveListener"),
+    "STPPassiveListener": (".passive.stp", "STPPassiveListener"),
+    # Shared wire codecs (codecs/)
+    "NetManageDevice": (".codecs.netmanage", "NetManageDevice"),
+    "NetManageHeader": (".codecs.netmanage", "NetManageHeader"),
+    "decode_netmanage_packet": (".codecs.netmanage", "decode_netmanage_packet"),
+    # Passive traffic statistics: moved to the pcap module (its only user),
+    # still exported here
+    "PassiveStatistics": ("oida.protocols.pcap.stats", "PassiveStatistics"),
 }
 
 # Core utilities - loaded eagerly as they're lightweight and commonly used
-from oida.protocols.discovery.core import (
+from oida.protocols.discovery.model import (
     DiscoveredDevice,
+    classify_device_type,
+    MDNS_SERVICE_TYPES,
+    SSDP_DEVICE_TYPES,
+    WSD_DEVICE_TYPES,
+)
+from oida.protocols.discovery.netutil import (
     InterfaceCapabilities,
     check_interface_capabilities,
-    classify_device_type,
     compute_network_cidr,
     get_interface_ipv6,
     get_interface_network,
@@ -132,12 +137,9 @@ from oida.protocols.discovery.core import (
     normalize_ipv6,
     IPV6_ALL_NODES,
     IPV6_ALL_ROUTERS,
-    MDNS_SERVICE_TYPES,
-    SSDP_DEVICE_TYPES,
     SSDP_MULTICAST_ADDR,
     SSDP_MX,
     SSDP_PORT,
-    WSD_DEVICE_TYPES,
 )
 
 

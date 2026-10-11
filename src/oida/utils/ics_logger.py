@@ -277,7 +277,9 @@ def update_logger_host(
     Update the host/IP for an existing logger after DNS resolution.
 
     When a connection resolves a hostname to an IP, the logger key changes.
-    This function migrates the cached logger to the new key.
+    This function registers the cached logger under the new key and keeps
+    the old key as an alias, so lookups by either the IP or the original
+    target string return the same instance.
 
     Args:
         protocol: Protocol name
@@ -296,12 +298,18 @@ def update_logger_host(
         if old_key not in _logger_cache:
             return None
 
-        logger = _logger_cache.pop(old_key)
+        logger = _logger_cache[old_key]
         # Update logger's host to resolved IP
         logger.extra["host"] = new_host
         if hostname:
             logger.extra["hostname"] = hostname[:16]
         _logger_cache[new_key] = logger
+        # Keep the pre-resolution key as an alias of the same instance: the
+        # Layer-1 scanner looks its logger up by the operator's target string
+        # (rhost), and must land on this logger rather than build a second
+        # one (#69). The key carries the full, untruncated target, so two
+        # hostnames that share a display prefix never alias onto each other
+        # (matching on the 16-char display hostname did exactly that).
         return logger
 
 
@@ -543,12 +551,17 @@ class ICSLogger:
         self._print(self._format(colored(formatted, "yellow", attrs=["bold"])))
         self._json_log("info", "info", formatted)
 
-    def warning(self, msg: str, *args) -> None:
-        """Display warning message [!]."""
+    def warning(self, msg: str, *args, data: Optional[Dict[str, Any]] = None) -> None:
+        """Display warning message [!].
+
+        ``data`` attaches a structured payload to the JSON security event
+        (e.g. ``{"finding": ...}`` for vulnerability lines) so consumers can
+        filter findings without parsing the message text.
+        """
         formatted = self._fmt(msg, args)
         sigil = colored("[!]", "yellow", attrs=["bold"])
         self._emit(sigil, formatted)
-        self._json_log("warning", "security", formatted)
+        self._json_log("warning", "security", formatted, data=data)
 
     # Compatibility aliases for existing code using standard logger methods
     def info(self, msg: str, *args) -> None:
@@ -707,9 +720,29 @@ class ICSLogger:
         """Convert all findings to list of dicts for JSON/CSV export."""
         return list(self._findings)
 
+    def record_refusal(self, reason: str) -> None:
+        """Note an operation refused for lack of --confirm.
+
+        Layer-1 scanners share this logger with their runner but not its
+        result envelope; ``connection.run()`` reads these back and fails the
+        run, so a refusal deep in a scanner is not reported as a success.
+        Per-thread, like findings.
+        """
+        refusals = getattr(self._findings_local, "refusals", None)
+        if refusals is None:
+            refusals = []
+            self._findings_local.refusals = refusals
+        refusals.append(reason)
+
+    @property
+    def refusals(self) -> List[str]:
+        """Refusals recorded on this thread since the last clear_findings()."""
+        return list(getattr(self._findings_local, "refusals", None) or [])
+
     def clear_findings(self) -> None:
         """Reset the findings list for a new scan on this logger instance."""
         self._findings_local.items = []
+        self._findings_local.refusals = []
 
 
 # =============================================================================

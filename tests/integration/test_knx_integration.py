@@ -227,6 +227,13 @@ def _combined_text(result, log=None) -> str:
 class TestKNXIntegration(BaseProtocolIntegrationTest):
     """Integration tests for KNX/EIB protocol scanner"""
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: knx against 'not-a-valid-host-12345!!!' raises ipaddress.AddressValueError out of the runner (crash report) instead of a clean connect failure.",
+    )
+    def test_invalid_target(self, cli_runner):
+        super().test_invalid_target(cli_runner)
+
     @property
     def protocol_name(self) -> str:
         return "knx"
@@ -278,13 +285,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         ), f"Expected KNX gateway info in output, got: {text[:500]}"
 
     @pytest.mark.containers("knx-calimero")
-    @pytest.mark.xfail(
-        reason="--gateway-scan opens a KNXnet/IP tunnel (knx.start); the Calimero mock "
-        "does not reliably complete the tunnel, so the scan reports success=False without a live "
-        "session. This passed before only via the connection-1 false positive. Remove this "
-        "xfail once the mock speaks tunnelling.",
-        strict=False,
-    )
     def test_gateway_scan_discovery(self, cli_runner, target, port):
         """Test --gateway-scan flag for KNXnet/IP gateway discovery [Category A]"""
         result = cli_runner.run(
@@ -409,14 +409,13 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                text = _combined_text(result, result.scan_log)
-                assert any(term in text for term in ["tcp", "tunnel", "knx", "connected"]), (
-                    f"Expected TCP tunneling info in output, got: {text[:300]}"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        assert any(term in text for term in ["tcp", "tunnel", "knx", "connected"]), (
+            f"Expected TCP tunneling info in output, got: {text[:300]}"
+        )
 
     @pytest.mark.containers("knx-calimero")
     def test_tcp_tunneling_with_gateway_scan(self, cli_runner, target, port):
@@ -439,9 +438,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Device Operations Tests (Calimero likely does NOT support CEMI mgmt)
@@ -467,14 +466,14 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            text = _combined_text(result, result.scan_log)
-            # Should at least mention device info attempt
-            assert any(
-                term in text for term in ["device", "info", "knx", "1.1.0", "connected", "tunnel"]
-            ), f"Expected device info context in output, got: {text[:300]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        # Should at least mention device info attempt
+        assert any(
+            term in text for term in ["device", "info", "knx", "1.1.0", "connected", "tunnel"]
+        ), f"Expected device info context in output, got: {text[:300]}"
 
     @pytest.mark.containers("knx-calimero")
     def test_firmware_info(self, cli_runner, target, port):
@@ -495,11 +494,12 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
+    @pytest.mark.timeout(180)
     def test_enumerate_objects(self, cli_runner, target, port):
         """Test enumerating interface objects [Category B]
 
@@ -515,12 +515,15 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             "1.1.0",
             format="json",
             json_log=True,
-            timeout=45,
+            # Property scan probes 99 IDs per object at the xknx response
+            # timeout each (~4.3s/object on the mock, 10 objects) - 45s was
+            # only enough when the tunnel failed fast.
+            timeout=120,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
     def test_prog_mode(self, cli_runner, target, port):
@@ -541,9 +544,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
     def test_vendor_objects(self, cli_runner, target, port):
@@ -561,9 +564,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Group Address Tests
@@ -588,13 +591,13 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            text = _combined_text(result, result.scan_log)
-            assert any(term in text for term in ["group", "1/0/1", "read", "knx", "tunnel"]), (
-                f"Expected group address context, got: {text[:300]}"
-            )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        assert any(term in text for term in ["group", "1/0/1", "read", "knx", "tunnel"]), (
+            f"Expected group address context, got: {text[:300]}"
+        )
 
     @pytest.mark.containers("knx-calimero")
     def test_group_address_read_temperature(self, cli_runner, target, port):
@@ -611,9 +614,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
     @pytest.mark.security
@@ -632,9 +635,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
     @pytest.mark.security
@@ -653,9 +656,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Memory Operations Tests (CEMI management -- mock likely does NOT support)
@@ -681,9 +684,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
     def test_memory_ext(self, cli_runner, target, port):
@@ -702,10 +705,14 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: knx exits 0 although the requested operation failed: the mock drops the management connection on --memory-user.",
+    )
     @pytest.mark.containers("knx-calimero")
     def test_memory_user(self, cli_runner, target, port):
         """Test user memory dump [Category B]"""
@@ -723,10 +730,15 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Error dumping user memory" in result.combined_output
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: knx exits 0 although the requested operation failed: the mock drops the management connection on --memory-write.",
+    )
     @pytest.mark.containers("knx-calimero")
     @pytest.mark.security
     def test_memory_write_with_confirm(self, cli_runner, target, port):
@@ -746,9 +758,10 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Error writing memory" in result.combined_output
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Property Operations Tests (CEMI management -- mock likely does NOT support)
@@ -771,9 +784,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
     @pytest.mark.security
@@ -794,9 +807,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
     def test_prop_desc(self, cli_runner, target, port):
@@ -815,11 +828,12 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
+    @pytest.mark.timeout(300)
     def test_prop_dump(self, cli_runner, target, port):
         """Test dumping all properties of all interface objects [Category B]"""
         result = cli_runner.run(
@@ -832,12 +846,16 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             "1.1.0",
             format="json",
             json_log=True,
-            timeout=45,
+            # prop-dump reads every property VALUE of every object (10
+            # objects x ~14 properties on the mock), each read paying the
+            # xknx response timeout against absent IDs: ~155s wall. 45s was
+            # only enough when the tunnel failed fast.
+            timeout=240,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
     def test_adc_read(self, cli_runner, target, port):
@@ -859,9 +877,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Bus Scanning Tests
@@ -884,14 +902,14 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            text = _combined_text(result, result.scan_log)
-            # Should indicate scanning activity
-            assert any(
-                term in text for term in ["scan", "bus", "fast", "address", "probe", "knx"]
-            ), f"Expected bus scan activity in output, got: {text[:300]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        # Should indicate scanning activity
+        assert any(term in text for term in ["scan", "bus", "fast", "address", "probe", "knx"]), (
+            f"Expected bus scan activity in output, got: {text[:300]}"
+        )
 
     @pytest.mark.containers("knx-calimero")
     @pytest.mark.slow
@@ -911,9 +929,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
     def test_serial_scan(self, cli_runner, target, port):
@@ -933,9 +951,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Passive Listening Tests
@@ -958,13 +976,13 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            text = _combined_text(result, result.scan_log)
-            assert any(term in text for term in ["listen", "traffic", "bus", "knx", "captured"]), (
-                f"Expected listen mode context, got: {text[:300]}"
-            )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        assert any(term in text for term in ["listen", "traffic", "bus", "knx", "captured"]), (
+            f"Expected listen mode context, got: {text[:300]}"
+        )
 
     # ========================================================================
     # Authentication Tests (BCU auth -- mock likely does NOT support)
@@ -987,9 +1005,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
     @pytest.mark.auth
@@ -1009,9 +1027,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
     @pytest.mark.auth
@@ -1033,9 +1051,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("knx-calimero")
     @pytest.mark.auth
@@ -1057,9 +1075,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Device Restart Test
@@ -1083,9 +1101,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Fuzzing Tests
@@ -1112,9 +1130,9 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Write Safety Tests (--confirm requirement)
@@ -1212,7 +1230,8 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should handle gracefully (fail but not crash)
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Invalid KNX address format" in result.combined_output
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
 
@@ -1233,7 +1252,8 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should handle gracefully
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Invalid memory range format" in result.combined_output
 
     def test_connection_refused_port(self, cli_runner, target):
         """Test connection to closed port [Category C]"""
@@ -1251,12 +1271,17 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should complete without hanging
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
 
     # ========================================================================
     # ETS Project File Tests (no network, tests arg parsing and file handling)
     # ========================================================================
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: knx exits 0 although the requested operation failed: --knxproj with a missing file logs 'File not found'.",
+    )
     def test_knxproj_nonexistent_file(self, cli_runner):
         """Test --knxproj with nonexistent file [Category C]"""
         result = cli_runner.run(
@@ -1269,7 +1294,8 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should fail gracefully with file-not-found
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "File not found" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         # Must specifically signal the missing file -- _handle_knxproj() emits
         # "File not found: <path>" via logger.fail(). Require a real
@@ -1282,6 +1308,10 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             f"Expected the missing knxproj path in output, got: {text[:300]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: knx exits 0 although the requested operation failed: --knxproj with a missing file logs 'File not found'.",
+    )
     def test_knxproj_info_nonexistent(self, cli_runner):
         """Test --knxproj-info with nonexistent file [Category C]"""
         result = cli_runner.run(
@@ -1295,8 +1325,13 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should fail gracefully
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "File not found" in result.combined_output
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: knx exits 0 although the requested operation failed: --knxproj with a missing file logs 'File not found'.",
+    )
     def test_knxproj_hash_nonexistent(self, cli_runner):
         """Test --knxproj-hash with nonexistent file [Category C]"""
         result = cli_runner.run(
@@ -1310,7 +1345,8 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should fail gracefully
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "File not found" in result.combined_output
 
     # ========================================================================
     # Output Format Tests
@@ -1398,12 +1434,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         assert len(debug_events) > 0, "Expected debug-level events with --debug flag"
 
     @pytest.mark.containers("knx-calimero")
-    @pytest.mark.xfail(
-        reason="--gateway-scan opens a KNXnet/IP tunnel (knx.start) the Calimero mock does "
-        "not complete, so success=False without a live session. Passed before only via the "
-        "connection-1 false positive. Remove once the mock speaks tunnelling.",
-        strict=False,
-    )
     def test_verbose_with_gateway_scan(self, cli_runner, target, port):
         """Test verbose + gateway-scan combination [Category A]"""
         result = cli_runner.run(
@@ -1457,7 +1487,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.scan_log is not None, "scan_log should be populated when json_log=True"
         findings = result.scan_log.get_security_findings()
 
@@ -1498,7 +1528,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.scan_log is not None, "scan_log should be populated when json_log=True"
         findings = result.scan_log.get_security_findings()
 
@@ -1535,7 +1565,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         findings = result.scan_log.get_security_findings() if result.scan_log is not None else []
 
@@ -1586,7 +1616,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         findings = result.scan_log.get_security_findings() if result.scan_log is not None else []
 
@@ -1617,6 +1647,10 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             f"text excerpt: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: knx exits 0 although the requested operation failed: --knxproj with a missing file logs 'File not found'.",
+    )
     @pytest.mark.security
     def test_security_finding_weak_password_knxproj(self, cli_runner):
         """Test that scanner reports 'Weak password' when KNX project password is cracked [Category C]
@@ -1641,7 +1675,8 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should fail gracefully (file not found) but not crash
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "File not found" in result.combined_output
         text = _combined_text(result, result.scan_log if result.scan_log else None)
         # Must produce error output about missing file or knxproj context
         assert any(
@@ -1687,12 +1722,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             assert event.get("module"), f"Event {i} missing 'module' field"
 
     @pytest.mark.containers("knx-calimero")
-    @pytest.mark.xfail(
-        reason="--gateway-scan opens a KNXnet/IP tunnel (knx.start) the Calimero mock does "
-        "not complete, so success=False without a live session. Passed before only via the "
-        "connection-1 false positive. Remove once the mock speaks tunnelling.",
-        strict=False,
-    )
     def test_json_log_gateway_info(self, cli_runner, target, port):
         """Test that JSON log contains gateway information [Category A]"""
         result = cli_runner.run(
@@ -1762,7 +1791,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=25,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert MOCK_INDIVIDUAL_ADDR in text, (
             f"Expected mock individual address {MOCK_INDIVIDUAL_ADDR} in output: {text[:500]}"
@@ -1806,7 +1835,8 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Unknown network interface" in result.combined_output
         text = result.combined_output.lower()
         assert "unknown network interface" in text, (
             f"Expected a real interface-resolution error message: {text[:500]}"
@@ -1836,7 +1866,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=45,
         )
-        assert stop_first.returncode in [0, 1]
+        assert stop_first.returncode == 0, stop_first.combined_output[-2000:]
         stop_text = _combined_text(stop_first, stop_first.scan_log)
         assert "loaded 3 keys" in stop_text, (
             f"Expected --key-file to load the 3 real keys from disk: {stop_text[:500]}"
@@ -1862,7 +1892,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=45,
         )
-        assert keep_going.returncode in [0, 1]
+        assert keep_going.returncode == 0, keep_going.combined_output[-2000:]
         keep_text = _combined_text(keep_going, keep_going.scan_log)
         assert "loaded 3 keys" in keep_text, (
             f"Expected --key-file to load the 3 real keys from disk: {keep_text[:500]}"
@@ -1894,7 +1924,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert MOCK_INDIVIDUAL_ADDR in text, f"Expected target address in output: {text[:500]}"
         assert any(term in text for term in ["master reset accepted", "master reset"]), (
@@ -1921,7 +1951,8 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = result.combined_output.lower()
         assert "requires --confirm" in text, (
             f"Expected --master-reset to be refused without --confirm: {text[:500]}"
@@ -1946,7 +1977,8 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--master-reset requires -i" in result.combined_output
         text = result.combined_output.lower()
         assert "requires -i" in text, (
             f"Expected --master-reset without -i to be refused: {text[:500]}"
@@ -1970,12 +2002,16 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=25,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["no device responded", "domain address"]), (
             f"Expected a real domain-address-by-serial read attempt in output: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: knx exits 0 although the requested operation failed: --domain-serial ABCD is rejected ('must be 12 hex chars').",
+    )
     @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_domain_serial_invalid_length_rejected(self, cli_runner, target, port):
         """--domain-serial rejects a serial that isn't 12 hex chars, no crash [Category C]"""
@@ -1993,7 +2029,8 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "12 hex chars" in result.combined_output
         text = result.combined_output.lower()
         assert "12 hex chars" in text, (
             f"Expected a real serial-length validation error: {text[:500]}"
@@ -2138,7 +2175,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
-        assert with_confirm.returncode in [0, 1]
+        assert with_confirm.returncode == 0, with_confirm.combined_output[-2000:]
         confirm_text = _combined_text(with_confirm, with_confirm.scan_log)
         assert "requires --confirm" not in confirm_text, (
             f"--confirm should allow the write to proceed past the gate: {confirm_text[:500]}"
@@ -2171,7 +2208,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             expect_json=False,
             timeout=20,
         )
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert "Traceback" not in result.combined_output
 
     @pytest.mark.containers("knx-calimero")
@@ -2195,7 +2232,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             expect_json=False,
             timeout=20,
         )
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert "Traceback" not in result.combined_output
 
     def test_memory_dump_malformed_range_no_crash(self, cli_runner, target, port):
@@ -2215,7 +2252,8 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             expect_json=False,
             timeout=20,
         )
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Invalid memory range format" in result.combined_output
         text = result.combined_output.lower()
         assert "invalid memory range format" in text, (
             f"Expected a real memory-range validation error: {text[:500]}"
@@ -2244,7 +2282,7 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             expect_json=False,
             timeout=35,
         )
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert "Traceback" not in result.combined_output
 
     def test_unknown_flag_rejected_cleanly(self, cli_runner, target):
@@ -2306,7 +2344,8 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         )
         elapsed = time.monotonic() - start
 
-        assert result.returncode != -1, "Process should not be killed by the subprocess timeout"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
         assert elapsed < 20, (
             f"--timeout 3 should bound the scan; took {elapsed:.1f}s against a blackhole address"
         )
@@ -2344,7 +2383,8 @@ class TestKNXP1FalsePositiveRegression:
             expect_json=False,
             timeout=20,
         )
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
 
         json_path = tmp_path / "knx.json"
         assert json_path.exists(), f"Expected {json_path} to be written"
@@ -2384,7 +2424,8 @@ class TestKNXP1FalsePositiveRegression:
             expect_json=False,
             timeout=20,
         )
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
 
         json_path = tmp_path / "knx.json"
         assert json_path.exists(), f"Expected {json_path} to be written"

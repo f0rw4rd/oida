@@ -26,6 +26,24 @@ from boofuzz import Session, Target
 from boofuzz.connections import TCPSocketConnection
 
 
+class FuzzRunAborted(ConnectionError):
+    """Run-level failure: no request of this run can be fuzzed.
+
+    Distinct from a per-request failure (``fuzz_node`` wraps those in
+    ValueError) so loops that keep going after one bad request can still
+    let these through. Subclasses ConnectionError because that is the
+    channel fuzz_cli formats as a clean failure with rc=1.
+    """
+
+
+class TargetUnreachableError(FuzzRunAborted):
+    """The preflight connectivity check failed."""
+
+
+class EmptySessionError(FuzzRunAborted):
+    """Request filters left the session graph with nothing to fuzz."""
+
+
 class CommonState(Enum):
     """Pre-defined states common to most protocols.
 
@@ -340,6 +358,7 @@ class BaseFuzzer(ABC):
         if self._session is None:
             self._session = self._create_session()
             self._define_protocol()
+            self._guard_empty_session()
 
             # Setup test case manager for recording test results
             if self.config.log_session:
@@ -362,6 +381,49 @@ class BaseFuzzer(ABC):
                     self.log.fail(f"Unexpected error during state machine setup: {e}")
                     raise
         return self._session
+
+    def _guard_empty_session(self) -> None:
+        """Fail fast when the built session graph has no connected requests.
+
+        ``--enable <family>`` gates request families AND enumeration results
+        gate individual requests within a family (``_supports_function_code``),
+        so a target that lacks the family's function codes yields zero
+        ``session.connect()`` calls. boofuzz then raises SullyRuntimeError
+        from deep inside its mutation generator -- after preflight and
+        calibration have passed -- which surfaces as an unhandled traceback
+        plus misleading "No data sent - TCP connection may have failed"
+        warnings, when the real state is "nothing to fuzz for this
+        filter/target combination" (#65).
+
+        EmptySessionError is a ConnectionError, the channel fuzz_cli already
+        formats for the "target unreachable" class of failure; here it
+        carries the nothing-to-fuzz diagnosis instead.
+        """
+        session = self._session
+        if session is None:
+            return
+        try:
+            has_requests = bool(list(session.edges_from(session.root.id)))
+        except Exception:  # noqa: BLE001 - never let the guard itself crash
+            return
+        if has_requests:
+            return
+
+        # Name what was asked for so the operator can adjust the filter.
+        if self._enabled_requests is not None:
+            asked = f"--enable {','.join(sorted(self._enabled_requests))}"
+            hint = (
+                "the enabled request family produced no requests for this "
+                "target (its supported function codes do not overlap the "
+                "family, per enumeration)"
+            )
+        else:
+            asked = "--disable filters"
+            hint = "every request family was filtered out"
+        raise EmptySessionError(
+            f"Nothing to fuzz: {asked} left the session empty - {hint}. "
+            "Widen the filter or check --list-requests."
+        )
 
     def _setup_test_case_manager(self) -> None:
         """Initialize TestCaseManager for recording test results with target tracking"""
@@ -1142,7 +1204,7 @@ class BaseFuzzer(ABC):
         # Pre-flight connectivity check
         ok, err = self._preflight_check()
         if not ok:
-            raise ConnectionError(f"Target unreachable ({err})")
+            raise TargetUnreachableError(f"Target unreachable ({err})")
 
         # Log successful preflight check
         fuzz_log = self._get_fuzz_logger()
@@ -1150,6 +1212,10 @@ class BaseFuzzer(ABC):
 
         try:
             self.session.fuzz(node_path)
+        except FuzzRunAborted:
+            # The empty-session guard fires on first session access; it is
+            # a run-level failure, not a per-node one, so keep its type.
+            raise
         except Exception as e:
             raise ValueError(f"Failed to fuzz node {node_path}: {str(e)}")
 
@@ -1425,7 +1491,7 @@ class BaseFuzzer(ABC):
         # Pre-flight connectivity check
         ok, err = self._preflight_check()
         if not ok:
-            raise ConnectionError(f"Target unreachable ({err})")
+            raise TargetUnreachableError(f"Target unreachable ({err})")
 
         # Log successful preflight check
         fuzz_log = self._get_fuzz_logger()

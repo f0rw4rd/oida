@@ -52,7 +52,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 
 # BACnet confirmed service choices
@@ -659,7 +659,10 @@ class BACnetPassiveListener(PySharkListenerBase):
             session.last_seen = now
             session.services.add(svc_name)
             if direction == "request":
-                if svc_code is not None and svc_code in BACNET_WRITE_SERVICES:
+                # BACNET_WRITE_SERVICES are confirmed-service choices; the
+                # unconfirmed table reuses the numbers (Who-Is is 8, the
+                # same as AddListElement), so only a confirmed request counts.
+                if apdu_type == 0 and svc_code is not None and svc_code in BACNET_WRITE_SERVICES:
                     session.write_count += 1
                 else:
                     session.read_count += 1

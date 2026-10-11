@@ -6,6 +6,10 @@ from oida.connection import NetworkConnection
 
 from oida.protocols.iec104 import IEC104Scanner, _c104
 
+# discover() result keys for operations the operator explicitly asked for;
+# each carries its own "success" flag.
+_REQUESTED_OPERATIONS = ("write_operation", "reset_process", "param_operation", "clock")
+
 
 class iec104(NetworkConnection):
     """NXC-style Iec104 scanner (callable)"""
@@ -136,6 +140,18 @@ class iec104(NetworkConnection):
         if not self.scanner._apdu_received:
             self.results["success"] = False
             self.results.setdefault("error", "No valid IEC 104 response (not an IEC 104 device)")
+            return
+
+        # An operator-requested command (write, reset, parameter, clock sync)
+        # that the outstation did not accept is the scan's failure, not a
+        # detail buried in data: without this the run reports success and
+        # exits 0 after "Command transmission failed".
+        for key in _REQUESTED_OPERATIONS:
+            op = scan_results.get(key) if isinstance(scan_results, dict) else None
+            if isinstance(op, dict) and op.get("success") is False:
+                self.results["success"] = False
+                if not self.results.get("error"):
+                    self.results["error"] = f"{key} failed: {op.get('error') or 'unknown error'}"
 
     def cleanup(self):
         """Cleanup Iec104 connection"""

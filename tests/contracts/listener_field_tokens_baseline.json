@@ -21,10 +21,6 @@
   "nfs.py": {
     "fattr3_mode": "broken"
   },
-  "opcda.py": {
-    "resp.hresult": "broken",
-    "resp_hresult": "broken"
-  },
   "profinet.py": {
     "service_type_response": "synthetic",
     "service_type_selection": "synthetic"

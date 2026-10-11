@@ -6,9 +6,10 @@ This server provides a mock S7 PLC that responds to Snap7 client requests.
 Used for testing oida s7 scanner without real hardware.
 
 Password Note:
-    The python-snap7 Server class does NOT natively support session password
-    enforcement.  All client operations (including get_cpu_state) succeed
-    regardless of whether set_session_password() was called on the client.
+    python-snap7 3.2.0's Server handles the security subfunction (session
+    password) as a stub that always answers success: client operations
+    (including get_cpu_state) succeed regardless of whether
+    set_session_password() was called on the client.
 
     This means --default-creds and --brute tests exercise the full code path
     (load passwords, iterate, call set_session_password + get_cpu_state) and
@@ -17,7 +18,7 @@ Password Note:
 
     SNAP7_PASSWORD is accepted as an environment variable so the mock stays
     consistent with the pattern used by other mock servers, and so the value
-    can be changed if a future snap7 release adds server-side auth.
+    can be changed if a future snap7 release enforces server-side auth.
 
 Usage:
     python snap7_server.py [--port PORT] [--cpu-type TYPE]
@@ -26,8 +27,8 @@ Environment variables:
     SNAP7_PORT      - Server port (default: 102)
     SNAP7_CPU_TYPE  - CPU type: 1200, 1500, 300, 400 (default: 1200)
     SNAP7_DB_COUNT  - Number of data blocks (default: 10)
-    SNAP7_PASSWORD  - Session password (default: "1234"; not enforced by
-                      python-snap7 Server but recorded for documentation)
+    SNAP7_PASSWORD  - Session password (default: "1234"; answered with
+                      success but not verified by python-snap7's Server)
 """
 
 import os
@@ -153,7 +154,7 @@ class Snap7MockServer:
         logger.info(f"CPU Type: S7-{self.cpu_type}")
         logger.info(f"Port: {self.port}")
         logger.info(f"Data Blocks: {self.db_count}")
-        logger.info(f"Password: {self.password} (not enforced by snap7 Server)")
+        logger.info(f"Password: {self.password} (accepted, not verified by snap7 Server)")
         logger.info("=" * 60)
 
         try:
@@ -167,8 +168,7 @@ class Snap7MockServer:
 
             # Start server
             logger.info(f"Starting server on port {self.port}...")
-            # In python-snap7 2.x, start() takes no arguments - port is always 102
-            self.server.start()
+            self.server.start(tcp_port=self.port)
             self.running = True
 
             logger.info("")

@@ -457,7 +457,9 @@ WebSocket Path Discovery:
         "--raw-message",
         type=str,
         metavar="JSON",
-        help=('Send arbitrary OCPP-J message (JSON array). Example: \'[2,"id","Heartbeat",{}]\''),
+        help=(
+            'Send arbitrary OCPP-J message (JSON array, requires --confirm). Example: \'[2,"id","Heartbeat",{}]\''
+        ),
     )
 
     # === Listen Mode ===
@@ -483,6 +485,6 @@ WebSocket Path Discovery:
     add_dangerous_options(ocpp_parser, include_fuzz=False)
 
     # === Credential Testing ===
-    add_brute_options(ocpp_parser, default_rate=0.5)
+    add_brute_options(ocpp_parser, default_delay=0.5)
 
     return ocpp_parser

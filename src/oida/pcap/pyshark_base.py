@@ -25,7 +25,7 @@ from datetime import datetime
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from oida.protocols.discovery.core import DiscoveredDevice
+    from oida.protocols.discovery.model import DiscoveredDevice
 
 from oida.utils.ics_logger import get_module_logger
 
@@ -123,6 +123,12 @@ class PySharkListenerBase(ABC):
     # listener (defaults to PROTOCOL_NAME when empty).
     SERVER_PORTS: Tuple[int, ...] = ()
     DISSECTOR_NAMES: Tuple[str, ...] = ()
+    # Operations the pcap summary leaves out of its per-operation ranking:
+    # envelopes that only carry another operation the listener also records
+    # (ENIP SendUnitData/SendRRData around a CIP service) and link
+    # bookkeeping (IEC 104 S-frame ACKs, TESTFR keepalives). They still count
+    # toward the totals, and show when they are all a protocol has.
+    SUMMARY_SKIP_OPERATIONS: frozenset = frozenset()
 
     def __init__(
         self,
@@ -130,7 +136,7 @@ class PySharkListenerBase(ABC):
         timeout: int = 30,
         nxc_logger: Optional[Any] = None,
     ):
-        from oida.protocols.discovery.core import validate_interface, validate_timeout
+        from oida.protocols.discovery.netutil import validate_interface, validate_timeout
 
         self.interface = validate_interface(interface)
         self.timeout = validate_timeout(timeout)
@@ -540,7 +546,7 @@ class PySharkListenerBase(ABC):
         """
         try:
             if hasattr(packet, "eth"):
-                from oida.protocols.discovery.core import normalize_mac
+                from oida.protocols.discovery.netutil import normalize_mac
 
                 raw_src = str(self._resolve_value(packet.eth.src, ""))
                 raw_dst = str(self._resolve_value(packet.eth.dst, ""))
@@ -1131,7 +1137,7 @@ class PySharkListenerBase(ABC):
             Tuple of (device, is_new). On existing devices, last_seen is
             updated automatically.
         """
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         with self._lock:
             if key in self.discovered_devices:
@@ -1179,7 +1185,7 @@ class PySharkListenerBase(ABC):
         Returns ``(None, False)`` when the IP is invalid (broadcast, loopback,
         multicast, etc.).
         """
-        from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+        from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
         if not is_valid_discovered_ip(ip):
             return None, False

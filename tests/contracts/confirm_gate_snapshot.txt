@@ -23,6 +23,7 @@ can:id_scan
 can:replay
 can:send_file
 can:uds_reset
+can:uds_seeds
 can:xcp_memory_read
 coap:content_format
 coap:psk

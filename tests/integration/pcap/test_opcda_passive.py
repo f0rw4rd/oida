@@ -34,8 +34,11 @@ class _FakeTCP:
 class _FakePacket:
     """Minimal stand-in for a pyshark packet for process_packet()."""
 
-    def __init__(self, dcom, src_ip, dst_ip, srcport, dstport):
+    def __init__(self, dcom, src_ip, dst_ip, srcport, dstport, opnum=None):
         self.dcom = dcom
+        if opnum is not None:
+            # tshark carries the opnum in the DCERPC header (dcerpc.opnum).
+            self.dcerpc = _FakeLayer(opnum=opnum, pkt_type="0")
         self.ip = _FakeLayer(src=src_ip, dst=dst_ip)
         self.tcp = _FakeTCP(srcport, dstport)
 
@@ -78,8 +81,8 @@ class TestOPCDAGreedyGuard:
     def test_plain_dcom_produces_nothing(self):
         listener = self._listener()
         # IRemUnknown::RemQueryInterface - pure DCOM plumbing, not OPC DA.
-        dcom = _FakeLayer(iid=_IREMUNKNOWN_IID, opnum="3", ipid="aa-bb")
-        pkt = _FakePacket(dcom, "10.0.0.5", "10.0.0.7", 50000, 49152)
+        dcom = _FakeLayer(iid=_IREMUNKNOWN_IID, ipid="aa-bb")
+        pkt = _FakePacket(dcom, "10.0.0.5", "10.0.0.7", 50000, 49152, opnum="3")
         devices = listener.feed_packets(iter([pkt]))
 
         assert listener.interactions == [], "plain DCOM must not record interactions"
@@ -89,8 +92,8 @@ class TestOPCDAGreedyGuard:
     def test_real_opcda_still_recorded(self):
         listener = self._listener()
         # IOPCServer::AddGroup - genuine OPC DA request.
-        dcom = _FakeLayer(iid=_IOPCSERVER_IID, opnum="0", ipid="cc-dd")
-        pkt = _FakePacket(dcom, "10.0.0.5", "10.0.0.7", 50000, 49152)
+        dcom = _FakeLayer(iid=_IOPCSERVER_IID, ipid="cc-dd")
+        pkt = _FakePacket(dcom, "10.0.0.5", "10.0.0.7", 50000, 49152, opnum="0")
         devices = listener.feed_packets(iter([pkt]))
 
         assert len(listener.interactions) == 1, "genuine OPC DA must be recorded"
@@ -107,12 +110,12 @@ class TestOPCDAGreedyGuard:
         bind = _FakeLayer(iid="39c13a52-011e-11d0-9675-0020afd8adb3", ipid="11-22")
         # Follow-up carries only the IPID + opnum (no IID) - must resolve to
         # IOPCSyncIO::Read via the mapping and still be recorded.
-        followup = _FakeLayer(ipid="11-22", opnum="0")
+        followup = _FakeLayer(ipid="11-22")
         listener.feed_packets(
             iter(
                 [
                     _FakePacket(bind, "10.0.0.5", "10.0.0.7", 50000, 49152),
-                    _FakePacket(followup, "10.0.0.5", "10.0.0.7", 50000, 49152),
+                    _FakePacket(followup, "10.0.0.5", "10.0.0.7", 50000, 49152, opnum="0"),
                 ]
             )
         )

@@ -6,7 +6,6 @@ Handles device state dump, diff comparison, and monitor loop.
 
 import asyncio
 import json
-import yaml
 from datetime import datetime
 from pathlib import Path
 from oida.protocols.bacnet.constants import CONTROL_POINT_TYPES
@@ -131,6 +130,10 @@ class StateMixin:
             # (or a .yaml path) falls back to json so a -o backup always writes a
             # file instead of silently no-op'ing while claiming success.
             if output_format == "yaml" or dump_file.suffix in (".yaml", ".yml"):
+                # yaml is a bacnet/modbus extra, not a core dep: import at the
+                # only call site so the fleet imports on a bare core install.
+                import yaml
+
                 dump_file = dump_file.with_suffix(".yaml")
                 dump_file.write_text(yaml.dump(dump_data, default_flow_style=False))
             else:
@@ -263,8 +266,7 @@ class StateMixin:
             return
 
         try:
-            with open(baseline_file) as f:
-                baseline = json.load(f)
+            baseline = json.loads(baseline_file.read_text())
         except Exception as e:
             self.logger.debug(f"handle diff failed: {e}")
             self.logger.fail(f"Failed to load baseline: {e}")

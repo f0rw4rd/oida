@@ -364,22 +364,34 @@ class TestEnumerateObjects(unittest.TestCase):
 
 
 class TestEnumeratePorts(unittest.TestCase):
-    """Test _enumerate_ports method."""
+    """Test _enumerate_ports method.
+
+    Port Object 0xF4 instance attributes per the CIP spec: 1 Port Type
+    (UINT), 2 Port Number (UINT), 4 Port Name (SHORT_STRING). These tests
+    used to pin the type in attr 2 as one byte, the number in attr 3, the
+    name in attr 7 with a 2-byte length, and a fallback to class 0x47 (the
+    Device Level Ring object).
+    """
 
     def setUp(self):
         self.host = MockCipObjectsHost()
         self.conn = MagicMock()
 
+    def _port(self, instance, port_type, number=None, name=None):
+        self.host.set_attr(0xF4, instance, 1, struct.pack("<H", port_type))
+        if number is not None:
+            self.host.set_attr(0xF4, instance, 2, struct.pack("<H", number))
+        if name is not None:
+            self.host.set_attr(0xF4, instance, 4, bytes([len(name)]) + name.encode("ascii"))
+
     def test_no_ports_accessible(self):
-        """Neither port class responds."""
+        """Port class does not respond."""
         result = self.host._enumerate_ports(self.conn)
         self.assertEqual(result, [])
 
     def test_backplane_port(self):
         """Port with type 1 (Backplane)."""
-        # Port class 0xF4, instance 1, attr 2 (port type) succeeds
-        self.host.set_attr(0xF4, 1, 2, b"\x01")  # Backplane
-        self.host.set_attr(0xF4, 1, 3, b"\x01")  # port_number = 1
+        self._port(1, 1, number=1)
         result = self.host._enumerate_ports(self.conn)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["type"], "Backplane")
@@ -387,8 +399,7 @@ class TestEnumeratePorts(unittest.TestCase):
 
     def test_ethernet_ip_port(self):
         """Port with type 4 (EtherNet/IP)."""
-        self.host.set_attr(0xF4, 1, 2, b"\x04")  # EtherNet/IP
-        self.host.set_attr(0xF4, 1, 3, b"\x02")  # port_number = 2
+        self._port(1, 4, number=2)
         result = self.host._enumerate_ports(self.conn)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["type"], "EtherNet/IP")
@@ -396,14 +407,14 @@ class TestEnumeratePorts(unittest.TestCase):
 
     def test_devicenet_port(self):
         """Port with type 5 (DeviceNet)."""
-        self.host.set_attr(0xF4, 1, 2, b"\x05")
+        self._port(1, 5)
         result = self.host._enumerate_ports(self.conn)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["type"], "DeviceNet")
 
     def test_unknown_port_type(self):
         """Unknown port type value."""
-        self.host.set_attr(0xF4, 1, 2, b"\x0f")
+        self._port(1, 0x0F)
         result = self.host._enumerate_ports(self.conn)
         self.assertEqual(len(result), 1)
         self.assertIn("Unknown", result[0]["type"])
@@ -411,10 +422,8 @@ class TestEnumeratePorts(unittest.TestCase):
 
     def test_multiple_ports(self):
         """Multiple port instances."""
-        self.host.set_attr(0xF4, 1, 2, b"\x01")  # Backplane
-        self.host.set_attr(0xF4, 1, 3, b"\x01")
-        self.host.set_attr(0xF4, 2, 2, b"\x04")  # EtherNet/IP
-        self.host.set_attr(0xF4, 2, 3, b"\x02")
+        self._port(1, 1, number=1)
+        self._port(2, 4, number=2)
         result = self.host._enumerate_ports(self.conn)
         self.assertEqual(len(result), 2)
         types = {p["type"] for p in result}
@@ -422,59 +431,58 @@ class TestEnumeratePorts(unittest.TestCase):
         self.assertIn("EtherNet/IP", types)
 
     def test_port_with_name(self):
-        """Port with name attribute (attr 7)."""
-        self.host.set_attr(0xF4, 1, 2, b"\x01")
-        name = "Backplane-1"
-        name_data = struct.pack("<H", len(name)) + name.encode("ascii")
-        self.host.set_attr(0xF4, 1, 7, name_data)
+        """Port Name is attr 4, a SHORT_STRING (1-byte length)."""
+        self._port(1, 1, name="Backplane-1")
         result = self.host._enumerate_ports(self.conn)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["name"], "Backplane-1")
 
-    def test_port_name_too_short(self):
-        """Name attribute with <= 2 bytes does not set name."""
-        self.host.set_attr(0xF4, 1, 2, b"\x01")
-        self.host.set_attr(0xF4, 1, 7, b"\x00\x00")  # 2 bytes exactly
+    def test_port_name_empty(self):
+        """A zero-length name does not set name."""
+        self._port(1, 1)
+        self.host.set_attr(0xF4, 1, 4, b"\x00")
         result = self.host._enumerate_ports(self.conn)
         self.assertEqual(len(result), 1)
         self.assertNotIn("name", result[0])
 
-    def test_fallback_to_class_0x47(self):
-        """Falls back to class 0x47 when 0xF4 not accessible."""
-        # 0xF4 not accessible, but 0x47 is
-        self.host.set_attr(0x47, 1, 2, b"\x01")  # Backplane via 0x47
+    def test_dlr_class_0x47_is_not_read_as_ports(self):
+        """Class 0x47 is the Device Level Ring object, not a port."""
+        self.host.set_attr(0x47, 1, 1, struct.pack("<H", 1))
+        self.host.set_attr(0x47, 1, 2, struct.pack("<H", 1))
         result = self.host._enumerate_ports(self.conn)
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result[0]["type"], "Backplane")
+        self.assertEqual(result, [])
+
+    def test_short_type_reply_is_not_a_port(self):
+        """A one-byte "success" for the UINT port type is not a port."""
+        self.host.set_attr(0xF4, 1, 1, b"\x00")
+        result = self.host._enumerate_ports(self.conn)
+        self.assertEqual(result, [])
 
     def test_controlnet_port(self):
         """Port type 2 = ControlNet."""
-        self.host.set_attr(0xF4, 1, 2, b"\x02")
+        self._port(1, 2)
         result = self.host._enumerate_ports(self.conn)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["type"], "ControlNet")
 
     def test_any_undefined_port(self):
-        """Port type 0 = Any/Undefined."""
-        self.host.set_attr(0xF4, 1, 2, b"\x00")
+        """Port type 0 = Any/Undefined, when actually reported as a UINT."""
+        self._port(1, 0)
         result = self.host._enumerate_ports(self.conn)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["type"], "Any/Undefined")
 
     def test_port_number_missing(self):
-        """Port number attribute (attr 3) not available."""
-        self.host.set_attr(0xF4, 1, 2, b"\x01")
-        # Don't set attr 3
+        """Port number attribute (attr 2) not available."""
+        self._port(1, 1)
         result = self.host._enumerate_ports(self.conn)
         self.assertEqual(len(result), 1)
         self.assertNotIn("port_number", result[0])
 
     def test_scans_up_to_9_instances(self):
         """Scans instances 1 through 9."""
-        # Set instance 9 to see if it's checked
-        self.host.set_attr(0xF4, 1, 2, b"\x01")  # need at least one for class detection
-        self.host.set_attr(0xF4, 9, 2, b"\x04")
-        self.host.set_attr(0xF4, 9, 3, b"\x09")
+        self._port(1, 1)
+        self._port(9, 4, number=9)
         result = self.host._enumerate_ports(self.conn)
         self.assertEqual(len(result), 2)
         instances = {p["instance"] for p in result}

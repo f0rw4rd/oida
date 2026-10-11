@@ -104,6 +104,14 @@ class TestClassifyConnectionFailure(unittest.TestCase):
     def test_unknown_for_bare_text(self):
         self.assertEqual(classify_connection_failure(message="some other error"), "unknown")
 
+    def test_pysoem_open_failure_is_unreachable(self):
+        """pysoem raises errno-less 'could not open interface X' for a
+        nonexistent/down/busy interface; it must classify as unreachable."""
+        self.assertEqual(
+            classify_connection_failure(ConnectionError("could not open interface doesnotexist0")),
+            "unreachable",
+        )
+
     def test_none_exception_and_message_is_unknown(self):
         self.assertEqual(classify_connection_failure(), "unknown")
 
@@ -114,6 +122,116 @@ class TestClassifyConnectionFailure(unittest.TestCase):
                 self.skipTest("something is listening on 59999; cannot test refusal")
         except OSError as e:
             self.assertEqual(classify_connection_failure(e), "refused")
+
+
+class TestValidateCaptureInterface(unittest.TestCase):
+    """The shared layer-2 interface validator (GH #73)."""
+
+    def test_loopback_exists(self):
+        """Ground truth: 'lo' exists on every Linux; the kernel answers."""
+        from oida.utils.interface_check import validate_capture_interface
+
+        ok, msg = validate_capture_interface("lo")
+        self.assertTrue(ok)
+        self.assertEqual(msg, "")
+
+    def test_nonexistent_interface_message_lists_available(self):
+        from oida.utils.interface_check import validate_capture_interface
+
+        ok, msg = validate_capture_interface("zz-no-such-if")
+        self.assertFalse(ok)
+        # psutil is installed under the dev extra, so the Available list
+        # renders; the kernel verdict never depends on it.
+        self.assertIn("not found", msg)
+        if "Available:" in msg:
+            self.assertIn("lo", msg)  # loopback is in every list
+
+    def test_empty_name(self):
+        from oida.utils.interface_check import validate_capture_interface
+
+        ok, msg = validate_capture_interface("")
+        self.assertFalse(ok)
+        self.assertIn("no interface given", msg)
+
+
+class TestLayer2Interface(unittest.TestCase):
+    """Every layer-2 runner reports the same canonical failure for a
+    nonexistent interface (GH #73): one line, cause `interface`,
+    success=False, error ``connect interface ...``, and NO TCP probe -
+    a hostname probe is meaningless against an interface name."""
+
+    def _assert_interface_failure(self, obj, cap_patch_target):
+        with (
+            patch(cap_patch_target, return_value=(True, "")),
+            patch("oida.utils.protocol_helpers.probe_connect_failure_cause") as probe,
+        ):
+            obj.proto_flow()
+
+        probe.assert_not_called()
+        self.assertFalse(obj.results["success"])
+        self.assertTrue(
+            obj.results["error"].startswith("connect interface"),
+            f"error was {obj.results['error']!r}",
+        )
+        self.assertIn("not found", obj.results["error"])
+        self.assertEqual(obj.logger.fail.call_count, 1)
+        return obj
+
+    def test_ethercat_nonexistent_interface(self):
+        from oida.protocols.ethercat.cli_runner import ethercat as EtherCATClass
+
+        obj = EtherCATClass.__new__(EtherCATClass)
+        obj.protocol_name = "ETHERCAT"
+        obj.default_port = None
+        obj.conn = None
+        obj.host = obj.ip = "zz-no-such-if"
+        obj.interface = "zz-no-such-if"
+        obj.logger = Mock()
+        obj.results = {"data": {}, "success": None, "port": None}
+        obj.args = Mock()
+        obj.args.timeout = 2
+        self._assert_interface_failure(obj, "oida.utils.permissions.check_raw_socket_capability")
+
+    def test_goose_nonexistent_interface(self):
+        from oida.protocols.goose.cli_runner import goose as GooseClass
+
+        obj = GooseClass.__new__(GooseClass)
+        obj.protocol_name = "GOOSE"
+        obj.default_port = None
+        obj.conn = None
+        obj.host = obj.ip = "zz-no-such-if"
+        obj.interface = "zz-no-such-if"
+        obj.logger = Mock()
+        obj.results = {"data": {}, "success": None, "port": None}
+        obj.args = Mock()
+        obj.args.timeout = 2
+        obj.args.mms_enum = None
+        obj.args.rgoose = False
+        obj.args.gocb_ref = "LD/LLN0$GO$gcb01"
+        self._assert_interface_failure(
+            obj, "oida.protocols.goose.cli_runner.check_raw_socket_capability"
+        )
+
+    def test_profinet_nonexistent_interface(self):
+        from oida.protocols.profinet import profinet as ProfinetClass
+
+        obj = ProfinetClass.__new__(ProfinetClass)
+        obj.protocol_name = "PROFINET"
+        obj.default_port = None
+        obj.conn = None
+        obj.host = obj.ip = "zz-no-such-if"
+        obj.interface = "zz-no-such-if"
+        obj.logger = Mock()
+        obj.results = {"data": {}, "success": None, "port": None}
+        obj.args = Mock()
+        obj.args.timeout = 2
+        obj.rpc_only = False
+        obj._profinet_response_seen = False
+        obj._scan_error = None
+        self._assert_interface_failure(obj, "oida.protocols.profinet.check_raw_socket_capability")
+        # The response gate must not paper over the connect failure with
+        # its own error.
+        self.assertTrue(obj.results["error"].startswith("connect interface"))
 
 
 class TestRecordConnectFailure(unittest.TestCase):
@@ -130,6 +248,8 @@ class TestRecordConnectFailure(unittest.TestCase):
         obj.logger = Mock()
         obj.results = {"success": None, "data": {}, "port": 502}
         obj.host = "127.0.0.1"
+        obj.ip = "127.0.0.1"
+        obj.args = Mock(timeout=1)
         return obj
 
     def test_stamps_success_and_error(self):
@@ -155,6 +275,55 @@ class TestRecordConnectFailure(unittest.TestCase):
         """exc=str 'refused' equals the cause; error stays 'connect refused'."""
         obj = self._conn()
         obj.record_connect_failure("refused", exc=ValueError("refused"))
+        self.assertEqual(obj.results["error"], "connect refused")
+
+    def test_unknown_on_port_zero_is_not_probed(self):
+        """Port 0 (layer-2 / portless) must never reach the TCP rescue
+        probe: Linux refuses a connect to port 0, which used to turn a
+        layer-2 failure into a bogus "refused" (CODE_REVIEW C2)."""
+        for port in (0, None):
+            obj = self._conn()
+            obj.results["port"] = port
+            obj.default_port = 0
+            with patch(
+                "oida.utils.protocol_helpers.probe_connect_failure_cause",
+                return_value="refused",
+            ) as probe:
+                obj.record_connect_failure("unknown")
+            probe.assert_not_called()
+            self.assertEqual(obj.results["error"], "connect unknown")
+            obj.logger.fail.assert_called_once_with("Connect failed: unknown (127.0.0.1)")
+
+    def test_unknown_on_serial_transport_is_not_probed(self):
+        from oida.connection import SerialConnection
+
+        class _Serial(SerialConnection):
+            proto_flow = None
+            create_conn_obj = None
+            enum_host_info = None
+
+        obj = _Serial.__new__(_Serial)
+        obj.logger = Mock()
+        obj.results = {"success": None, "data": {}, "port": "/dev/ttyUSB0"}
+        obj.host = "/dev/ttyUSB0"
+        obj.ip = "/dev/ttyUSB0"
+        obj.args = Mock(timeout=1)
+        with patch(
+            "oida.utils.protocol_helpers.probe_connect_failure_cause",
+            return_value="refused",
+        ) as probe:
+            obj.record_connect_failure("unknown")
+        probe.assert_not_called()
+        self.assertEqual(obj.results["error"], "connect unknown")
+
+    def test_unknown_on_tcp_port_is_probed(self):
+        obj = self._conn()
+        with patch(
+            "oida.utils.protocol_helpers.probe_connect_failure_cause",
+            return_value="refused",
+        ) as probe:
+            obj.record_connect_failure("unknown")
+        probe.assert_called_once_with("127.0.0.1", 502, timeout=1.0)
         self.assertEqual(obj.results["error"], "connect refused")
 
 
@@ -324,6 +493,86 @@ class TestProtocolConnectFailurePaths(unittest.TestCase):
         self.assertFalse(obj.results["success"])
         self.assertTrue(
             obj.results["error"].startswith("connect refused"),
+            f"error was {obj.results['error']!r}",
+        )
+
+
+class TestEtherCATConnectFailure(unittest.TestCase):
+    """EtherCAT is layer-2. Nonexistent names are caught by the runner's
+    validate_capture_interface() pre-check (TestLayer2Interface); what
+    remains here is the residual path - the kernel KNOWS the interface but
+    pysoem still cannot open it (down, busy, no link) - which must classify
+    from the scanner's stored pysoem exception, never from a TCP probe (the
+    probe dials the interface NAME as a hostname and always dead-ends at
+    "unknown")."""
+
+    def _base_obj(self):
+        from oida.protocols.ethercat.cli_runner import ethercat as EtherCATClass
+
+        obj = EtherCATClass.__new__(EtherCATClass)
+        obj.protocol_name = "ETHERCAT"
+        obj.default_port = None
+        obj.conn = None
+        obj.host = obj.ip = "eth0"
+        obj.interface = "eth0"
+        obj.logger = Mock()
+        obj.results = {"data": {}, "success": None, "port": None}
+        obj.args = Mock()
+        obj.args.timeout = 2
+        obj.scanner = Mock()
+        obj.scanner.connect.return_value = None
+        obj.scanner._last_connect_exc = ConnectionError("could not open interface eth0")
+        return obj
+
+    def test_open_failure_classifies_unreachable(self):
+        """pysoem's errno-less 'could not open interface' maps to
+        unreachable; error carries the interface detail."""
+        obj = self._base_obj()
+        with (
+            patch("oida.utils.permissions.check_raw_socket_capability", return_value=(True, "")),
+            patch(
+                "oida.utils.interface_check.validate_capture_interface",
+                return_value=(True, ""),
+            ),
+            patch.object(type(obj), "_convert_args_to_dict", return_value={}),
+            patch("oida.protocols.ethercat.cli_runner.EtherCATScanner", return_value=obj.scanner),
+            # The bug this pins: the rescue probe dialed a real TCP connect
+            # (interface name as host). Patched away so a regression fails
+            # on assertions below, not on network I/O.
+            patch("oida.utils.protocol_helpers.probe_connect_failure_cause") as probe,
+        ):
+            obj.proto_flow()
+
+        probe.assert_not_called()
+        self.assertFalse(obj.results["success"])
+        self.assertTrue(
+            obj.results["error"].startswith("connect unreachable"),
+            f"error was {obj.results['error']!r}",
+        )
+        self.assertIn("could not open interface eth0", obj.results["error"])
+        self.assertEqual(obj.logger.fail.call_count, 1)
+
+    def test_open_failure_without_exception_records_unknown_probed(self):
+        """connect() None with no stored exception (legacy scanner contract):
+        unknown with probed=True - no rescue probe, layer-2 has no socket."""
+        obj = self._base_obj()
+        obj.scanner._last_connect_exc = None
+        with (
+            patch("oida.utils.permissions.check_raw_socket_capability", return_value=(True, "")),
+            patch(
+                "oida.utils.interface_check.validate_capture_interface",
+                return_value=(True, ""),
+            ),
+            patch.object(type(obj), "_convert_args_to_dict", return_value={}),
+            patch("oida.protocols.ethercat.cli_runner.EtherCATScanner", return_value=obj.scanner),
+            patch("oida.utils.protocol_helpers.probe_connect_failure_cause") as probe,
+        ):
+            obj.proto_flow()
+
+        probe.assert_not_called()
+        self.assertFalse(obj.results["success"])
+        self.assertTrue(
+            obj.results["error"].startswith("connect unknown"),
             f"error was {obj.results['error']!r}",
         )
 

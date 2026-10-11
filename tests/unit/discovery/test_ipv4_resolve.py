@@ -5,8 +5,8 @@ Unit tests for IPv4 resolve scanner.
 from unittest.mock import patch, MagicMock
 from datetime import datetime
 
-from oida.protocols.discovery.ipv4_resolve import IPv4ResolveScanner
-from oida.protocols.discovery.core import DiscoveredDevice
+from oida.protocols.discovery.active.ipv4_resolve import IPv4ResolveScanner
+from oida.protocols.discovery.model import DiscoveredDevice
 
 
 class TestIPv4ResolveScanner:
@@ -46,7 +46,7 @@ class TestIPv4ResolveScanner:
         results = scanner.scan()
         assert results == {}
 
-    @patch("oida.protocols.discovery.ipv4_resolve.get_interface_network")
+    @patch("oida.protocols.discovery.active.ipv4_resolve.get_interface_network")
     def test_scan_no_subnet(self, mock_get_network):
         """Test scan when no subnet can be determined."""
         mock_get_network.return_value = None
@@ -66,8 +66,8 @@ class TestIPv4ResolveScanner:
         results = scanner.scan()
         assert results == {}
 
-    @patch("oida.protocols.discovery.ipv4_resolve.scapy_srp")
-    @patch("oida.protocols.discovery.ipv4_resolve.get_interface_network")
+    @patch("oida.protocols.discovery.active.ipv4_resolve.scapy_srp")
+    @patch("oida.protocols.discovery.active.ipv4_resolve.get_interface_network")
     def test_scan_finds_ipv4(self, mock_get_network, mock_srp):
         """Test scan successfully finds IPv4 for MAC."""
         mock_get_network.return_value = "192.168.1.0/24"
@@ -98,8 +98,8 @@ class TestIPv4ResolveScanner:
         # IPv4 should be inserted first
         assert results["aa:bb:cc:dd:ee:ff"].ip_addresses[0] == "192.168.1.100"
 
-    @patch("oida.protocols.discovery.ipv4_resolve.scapy_srp")
-    @patch("oida.protocols.discovery.ipv4_resolve.get_interface_network")
+    @patch("oida.protocols.discovery.active.ipv4_resolve.scapy_srp")
+    @patch("oida.protocols.discovery.active.ipv4_resolve.get_interface_network")
     def test_scan_no_match(self, mock_get_network, mock_srp):
         """Test scan when ARP response doesn't match any target MAC."""
         mock_get_network.return_value = "192.168.1.0/24"

@@ -29,12 +29,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-# Ensure services.py is importable from project root
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
-import services as dev
+from oida.mocks import manager as dev
 
 
 # ---------------------------------------------------------------------------
@@ -48,6 +43,27 @@ def mock_run():
     with patch.object(dev, "_run") as m:
         m.return_value = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
         yield m
+
+
+def _seed_profiles(profiles: list[str]) -> None:
+    """Seed the profile-args cache for the all-files compose set.
+
+    Mocked `_run` can't answer `config --profiles`, so tests pre-populate
+    the entry `_full_profile_args` would otherwise compute live.
+    """
+    dev._ALL_PROFILES_CACHE[tuple(dev._all_args())] = profiles
+
+
+@pytest.fixture(autouse=True)
+def _reset_profile_cache():
+    """`_full_profile_args` caches per compose-args set; mocked runs poison entries.
+
+    Tests that mock `_run` would leave entries empty for every later
+    live-docker test in the same process (pass 1 alone, fail after any
+    mocked group test ran first)."""
+    dev._ALL_PROFILES_CACHE.clear()
+    yield
+    dev._ALL_PROFILES_CACHE.clear()
 
 
 @pytest.fixture()
@@ -133,6 +149,15 @@ class TestArgparse:
         parser = dev.build_parser()
         args = parser.parse_args([])
         assert args.command is None
+
+    def test_prog_flows_into_help(self, capsys):
+        """`oida mocks -h` must advertise itself as `oida mocks`, not services.py."""
+        with pytest.raises(SystemExit) as exc:
+            dev.main(["-h"], prog="oida mocks")
+        assert exc.value.code == 0
+        out = capsys.readouterr().out
+        assert "oida mocks" in out
+        assert "services.py" not in out
 
     def test_up_default(self):
         parser = dev.build_parser()
@@ -259,6 +284,31 @@ class TestPushCommand:
             rc = dev.cmd_push(args)
         assert rc == 1
         m.assert_not_called()
+
+
+class TestCheckoutOnlyCommands:
+    """push/tags/stale hash build contexts in git; package mode has neither."""
+
+    @pytest.mark.parametrize("cmd", ["push", "tags"])
+    def test_refused_in_package_mode(self, monkeypatch, capsys, cmd):
+        monkeypatch.setattr(dev, "_REPO_ROOT", None)
+        monkeypatch.setattr(dev, "_get_compose_config", lambda *a, **k: pytest.fail("ran"))
+        rc = dev.COMMAND_DISPATCH[cmd](SimpleNamespace(batch=10, force=False))
+        assert rc == 1
+        assert "needs a repo checkout" in capsys.readouterr().err
+
+    def test_dir_digest_refuses_missing_dir(self, tmp_path):
+        with pytest.raises(FileNotFoundError):
+            dev._dir_digest(str(tmp_path / "nope"))
+
+    def test_content_tag_does_not_hash_missing_context(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(
+            dev, "_run", lambda *a, **k: SimpleNamespace(returncode=128, stdout="", stderr="")
+        )
+        spec = {"context": str(tmp_path / "nope"), "dockerfile": "Dockerfile", "args": {}}
+        with pytest.raises(FileNotFoundError):
+            dev._content_tag(spec)
+        assert dev._try_content_tag(spec) is None
 
 
 class TestPushLatestDrift:
@@ -667,6 +717,31 @@ class TestStaleCommand:
         assert rc == 1
         assert payload["images"][0]["status"] == dev.STALE_DRIFT
 
+    def test_package_mode_cannot_verify(self, monkeypatch, capsys):
+        """No checkout -> no build contexts to hash -> exit 2, never 1.
+
+        Before the guard every image hashed the same missing dir, got one
+        shared bogus tag, and the whole fleet reported outdated (exit 1).
+        """
+        monkeypatch.setattr(dev, "_REPO_ROOT", None)
+        monkeypatch.setattr(dev, "_check_docker", lambda: pytest.fail("must not reach docker"))
+        rc = dev.cmd_stale(SimpleNamespace(json=True, verbose=False, local=False))
+        assert rc == 2
+        assert "needs a repo checkout" in capsys.readouterr().err
+
+    def test_missing_context_is_skipped_not_hashed(self, monkeypatch, capsys):
+        self._setup(monkeypatch, ["m", "gone"], probe=self._both_present)
+
+        def tag(spec):
+            if spec["context"].endswith("gone"):
+                raise FileNotFoundError(spec["context"])
+            return self.HASH
+
+        monkeypatch.setattr(dev, "_content_tag", tag)
+        rc, payload = self._run_json(capsys, local=False)
+        assert rc == 0
+        assert [r["image"].rsplit("/", 1)[-1] for r in payload["images"]] == ["m"]
+
     def test_probe_error_exits_two_not_one(self, monkeypatch, capsys):
         """Unreadable registry is 'cannot verify' (skip), never 'outdated' (abort)."""
         self._setup(monkeypatch, ["m"], probe=lambda ref: dev.PROBE_DENIED)
@@ -851,7 +926,7 @@ class TestCheckPort:
         mock_conn = MagicMock()
         mock_conn.__enter__ = MagicMock(return_value=mock_conn)
         mock_conn.__exit__ = MagicMock(return_value=False)
-        with patch("services.socket.create_connection", return_value=mock_conn):
+        with patch("oida.mocks.manager.socket.create_connection", return_value=mock_conn):
             result = dev.check_port(502, "Modbus")
         assert result is True
         captured = capsys.readouterr()
@@ -860,7 +935,7 @@ class TestCheckPort:
         assert ":502" in captured.out
 
     def test_tcp_port_unreachable(self, capsys):
-        with patch("services.socket.create_connection", side_effect=OSError("refused")):
+        with patch("oida.mocks.manager.socket.create_connection", side_effect=OSError("refused")):
             result = dev.check_port(502, "Modbus")
         assert result is False
         captured = capsys.readouterr()
@@ -868,7 +943,9 @@ class TestCheckPort:
         assert "not reachable" in captured.out
 
     def test_tcp_port_timeout(self, capsys):
-        with patch("services.socket.create_connection", side_effect=TimeoutError("timed out")):
+        with patch(
+            "oida.mocks.manager.socket.create_connection", side_effect=TimeoutError("timed out")
+        ):
             result = dev.check_port(4840, "OPC UA")
         assert result is False
         captured = capsys.readouterr()
@@ -880,7 +957,7 @@ class TestCheckPort:
         mock_sock.__enter__ = MagicMock(return_value=mock_sock)
         mock_sock.__exit__ = MagicMock(return_value=False)
         mock_sock.recvfrom.side_effect = TimeoutError("timed out")
-        with patch("services.socket.socket", return_value=mock_sock):
+        with patch("oida.mocks.manager.socket.socket", return_value=mock_sock):
             result = dev.check_port(5094, "HART-IP", udp=True)
         assert result is True
         mock_sock.settimeout.assert_called_once_with(dev.PORT_CHECK_TIMEOUT)
@@ -900,7 +977,7 @@ class TestCheckPort:
         # Actually, looking at the code: the recvfrom raises ConnectionRefusedError
         # which is NOT caught by the inner try (only TimeoutError is). So it propagates
         # to the outer except ConnectionRefusedError.
-        with patch("services.socket.socket", return_value=mock_sock):
+        with patch("oida.mocks.manager.socket.socket", return_value=mock_sock):
             result = dev.check_port(5094, "HART-IP", udp=True)
         assert result is False
         captured = capsys.readouterr()
@@ -913,7 +990,7 @@ class TestCheckPort:
         mock_sock.__enter__ = MagicMock(return_value=mock_sock)
         mock_sock.__exit__ = MagicMock(return_value=False)
         mock_sock.sendto.side_effect = OSError("network unreachable")
-        with patch("services.socket.socket", return_value=mock_sock):
+        with patch("oida.mocks.manager.socket.socket", return_value=mock_sock):
             result = dev.check_port(5094, "HART-IP", udp=True)
         assert result is False
         captured = capsys.readouterr()
@@ -921,28 +998,20 @@ class TestCheckPort:
 
     def test_udp_socket_creation_fails(self, capsys):
         """If socket creation fails, return False."""
-        with patch("services.socket.socket", side_effect=OSError("cannot create")):
+        with patch("oida.mocks.manager.socket.socket", side_effect=OSError("cannot create")):
             result = dev.check_port(5094, "HART-IP", udp=True)
         assert result is False
         captured = capsys.readouterr()
         assert "[!!]" in captured.out
         assert "UDP:5094" in captured.out
 
-    def test_check_port_udp_wrapper(self, capsys):
-        """check_port_udp is a convenience wrapper."""
-        mock_sock = MagicMock()
-        mock_sock.__enter__ = MagicMock(return_value=mock_sock)
-        mock_sock.__exit__ = MagicMock(return_value=False)
-        mock_sock.recvfrom.side_effect = TimeoutError("timed out")
-        with patch("services.socket.socket", return_value=mock_sock):
-            result = dev.check_port_udp(10161, "SNMP")
-        assert result is True
-
     def test_custom_host(self, capsys):
         mock_conn = MagicMock()
         mock_conn.__enter__ = MagicMock(return_value=mock_conn)
         mock_conn.__exit__ = MagicMock(return_value=False)
-        with patch("services.socket.create_connection", return_value=mock_conn) as mock_create:
+        with patch(
+            "oida.mocks.manager.socket.create_connection", return_value=mock_conn
+        ) as mock_create:
             dev.check_port(502, "Modbus", host="192.168.1.100")
         mock_create.assert_called_once_with(("192.168.1.100", 502), timeout=dev.PORT_CHECK_TIMEOUT)
 
@@ -952,7 +1021,7 @@ class TestCheckPort:
         mock_sock.__enter__ = MagicMock(return_value=mock_sock)
         mock_sock.__exit__ = MagicMock(return_value=False)
         mock_sock.recvfrom.side_effect = TimeoutError("timed out")
-        with patch("services.socket.socket", return_value=mock_sock):
+        with patch("oida.mocks.manager.socket.socket", return_value=mock_sock):
             result = dev.check_port(5094, "HART-IP", udp=True, host="10.0.0.1")
         assert result is True
         mock_sock.sendto.assert_called_once_with(b"\x00", ("10.0.0.1", 5094))
@@ -961,7 +1030,9 @@ class TestCheckPort:
         mock_conn = MagicMock()
         mock_conn.__enter__ = MagicMock(return_value=mock_conn)
         mock_conn.__exit__ = MagicMock(return_value=False)
-        with patch("services.socket.create_connection", return_value=mock_conn) as mock_create:
+        with patch(
+            "oida.mocks.manager.socket.create_connection", return_value=mock_conn
+        ) as mock_create:
             dev.check_port(502, "Modbus")
         mock_create.assert_called_once_with((dev.MOCK_HOST, 502), timeout=dev.PORT_CHECK_TIMEOUT)
 
@@ -1251,6 +1322,89 @@ class TestWaitServiceHealthy:
         assert result is True
 
 
+def _docker_without_healthcheck(cmd, **kwargs):
+    """Fake docker for a running container that defines no healthcheck.
+
+    Real docker evaluates ``{{.State.Health.Status}}`` against a nil
+    ``.State.Health`` and exits 1 with a nil-pointer template error; only a
+    format guarded by ``{{if .State.Health}}`` renders.
+    """
+    if "ps" in cmd and "-q" in cmd:
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="abc123\n", stderr="")
+    if "ps" in cmd and "--format" in cmd:
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="svc-a\n", stderr="")
+    if "inspect" in cmd:
+        fmt = cmd[cmd.index("--format") + 1]
+        if "{{if .State.Health}}" not in fmt:
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=1,
+                stdout="",
+                stderr='template: :1:15: executing "" at <.State.Health.Status>: '
+                "nil pointer evaluating *container.Health.Status",
+            )
+        out = fmt.replace("{{if .State.Health}}{{.State.Health.Status}}{{else}}", "")
+        out = out.replace("{{end}}", "").replace("{{.State.Status}}", "running")
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=out + "\n", stderr="")
+    return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+
+class TestNoHealthcheckContainer:
+    """M5: a container without a healthcheck must count as up, not time out."""
+
+    def test_wait_service_healthy_accepts_no_healthcheck(self):
+        with patch("subprocess.run", side_effect=_docker_without_healthcheck):
+            with patch("time.sleep"):
+                with patch("time.time", side_effect=iter([0, 1, 2, 3, 100])):
+                    result = dev._wait_service_healthy("svc-a", ["-f", "c.yml"], timeout=60)
+        assert result is True
+
+    def test_wait_healthy_accepts_no_healthcheck(self):
+        with patch("subprocess.run", side_effect=_docker_without_healthcheck):
+            with patch("time.sleep"):
+                result = dev.wait_healthy(["-f", "c.yml"], timeout=6)
+        assert result is True
+
+
+def _docker_with_crashed_mock(cmd, **kwargs):
+    """Fake docker: `good` runs healthy, `crashed` exited on start.
+
+    Mirrors docker: ``compose ps`` without ``-a`` hides exited containers,
+    and an exited container without a healthcheck still renders ``none``.
+    """
+    if "ps" in cmd and "-q" in cmd:
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="cid-crashed\n")
+    if "ps" in cmd and "--format" in cmd and "{{.Name}}" in cmd:
+        names = "good\ncrashed\n" if "-a" in cmd else "good\n"
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=names, stderr="")
+    if "inspect" in cmd:
+        ref = cmd[-1]
+        state = "running" if ref == "good" else "exited"
+        health = "healthy" if ref == "good" else "none"
+        fmt = cmd[cmd.index("--format") + 1]
+        out = health if fmt.startswith("{{if") else f"{state} {health}"
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=out + "\n", stderr="")
+    return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+
+class TestExitedContainers:
+    """M3: a mock that exited on start must fail the health wait."""
+
+    def test_wait_healthy_sees_exited_container(self, capsys):
+        with patch("subprocess.run", side_effect=_docker_with_crashed_mock):
+            with patch("time.sleep"):
+                result = dev.wait_healthy(["-f", "c.yml"], timeout=6)
+        assert result is False
+        assert "crashed" in capsys.readouterr().out
+
+    def test_wait_service_healthy_fails_on_exited(self, capsys):
+        with patch("subprocess.run", side_effect=_docker_with_crashed_mock):
+            with patch("time.sleep"):
+                result = dev._wait_service_healthy("crashed", ["-f", "c.yml"], timeout=60)
+        assert result is False
+        assert "exited" in capsys.readouterr().out
+
+
 # ---------------------------------------------------------------------------
 # list command Tests
 # ---------------------------------------------------------------------------
@@ -1479,6 +1633,55 @@ class TestPortsCommand:
         captured = capsys.readouterr()
         assert "9999" in captured.out
 
+    def _probes(self, container: dict) -> list[tuple[int, bool]]:
+        ps_json = self._make_ps_json([container])
+
+        def run_side_effect(cmd, **kwargs):
+            out = ps_json if "ps" in cmd else "knx" if "inspect" in cmd else ""
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=out, stderr="")
+
+        probes: list[tuple[int, bool]] = []
+        with (
+            patch.object(dev, "_run", side_effect=run_side_effect),
+            patch.object(dev, "check_port", lambda p, n, udp=False: probes.append((p, udp))),
+        ):
+            dev.cmd_ports(SimpleNamespace(command="ports"))
+        return sorted(probes)
+
+    def test_tcp_and_udp_on_one_port_probe_both(self):
+        """knx publishes 3671 on tcp and udp: one probe each, not one UDP probe
+        (where a timeout counts as open) standing in for both."""
+        ports = "0.0.0.0:3671->3671/tcp, 0.0.0.0:3671->3671/udp"
+        container = {
+            "Name": "knx",
+            "State": "running",
+            "Health": "healthy",
+            # Publishers without a Protocol field (some compose versions).
+            "Publishers": [
+                {"PublishedPort": 3671, "TargetPort": 3671},
+                {"PublishedPort": 3671, "TargetPort": 3671},
+            ],
+            "Ports": ports,
+        }
+        assert self._probes(container) == [(3671, False), (3671, True)]
+        container["Publishers"] = [
+            {"PublishedPort": 3671, "TargetPort": 3671, "Protocol": "tcp"},
+            {"PublishedPort": 3671, "TargetPort": 3671, "Protocol": "udp"},
+        ]
+        assert self._probes(container) == [(3671, False), (3671, True)]
+        container["Publishers"] = []
+        assert self._probes(container) == [(3671, False), (3671, True)]
+
+    def test_udp_only_port_probes_udp(self):
+        container = {
+            "Name": "bacnet",
+            "State": "running",
+            "Health": "",
+            "Publishers": [{"PublishedPort": 47808, "TargetPort": 47808}],
+            "Ports": "0.0.0.0:47808->47808/udp",
+        }
+        assert self._probes(container) == [(47808, True)]
+
 
 # ---------------------------------------------------------------------------
 # up command Tests
@@ -1540,7 +1743,24 @@ class TestUpCommand:
         with patch.object(dev, "_up_proto_impl", return_value=0) as mock_proto:
             result = dev.cmd_up(self._up_args("hart"))
         assert result == 0
-        mock_proto.assert_called_once_with("hart", quiet_pull=False, with_cve=False)
+        mock_proto.assert_called_once_with(
+            "hart", quiet_pull=False, with_cve=False, build=False, no_pull=False
+        )
+
+    def test_up_group_no_pull_threads_through(self, mock_run):
+        """--no-pull must survive into the group path: the group up used to pull
+        unconditionally, silently reverting a locally built image (an unpushable
+        fix, an unpublished mock) to registry :latest."""
+        with patch.object(dev, "_up_proto_impl", return_value=0) as mock_proto:
+            result = dev.cmd_up(self._up_args("ethercat", no_pull=True))
+        assert result == 0
+        assert mock_proto.call_args.kwargs["no_pull"] is True
+
+    def test_up_group_build_threads_through(self, mock_run):
+        with patch.object(dev, "_up_proto_impl", return_value=0) as mock_proto:
+            result = dev.cmd_up(self._up_args("hart", build=True))
+        assert result == 0
+        assert mock_proto.call_args.kwargs["build"] is True
 
     def test_up_returns_1_on_unhealthy(self, mock_run):
         with patch.object(dev, "wait_healthy", return_value=False):
@@ -1602,6 +1822,24 @@ class TestUpProto:
         assert "modbus" in captured.out
         assert "hart" in captured.out
 
+    def test_up_proto_returns_1_when_a_service_is_unhealthy(self, mock_run, capsys):
+        """M1: one unhealthy service must fail `up <group>`, naming it."""
+        config = {
+            "services": {
+                "a-mock": {"labels": {"oida.group": "g"}, "profiles": []},
+                "b-mock": {"labels": {"oida.group": "g"}, "profiles": []},
+            }
+        }
+        with patch.object(dev, "_get_compose_config", return_value=config):
+            with patch.object(
+                dev, "_wait_service_healthy", side_effect=lambda svc, *a, **k: svc == "a-mock"
+            ):
+                result = dev._up_proto_impl("g", no_pull=True)
+        assert result == 1
+        out = capsys.readouterr().out
+        assert "a-mock" in out
+        assert "b-mock" in out and "not healthy" in out
+
     def test_up_proto_activates_profiles(self, mock_run, capsys):
         """Services with profiles should have --profile args."""
         config = {
@@ -1619,6 +1857,62 @@ class TestUpProto:
         with patch.object(dev, "_get_compose_config", return_value=config):
             with patch.object(dev, "_wait_service_healthy", return_value=True):
                 result = dev._up_proto_impl("goose")
+
+        assert result == 0
+        # Check that --profile goose-l2 was passed
+        up_call = None
+        for c in mock_run.call_args_list:
+            args = c[0][0]
+            if "up" in args:
+                up_call = args
+                break
+        assert up_call is not None
+        assert "--profile" in up_call
+        assert "goose-l2" in up_call
+
+    def test_up_proto_no_pull_skips_pull(self, mock_run, capsys):
+        """--no-pull must skip _pull in the group path, or a locally built image
+        gets reverted to registry :latest (same contract as the core stacks)."""
+        config = {
+            "services": {
+                "goose-pub": {
+                    "labels": {
+                        "oida.group": "goose",
+                        "oida.ports": "L2",
+                        "oida.description": "GOOSE publisher",
+                    },
+                    "profiles": ["goose-l2"],
+                }
+            }
+        }
+        with patch.object(dev, "_get_compose_config", return_value=config):
+            with patch.object(dev, "_wait_service_healthy", return_value=True):
+                with patch.object(dev, "_pull") as mock_pull:
+                    assert dev._up_proto_impl("goose", no_pull=True) == 0
+        mock_pull.assert_not_called()
+
+    def test_up_proto_build_passes_build_flag(self, mock_run, capsys):
+        """--build skips the pull and asks compose to rebuild."""
+        config = {
+            "services": {
+                "goose-pub": {
+                    "labels": {
+                        "oida.group": "goose",
+                        "oida.ports": "L2",
+                        "oida.description": "GOOSE publisher",
+                    },
+                    "profiles": ["goose-l2"],
+                }
+            }
+        }
+        with patch.object(dev, "_get_compose_config", return_value=config):
+            with patch.object(dev, "_wait_service_healthy", return_value=True):
+                with patch.object(dev, "_pull") as mock_pull:
+                    result = dev._up_proto_impl("goose", build=True)
+        assert result == 0
+        mock_pull.assert_not_called()
+        up_call = next(c[0][0] for c in mock_run.call_args_list if "up" in c[0][0])
+        assert "--build" in up_call
 
         assert result == 0
         # Check that --profile goose-l2 was passed
@@ -1724,11 +2018,14 @@ class TestCleanCommand:
     """Test clean command constructs correct docker compose args."""
 
     def test_clean_calls_down_with_volumes_and_rmi(self, mock_run):
+        _seed_profiles(["--profile", "vuln-services", "--profile", "profinet"])
         dev.cmd_clean(SimpleNamespace(command="clean"))
-        call_args = mock_run.call_args_list[0][0][0]
+        down_calls = [c[0][0] for c in mock_run.call_args_list if "down" in c[0][0]]
+        assert len(down_calls) == 1
+        call_args = down_calls[0]
         assert "--profile" in call_args
         assert "vuln-services" in call_args
-        assert "down" in call_args
+        assert "profinet" in call_args
         assert "-v" in call_args
         assert "--rmi" in call_args
         assert "local" in call_args
@@ -1757,7 +2054,7 @@ class TestCleanCommand:
             dev.PROJECT_ROOT.__truediv__.return_value = docker_path
             docker_path.__truediv__ = MagicMock(return_value=logs_path)
 
-            with patch("services.shutil.rmtree") as mock_rmtree:
+            with patch("oida.mocks.manager.shutil.rmtree") as mock_rmtree:
                 dev.cmd_clean(SimpleNamespace(command="clean"))
 
             mock_rmtree.assert_called_once_with(logs_path, ignore_errors=True)
@@ -1771,13 +2068,20 @@ class TestCleanCommand:
 
 class TestDownCommand:
     def test_down_uses_all_compose_files(self, mock_run, capsys):
+        # Seeded cache stands in for successful `config --profiles` discovery
+        # (the mocked subprocess can't answer it meaningfully).
+        _seed_profiles(["--profile", "vuln-services", "--profile", "can"])
         dev.cmd_down(SimpleNamespace(command="down"))
-        call_args = mock_run.call_args_list[0][0][0]
+        down_calls = [c[0][0] for c in mock_run.call_args_list if "down" in c[0][0]]
+        assert len(down_calls) == 1
+        call_args = down_calls[0]
         assert dev.COMPOSE_CORE in call_args
         assert dev.COMPOSE_CVE in call_args
+        # Gated containers (can/profinet/...) only stop when their profile is
+        # active on the down command - all discovered profiles must be there.
         assert "--profile" in call_args
         assert "vuln-services" in call_args
-        assert "down" in call_args
+        assert "can" in call_args
         captured = capsys.readouterr()
         assert "Services stopped" in captured.out
 
@@ -1789,11 +2093,13 @@ class TestDownCommand:
 
 class TestRestartCommand:
     def test_restart_calls_compose_restart(self, mock_run):
+        _seed_profiles(["--profile", "vuln-services"])
         with patch.object(dev, "wait_healthy", return_value=True):
             result = dev.cmd_restart(SimpleNamespace(command="restart"))
         assert result == 0
-        first_call = mock_run.call_args_list[0][0][0]
-        assert "restart" in first_call
+        restart_calls = [c[0][0] for c in mock_run.call_args_list if "restart" in c[0][0]]
+        assert len(restart_calls) == 1
+        assert "--profile" in restart_calls[0]
 
 
 # ---------------------------------------------------------------------------
@@ -1801,14 +2107,73 @@ class TestRestartCommand:
 # ---------------------------------------------------------------------------
 
 
+class TestComposeFailureExit:
+    """M4: a failing compose call ends in a message and exit 1, not a traceback."""
+
+    def test_failed_down_returns_1_with_message(self, capsys):
+        def run_side_effect(cmd, **kwargs):
+            if "down" in cmd:
+                if kwargs.get("check"):
+                    raise subprocess.CalledProcessError(1, cmd)
+                return subprocess.CompletedProcess(args=cmd, returncode=1)
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+        with patch.object(dev, "_check_docker", return_value=True):
+            with patch.object(dev, "_check_compose_file", return_value=True):
+                with patch("subprocess.run", side_effect=run_side_effect):
+                    rc = dev.main(["down"])
+        assert rc == 1
+        out = capsys.readouterr().out
+        assert "Command failed (exit 1)" in out
+        assert "down" in out
+
+
 class TestUpCveCommand:
+    SMTP_CONFIG = {
+        "services": {
+            "smtp-cve-a": {"profiles": ["vuln-services", "vuln-smtp"]},
+            "smtp-cve-b": {"profiles": ["vuln-services", "vuln-smtp"]},
+        }
+    }
+
     def test_up_cve_uses_profile(self, mock_run, capsys):
-        dev.cmd_up_cve(SimpleNamespace(proto="smtp"))
+        with patch.object(dev, "_get_compose_config", return_value=self.SMTP_CONFIG):
+            with patch.object(dev, "_pull"):
+                with patch.object(dev, "_wait_service_healthy", return_value=True):
+                    rc = dev.cmd_up_cve(SimpleNamespace(proto="smtp"))
+        assert rc == 0
         call_args = mock_run.call_args_list[0][0][0]
         assert "--profile" in call_args
         assert "vuln-smtp" in call_args
+        assert "up" in call_args
         captured = capsys.readouterr()
         assert "vuln-smtp" in captured.out
+
+    def test_unknown_profile_exits_non_zero_without_up(self, mock_run, capsys):
+        """M2: `up-cve bogus` must fail instead of starting nothing and exiting 0."""
+        _seed_profiles(["--profile", "vuln-services", "--profile", "vuln-smtp"])
+        with patch.object(dev, "_get_compose_config", return_value=self.SMTP_CONFIG):
+            with patch.object(dev, "_pull") as pull:
+                rc = dev.cmd_up_cve(SimpleNamespace(proto="bogus"))
+        assert rc == 1
+        pull.assert_not_called()
+        assert not any("up" in c[0][0] for c in mock_run.call_args_list)
+        out = capsys.readouterr().out
+        assert "vuln-bogus" in out
+        assert "smtp" in out
+
+    def test_unhealthy_cve_service_exits_non_zero(self, mock_run, capsys):
+        """M2: up-cve waits for its services and fails on an unhealthy one."""
+        with patch.object(dev, "_get_compose_config", return_value=self.SMTP_CONFIG):
+            with patch.object(dev, "_pull"):
+                with patch.object(
+                    dev,
+                    "_wait_service_healthy",
+                    side_effect=lambda svc, *a, **k: svc != "smtp-cve-b",
+                ):
+                    rc = dev.cmd_up_cve(SimpleNamespace(proto="smtp"))
+        assert rc == 1
+        assert "smtp-cve-b (not healthy)" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
@@ -1857,6 +2222,50 @@ class TestGroupsCommand:
         with patch.object(dev, "_get_compose_config", side_effect=[{}, {}]):
             rc = dev.cmd_groups(SimpleNamespace())
         assert rc == 1
+
+    def test_full_profile_args_enables_gated_groups(self):
+        """Live docker: every profile-gated core group must resolve.
+
+        Regression for the can/profinet/ethercat invisibility: compose omits
+        profile-gated services from `config` output, so group resolution
+        reading with only vuln-services silently hid whole protocols. If
+        docker is unavailable the pre-fix behavior (no --profile args) is
+        the documented degradation, so skip instead of fail.
+        """
+        try:
+            args = dev._full_profile_args(dev._core_args())
+        except FileNotFoundError:
+            pytest.skip("docker not available")
+        gated = {"can", "canopen", "ethercat", "goose-l2", "profinet"}
+        discovered = {args[i + 1] for i in range(0, len(args), 2)}
+        assert gated <= discovered, (
+            f"profile-gated groups missing from discovery: {gated - discovered}"
+        )
+
+    def test_every_compose_group_is_a_valid_up_arg(self, capsys):
+        """Live docker: `groups` output must span every oida.group label.
+
+        Pins the contract end to end: a group label added to compose.yml
+        without a manager change still shows up as a valid `up` arg.
+        """
+        import re
+
+        try:
+            rc = dev.cmd_groups(SimpleNamespace())
+        except FileNotFoundError:
+            pytest.skip("docker not available")
+        assert rc == 0
+        listed = set(re.findall(r"^\s+(\S+)\s+\d+", capsys.readouterr().out, re.MULTILINE))
+        labels = set()
+        for compose in (dev.COMPOSE_CORE, dev.COMPOSE_CVE):
+            text = open(compose, encoding="utf-8").read()  # noqa: SIM115
+            # map-style (core file): oida.group: "smtp"
+            # list-style (cve file): - "oida.group=smtp"
+            labels |= set(re.findall(r'oida\.group:\s*"?([a-z0-9-]+)', text))
+            labels |= set(re.findall(r"oida\.group=([a-z0-9-]+)", text))
+        assert labels <= listed, (
+            f"groups with labels but not listed by cmd_groups: {labels - listed}"
+        )
 
     def test_up_group_spans_both_compose_files(self, mock_run, capsys):
         """_up_proto_impl must read config with BOTH -f files + vuln-services profile.
@@ -1969,7 +2378,6 @@ class TestColorOutput:
             assert dev.YELLOW == ""
             assert dev.CYAN == ""
             assert dev.BLUE == ""
-            assert dev.MAGENTA == ""
             assert dev.RST == ""
         finally:
             if old_env is None:
@@ -2080,12 +2488,12 @@ class TestCheckComposeFile:
     """Test _check_compose_file."""
 
     def test_compose_file_exists(self):
-        with patch("services.Path.exists", return_value=True):
+        with patch("oida.mocks.manager.Path.exists", return_value=True):
             result = dev._check_compose_file()
         assert result is True
 
     def test_compose_file_missing(self, capsys):
-        with patch("services.Path.exists", return_value=False):
+        with patch("oida.mocks.manager.Path.exists", return_value=False):
             result = dev._check_compose_file()
         assert result is False
         captured = capsys.readouterr()
@@ -2182,17 +2590,125 @@ class TestConstants:
         assert dev.COMPOSE_CVE.endswith("docker/mocks/compose.cve.yml")
 
     def test_project_root(self):
-        assert (dev.PROJECT_ROOT / "services.py").exists()
+        # In a checkout PROJECT_ROOT is the repo root; in a pip install it
+        # falls back to the package dir. Either way it must exist.
+        assert dev.PROJECT_ROOT.exists()
 
     def test_mock_host_default(self):
         # Unless MOCK_HOST is set in env, should default to 127.0.0.1
         assert dev.MOCK_HOST in ("127.0.0.1", os.environ.get("MOCK_HOST", "127.0.0.1"))
 
+    def test_package_mode_pins_project_directory(self):
+        """Package mode (pip, no repo) must pin --project-directory at the
+        package dir so ./assets/... mounts resolve into the shipped tree.
+
+        This is the pip `up` regression guard: without the pin the project
+        dir defaults to the dir of the first -f file (oida/mocks/compose/),
+        one level below oida/mocks/assets/ where the mounts actually live.
+        """
+        if dev.COMPOSE_DIR != dev.PACKAGE_COMPOSE_DIR:
+            pytest.skip("not package mode (repo checkout or OIDA_MOCKS_DIR)")
+        args = dev._core_args()
+        assert "--project-directory" in args
+        pinned = args[args.index("--project-directory") + 1]
+        assert Path(pinned) == dev.MODULE_DIR
+        # The mounts it exists to serve must resolve to real entries.
+        assert (Path(pinned) / "assets").is_dir()
+
+    def test_repo_mode_leaves_project_directory_implicit(self):
+        """Repo/OIDA_MOCKS_DIR modes keep compose's default resolution:
+        their compose files sit in the dir the ./ mounts are relative to."""
+        if dev.COMPOSE_DIR == dev.PACKAGE_COMPOSE_DIR:
+            pytest.skip("package mode")
+        assert dev._project_dir_args() == []
+
     def test_timeouts_are_positive(self):
         assert dev.WAIT_HEALTHY_TIMEOUT > 0
         assert dev.WAIT_HEALTHY_INTERVAL > 0
         assert dev.PORT_CHECK_TIMEOUT > 0
-        assert dev.STARTUP_DELAY > 0
+
+
+# ---------------------------------------------------------------------------
+# Repo-root services.py shim
+# ---------------------------------------------------------------------------
+
+_REPO = Path(__file__).resolve().parents[2]
+_SHIM = _REPO / "services.py"
+
+
+def _run_shim(*argv: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+    """Run the shim with a bare stdlib interpreter.
+
+    ``-I`` drops PYTHONPATH/user site and ``-S`` drops site-packages, so the
+    installed (or editable) ``oida`` and every third-party dep are invisible:
+    the fresh-clone-without-``uv sync`` situation the shim must survive.
+    """
+    return subprocess.run(  # noqa: S603
+        [sys.executable, "-I", "-S", str(_SHIM), *argv],
+        cwd=cwd,
+        env={"PATH": os.environ.get("PATH", ""), "NO_COLOR": "1"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+@pytest.mark.skipif(not _SHIM.exists(), reason="repo checkout only")
+class TestRepoShim:
+    def test_help_runs_without_installed_package(self, tmp_path):
+        res = _run_shim("--help", cwd=tmp_path)
+        assert res.returncode == 0, res.stderr
+        assert "usage:" in res.stdout
+        assert "stale" in res.stdout
+
+    def test_repo_root_ignores_cwd(self, tmp_path):
+        """`cd /tmp && python <repo>/services.py ...` must still run against
+        the checkout, not silently fall into package mode."""
+        code = (
+            "import sys; sys.path.insert(0, sys.argv[1]);"
+            "import oida.mocks.manager as m; print(m._REPO_ROOT); print(m.COMPOSE_DIR)"
+        )
+        res = subprocess.run(  # noqa: S603
+            [sys.executable, "-I", "-S", "-c", code, str(_REPO / "src")],
+            cwd=tmp_path,
+            env={"PATH": os.environ.get("PATH", "")},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert res.returncode == 0, res.stderr
+        root, compose_dir = res.stdout.splitlines()
+        assert Path(root) == _REPO
+        assert Path(compose_dir) == _REPO / "docker" / "mocks"
+
+    def test_find_repo_root_keys_on_module_location(self, tmp_path):
+        repo = tmp_path / "repo"
+        (repo / "docker" / "mocks").mkdir(parents=True)
+        (repo / "docker" / "mocks" / "compose.yml").write_text("services: {}\n")
+        assert dev._find_repo_root(repo / "src" / "oida" / "mocks") == repo
+        site = tmp_path / "venv" / "lib" / "site-packages" / "oida" / "mocks"
+        assert dev._find_repo_root(site) is None
+
+    def test_git_runs_against_project_root(self, monkeypatch):
+        """git calls pin -C PROJECT_ROOT so relpaths resolve from any CWD."""
+        seen = []
+
+        def fake_run(cmd, **kw):
+            seen.append(cmd)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        monkeypatch.setattr(dev, "_run", fake_run)
+        dev._dirty_contexts([str(dev.PROJECT_ROOT / "docker/mocks/services/knx")])
+        dev._context_is_dirty(str(dev.PROJECT_ROOT / "docker/mocks/services/knx"))
+        assert seen and all(c[:3] == ["git", "-C", str(dev.PROJECT_ROOT)] for c in seen)
+
+    def test_lazy_package_exports_still_resolve(self):
+        import oida
+        from oida.utils.base_scanner import BaseScanner
+
+        assert oida.BaseScanner is BaseScanner
+        with pytest.raises(AttributeError):
+            oida.NoSuchThing  # noqa: B018
 
 
 # ---------------------------------------------------------------------------
@@ -2210,11 +2726,11 @@ class TestHelpers:
 
     def test_core_args(self):
         args = dev._core_args()
-        assert args == ["-f", dev.COMPOSE_CORE]
+        assert args == ["-f", dev.COMPOSE_CORE, *dev._project_dir_args()]
 
     def test_all_args(self):
         args = dev._all_args()
-        assert args == ["-f", dev.COMPOSE_CORE, "-f", dev.COMPOSE_CVE]
+        assert args == ["-f", dev.COMPOSE_CORE, "-f", dev.COMPOSE_CVE, *dev._project_dir_args()]
 
 
 # ---------------------------------------------------------------------------
@@ -2226,13 +2742,19 @@ class TestErrorHandling:
     """Test error scenarios and edge cases."""
 
     def test_logs_with_service_appends_to_cmd(self, mock_run):
+        _seed_profiles(["--profile", "can"])
         dev.cmd_logs(SimpleNamespace(service=["modbus-mock"]))
-        call_args = mock_run.call_args_list[0][0][0]
-        assert "modbus-mock" in call_args
+        logs_calls = [c[0][0] for c in mock_run.call_args_list if "logs" in c[0][0]]
+        assert len(logs_calls) == 1
+        assert "modbus-mock" in logs_calls[0]
+        assert "--profile" in logs_calls[0]  # gated services' logs need it
 
     def test_logs_without_service(self, mock_run):
+        _seed_profiles([])
         dev.cmd_logs(SimpleNamespace(service=[]))
-        call_args = mock_run.call_args_list[0][0][0]
+        logs_calls = [c[0][0] for c in mock_run.call_args_list if "logs" in c[0][0]]
+        assert len(logs_calls) == 1
+        call_args = logs_calls[0]
         assert "logs" in call_args
         # Should not have any service names at the end
         assert call_args[-1] == "--tail=100"

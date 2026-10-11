@@ -1,0 +1,18 @@
+# IO-Link Mock Master for OIDA Testing (ifm IoT Core API)
+FROM python:3.11-slim
+
+LABEL maintainer="OIDA Security Testing Framework"
+LABEL description="Mock IO-Link master, ifm IoT Core HTTP/JSON interface"
+
+WORKDIR /app
+
+# Stdlib only - no pip installs
+COPY iolink_master.py /app/
+
+# Container port is always 8080
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/deviceinfo/productcode/getdata', timeout=2)" || exit 1
+
+CMD ["python3", "/app/iolink_master.py"]

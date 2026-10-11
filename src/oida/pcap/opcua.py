@@ -34,7 +34,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 from oida.utils.lazy_import import check_dependency
 
 import logging
@@ -1789,7 +1789,7 @@ class OPCUAPassiveListener(PySharkListenerBase):
         numeric_ids: List[str] = []
 
         # EK mode namespace indices (parallel array to nodeid_string/numeric)
-        raw_ns = getattr(opcua_layer, "nodeid_nsindex", None)
+        raw_ns = self._resolve_value(getattr(opcua_layer, "nodeid_nsindex", None))
         ns_vals: List[int] = []
         if raw_ns:
             ns_list = raw_ns if isinstance(raw_ns, list) else [raw_ns]
@@ -1799,8 +1799,10 @@ class OPCUAPassiveListener(PySharkListenerBase):
                 except (ValueError, TypeError):
                     ns_vals.append(0)
 
-        # EK mode: getattr returns the values directly (str or list)
-        raw_str = getattr(opcua_layer, "nodeid_string", None)
+        # EK mode: fields with subfields come back as EkMultiField wrappers,
+        # not scalars - _resolve_value() unwraps them (getattr alone gives
+        # the container whose str() is its repr, #66)
+        raw_str = self._resolve_value(getattr(opcua_layer, "nodeid_string", None))
         if raw_str:
             vals = raw_str if isinstance(raw_str, list) else [raw_str]
             for idx, v in enumerate(vals):
@@ -1812,7 +1814,7 @@ class OPCUAPassiveListener(PySharkListenerBase):
                     else:
                         string_ids.append(s)
 
-        raw_num = getattr(opcua_layer, "nodeid_numeric", None)
+        raw_num = self._resolve_value(getattr(opcua_layer, "nodeid_numeric", None))
         if raw_num and not string_ids:
             vals = raw_num if isinstance(raw_num, list) else [raw_num]
             for idx, v in enumerate(vals):

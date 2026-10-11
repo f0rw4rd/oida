@@ -51,7 +51,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 # ---------------------------------------------------------------------------
 # HART command code dictionary
@@ -330,7 +330,12 @@ class HARTIPPassiveListener(PySharkListenerBase):
 
     PROTOCOL_NAME = "hartip"
     DISPLAY_FILTER = "hart_ip"
-    REQUIRED_LAYERS = ("hart_ip",)
+    # "icmp" too: the pipeline routes by top-level layer, and an ICMP error
+    # quoting a HART-IP datagram has hart_ip only nested inside icmp, so with
+    # hart_ip alone those frames never reached should_process_packet and the
+    # ICMP-embedded path was dead. should_process_packet still rejects ICMP
+    # that quotes no HART-IP.
+    REQUIRED_LAYERS = ("hart_ip", "icmp")
     SERVER_PORTS = (5094,)
     PROTOCOL_COLUMNS = (
         "rw",

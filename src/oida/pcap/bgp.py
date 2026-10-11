@@ -43,7 +43,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import lookup_mac_vendor
+from oida.protocols.discovery.netutil import lookup_mac_vendor
 
 # BGP NOTIFICATION major error code names (RFC 4271 Section 4.5)
 _NOTIFY_MAJOR = {

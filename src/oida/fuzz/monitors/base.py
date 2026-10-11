@@ -1,5 +1,7 @@
 """Base classes and common utilities for fuzzing monitors."""
 
+import errno
+import socket
 import threading
 import time
 from abc import abstractmethod
@@ -390,6 +392,52 @@ class ProtocolMonitor(BaseMonitor):
             self._probe_evidence = evidence
         else:
             self._probe_evidence = "unknown"
+
+    @staticmethod
+    def _evidence_for_error(exc: BaseException) -> Optional[str]:
+        """Map one exception to probe evidence, or None if it says nothing."""
+        if isinstance(exc, ConnectionRefusedError):
+            return "refused"
+        if isinstance(exc, (ConnectionResetError, BrokenPipeError, ConnectionAbortedError)):
+            return "reset"
+        if isinstance(exc, (socket.timeout, TimeoutError)):
+            return "timeout"
+        if isinstance(exc, OSError) and exc.errno == errno.ECONNREFUSED:
+            return "refused"
+        if isinstance(exc, OSError) and exc.errno in (
+            errno.ECONNRESET,
+            errno.EPIPE,
+            errno.ECONNABORTED,
+        ):
+            return "reset"
+        return None
+
+    def _set_probe_evidence_from_error(self, exc: BaseException) -> None:
+        """Report probe evidence for a socket-level exception.
+
+        ECONNREFUSED -> "refused"; RST / EPIPE / ECONNABORTED -> "reset";
+        a socket timeout -> "timeout"; anything else -> "unknown". Wrapped
+        errors (requests / urllib3 / ssl) are unwrapped through __cause__,
+        __context__, ``reason`` and exception args.
+        """
+        seen = set()
+        pending = [exc]
+        while pending and len(seen) < 16:
+            cur = pending.pop(0)
+            if cur is None or id(cur) in seen:
+                continue
+            seen.add(id(cur))
+            evidence = self._evidence_for_error(cur)
+            if evidence is not None:
+                self._set_probe_evidence(evidence)
+                return
+            pending.append(cur.__cause__)
+            pending.append(cur.__context__)
+            reason = getattr(cur, "reason", None)
+            if isinstance(reason, BaseException):
+                pending.append(reason)
+            pending.extend(a for a in cur.args if isinstance(a, BaseException))
+        self._set_probe_evidence("unknown")
 
     @property
     def _probe_verdict(self) -> str:

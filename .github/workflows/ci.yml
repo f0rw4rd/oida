@@ -67,6 +67,12 @@ jobs:
           cache-dependency-glob: "uv.lock"
           python-version: "3.12"
 
+      - name: Check lockfile freshness
+        # Drift gate - see the long comment on the test job's step of the
+        # same name. Kept outside `uv run` because `uv run` re-resolves a
+        # stale lock silently, destroying the evidence.
+        run: uv lock --check
+
       - name: Sync dev tools from lockfile
         # `uv sync --extra dev --frozen` installs ruff/vulture/bandit at
         # the EXACT versions pinned in uv.lock. Don't `uv pip install
@@ -130,12 +136,9 @@ jobs:
         # exercised off the canonical lane - see pyproject.toml.
         #
         # `extras` selects which optional-dependency groups uv installs. Every
-        # lane wants them all EXCEPT 3.14, where the dnp3 extra's yadnp3 has no
-        # cp314 wheel yet and its sdist build is broken upstream. `--all-extras`
-        # alone won't drop it (the `all` meta-extra re-pulls it), so 3.14 uses
-        # `--no-extra all --no-extra dnp3` to install every other protocol on
-        # 3.14 while skipping only DNP3. Drop this special-case once yadnp3
-        # ships a cp314 wheel.
+        # lane installs them all; wheel coverage per interpreter is checked
+        # separately by the `install` job, which resolves like a user does
+        # (pip, --only-binary) instead of from the locked dev graph.
         include:
           - python-version: "3.13"  # canonical: whole suite runs here
             scope: full
@@ -151,7 +154,7 @@ jobs:
             extras: "--all-extras"
           - python-version: "3.14"
             scope: subset
-            extras: "--all-extras --no-extra all --no-extra dnp3"
+            extras: "--all-extras"
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0  # v6.0.3
         with:
@@ -166,12 +169,22 @@ jobs:
           # when no .python-version file matches the matrix.
           python-version: ${{ matrix.python-version }}
 
+      - name: Check lockfile freshness
+        # Real drift gate. `uv sync --frozen` does NOT error on a stale
+        # lockfile (it skips the re-resolve and installs what is committed),
+        # and the lockfile-drift contract test cannot catch this either:
+        # the suite runs under `uv run`, which silently re-resolves the
+        # stale lock BEFORE pytest starts - the evidence is gone by the
+        # time the test executes. `uv lock --check` exits non-zero when
+        # pyproject.toml has moved without `uv lock`; keep it OUTSIDE
+        # `uv run` for the same reason.
+        run: uv lock --check
+
       - name: Sync environment from lockfile
         # `uv sync <extras>` materializes EXACT versions from uv.lock - the same
         # set every CI run, every dev box. --frozen errors if uv.lock is out of
         # date vs pyproject.toml (caught by the lockfile-drift contract test, but
-        # belt-and-braces here too). matrix.extras is --all-extras everywhere
-        # except 3.14 (see the matrix comment: yadnp3/dnp3 has no cp314 wheel).
+        # belt-and-braces here too).
         run: uv sync ${{ matrix.extras }} --frozen
 
       - name: Full unit & contract suite (canonical Python)
@@ -198,19 +211,11 @@ jobs:
         # them wholesale) while the unit lane is filtered to -m version_sensitive
         # so only interpreter-divergent behaviour + import-smoke run here. bash
         # -e (GitHub default) fails the job if either call fails.
-        #
-        # --ignore=tests/unit/dnp3: those modules do `opendnp3 = require_import(
-        # "opendnp3")` at import time, which HARD-FAILS at collection (service_gate
-        # is strict) on any lane where the dnp3 extra can't install - notably 3.14,
-        # whose only gap is yadnp3 having no cp314 wheel. The dnp3 tests aren't
-        # version_sensitive so nothing is deselected by skipping them; the canonical
-        # `full` lane (opendnp3 present) still runs them.
         run: |
           uv run pytest tests/contracts/ -q --timeout=15
           uv run pytest tests/unit/ -m version_sensitive \
             --ignore=tests/unit/pcap \
             --ignore=tests/unit/fuzz/test_tshark_validation.py \
-            --ignore=tests/unit/dnp3 \
             -n auto --dist worksteal -q --timeout=15
 
   pcap:
@@ -231,6 +236,10 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
           python-version: "3.12"
+
+      - name: Check lockfile freshness
+        # Drift gate - see the test job's step of the same name.
+        run: uv lock --check
 
       - name: Sync environment from lockfile
         run: uv sync --all-extras --frozen
@@ -281,6 +290,10 @@ jobs:
           cache-dependency-glob: "uv.lock"
           python-version: "3.12"
 
+      - name: Check lockfile freshness
+        # Drift gate - see the test job's step of the same name.
+        run: uv lock --check
+
       - name: Sync environment from lockfile
         run: uv sync --all-extras --frozen
 
@@ -311,3 +324,76 @@ jobs:
       - name: Tear down mocks
         if: always()
         run: uv run python services.py down || true
+
+  # User-install verification: prove the built wheel installs on every
+  # supported Python the way a user installs it - pip + extras resolved
+  # against PyPI, wheels only. `uv sync --frozen` (the `test` job) proves the
+  # locked dev graph, not the user experience: it can stay green while a
+  # pinned dep has no wheel for some interpreter (#52 - yadnp3 3.2.1.1 had no
+  # cp314 wheels and shipped broken in v1.0.0/v1.0.1 while every CI lane was
+  # green, because the 3.14 lane had been hand-carved to skip that extra).
+  # `--only-binary :all:` fails exactly there: when a pinned dep has no wheel
+  # for the running interpreter, instead of silently sdist-building on the
+  # runner's toolchain the way a user box without a compiler cannot.
+  # Runs on every PR alongside the fast lanes: one uv build + five cheap
+  # pip installs, no test suite.
+  install:
+    name: Install wheel (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0  # v6.0.3
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39  # v8.2.0
+        with:
+          version: "0.11.18"
+          python-version: ${{ matrix.python-version }}
+
+      - name: Build wheel
+        run: |
+          uv build --wheel
+          ls -1 dist/*.whl
+
+      - name: Matrix-interpreter venv
+        # setup-uv's python-version only steers uv itself; a bare `python`
+        # is still the runner's system interpreter, which made every
+        # per-Python check below run on the same Python. Put a venv on the
+        # matrix interpreter first on PATH for the remaining steps: seeded,
+        # because the script shells out to `python -m pip`; tomli because
+        # the script reads pyproject and 3.10 has no stdlib tomllib.
+        env:
+          PY: ${{ matrix.python-version }}
+        run: |
+          uv venv --seed --python "$PY" "$RUNNER_TEMP/install-venv"
+          echo "$RUNNER_TEMP/install-venv/bin" >> "$GITHUB_PATH"
+          uv pip install --python "$RUNNER_TEMP/install-venv/bin/python" "tomli; python_version < '3.11'"
+
+      - name: Verify the matrix interpreter is active
+        env:
+          PY: ${{ matrix.python-version }}
+        run: python -c "import os, sys; v = '%d.%d' % sys.version_info[:2]; print(sys.executable, v); sys.exit(v != os.environ['PY'])"
+
+      - name: Wheel resolution check (wheels only)
+        # Dry-run every user-facing extra (all but dtls/dev/docs/all, derived
+        # from pyproject at run time) with pip --only-binary :all: against
+        # PyPI. Extras that legitimately lack wheels on this interpreter are
+        # allowlisted in the script, and the allowlist self-cleans: an entry
+        # that starts resolving fails the job until it is dropped, so a
+        # carve-out can never go stale the way the 3.14/dnp3 one did (#54).
+        # Exit codes: 0 ok, 1 wheel gap, 2 stale allowlist entry.
+        run: python scripts/ci_install_check.py check
+
+      - name: Real install + import smoke
+        # The real user install for this interpreter: wheel + every extra
+        # that resolved in the previous step, wheels only, then import one
+        # representative module per extra (lazy imports hide optional deps
+        # from test_import_smoke, so this is the only place they surface).
+        run: |
+          WHL=$(ls dist/*.whl | head -1)
+          python -m pip install --only-binary :all: "$WHL[$(python scripts/ci_install_check.py list)]"
+          python scripts/ci_install_check.py smoke

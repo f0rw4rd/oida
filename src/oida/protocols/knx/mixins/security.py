@@ -320,6 +320,7 @@ class SecurityMixin:
         # path in this module.
         if not self.args.get("confirm"):
             self.logger.fail("--test-write requires --confirm flag (DANGEROUS operation)")
+            self.logger.record_refusal("--test-write requires --confirm flag (DANGEROUS operation)")
             return write_results
 
         self.logger.display(f"Testing write access to {len(devices)} devices")

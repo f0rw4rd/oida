@@ -49,7 +49,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 # AMQP constants
 AMQP_PORT = 5672
@@ -146,6 +146,24 @@ AMQP_METHOD_MAPS: Dict[str, Dict[str, str]] = {
     "50": AMQP_QUEUE_METHODS,
     "60": AMQP_BASIC_METHODS,
 }
+
+# Methods either peer may send (AMQP 0-9-1 plus the RabbitMQ publisher
+# confirm and consumer cancel extensions); the sender's role comes from the
+# port, not from the method.
+BIDIRECTIONAL_METHODS = frozenset(
+    {
+        "Basic.Ack",
+        "Basic.Nack",
+        "Basic.Cancel",
+        "Basic.Cancel-Ok",
+        "Channel.Close",
+        "Channel.Close-Ok",
+        "Channel.Flow",
+        "Channel.Flow-Ok",
+        "Connection.Close",
+        "Connection.Close-Ok",
+    }
+)
 
 # AMQP frame types
 AMQP_FRAME_TYPES: Dict[str, str] = {
@@ -293,6 +311,11 @@ class AMQPPassiveListener(PySharkListenerBase):
             "Get-Empty",
         ) or (method_name.endswith("-Ok") and method_name not in client_ok_methods)
         native = (not is_response) if method_name else None
+        # Either peer may send these (publisher confirms, broker-initiated
+        # close, flow control, consumer cancel notification), so the method
+        # says nothing about the sender: leave it to the server-port tier.
+        if class_method in BIDIRECTIONAL_METHODS:
+            native = None
         d = self.resolve_direction(
             packet,
             native=native,

@@ -169,14 +169,10 @@ CONTROL_TYPE_IDS = {
     111,
     112,
     113,  # Parameter commands
-    120,
-    121,
-    122,
-    123,
-    124,
-    125,
-    126,
-    127,  # File transfer
+    # File transfer (120-127) is not here: it runs in both directions (the
+    # outstation sends file ready, section ready, segments and directories
+    # with COT 13), so counting it as control made every file upload from an
+    # RTU look like control commands. classify_rw still tags it "file".
 }
 
 # Write commands - types that actually modify process state
@@ -235,6 +231,10 @@ COT_NAMES = {
 
 # Error COTs (44-47)
 _ERROR_COTS = {44, 45, 46, 47}
+
+# COTs an outstation uses to echo a command back: actcon, deactcon, actterm
+# and the error COTs. Not new commands, so not counted as control.
+_COMMAND_REPLY_COTS = {7, 9, 10} | _ERROR_COTS
 
 # Double-point interpretation (DPI field values) -- monitoring direction
 _DPI_VALUES = {0: "INTERMEDIATE", 1: "OFF", 2: "ON", 3: "INDETERMINATE"}
@@ -786,7 +786,12 @@ class IecAsduValueMixin:
         session.type_ids.add(type_id)
         is_control = type_id in CONTROL_TYPE_IDS
         if is_control:
-            session.control_count += 1
+            # Count the command once, as issued. The outstation mirrors the
+            # same command type back as actcon (7), deactcon (9), actterm (10)
+            # or an error COT (44-47); counting those too overstated control
+            # commands about threefold. A missing/unknown COT still counts.
+            if cause_tx not in _COMMAND_REPLY_COTS:
+                session.control_count += 1
         else:
             session.monitor_count += 1
 

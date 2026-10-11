@@ -59,7 +59,7 @@ from typing import Any, Dict, List, Optional, Set
 
 from oida.pcap._hsr_prp_common import extract_supervision_fields, update_supervision_node
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import lookup_mac_vendor
+from oida.protocols.discovery.netutil import lookup_mac_vendor
 
 # HSR path indicators
 HSR_PATHS = {

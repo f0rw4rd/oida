@@ -35,7 +35,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 # Message type -> (name, originator role).  "client" = sent by the sensor node,
 # "gw" = sent by the gateway, "either" = symmetric.

@@ -419,9 +419,15 @@ class EnumerationMixin(_ScannerBase):
         # Safety checks for write operations
         if options["test_write"] and not self._arg("confirm", False):
             self.logger.fail("--test-write requires --confirm flag (performs write operations)")
+            self.logger.record_refusal(
+                "--test-write requires --confirm flag (performs write operations)"
+            )
             return
         if options["detect_write_only"] and not self._arg("confirm", False):
             self.logger.fail(
+                "--detect-write-only requires --confirm flag (performs write operations)"
+            )
+            self.logger.record_refusal(
                 "--detect-write-only requires --confirm flag (performs write operations)"
             )
             return

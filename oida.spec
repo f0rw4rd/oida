@@ -81,7 +81,7 @@ for _dist in _wanted_dists:
 # The loop above only sees requirements gated by an `extra ==` marker, so base
 # runtime deps are skipped. manuf2 ships a ~3MB data file (manuf2/manuf, the
 # Wireshark OUI database) with no .py extension that MacParser() loads at
-# runtime for MAC-vendor lookup (oida.utils.ics_logger, discovery/stats). Without
+# runtime for MAC-vendor lookup (oida.utils.ics_logger, protocols/pcap/stats). Without
 # collect_all it's dropped from the bundle and the frozen binary raises IOError
 # on any MAC lookup. Add such base packages here explicitly.
 _pkgs_to_collect |= {"manuf2"}

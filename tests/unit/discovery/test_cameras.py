@@ -1,5 +1,5 @@
 """
-Tests for IP-camera active discovery scanners (oida.protocols.discovery.cameras).
+Tests for IP-camera active discovery scanners (oida.protocols.discovery.active.hikvision_sadp, .dahua).
 
 Golden response bytes are modeled on the real Hikvision SADP ProbeMatch
 documents described by three independent implementations:
@@ -43,7 +43,7 @@ GOLDEN_PROBEMATCH = (
 
 class TestHikvisionSADPInit:
     def test_valid_init(self):
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         scanner = HikvisionSADPScanner(interface="eth0", timeout=10)
         assert scanner.interface == "eth0"
@@ -51,19 +51,19 @@ class TestHikvisionSADPInit:
         assert scanner.discovered_devices == {}
 
     def test_init_invalid_interface_empty(self):
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         with pytest.raises(ValueError, match="cannot be empty"):
             HikvisionSADPScanner(interface="")
 
     def test_init_invalid_timeout(self):
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         with pytest.raises(ValueError, match="must be positive"):
             HikvisionSADPScanner(interface="eth0", timeout=0)
 
     def test_constants(self):
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         assert HikvisionSADPScanner.MULTICAST_ADDR == "239.255.255.250"
         assert HikvisionSADPScanner.PORT == 37020
@@ -71,7 +71,7 @@ class TestHikvisionSADPInit:
 
 class TestHikvisionSADPProbe:
     def test_probe_is_valid_inquiry(self):
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         scanner = HikvisionSADPScanner(interface="eth0")
         probe = scanner._build_probe()
@@ -82,7 +82,7 @@ class TestHikvisionSADPProbe:
         assert m is not None
 
     def test_probe_uuid_is_fresh_each_call(self):
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         scanner = HikvisionSADPScanner(interface="eth0")
         assert scanner._build_probe() != scanner._build_probe()
@@ -90,7 +90,7 @@ class TestHikvisionSADPProbe:
 
 class TestHikvisionSADPParseResponse:
     def test_golden_probematch(self):
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         scanner = HikvisionSADPScanner(interface="eth0")
         device = scanner._parse_response(GOLDEN_PROBEMATCH, "192.168.1.64")
@@ -115,7 +115,7 @@ class TestHikvisionSADPParseResponse:
         assert data["Activated"] == "true"
 
     def test_falls_back_to_source_ip_when_no_ipv4(self):
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         scanner = HikvisionSADPScanner(interface="eth0")
         resp = (
@@ -128,7 +128,7 @@ class TestHikvisionSADPParseResponse:
         assert device.model == "DS-7608NI"
 
     def test_rejects_non_xml(self):
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         scanner = HikvisionSADPScanner(interface="eth0")
         assert scanner._parse_response(b"not xml at all", "1.2.3.4") is None
@@ -136,13 +136,13 @@ class TestHikvisionSADPParseResponse:
 
     def test_rejects_our_own_probe(self):
         """A Probe (request) must not be mistaken for a ProbeMatch (reply)."""
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         scanner = HikvisionSADPScanner(interface="eth0")
         assert scanner._parse_response(scanner._build_probe(), "1.2.3.4") is None
 
     def test_rejects_empty_probematch(self):
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         scanner = HikvisionSADPScanner(interface="eth0")
         # Well-formed ProbeMatch but no recognizable device fields.
@@ -150,7 +150,7 @@ class TestHikvisionSADPParseResponse:
         assert scanner._parse_response(resp, "1.2.3.4") is None
 
     def test_malformed_xml_is_safe(self):
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         scanner = HikvisionSADPScanner(interface="eth0")
         # Contains the marker but is not well-formed XML.
@@ -197,8 +197,8 @@ class TestHikvisionSADPScanRoundTrip:
     """Exercise the full scan() loop against a fake responder (no kernel I/O)."""
 
     def test_scan_discovers_camera_end_to_end(self, monkeypatch):
-        import oida.protocols.discovery.cameras as cameras
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        import oida.protocols.discovery.active.hikvision_sadp as cameras
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         fake = _FakeSADPSocket(GOLDEN_PROBEMATCH, ("192.168.1.64", 37020))
         monkeypatch.setattr(cameras, "create_udp_socket", lambda *a, **k: fake)
@@ -223,8 +223,8 @@ class TestHikvisionSADPScanRoundTrip:
         assert fake.closed, "socket should be closed after scan"
 
     def test_scan_ignores_unrelated_traffic(self, monkeypatch):
-        import oida.protocols.discovery.cameras as cameras
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        import oida.protocols.discovery.active.hikvision_sadp as cameras
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         fake = _FakeSADPSocket(b"unrelated multicast chatter", ("10.0.0.5", 37020))
         monkeypatch.setattr(cameras, "create_udp_socket", lambda *a, **k: fake)
@@ -280,20 +280,20 @@ GOLDEN_DAHUA = _dhip_frame(GOLDEN_DAHUA_JSON)
 
 class TestDahuaInit:
     def test_valid_init(self):
-        from oida.protocols.discovery.cameras import DahuaDHDiscoverScanner
+        from oida.protocols.discovery.active.dahua import DahuaDHDiscoverScanner
 
         scanner = DahuaDHDiscoverScanner(interface="eth0", timeout=10)
         assert scanner.interface == "eth0"
         assert scanner.discovered_devices == {}
 
     def test_init_invalid_timeout(self):
-        from oida.protocols.discovery.cameras import DahuaDHDiscoverScanner
+        from oida.protocols.discovery.active.dahua import DahuaDHDiscoverScanner
 
         with pytest.raises(ValueError, match="must be positive"):
             DahuaDHDiscoverScanner(interface="eth0", timeout=0)
 
     def test_constants(self):
-        from oida.protocols.discovery.cameras import DahuaDHDiscoverScanner
+        from oida.protocols.discovery.active.dahua import DahuaDHDiscoverScanner
 
         assert DahuaDHDiscoverScanner.MULTICAST_ADDR == "239.255.255.251"
         assert DahuaDHDiscoverScanner.PORT == 37810
@@ -301,7 +301,7 @@ class TestDahuaInit:
 
 class TestDahuaProbe:
     def test_dhip_framing(self):
-        from oida.protocols.discovery.cameras import DahuaDHDiscoverScanner
+        from oida.protocols.discovery.active.dahua import DahuaDHDiscoverScanner
 
         scanner = DahuaDHDiscoverScanner(interface="eth0")
         probe = scanner._build_probe()
@@ -319,7 +319,7 @@ class TestDahuaProbe:
 
 class TestDahuaParseResponse:
     def test_golden_dhip_framed(self):
-        from oida.protocols.discovery.cameras import DahuaDHDiscoverScanner
+        from oida.protocols.discovery.active.dahua import DahuaDHDiscoverScanner
 
         scanner = DahuaDHDiscoverScanner(interface="eth0")
         device = scanner._parse_response(GOLDEN_DAHUA, "192.168.1.108")
@@ -340,7 +340,7 @@ class TestDahuaParseResponse:
 
     def test_bare_json_without_dhip_header(self):
         """Some firmware replies without the DHIP header - still parse it."""
-        from oida.protocols.discovery.cameras import DahuaDHDiscoverScanner
+        from oida.protocols.discovery.active.dahua import DahuaDHDiscoverScanner
 
         scanner = DahuaDHDiscoverScanner(interface="eth0")
         device = scanner._parse_response(GOLDEN_DAHUA_JSON, "192.168.1.108")
@@ -348,7 +348,7 @@ class TestDahuaParseResponse:
         assert device.model == "IPC-HDW5421S"
 
     def test_rejects_non_dahua(self):
-        from oida.protocols.discovery.cameras import DahuaDHDiscoverScanner
+        from oida.protocols.discovery.active.dahua import DahuaDHDiscoverScanner
 
         scanner = DahuaDHDiscoverScanner(interface="eth0")
         assert scanner._parse_response(b"random udp chatter", "1.2.3.4") is None
@@ -360,8 +360,8 @@ class TestDahuaParseResponse:
 
 class TestDahuaScanRoundTrip:
     def test_scan_discovers_camera_end_to_end(self, monkeypatch):
-        import oida.protocols.discovery.cameras as cameras
-        from oida.protocols.discovery.cameras import DahuaDHDiscoverScanner
+        import oida.protocols.discovery.active.dahua as cameras
+        from oida.protocols.discovery.active.dahua import DahuaDHDiscoverScanner
 
         fake = _FakeSADPSocket(GOLDEN_DAHUA, ("192.168.1.108", 37810))
         monkeypatch.setattr(cameras, "create_udp_socket", lambda *a, **k: fake)
@@ -383,16 +383,16 @@ class TestDahuaScanRoundTrip:
 
 class TestRegistration:
     def test_sadp_registered_in_scanner_configs(self):
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
-        from oida.protocols.discovery.cameras import HikvisionSADPScanner
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
+        from oida.protocols.discovery.active.hikvision_sadp import HikvisionSADPScanner
 
         assert "sadp" in _SCANNER_CONFIGS
         cls = _SCANNER_CONFIGS["sadp"][0]
         assert cls is HikvisionSADPScanner
 
     def test_dahua_registered_in_scanner_configs(self):
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
-        from oida.protocols.discovery.cameras import DahuaDHDiscoverScanner
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
+        from oida.protocols.discovery.active.dahua import DahuaDHDiscoverScanner
 
         assert "dahua" in _SCANNER_CONFIGS
         assert _SCANNER_CONFIGS["dahua"][0] is DahuaDHDiscoverScanner

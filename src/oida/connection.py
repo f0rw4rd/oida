@@ -14,7 +14,7 @@ from typing import Any, Dict, Optional, cast
 
 from oida.utils import crash_report
 from oida.utils.args_dict import ArgsDict
-from oida.utils.confirm_gate import ConfirmGateMixin
+from oida.utils.confirm_gate import ConfirmGateMixin, stamp_refusal
 from oida.utils.result_types import ScanResult
 
 
@@ -130,6 +130,10 @@ class connection(ConfirmGateMixin, ABC):
         """
         try:
             self.proto_flow()
+            # A Layer-1 scanner refused a gated operation: it shares the
+            # logger, not this envelope, so apply its refusal here.
+            for reason in getattr(self.logger, "refusals", None) or []:
+                stamp_refusal(self.results, reason)
             # Only set success if proto_flow didn't explicitly set it
             if self.results.get("success") is None:
                 self.results["success"] = True
@@ -283,7 +287,9 @@ class connection(ConfirmGateMixin, ABC):
         Args:
             cause: one of the classify_connection_failure() vocabulary:
                 refused / timeout / unreachable / tls / auth /
-                permission / unknown.
+                permission / interface / unknown. ``interface`` is the
+                layer-2 cause: the capture interface named as the target
+                does not exist (validate_capture_interface failed).
             exc: the underlying exception, when available (message folded
                 into the error string).
             detail: extra protocol-level context (e.g. the transport).
@@ -293,24 +299,31 @@ class connection(ConfirmGateMixin, ABC):
         # the real cause - same fallback the modbus/iec104 runners already do.
         # Callers that already ran probe_connect_failure_cause() themselves pass
         # probed=True so the rescue does not connect a second time.
-        if cause == "unknown" and not probed:
+        port = self.results.get("port") or getattr(self, "default_port", 0) or 0
+        # The rescue is a TCP connect, so it only means something for a real
+        # TCP port. Port 0/None (layer-2 and raw-socket buses) and serial
+        # transports must never be probed: on Linux a connect to port 0 fails
+        # with ECONNREFUSED, which turned a layer-2 failure into a bogus
+        # "refused", and a serial device path is not a port at all.
+        probeable = (
+            not isinstance(self, SerialConnection)
+            and isinstance(port, int)
+            and not isinstance(port, bool)
+            and 0 < port <= 65535
+        )
+        if cause == "unknown" and not probed and probeable:
             from oida.utils.protocol_helpers import probe_connect_failure_cause
 
             try:
                 timeout = float(getattr(self.args, "timeout", 2) or 2)
             except (TypeError, ValueError):
                 timeout = 2.0
-            probed = probe_connect_failure_cause(
-                self.ip,
-                self.results.get("port") or getattr(self, "default_port", 0) or 0,
-                timeout=timeout,
-            )
+            probed = probe_connect_failure_cause(self.ip, port, timeout=timeout)
             if probed:
                 cause = probed
 
         # Portless transports (raw-socket buses) have no port to show: print
         # the bare host instead of a misleading "host:None" / "host:0".
-        port = self.results.get("port") or getattr(self, "default_port", 0) or 0
         target = f"{self.host}:{port}" if port else str(self.host)
         suffix = f" ({detail})" if detail else ""
         if exc is not None and str(exc) and str(exc) != cause:
@@ -421,6 +434,12 @@ class connection(ConfirmGateMixin, ABC):
             if key == "port":
                 result["rport"] = value
             else:
+                # rhost deliberately overrides the resolved-IP seed: Layer-1
+                # scanners need the operator's hostname for TLS SNI and
+                # hostname verification, endpoint URLs and the report's
+                # target field. Their logger lookup by that hostname lands on
+                # the runner's logger through the alias update_logger_host()
+                # keeps (#69).
                 result[key] = value
         # Cache the produced mapping so run() can surface any typo'd arg-key
         # reads (see undeclared_reads). Overrides mutate this object in place and

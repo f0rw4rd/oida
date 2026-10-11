@@ -31,6 +31,7 @@ class BruteForceMixin(_ScannerBase):
         # brute-force without confirmation.
         if not getattr(self, "confirm_brute", False):
             self.logger.fail("Community brute-force requires --confirm")
+            self.logger.record_refusal("Community brute-force requires --confirm")
             return []
 
         communities = load_passwords(None, "snmp")

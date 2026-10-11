@@ -29,6 +29,7 @@ Examples:
   oida pcap capture.pcap --exclude routing,fhrp   # Skip routing/FHRP
   oida pcap capture.pcap -e                       # All extractions (file carving)
   oida pcap capture.pcap -E                       # Extract files (HTTP, SMB, etc.)
+  oida pcap capture.pcap --interactions          # Full Protocol Interactions table
   oida pcap capture.pcap --list-listeners         # Show available listeners
 
 Listener categories:
@@ -94,6 +95,23 @@ Listener categories:
         action="store_true",
         default=False,
         help="Show discovered asset inventory table after analysis",
+    )
+
+    filter_group.add_argument(
+        "--interactions",
+        action="store_true",
+        default=False,
+        help=(
+            "Print the full Protocol Interactions table instead of the default "
+            "one-line-per-protocol summary (file exports always keep every row)"
+        ),
+    )
+
+    filter_group.add_argument(
+        "--summary",
+        action="store_true",
+        default=False,
+        help="Per-protocol summary lines (the default; kept so existing commands work)",
     )
 
     filter_group.add_argument(

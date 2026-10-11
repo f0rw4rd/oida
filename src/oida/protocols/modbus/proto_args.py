@@ -210,7 +210,7 @@ Custom Function Codes:
     write_group.add_argument(
         "--test-write",
         action="store_true",
-        help="Test write access by writing same value back (safest)",
+        help="Test write access by writing each value back unchanged (requires --confirm)",
     )
     write_group.add_argument(
         "--test-write-thorough",

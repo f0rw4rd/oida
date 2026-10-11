@@ -16,7 +16,7 @@ class TestComputeNetworkCidr:
 
     def test_valid_inputs(self):
         """Test with valid IP and netmask."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr("10.0.0.50", "255.255.255.0") == "10.0.0.0/24"
         assert compute_network_cidr("192.168.1.100", "255.255.255.0") == "192.168.1.0/24"
@@ -25,25 +25,25 @@ class TestComputeNetworkCidr:
 
     def test_edge_case_host_mask(self):
         """Test with /32 host mask."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr("192.168.1.1", "255.255.255.255") == "192.168.1.1/32"
 
     def test_empty_ip(self):
         """Test with empty IP address."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr("", "255.255.255.0") is None
 
     def test_empty_netmask(self):
         """Test with empty netmask."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr("10.0.0.1", "") is None
 
     def test_none_inputs(self):
         """Test with None inputs."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr(None, "255.255.255.0") is None
         assert compute_network_cidr("10.0.0.1", None) is None
@@ -51,14 +51,14 @@ class TestComputeNetworkCidr:
 
     def test_invalid_ip(self):
         """Test with invalid IP address."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr("not.an.ip.address", "255.255.255.0") is None
         assert compute_network_cidr("256.256.256.256", "255.255.255.0") is None
 
     def test_invalid_netmask(self):
         """Test with invalid netmask."""
-        from oida.protocols.discovery.core import compute_network_cidr
+        from oida.protocols.discovery.netutil import compute_network_cidr
 
         assert compute_network_cidr("10.0.0.1", "not.a.mask") is None
         assert compute_network_cidr("10.0.0.1", "256.256.256.0") is None
@@ -79,7 +79,7 @@ class TestDHCPServerScannerNetworkMismatch:
         mock_logger = MagicMock()
         scanner = scanner_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.active.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
             scanner._check_network_mismatch(
@@ -98,7 +98,7 @@ class TestDHCPServerScannerNetworkMismatch:
         mock_logger = MagicMock()
         scanner = scanner_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.active.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
             scanner._check_network_mismatch(
@@ -114,7 +114,7 @@ class TestDHCPServerScannerNetworkMismatch:
         mock_logger = MagicMock()
         scanner = scanner_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.active.dhcp.get_interface_networks") as mock_networks:
             # Multi-homed: two networks on same interface
             mock_networks.return_value = [
                 ("192.168.1.5", "192.168.1.0/24"),
@@ -135,7 +135,7 @@ class TestDHCPServerScannerNetworkMismatch:
         mock_logger = MagicMock()
         scanner = scanner_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.active.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
             scanner._check_network_mismatch(
@@ -151,7 +151,7 @@ class TestDHCPServerScannerNetworkMismatch:
         mock_logger = MagicMock()
         scanner = scanner_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.active.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = []  # No local networks
 
             scanner._check_network_mismatch(
@@ -166,10 +166,10 @@ class TestDHCPServerScannerNetworkMismatch:
         """Test that standard logger is used when nxc_logger is None."""
         scanner = scanner_class("eth0", nxc_logger=None)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.active.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
-            with patch("oida.protocols.discovery.dhcp.logger") as mock_std_logger:
+            with patch("oida.protocols.discovery.active.dhcp.logger") as mock_std_logger:
                 scanner._check_network_mismatch(
                     offered_ip="10.0.0.50",
                     subnet_mask="255.255.255.0",
@@ -194,7 +194,7 @@ class TestDHCPPassiveListenerNetworkMismatch:
         mock_logger = MagicMock()
         listener = listener_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.passive.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
             listener._check_network_mismatch(
@@ -213,7 +213,7 @@ class TestDHCPPassiveListenerNetworkMismatch:
         mock_logger = MagicMock()
         listener = listener_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.passive.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
             listener._check_network_mismatch(
@@ -229,7 +229,7 @@ class TestDHCPPassiveListenerNetworkMismatch:
         mock_logger = MagicMock()
         listener = listener_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.passive.dhcp.get_interface_networks") as mock_networks:
             # Multi-homed: two networks on same interface
             mock_networks.return_value = [
                 ("192.168.1.5", "192.168.1.0/24"),
@@ -250,7 +250,7 @@ class TestDHCPPassiveListenerNetworkMismatch:
         mock_logger = MagicMock()
         listener = listener_class("eth0", nxc_logger=mock_logger)
 
-        with patch("oida.protocols.discovery.dhcp.get_interface_networks") as mock_networks:
+        with patch("oida.protocols.discovery.passive.dhcp.get_interface_networks") as mock_networks:
             mock_networks.return_value = [("192.168.1.5", "192.168.1.0/24")]
 
             # compute_network_cidr returns None for invalid IP

@@ -50,7 +50,7 @@ Reference: IBM MQ protocol specification
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 
 # TSH segment type names -- verbatim from `tshark -G values` (field mq.tsh.type).
@@ -162,6 +162,9 @@ REQUEST_TYPES = {
     "0xaa",  # XA_COMPLETE
 }
 
+# Queue-manager replies to the API verbs above (MQCONN_REPLY, XA_*_REPLY, ...)
+REPLY_TYPES = {code for code, name in TSH_TYPE_NAMES.items() if name.endswith("_REPLY")}
+
 MQ_DEFAULT_PORT = 1414
 
 
@@ -189,6 +192,7 @@ class IBMMQPassiveListener(PySharkListenerBase):
     PROTOCOL_NAME = "ibmmq"
     DISPLAY_FILTER = "mq"
     REQUIRED_LAYERS = ("mq",)
+    SERVER_PORTS = (MQ_DEFAULT_PORT,)
     PROTOCOL_COLUMNS = ("type", "operation", "detail")
 
     def __init__(
@@ -380,8 +384,24 @@ class IBMMQPassiveListener(PySharkListenerBase):
                 seg_type_str = seg_type_str.lower()
         seg_type_name = TSH_TYPE_NAMES.get(seg_type_str, f"Unknown({seg_type})")
 
-        # Determine direction
-        is_request = seg_type_str in REQUEST_TYPES
+        # Determine direction. API verbs (0x81-0xaa) come from the client and
+        # their replies (0x91-0xba) from the queue manager; the channel
+        # segments below 0x80 (INITIAL_DATA, HEARTBEAT, STATUS_DATA, ...) are
+        # sent by both ends, so their sender's role comes from the port.
+        native: Optional[bool] = None
+        if seg_type_str in REQUEST_TYPES:
+            native = True
+        elif seg_type_str in REPLY_TYPES:
+            native = False
+        is_request = self.resolve_direction(
+            None,
+            native,
+            src_ip=src_ip,
+            dst_ip=dst_ip,
+            src_port=src_port,
+            dst_port=dst_port,
+            flow_id=flow_id,
+        ).is_request
         direction = "request" if is_request else "response"
 
         # Get TSH metadata

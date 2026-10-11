@@ -143,64 +143,53 @@ class HistoryMixin:
 
     async def _dump_historizing_nodes(self):
         """Dump all nodes with historizing enabled."""
+        from oida.utils.export_utils import export_data
+
         self.logger.display("Searching for nodes with historizing enabled...")
 
         historizing_nodes = []
-        objects = self._client.get_objects_node()
-        max_depth = getattr(self.args, "max_depth", 3)
-        max_nodes = getattr(self.args, "max_nodes", 1000)
 
-        async def search(node, depth=0):
-            if depth > max_depth or len(historizing_nodes) >= max_nodes:
+        async def search(node, depth, parent):
+            node_class = await node.read_node_class()
+            if node_class != ua.NodeClass.Variable:
                 return
+            # Check historizing attribute
+            historizing = await node.read_attribute(ua.AttributeIds.Historizing)
+            if historizing.Value.Value:
+                name = await node.read_browse_name()
+                historizing_nodes.append(
+                    {
+                        "node_id": node.nodeid.to_string(),
+                        "name": name.Name,
+                    }
+                )
 
-            try:
-                children = await node.get_children()
-                for child in children:
-                    try:
-                        node_class = await child.read_node_class()
-                        if node_class == ua.NodeClass.Variable:
-                            # Check historizing attribute
-                            try:
-                                historizing = await child.read_attribute(
-                                    ua.AttributeIds.Historizing
-                                )
-                                if historizing.Value.Value:
-                                    name = await child.read_browse_name()
-                                    historizing_nodes.append(
-                                        {
-                                            "node_id": child.nodeid.to_string(),
-                                            "name": name.Name,
-                                        }
-                                    )
-                            except Exception as e:
-                                self.logger.debug("search failed: %s", e)
-                        await search(child, depth + 1)
-                    except Exception as e:
-                        self.logger.debug("search failed: %s", e)
-            except Exception as e:
-                self.logger.debug("search failed: %s", e)
-
-        await search(objects)
+        await self._walk_address_space(search)
 
         if historizing_nodes:
             self.logger.success(f"Found {len(historizing_nodes)} nodes with historizing enabled")
 
-            self.logger.display("+------+--------------------+-------------------------+")
-            self.logger.display("|  NS  |        Name        |         Node ID         |")
-            self.logger.display("+------+--------------------+-------------------------+")
-
+            headers = ["NS", "Name", "Node ID"]
+            data = []
             for node_info in historizing_nodes:
                 ns = (
                     node_info["node_id"].split(";")[0].replace("ns=", "")
                     if "ns=" in node_info["node_id"]
                     else "0"
                 )
-                name = node_info["name"][:18]
-                node_id = node_info["node_id"][:23]
-                self.logger.display(f"| {ns:4} | {name:18} | {node_id:23} |")
+                data.append([ns, node_info["name"], node_info["node_id"]])
 
-            self.logger.display("+------+--------------------+-------------------------+")
+            output_format = getattr(self.args, "format", "console") or "console"
+            output_dir = getattr(self.args, "output", None)
+            export_data(
+                data,
+                headers,
+                output_format=output_format,
+                output_dir=output_dir,
+                filename_prefix=f"opcua_historizing_{self.host}",
+                title=f"Historizing nodes ({len(historizing_nodes)})",
+                logger=self.logger,
+            )
 
             self.results["data"]["historizing_nodes"] = historizing_nodes
         else:

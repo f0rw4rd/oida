@@ -12,7 +12,7 @@ import threading
 
 import pytest
 
-from oida.protocols.discovery.fins import FINSScanner
+from oida.protocols.discovery.active.ics_fins import FINSScanner
 
 # ICF, RSV, GCT, DNA, DA1, DA2, SNA, SA1, SA2, SID
 FINS_HEADER = bytes([0xC0, 0x00, 0x02, 0x00, 0x01, 0x00, 0x00, 0x0A, 0x00, 0x00])

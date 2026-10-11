@@ -81,7 +81,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import lookup_mac_vendor
+from oida.protocols.discovery.netutil import lookup_mac_vendor
 
 
 # EtherCAT datagram command codes (ETG.1000.4)
@@ -441,9 +441,19 @@ class EtherCATPassiveListener(PySharkListenerBase):
         if not src_mac:
             return
 
+        # A frame that went round the ring comes back with the U/L bit (0x02)
+        # of the source MAC set by the first slave. It is the master's own
+        # frame with the slaves' data filled in, not a second master: credit
+        # it to the master and do not count its datagrams again.
+        origin = self._ring_origin(src_mac)
+        returning = origin is not None
+        if origin is not None:
+            src_mac = origin
+
         # Update or create master tracker
         master = self._ensure_master(src_mac)
-        master.total_frames += 1
+        if not returning:
+            master.total_frames += 1
 
         now = datetime.now().isoformat()
         flow_id = self.get_flow_id(packet)
@@ -456,6 +466,7 @@ class EtherCATPassiveListener(PySharkListenerBase):
             dst_mac,
             now,
             flow_id,
+            returning=returning,
             cmd_field="cmd",
             adp_field="adp",
             ado_field="ado",
@@ -477,6 +488,7 @@ class EtherCATPassiveListener(PySharkListenerBase):
                 dst_mac,
                 now,
                 flow_id,
+                returning=returning,
                 cmd_field=cmd_field,
                 adp_field=f"sub{i}_adp",
                 ado_field=f"sub{i}_ado",
@@ -507,6 +519,7 @@ class EtherCATPassiveListener(PySharkListenerBase):
         now: str,
         flow_id: str,
         *,
+        returning: bool = False,
         cmd_field: str,
         adp_field: str,
         ado_field: str,
@@ -520,7 +533,8 @@ class EtherCATPassiveListener(PySharkListenerBase):
             return
 
         cmd_int = self._parse_hex_int(cmd_raw, -1)
-        if cmd_int < 0:
+        if cmd_int < 0 or returning:
+            # The returning copy repeats the datagram the master already sent.
             return
 
         cmd_name = ECAT_COMMANDS.get(cmd_int, f"0x{cmd_int:02x}")
@@ -1131,6 +1145,23 @@ class EtherCATPassiveListener(PySharkListenerBase):
     # ------------------------------------------------------------------
     # Master tracking
     # ------------------------------------------------------------------
+
+    def _ring_origin(self, src_mac: str) -> Optional[str]:
+        """Master MAC of a frame returning from the ring, else None.
+
+        The first slave sets the locally administered bit (0x02 of the first
+        octet) of the source MAC on the way back. Only a frame whose cleared
+        MAC is an already seen master counts as returning, so a master that
+        itself uses a locally administered MAC is still tracked.
+        """
+        try:
+            first = int(src_mac[:2], 16)
+        except ValueError:
+            return None
+        if not first & 0x02:
+            return None
+        origin = f"{first & ~0x02:02x}{src_mac[2:]}"
+        return origin if origin in self.masters else None
 
     def _ensure_master(self, mac: str) -> EtherCATMaster:
         """Get or create a master tracker for the given MAC."""

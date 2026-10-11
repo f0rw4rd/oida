@@ -66,6 +66,9 @@ class SpyLogger:
     def security_finding(self, title, detail=None, **k):
         self.records["security_finding"].append((title, detail))
 
+    def record_refusal(self, reason):
+        self.records.setdefault("refusal", []).append(reason)
+
     # convenience accessors -------------------------------------------------
     def all_text(self) -> str:
         """Flatten every logged message into one searchable blob."""

@@ -20,11 +20,19 @@ class SZLParser:
             0x001C: SZLParser._parse_0x001c,
             0x0011: SZLParser._parse_0x0011,
             0x0132: SZLParser._parse_0x0132,
+            0x00A0: SZLParser._parse_0x00a0,
         }
         parser = parsers.get(szl_id)
         if parser:
             return parser(data, index)
-        return {"raw": data.hex(), "parsed": False}
+        result = {
+            "raw": data.hex(),
+            "parsed": False,
+            # Named so the renderer prints it instead of skipping silently
+            # (an unparsed section must be visibly unparsed, not empty).
+            "no_parser": True,
+        }
+        return result
 
     @staticmethod
     def _parse_0x001c(data: bytes, index: int) -> Dict[str, Any]:
@@ -207,3 +215,103 @@ class SZLParser:
             result["error"] = str(e)
             result["parsed"] = False
         return result
+
+    # Diagnostic entry: 20 bytes, big-endian where multi-byte (matches the
+    # Wireshark s7comm dissector's s7comm_decode_ud_cpu_diagnostic_message).
+    DIAG_RECORD_LEN = 20
+
+    @staticmethod
+    def _parse_0x00a0(data: bytes, index: int) -> Dict[str, Any]:
+        """Parse the CPU diagnostic buffer SZL (0x00A0)
+
+        Record layout (20 bytes per entry, from the Wireshark s7comm
+        dissector, s7comm_decode_ud_cpu_diagnostic_message):
+        - event_id (2, BE): event class + number; 0x8xxx/0x9xxx signal
+          events are matched by event_id & 0xF0FF
+        - priority_class (1)
+        - ob_number (1)
+        - dat_id (2, BE)
+        - info1 (2, BE)
+        - info2 (4, BE)
+        - timestamp (8): BCD year/month/day/hour/min/sec + msec, day of
+          week in the low nibble of the last byte
+        """
+        from oida.protocols.snap7.szl_event_names import (
+            EVENT_ID_NAMES_FIXED,
+            EVENT_ID_NAMES_SIGNAL,
+        )
+
+        result: Dict[str, Any] = {"szl_id": "0x00A0", "index": index, "parsed": False}
+        try:
+            if len(data) < 4:
+                return result
+
+            record_len = int.from_bytes(data[0:2], "little")
+            partial_list_len = int.from_bytes(data[2:4], "little")
+            result["record_len"] = record_len
+            result["partial_list_len"] = partial_list_len
+
+            if record_len < SZLParser.DIAG_RECORD_LEN:
+                result["error"] = f"record_len={record_len} too short for a diagnostic entry"
+                return result
+
+            entries = []
+            offset = 4
+            while offset + SZLParser.DIAG_RECORD_LEN <= len(data):
+                rec = data[offset : offset + SZLParser.DIAG_RECORD_LEN]
+                entry: Dict[str, Any] = {}
+                entry["event_id"] = int.from_bytes(rec[0:2], "big")
+                event_id = entry["event_id"]
+                # Wireshark semantics: 0x8xxx/0x9xxx are signal events keyed by
+                # the masked ID; everything else is matched exactly.
+                if 0x8000 <= event_id <= 0x9FFF:
+                    name = EVENT_ID_NAMES_SIGNAL.get(event_id & 0xF0FF)
+                else:
+                    name = EVENT_ID_NAMES_FIXED.get(event_id)
+                entry["event"] = name or f"EventID 0x{event_id:04X}"
+                entry["priority_class"] = rec[2]
+                entry["ob_number"] = rec[3]
+                entry["dat_id"] = int.from_bytes(rec[4:6], "big")
+                entry["info1"] = int.from_bytes(rec[6:8], "big")
+                entry["info2"] = int.from_bytes(rec[8:12], "big")
+                entry["timestamp"] = SZLParser._decode_diag_timestamp(rec[12:20])
+                entries.append(entry)
+                offset += record_len
+
+            result["entries"] = entries
+            result["entry_count"] = len(entries)
+            result["parsed"] = bool(entries)
+
+        except Exception as e:
+            result["error"] = str(e)
+            result["parsed"] = False
+        return result
+
+    @staticmethod
+    def _decode_diag_timestamp(ts: bytes) -> str:
+        """Decode the 8-byte diagnostic BCD timestamp to ISO-ish text.
+
+        Layout: year2 month day hour min sec msec_hi(byte7[7:4]) and the
+        day-of-week in byte7 low nibble, msec low digit in byte6. Wireshark
+        applies the same nibble split (s7comm_add_timestamp_to_tree with
+        has_ten_bytes=false); year<89 means 20xx, >=90 means 19xx.
+        """
+        if len(ts) < 8:
+            return ""
+
+        def bcd(b: int) -> int:
+            return ((b >> 4) & 0x0F) * 10 + (b & 0x0F)
+
+        year = bcd(ts[0])
+        century = 20 if year < 89 else 19
+        month = bcd(ts[1])
+        day = bcd(ts[2])
+        hour = bcd(ts[3])
+        minute = bcd(ts[4])
+        second = bcd(ts[5])
+        msec = bcd(ts[6]) * 10 + ((ts[7] >> 4) & 0x0F)
+        weekday = ts[7] & 0x0F
+        return (
+            f"{century:02d}{year:02d}-{month:02d}-{day:02d} "
+            f"{hour:02d}:{minute:02d}:{second:02d}.{msec:03d} (wd {weekday})"
+        )

@@ -308,6 +308,34 @@ class TestExecuteScan(unittest.TestCase):
 
         self.assertIs(obj.results["data"]["scan_results"], expected)
 
+    def _run_with(self, scan_results):
+        obj = _make_iec104_instance()
+        obj.results = {"data": {}, "success": None}
+        obj.conn = Mock()
+        obj.scanner._apdu_received = True
+        obj.scanner.discover.return_value = scan_results
+        obj._execute_scan()
+        return obj
+
+    def test_failed_write_operation_fails_the_run(self):
+        """A command the outstation did not accept must not report success."""
+        obj = self._run_with(
+            {"write_operation": {"success": False, "error": "Transmission failed"}}
+        )
+        self.assertIs(obj.results["success"], False)
+        self.assertIn("Transmission failed", obj.results["error"])
+
+    def test_failed_reset_and_param_fail_the_run(self):
+        for key in ("reset_process", "param_operation", "clock"):
+            obj = self._run_with({key: {"success": False, "error": "nope"}})
+            self.assertIs(obj.results["success"], False, key)
+            self.assertIn(key, obj.results["error"])
+
+    def test_accepted_write_leaves_success_untouched(self):
+        obj = self._run_with({"write_operation": {"success": True, "error": None}})
+        self.assertIsNone(obj.results["success"])
+        self.assertNotIn("error", obj.results)
+
 
 class TestCleanup(unittest.TestCase):
     """Tests for cleanup()"""

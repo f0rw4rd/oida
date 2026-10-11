@@ -6,7 +6,7 @@ Handles advanced CIP object parsing:
 - Connection Manager (0x06) - connection statistics
 - Parameter Object (0x0F) - device parameters
 - File Object (0x37) - firmware/config files with download
-- Port Object (0x47) - communication ports
+- Port Object (0xF4) - communication ports
 - Vendor-specific classes (0x64+)
 - Get_Attributes_All service
 """
@@ -14,7 +14,6 @@ Handles advanced CIP object parsing:
 from __future__ import annotations
 
 import base64
-import os
 import re
 import struct
 from typing import Any, Dict, Optional, TYPE_CHECKING
@@ -515,22 +514,15 @@ class AdvancedParsersMixin(_ScannerBase):
 
                 # Save to disk if output directory specified
                 if self.file_output:
+                    from oida.utils.export_utils import export_bytes
+
                     output_dir = self.file_output
-                    os.makedirs(output_dir, exist_ok=True)
-
-                    # Sanitize filename and validate path
-                    from oida.utils.common_types import safe_output_path
-
+                    # The device names the file: drop separators and other
+                    # filesystem-hostile characters; export_bytes() still
+                    # refuses any name that escapes output_dir.
                     safe_name = re.sub(r'[<>:"/\\|?*]', "_", file_name)
-                    try:
-                        output_path = safe_output_path(safe_name, output_dir)
-                    except ValueError:
-                        self.logger.fail(f"    Unsafe filename blocked: {file_name}")
+                    if export_bytes(content, output_dir, safe_name, logger=self.logger) is None:
                         continue
-
-                    with open(output_path, "wb") as f:
-                        f.write(content)
-                    self.logger.success(f"    Saved to: {output_path}")
                     downloaded["saved_to"] = output_dir
             else:
                 self.logger.display("    Download blocked (access restricted)")
@@ -550,25 +542,34 @@ class AdvancedParsersMixin(_ScannerBase):
 
     def _parse_port_object(self, conn: Any) -> Dict[str, Any]:
         """
-        Parse Port Object (0x47) instances.
+        Parse Port Object (0xF4) instances.
 
-        Port objects describe physical and logical communication ports.
+        Port objects describe physical and logical communication ports. This
+        used to read class 0x47, which is the Device Level Ring object, so a
+        device answering DLR (or a stack that "succeeds" on any class) was
+        reported as having ports of type "Any/Undefined".
         """
         port_info: Dict[str, Any] = {
-            "object_id": 0x47,
+            "object_id": 0xF4,
             "object_name": "Port",
             "accessible": False,
             "ports": {},
         }
 
-        self.logger.display("Scanning Port Object (0x47)...")
+        self.logger.display("Scanning Port Object (0xF4)...")
+
+        trustworthy = getattr(self, "_class_replies_trustworthy", None)
+        if callable(trustworthy) and not trustworthy(conn, 0xF4):
+            return port_info
 
         # Scan port instances 1-8
         for instance in range(1, 9):
-            # Attr 1 = Port type, Attr 2 = Port number, Attr 4 = Port name
-            type_data = self._read_cip_attribute(conn, 0x47, instance, 1)
+            # Attr 1 = Port Type (UINT), Attr 4 = Port Name (SHORT_STRING)
+            type_data = self._read_cip_attribute(conn, 0xF4, instance, 1)
 
-            if type_data is not None:
+            # A port needs a well-formed 2-byte type; a shorter "success"
+            # reply is not a port.
+            if type_data is not None and len(type_data) >= 2:
                 port_info["accessible"] = True
 
                 port_data = {"instance": instance}
@@ -589,12 +590,12 @@ class AdvancedParsersMixin(_ScannerBase):
                     port_data["type"] = port_types.get(port_type, f"Unknown ({port_type})")
                     port_data["type_raw"] = port_type
 
-                # Get port name
-                name_data = self._read_cip_attribute(conn, 0x47, instance, 4)
-                if name_data and len(name_data) >= 2:
-                    name_len = struct.unpack("<H", name_data[:2])[0]
-                    if len(name_data) >= 2 + name_len:
-                        port_data["name"] = name_data[2 : 2 + name_len].decode(
+                # Port Name is a SHORT_STRING: 1-byte length, then characters
+                name_data = self._read_cip_attribute(conn, 0xF4, instance, 4)
+                if name_data and len(name_data) >= 1:
+                    name_len = name_data[0]
+                    if len(name_data) >= 1 + name_len:
+                        port_data["name"] = name_data[1 : 1 + name_len].decode(
                             "ascii", errors="replace"
                         )
 

@@ -121,13 +121,16 @@ class SocketHealthMonitor(ProtocolMonitor):
             self.logger.debug(f"Attempting TCP connect to {self.host}:{self.port}")
             sock.connect((self.host, self.port))
             self.logger.debug("TCP connection succeeded")
+            self._set_probe_evidence("ok")
             return True
-        except socket.timeout:
+        except socket.timeout as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"TCP connect timeout ({self.timeout}s)")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"Connection timeout - {self.timeout}s")
             return False
         except socket.error as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"TCP connection failed: {e}")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"Connection failed - {e}")
@@ -429,8 +432,10 @@ class CustomSSLSocketMonitor(ProtocolMonitor):
 
             secure_sock.connect((self.host, self.port))
             self.logger.debug("TLS handshake succeeded")
+            self._set_probe_evidence("ok")
             return True
         except Exception as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"TLS connect failed: {e}")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"CustomSSLSocketMonitor: connect failed - {e}")
@@ -537,14 +542,18 @@ class H2CSocketMonitor(ProtocolMonitor):
             sock.settimeout(self.timeout)
             self.logger.debug(f"h2c preface probe to {self.host}:{self.port}")
             sock.connect((self.host, self.port))
+            # Connected: a failure from here on is UNRESPONSIVE-class.
+            self._set_probe_evidence("timeout")
             sock.sendall(_H2_PREFACE + _H2_EMPTY_SETTINGS)
             response = sock.recv(self.recv_size)
         except (ConnectionResetError, ConnectionRefusedError) as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"h2c preface probe reset/refused: {e}")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"H2CSocketMonitor: reset/refused - {e}")
             return False
         except (socket.timeout, socket.error, OSError) as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"h2c preface probe failed: {e}")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"H2CSocketMonitor: probe failed - {e}")
@@ -566,11 +575,13 @@ class H2CSocketMonitor(ProtocolMonitor):
 
         if _h2_reply_has_settings(response):
             self.logger.debug("h2c server SETTINGS frame received - target alive")
+            self._set_probe_evidence("ok")
             return True
 
         # Non-empty, non-SETTINGS reply: the preface exchange still completed
         # without a reset/close, so the target is up (may be plain HTTP/1.x).
         self.logger.debug(f"h2c probe got {len(response)}B non-SETTINGS reply - treating as alive")
+        self._set_probe_evidence("ok")
         return True
 
     def pre_send(self, target=None, fuzz_data_logger=None, session=None):
@@ -647,9 +658,12 @@ class ValidCaseMonitor(ProtocolMonitor):
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.settimeout(self.timeout)
             sock.connect((self.host, self.port))
+            # Connected: a failure from here on is UNRESPONSIVE-class.
+            self._set_probe_evidence("timeout")
             sock.sendall(self.probe)
             response = sock.recv(self.recv_size)
         except (socket.timeout, socket.error) as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.warning(f"Valid-case probe failed: {e}")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"ValidCaseMonitor: probe failed - {e}")
@@ -661,6 +675,8 @@ class ValidCaseMonitor(ProtocolMonitor):
                 except (OSError, AttributeError) as e:
                     self.logger.debug(f"Socket close error: {e}")
 
+        if response:
+            self._set_probe_evidence("bad-reply")
         if not response:
             self.logger.warning("Valid-case probe got empty response")
             if fuzz_data_logger:
@@ -669,6 +685,7 @@ class ValidCaseMonitor(ProtocolMonitor):
 
         if self.expect is not None:
             if self.expect in response:
+                self._set_probe_evidence("ok")
                 return True
             self.logger.warning("Valid-case response missing expected marker")
             if fuzz_data_logger:
@@ -680,11 +697,14 @@ class ValidCaseMonitor(ProtocolMonitor):
             self.baseline = ProtocolBaseline(raw_response=response)
             self.baseline_established = True
             self.logger.display(f"Valid-case baseline established ({len(response)} bytes)")
+            self._set_probe_evidence("ok")
             return True
 
         if self.baseline is None:
+            self._set_probe_evidence("ok")
             return True
         if response == self.baseline.raw_response:
+            self._set_probe_evidence("ok")
             return True
         self.logger.warning(
             f"Valid-case response changed (baseline {len(self.baseline.raw_response)}B, "

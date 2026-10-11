@@ -37,15 +37,18 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 from oida.pcap._iec_common import (
+    _COMMAND_REPLY_COTS,
+    _FILE_TYPE_IDS,
     CONTROL_TYPE_IDS,
     COT_NAMES,
     LINK_FUNC_PRI_TO_SEC,
     LINK_FUNC_SEC_TO_PRI,
     TYPE_IDS,
     IecAsduValueMixin,
+    parse_asdu_field,
 )
 
 
@@ -131,7 +134,16 @@ class IEC101PassiveListener(IecAsduValueMixin, PySharkListenerBase):
         prm_raw = self.get_field(iec101_layer, "ctrl_prm", None)
         is_primary = self._parse_int(prm_raw, 0) == 1
 
-        if is_primary:
+        # The sender's role decides the interaction direction and which side
+        # is the controlling station. PRM alone is not enough: in balanced
+        # mode the outstation is a primary station too and sends its
+        # actcon/actterm with PRM=1. A command echoed back with a reply COT
+        # always comes from the controlled station.
+        sender_controlling = is_primary
+        if hasattr(packet, "iec60870_asdu") and self._is_command_reply(packet.iec60870_asdu):
+            sender_controlling = False
+
+        if sender_controlling:
             # Master sending to slave
             controlling_ip = src_ip
             controlled_ip = dst_ip
@@ -161,7 +173,9 @@ class IEC101PassiveListener(IecAsduValueMixin, PySharkListenerBase):
 
         # Process ASDU if present (variable-length frames with user data)
         if hasattr(packet, "iec60870_asdu"):
-            self._process_asdu(packet, session, src_ip, dst_ip, flow_id, link_addr, is_primary)
+            self._process_asdu(
+                packet, session, src_ip, dst_ip, flow_id, link_addr, sender_controlling
+            )
         else:
             # Link-layer only frame (fixed-length or no ASDU)
             self._process_link_frame(
@@ -178,6 +192,16 @@ class IEC101PassiveListener(IecAsduValueMixin, PySharkListenerBase):
 
         # Update devices
         self._update_devices(controlling_ip, controlling_mac, controlled_ip, controlled_mac)
+
+    def _is_command_reply(self, asdu_layer) -> bool:
+        """True for a control-direction ASDU the outstation mirrors back as
+        actcon, deactcon, actterm or an error COT. File transfer runs both
+        ways and is left to PRM."""
+        type_id = parse_asdu_field(self.get_field(asdu_layer, "typeid", None), -1)
+        if type_id not in CONTROL_TYPE_IDS or type_id in _FILE_TYPE_IDS:
+            return False
+        cot = parse_asdu_field(self.get_field(asdu_layer, "causetx", None), 0)
+        return cot in _COMMAND_REPLY_COTS
 
     def _ensure_session(self, controlling_ip: str, controlled_ip: str) -> IEC101Session:
         """Ensure session exists and return it."""
@@ -245,10 +269,15 @@ class IEC101PassiveListener(IecAsduValueMixin, PySharkListenerBase):
         dst_ip: str,
         flow_id: str,
         link_addr: int,
-        is_primary: bool,
+        sender_controlling: bool,
     ) -> None:
-        """Process ASDU layer (shared with IEC 104)."""
+        """Process ASDU layer (shared with IEC 104).
+
+        ``sender_controlling`` is the sender's role; the interaction is a
+        request when the controlling station sent it, whatever the type.
+        """
         asdu_layer = packet.iec60870_asdu
+        direction = "request" if sender_controlling else "response"
 
         type_id_raw = self.get_field(asdu_layer, "typeid", None)
         if not type_id_raw:
@@ -258,7 +287,7 @@ class IEC101PassiveListener(IecAsduValueMixin, PySharkListenerBase):
                 now,
                 src_ip,
                 dst_ip,
-                "request" if is_primary else "response",
+                direction,
                 "ASDU (malformed)",
                 {"link_addr": link_addr, "malformed": True},
                 f"Malformed ASDU link_addr={link_addr}",
@@ -280,7 +309,7 @@ class IEC101PassiveListener(IecAsduValueMixin, PySharkListenerBase):
                 now,
                 src_ip,
                 dst_ip,
-                "request" if is_primary else "response",
+                direction,
                 "ASDU (malformed)",
                 {"link_addr": link_addr, "malformed": True, "typeid_raw": str(type_id_raw)},
                 f"Malformed ASDU typeid={type_id_raw} link_addr={link_addr}",
@@ -303,8 +332,6 @@ class IEC101PassiveListener(IecAsduValueMixin, PySharkListenerBase):
         ioa_list = parsed["ioa_list"]
         values = parsed["values"]
         quality_list = parsed["quality"]
-
-        direction = "request" if is_control else "response"
 
         details: Dict[str, Any] = {
             "type_id": type_id,

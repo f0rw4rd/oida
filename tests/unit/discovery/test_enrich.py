@@ -5,13 +5,13 @@ Unit tests for enrichment scanners.
 from unittest.mock import patch, MagicMock
 from datetime import datetime
 
-from oida.protocols.discovery.enrich import (
+from oida.protocols.discovery.active.enrich import (
     PingEnrichScanner,
     ReverseDNSEnrichScanner,
     NetBIOSEnrichScanner,
     MDNSEnrichScanner,
 )
-from oida.protocols.discovery.core import DiscoveredDevice
+from oida.protocols.discovery.model import DiscoveredDevice
 
 
 def make_device(mac: str, ips: list, name: str = "") -> DiscoveredDevice:
@@ -50,7 +50,7 @@ class TestPingEnrichScanner:
         results = scanner.scan()
         assert results == {}
 
-    @patch("oida.protocols.discovery.enrich.subprocess.run")
+    @patch("oida.protocols.discovery.active.enrich.subprocess.run")
     def test_scan_ping_success(self, mock_run):
         """Test scan with successful ping."""
         mock_run.return_value = MagicMock(
@@ -68,7 +68,7 @@ class TestPingEnrichScanner:
         device = results["aa:bb:cc:dd:ee:ff"]
         assert "ping" in device.discovered_by
 
-    @patch("oida.protocols.discovery.enrich.subprocess.run")
+    @patch("oida.protocols.discovery.active.enrich.subprocess.run")
     def test_scan_ping_failure(self, mock_run):
         """Test scan with failed ping."""
         mock_run.return_value = MagicMock(returncode=1, stdout="")
@@ -82,7 +82,7 @@ class TestPingEnrichScanner:
         # No results for failed pings
         assert len(results) == 0
 
-    @patch("oida.protocols.discovery.enrich.subprocess.run")
+    @patch("oida.protocols.discovery.active.enrich.subprocess.run")
     def test_scan_ipv6(self, mock_run):
         """Test scan with IPv6 address uses IPv6 ping."""
         mock_run.return_value = MagicMock(
@@ -118,7 +118,7 @@ class TestReverseDNSEnrichScanner:
         results = scanner.scan()
         assert results == {}
 
-    @patch("oida.protocols.discovery.enrich.socket.gethostbyaddr")
+    @patch("oida.protocols.discovery.active.enrich.socket.gethostbyaddr")
     def test_scan_resolves_hostname(self, mock_gethostbyaddr):
         """Test scan successfully resolves hostname."""
         mock_gethostbyaddr.return_value = ("server.example.com", [], ["192.168.1.100"])
@@ -134,7 +134,7 @@ class TestReverseDNSEnrichScanner:
         assert device.name == "server"  # Short hostname
         assert "rdns" in device.discovered_by
 
-    @patch("oida.protocols.discovery.enrich.socket.gethostbyaddr")
+    @patch("oida.protocols.discovery.active.enrich.socket.gethostbyaddr")
     def test_scan_no_ptr_record(self, mock_gethostbyaddr):
         """Test scan when no PTR record exists."""
         import socket
@@ -149,7 +149,7 @@ class TestReverseDNSEnrichScanner:
 
         assert len(results) == 0
 
-    @patch("oida.protocols.discovery.enrich.socket.gethostbyaddr")
+    @patch("oida.protocols.discovery.active.enrich.socket.gethostbyaddr")
     def test_scan_preserves_existing_name(self, mock_gethostbyaddr):
         """Test scan doesn't overwrite existing device name."""
         mock_gethostbyaddr.return_value = ("newname.example.com", [], ["192.168.1.100"])
@@ -261,7 +261,7 @@ class TestEnrichmentIntegration:
         }
 
         # Test with ping scanner
-        with patch("oida.protocols.discovery.enrich.subprocess.run") as mock_run:
+        with patch("oida.protocols.discovery.active.enrich.subprocess.run") as mock_run:
             mock_run.return_value = MagicMock(
                 returncode=0,
                 stdout="time=1.0 ms\n",
@@ -281,7 +281,7 @@ class TestEnrichmentIntegration:
             "aa:bb:cc:dd:ee:ff": make_device("aa:bb:cc:dd:ee:ff", ["192.168.1.100"]),
         }
 
-        with patch("oida.protocols.discovery.enrich.subprocess.run") as mock_run:
+        with patch("oida.protocols.discovery.active.enrich.subprocess.run") as mock_run:
             mock_run.return_value = MagicMock(returncode=0, stdout="time=1.0 ms\n")
 
             scanner = PingEnrichScanner(interface="eth0", timeout=2, devices=devices)
@@ -290,7 +290,7 @@ class TestEnrichmentIntegration:
             device = results["aa:bb:cc:dd:ee:ff"]
             assert "ping" in device.discovered_by
 
-        with patch("oida.protocols.discovery.enrich.socket.gethostbyaddr") as mock_dns:
+        with patch("oida.protocols.discovery.active.enrich.socket.gethostbyaddr") as mock_dns:
             mock_dns.return_value = ("host.example.com", [], ["192.168.1.100"])
 
             scanner = ReverseDNSEnrichScanner(interface="eth0", timeout=2, devices=devices)

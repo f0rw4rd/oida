@@ -1,0 +1,10 @@
+FROM python:3.12-slim
+
+# Hand-rolled HSMS only - no secsgem dependency (the strict device-id
+# check is exactly what secsgem 0.3 never performs).
+COPY mock/secs_equipment_strict.py /app/secs_equipment_strict.py
+
+HEALTHCHECK --interval=5s --timeout=3s --retries=12 --start-period=3s \
+  CMD python3 -c "import os; os.kill(1, 0)" || exit 1
+
+CMD ["python3", "/app/secs_equipment_strict.py"]

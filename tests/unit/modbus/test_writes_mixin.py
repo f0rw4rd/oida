@@ -286,10 +286,20 @@ class TestHandleTestWrite:
         assert any("destructive" in m and "--confirm" in m for m in fw.logger.fail_msgs)
         fw.scanner._scan_write_access.assert_not_called()
 
-    def test_safe_mode_runs_without_confirm(self):
+    def test_safe_mode_requires_confirm(self):
+        # Same-value write-back is still a live write (not atomic with the
+        # read, logged by many PLCs), so it is gated like every other write.
+        fw = FakeWrites(
+            args=SimpleNamespace(test_write_thorough=False, confirm=False, scan_range="0-2")
+        )
+        fw._handle_test_write()
+        assert any("--test-write" in m and "--confirm" in m for m in fw.logger.fail_msgs)
+        fw.scanner._scan_write_access.assert_not_called()
+
+    def test_safe_mode_runs_with_confirm(self):
         fw = FakeWrites(
             args=SimpleNamespace(
-                test_write_thorough=False, scan_range="0-2", register_type="holding"
+                test_write_thorough=False, confirm=True, scan_range="0-2", register_type="holding"
             )
         )
         fw.scanner._scan_write_access.return_value = {
@@ -304,7 +314,9 @@ class TestHandleTestWrite:
         assert kwargs["register_type"] == "holding_registers"
 
     def test_writable_registers_emit_security_finding(self):
-        fw = FakeWrites(args=SimpleNamespace(test_write_thorough=False, scan_range="0-2"))
+        fw = FakeWrites(
+            args=SimpleNamespace(test_write_thorough=False, confirm=True, scan_range="0-2")
+        )
         fw.scanner._scan_write_access.return_value = {
             "writable": [{"address": 0, "value": 1}, {"address": 1, "value": 2}],
             "read_only": [],
@@ -316,7 +328,9 @@ class TestHandleTestWrite:
 
     def test_coil_register_type_mapped(self):
         fw = FakeWrites(
-            args=SimpleNamespace(test_write_thorough=False, scan_range="0-1", register_type="coil")
+            args=SimpleNamespace(
+                test_write_thorough=False, confirm=True, scan_range="0-1", register_type="coil"
+            )
         )
         fw.scanner._scan_write_access.return_value = {
             "writable": [],

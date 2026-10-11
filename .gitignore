@@ -189,3 +189,6 @@ reference/
 
 # Worktrees created inside the repo (parent dir may not be writable in the devcontainer)
 /.worktrees/
+
+# Private oida-lab clone (maintainer-only physical lab config, tools/lab/)
+/lab/

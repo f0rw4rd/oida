@@ -94,9 +94,14 @@ class TestKNXScannerScan:
         mock_socket.getsockname.return_value = ("192.168.1.1", 12345)
         mock_socket.recvfrom.side_effect = socket.timeout()
 
-        with patch("oida.protocols.discovery.ics.create_udp_socket", return_value=mock_socket):
-            with patch("oida.protocols.discovery.ics.get_interface_ip", return_value="192.168.1.1"):
-                with patch("oida.protocols.discovery.ics.sendto") as mock_sendto:
+        with patch(
+            "oida.protocols.discovery.active.ics_knx.create_udp_socket", return_value=mock_socket
+        ):
+            with patch(
+                "oida.protocols.discovery.active.ics_knx.get_interface_ip",
+                return_value="192.168.1.1",
+            ):
+                with patch("oida.protocols.discovery.active.ics_knx.sendto") as mock_sendto:
                     scanner.scan()
 
                     assert mock_sendto.called

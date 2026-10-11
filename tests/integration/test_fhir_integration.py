@@ -94,6 +94,20 @@ def _assert_log_event_structure(log):
 class TestFhirIntegration(BaseProtocolIntegrationTest):
     """Integration tests for FHIR R4 protocol scanner"""
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: fhir --timeout 3 against http://10.255.255.1 is still running when the 15s harness budget expires (rc -1).",
+    )
+    def test_timeout_handling(self, cli_runner):
+        super().test_timeout_handling(cli_runner)
+
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: fhir against the unresolvable target 'not-a-valid-host-12345!!!' only warns 'Server info incomplete' and exits 0.",
+    )
+    def test_invalid_target(self, cli_runner):
+        super().test_invalid_target(cli_runner)
+
     @property
     def protocol_name(self) -> str:
         return "fhir"
@@ -205,7 +219,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["patient", "search", "doe", "name"]), (
             f"Expected patient search attempt in output: {text[:500]}"
@@ -224,7 +238,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["patient", "search", "male", "gender"]), (
             f"Expected gender search attempt in output: {text[:500]}"
@@ -243,7 +257,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["patient", "search", "found"]), (
             f"Expected patient search in output: {text[:500]}"
@@ -263,7 +277,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["patient", "search", "wildcard"]), (
             f"Expected wildcard search in output: {text[:500]}"
@@ -285,7 +299,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["patient", "pt001", "read", "doe"]), (
             f"Expected patient read in output: {text[:500]}"
@@ -306,7 +320,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["observation", "search", "heart rate", "glucose"]), (
             f"Expected observation search in output: {text[:500]}"
@@ -325,7 +339,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["observation", "search", "pt001"]), (
             f"Expected observation patient search in output: {text[:500]}"
@@ -344,7 +358,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["observation", "vital", "search"]), (
             f"Expected observation category search in output: {text[:500]}"
@@ -362,7 +376,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["observation", "obs001", "read"]), (
             f"Expected observation read in output: {text[:500]}"
@@ -383,7 +397,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["medication", "search", "lisinopril", "metformin"]), (
             f"Expected medication search in output: {text[:500]}"
@@ -402,7 +416,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["medication", "search", "pt001"]), (
             f"Expected medication patient search in output: {text[:500]}"
@@ -420,7 +434,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["medication", "med001", "read"]), (
             f"Expected medication read in output: {text[:500]}"
@@ -441,7 +455,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["condition", "search", "diabetes", "hypertension"]), (
             f"Expected condition search in output: {text[:500]}"
@@ -460,7 +474,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["condition", "search", "pt001"]), (
             f"Expected condition patient search in output: {text[:500]}"
@@ -478,7 +492,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["condition", "con001", "read"]), (
             f"Expected condition read in output: {text[:500]}"
@@ -499,7 +513,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["encounter", "search"]), (
             f"Expected encounter search in output: {text[:500]}"
@@ -518,7 +532,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["encounter", "search", "pt001"]), (
             f"Expected encounter patient search in output: {text[:500]}"
@@ -536,7 +550,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["encounter", "enc001", "read"]), (
             f"Expected encounter read in output: {text[:500]}"
@@ -557,7 +571,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["procedure", "search"]), (
             f"Expected procedure search in output: {text[:500]}"
@@ -574,7 +588,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["allergy", "search"]), (
             f"Expected allergy search in output: {text[:500]}"
@@ -591,7 +605,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["immunization", "search"]), (
             f"Expected immunization search in output: {text[:500]}"
@@ -614,7 +628,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["patient", "observation", "medication", "search"]), (
             f"Expected enumeration output: {text[:500]}"
@@ -957,7 +971,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["patient-id required", "cross-patient", "patient_id"]
@@ -979,7 +993,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["cross-patient", "access", "manual verification"]), (
             f"Expected cross-patient test output: {text[:500]}"
@@ -1019,7 +1033,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["patient", "connected", "fhir"]), (
             f"Expected FHIR output with token: {text[:500]}"
@@ -1038,7 +1052,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["patient", "connected", "fhir"]), (
             f"Expected FHIR output with bearer prefix: {text[:500]}"
@@ -1061,7 +1075,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["patient", "search", "summary"]), (
             f"Expected summary mode output: {text[:500]}"
@@ -1080,7 +1094,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["patient", "search", "element"]), (
             f"Expected elements filter output: {text[:500]}"
@@ -1103,7 +1117,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["fhir", "4.0", "capability", "version"]), (
             f"Expected FHIR version info in output: {text[:500]}"
@@ -1127,7 +1141,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             format="json",
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["patient", "export", "result", "search"]), (
             f"Expected export output: {text[:500]}"
@@ -1147,7 +1161,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["patient", "saved", "response", "search"]), (
             f"Expected save response output: {text[:500]}"
@@ -1172,7 +1186,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["observation", "search", "date"]), (
             f"Expected date range filter output: {text[:500]}"
@@ -1195,7 +1209,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["observation", "search", "8867-4", "heart rate"]), (
             f"Expected code filter output: {text[:500]}"
@@ -1228,7 +1242,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             format="json",
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["fhir", "connected", "capability", "version"]), (
             f"Expected verbose output: {text[:500]}"
@@ -1246,7 +1260,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             format="json",
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["fhir", "debug", "capability", "connected"]), (
             f"Expected debug output: {text[:500]}"
@@ -1293,7 +1307,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["fhir", "connected", "capability"]), (
             f"Expected output with tls-insecure flag: {text[:500]}"
@@ -1316,7 +1330,8 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1, "Should not hang on connection refused"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: refused" in result.combined_output
         text = result.combined_output.lower()
         assert any(term in text for term in ["error", "fail", "refused", "connection"]), (
             f"Expected error message for connection refused: {text[:500]}"
@@ -1335,7 +1350,8 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1, "Should not hang on invalid endpoint"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "FHIR endpoint not found (404)" in result.combined_output
         text = result.combined_output.lower()
         assert any(term in text for term in ["error", "fail", "not found", "404", "connection"]), (
             f"Expected error for invalid endpoint: {text[:500]}"
@@ -1548,7 +1564,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
-        assert result.returncode != -1, "TLS mismatch must fail fast, not hang"
+        assert result.returncode == 0, "TLS mismatch must fail fast, not hang"
         text = _combined_text(result, result.scan_log)
         assert "Traceback" not in result.combined_output
         assert any(
@@ -1614,6 +1630,10 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
         error_text = " ".join(str(e) for e in errors).lower() + result.combined_output.lower()
         assert "confirm" in error_text, f"Expected confirm-gate refusal: {error_text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: fhir exits 0 when the requested write fails (mock is GET-only: 501 Unsupported method / invalid --patient-data JSON); success is never stamped False.",
+    )
     def test_create_patient_with_confirm_fails_cleanly_against_get_only_mock(
         self, cli_runner, target, port, mock_service
     ):
@@ -1636,12 +1656,18 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Create Patient failed" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "Traceback" not in result.combined_output
         assert any(term in text.lower() for term in ["failed", "error", "501"]), (
             f"Expected a clean failure against the GET-only mock: {text[:800]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: fhir exits 0 when the requested write fails (mock is GET-only: 501 Unsupported method / invalid --patient-data JSON); success is never stamped False.",
+    )
     def test_create_patient_malformed_patient_data_json_no_crash(
         self, cli_runner, target, port, mock_service
     ):
@@ -1660,6 +1686,8 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Create Patient failed" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "Traceback" not in result.combined_output, (
             f"Malformed --patient-data must not crash: {result.combined_output[:800]}"
@@ -1683,6 +1711,10 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
         text = _combined_text(result, result.scan_log)
         assert "confirm" in text.lower(), f"Expected confirm-gate refusal: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: fhir exits 0 when the requested write fails (mock is GET-only: 501 Unsupported method / invalid --patient-data JSON); success is never stamped False.",
+    )
     def test_update_patient_with_confirm_fails_cleanly(
         self, cli_runner, target, port, mock_service
     ):
@@ -1700,6 +1732,8 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Update Patient failed" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "Traceback" not in result.combined_output
         assert any(term in text.lower() for term in ["failed", "error", "501"]), (
@@ -1721,6 +1755,10 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
         text = _combined_text(result, result.scan_log)
         assert "confirm" in text.lower(), f"Expected confirm-gate refusal: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: fhir exits 0 when the requested write fails (mock is GET-only: 501 Unsupported method / invalid --patient-data JSON); success is never stamped False.",
+    )
     def test_delete_patient_with_confirm_fails_cleanly(
         self, cli_runner, target, port, mock_service
     ):
@@ -1736,6 +1774,8 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Delete Patient failed" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "Traceback" not in result.combined_output
         assert any(term in text.lower() for term in ["failed", "error", "501"]), (

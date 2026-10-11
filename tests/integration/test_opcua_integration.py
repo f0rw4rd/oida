@@ -925,13 +925,14 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             str(user_file),
             "--password",
             str(pass_file),
+            "--confirm",
             format="json",
             json_log=True,
             timeout=45,
         )
 
         # Crash guard -- brute force may succeed or fail depending on timing
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
         # UNCONDITIONAL: scanner must show it attempted credential testing
         text = _combined_text(result, result.scan_log)
@@ -991,7 +992,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         # Crash guard
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
         # UNCONDITIONAL: scanner must attempt RBAC testing
         text = _combined_text(result, result.scan_log)
@@ -1001,37 +1002,37 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         ), f"Expected RBAC testing attempt in output. Got: {text[:500]}"
 
         # Check for the specific RBAC findings
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            security_events = result.scan_log.get_security_findings()
-            rbac_findings = [
-                f
-                for f in security_events
-                if any(
-                    term in f.get("message", "").lower()
-                    for term in ["no rbac", "no authentication", "same access"]
-                )
-                or f.get("data", {}).get("finding", "") in ("No authentication", "Anonymous access")
-            ]
-            # Also check text for the finding patterns
-            has_rbac_finding = (
-                len(rbac_findings) > 0
-                or "no rbac" in text
-                or "same access" in text
-                or "no authentication" in text
+        assert result.scan_log, "expected JSON log events"
+        security_events = result.scan_log.get_security_findings()
+        rbac_findings = [
+            f
+            for f in security_events
+            if any(
+                term in f.get("message", "").lower()
+                for term in ["no rbac", "no authentication", "same access"]
             )
-            # The comparison only runs once at least two auth methods connect.
-            # On the insecure server (OPCUA_AUTH=false) anonymous and the named
-            # user see the same node set, so the comparison must land on the
-            # no-RBAC finding, not on "RBAC appears to be configured".
-            if "connected auth methods: 2/2" in text:
-                assert has_rbac_finding, (
-                    "Both auth methods connected to the insecure server, so the "
-                    f"no-RBAC finding must fire. Got: {text[:500]}"
-                )
-            # At minimum we should see the RBAC test attempted
-            assert "rbac" in text or "role" in text or "auth method" in text, (
-                f"Expected RBAC analysis output. Got: {text[:500]}"
+            or f.get("data", {}).get("finding", "") in ("No authentication", "Anonymous access")
+        ]
+        # Also check text for the finding patterns
+        has_rbac_finding = (
+            len(rbac_findings) > 0
+            or "no rbac" in text
+            or "same access" in text
+            or "no authentication" in text
+        )
+        # The comparison only runs once at least two auth methods connect.
+        # On the insecure server (OPCUA_AUTH=false) anonymous and the named
+        # user see the same node set, so the comparison must land on the
+        # no-RBAC finding, not on "RBAC appears to be configured".
+        if "connected auth methods: 2/2" in text:
+            assert has_rbac_finding, (
+                "Both auth methods connected to the insecure server, so the "
+                f"no-RBAC finding must fire. Got: {text[:500]}"
             )
+        # At minimum we should see the RBAC test attempted
+        assert "rbac" in text or "role" in text or "auth method" in text, (
+            f"Expected RBAC analysis output. Got: {text[:500]}"
+        )
 
     @pytest.mark.security
     @pytest.mark.auth
@@ -1062,7 +1063,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         # Crash guard
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
         # UNCONDITIONAL: scanner must attempt the operation
         text = _combined_text(result, result.scan_log)
@@ -1072,20 +1073,20 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
 
         # On insecure server, anonymous connects fine. If a named user also connects
         # (which it may since there's no auth), both have the same access.
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            security_events = result.scan_log.get_security_findings()
-            anon_findings = [
-                f
-                for f in security_events
-                if "anonymous" in f.get("message", "").lower()
-                or f.get("data", {}).get("finding", "").lower() == "anonymous access"
-            ]
-            if anon_findings:
-                # Validate the finding mentions comparative access
-                finding_text = " ".join(f.get("message", "") for f in anon_findings).lower()
-                assert (
-                    "same" in finding_text or "more" in finding_text or "access" in finding_text
-                ), f"Expected anonymous access comparison finding. Got: {finding_text[:300]}"
+        assert result.scan_log, "expected JSON log events"
+        security_events = result.scan_log.get_security_findings()
+        anon_findings = [
+            f
+            for f in security_events
+            if "anonymous" in f.get("message", "").lower()
+            or f.get("data", {}).get("finding", "").lower() == "anonymous access"
+        ]
+        if anon_findings:
+            # Validate the finding mentions comparative access
+            finding_text = " ".join(f.get("message", "") for f in anon_findings).lower()
+            assert "same" in finding_text or "more" in finding_text or "access" in finding_text, (
+                f"Expected anonymous access comparison finding. Got: {finding_text[:300]}"
+            )
 
     @pytest.mark.security
     @pytest.mark.containers("opcua-advanced")
@@ -1115,7 +1116,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         # Crash guard -- advanced server may require auth for full endpoint listing
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
         # UNCONDITIONAL: scanner must show endpoint/policy information
         text = _combined_text(result, result.scan_log)
@@ -1133,22 +1134,22 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
 
         # The advanced server should NOT have deprecated policies, so validate
         # that we at least see the modern policies
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            security_events = result.scan_log.get_security_findings()
-            deprecated_findings = [
-                f
-                for f in security_events
-                if "outdated" in f.get("message", "").lower()
-                or "deprecated" in f.get("message", "").lower()
-                or f.get("data", {}).get("finding", "").lower() == "outdated protocol version"
-            ]
-            # The advanced server uses modern policies, so deprecated findings
-            # should NOT appear -- but if they do, that's also valid
-            if deprecated_findings:
-                finding_text = " ".join(f.get("message", "") for f in deprecated_findings).lower()
-                assert "basic128" in finding_text or "basic256" in finding_text, (
-                    f"Deprecated finding should mention policy name. Got: {finding_text[:300]}"
-                )
+        assert result.scan_log, "expected JSON log events"
+        security_events = result.scan_log.get_security_findings()
+        deprecated_findings = [
+            f
+            for f in security_events
+            if "outdated" in f.get("message", "").lower()
+            or "deprecated" in f.get("message", "").lower()
+            or f.get("data", {}).get("finding", "").lower() == "outdated protocol version"
+        ]
+        # The advanced server uses modern policies, so deprecated findings
+        # should NOT appear -- but if they do, that's also valid
+        if deprecated_findings:
+            finding_text = " ".join(f.get("message", "") for f in deprecated_findings).lower()
+            assert "basic128" in finding_text or "basic256" in finding_text, (
+                f"Deprecated finding should mention policy name. Got: {finding_text[:300]}"
+            )
 
     @pytest.mark.containers("opcua-insecure")
     @pytest.mark.security
@@ -1226,6 +1227,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             str(user_file),
             "--password",
             str(pass_file),
+            "--confirm",
             "--brute-rate",
             "0.1",
             format="json",
@@ -1234,7 +1236,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         # Crash guard
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
         # UNCONDITIONAL: must show brute force activity
         text = _combined_text(result, result.scan_log)
@@ -1266,15 +1268,14 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         # With valid credentials, should succeed or at least produce useful output
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            text = _combined_text(result, result.scan_log)
-            if result.success:
-                assert any(x in text for x in ["server", "endpoint", "node", "industrialdevice"]), (
-                    f"Expected scan output with valid credentials. Got: {text[:500]}"
-                )
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        assert any(x in text for x in ["server", "endpoint", "node", "industrialdevice"]), (
+            f"Expected scan output with valid credentials. Got: {text[:500]}"
+        )
 
     @pytest.mark.auth
     @pytest.mark.containers("opcua-advanced")
@@ -1293,10 +1294,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_help_output(self, cli_runner):
         """Test --help output shows OPC UA options [Category A]"""
@@ -1407,11 +1408,15 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: opcua exits 0 although the requested operation failed: FindServersOnNetwork is denied (BadUserAccessDenied).",
+    )
     @pytest.mark.containers("opcua-gds")
     def test_find_servers_on_network(self, cli_runner, mock_host, mock_ports):
         """Test GDS/LDS discovery [Category B]"""
@@ -1426,11 +1431,16 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         # GDS may not be available
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "FindServersOnNetwork failed" in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: opcua exits 0 although the requested operation failed: FindServersOnNetwork is denied (BadUserAccessDenied).",
+    )
     @pytest.mark.containers("opcua-gds")
     def test_gds_url(self, cli_runner, mock_host, mock_ports):
         """Test GDS endpoint URL [Category B]"""
@@ -1447,10 +1457,11 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "FindServersOnNetwork failed" in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("opcua-insecure")
     def test_dead_scan_mode_flags_are_rejected(self, cli_runner, mock_host, mock_ports):
@@ -1506,16 +1517,15 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                text = _combined_text(result, result.scan_log)
-                # Namespace 2 is the mock's custom namespace
-                assert any(
-                    x in text for x in ["ns=2", "industrialdevice", "sensors", "actuators"]
-                ), f"Expected ns=2 nodes in filtered output. Got: {text[:500]}"
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        # Namespace 2 is the mock's custom namespace
+        assert any(x in text for x in ["ns=2", "industrialdevice", "sensors", "actuators"]), (
+            f"Expected ns=2 nodes in filtered output. Got: {text[:500]}"
+        )
 
     @pytest.mark.containers("opcua-insecure")
     def test_start_node(self, cli_runner, mock_host, mock_ports):
@@ -1533,16 +1543,15 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                text = _combined_text(result, result.scan_log)
-                # Starting from Sensors folder should show sensor nodes
-                assert any(x in text for x in ["sensor", "temperature", "pressure", "flowrate"]), (
-                    f"Expected sensor nodes from start-node. Got: {text[:500]}"
-                )
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        # Starting from Sensors folder should show sensor nodes
+        assert any(x in text for x in ["sensor", "temperature", "pressure", "flowrate"]), (
+            f"Expected sensor nodes from start-node. Got: {text[:500]}"
+        )
 
     @pytest.mark.containers("opcua-insecure")
     def test_dump_methods_with_examples(self, cli_runner, mock_host, mock_ports):
@@ -1559,16 +1568,15 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                text = _combined_text(result, result.scan_log)
-                # Examples should include CLI invocations or method info
-                assert any(x in text for x in ["method", "call", "oida", "startpump", "example"]), (
-                    f"Expected method examples. Got: {text[:500]}"
-                )
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        # Examples should include CLI invocations or method info
+        assert any(x in text for x in ["method", "call", "oida", "startpump", "example"]), (
+            f"Expected method examples. Got: {text[:500]}"
+        )
 
     # ========================================================================
     # Category B: Node Operations
@@ -1587,10 +1595,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("opcua-insecure")
     def test_read_attributes(self, cli_runner, mock_host, mock_ports):
@@ -1606,15 +1614,14 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                text = _combined_text(result, result.scan_log)
-                assert any(
-                    x in text for x in ["attribute", "value", "temperature", "float", "access"]
-                ), f"Expected attribute details. Got: {text[:500]}"
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        assert any(x in text for x in ["attribute", "value", "temperature", "float", "access"]), (
+            f"Expected attribute details. Got: {text[:500]}"
+        )
 
     # ========================================================================
     # Category B: Method Operations
@@ -1635,7 +1642,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         # Method node may not have this exact ID on all servers
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
@@ -1656,7 +1664,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
@@ -1681,10 +1690,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("opcua-insecure")
     @pytest.mark.slow
@@ -1702,10 +1711,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("opcua-insecure")
     @pytest.mark.slow
@@ -1725,10 +1734,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("opcua-insecure")
     def test_monitor_and_interval_are_rejected(self, cli_runner, mock_host, mock_ports):
@@ -1772,13 +1781,13 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
         elapsed = time.monotonic() - start
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert elapsed >= 4.5, (
             f"--subscribe --duration 5 returned after {elapsed:.1f}s; "
             "the flag is not actually subscribing"
         )
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Category B: Historical Data Access
@@ -1799,10 +1808,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("opcua-insecure")
     def test_history_read_with_time_range(self, cli_runner, mock_host, mock_ports):
@@ -1825,10 +1834,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("opcua-insecure")
     def test_history_raw(self, cli_runner, mock_host, mock_ports):
@@ -1846,10 +1855,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Category B: Security Tests
@@ -1892,7 +1901,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Error: No matching endpoints: 2," in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
@@ -1912,10 +1922,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("opcua-insecure")
     @pytest.mark.security
@@ -1931,10 +1941,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.security
     @pytest.mark.slow
@@ -1955,10 +1965,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.security
     @pytest.mark.slow
@@ -1980,10 +1990,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("opcua-insecure")
     @pytest.mark.security
@@ -2000,7 +2010,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
@@ -2031,10 +2042,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.auth
     @pytest.mark.containers("opcua-advanced")
@@ -2073,14 +2084,14 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         # Default server has auth -- anonymous may be rejected after endpoint retrieval
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            text = _combined_text(result, result.scan_log)
-            assert any(x in text for x in ["endpoint", "security", "policy"]), (
-                f"Expected at least endpoint info. Got: {text[:500]}"
-            )
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        assert any(x in text for x in ["endpoint", "security", "policy"]), (
+            f"Expected at least endpoint info. Got: {text[:500]}"
+        )
 
     @pytest.mark.auth
     @pytest.mark.slow
@@ -2101,15 +2112,16 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             str(user_file),
             "--password",
             str(pass_file),
+            "--confirm",
             format="json",
             json_log=True,
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Category B: Output Format Tests
@@ -2129,9 +2141,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            assert result.stdout, "CSV output should produce stdout on success"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.stdout, "CSV output should produce stdout on success"
 
     @pytest.mark.containers("opcua-insecure")
     def test_verbose_output(self, cli_runner, mock_host, mock_ports):
@@ -2144,7 +2155,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             verbose=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Verbose mode should produce output"
 
     @pytest.mark.containers("opcua-insecure")
@@ -2159,7 +2170,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Debug mode should produce output"
 
     # ========================================================================
@@ -2183,15 +2194,14 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "Should produce output"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                text = _combined_text(result, result.scan_log)
-                assert any(x in text for x in ["write", "success", "42", "value"]), (
-                    f"Expected write confirmation. Got: {text[:500]}"
-                )
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        assert any(x in text for x in ["write", "success", "42", "value"]), (
+            f"Expected write confirmation. Got: {text[:500]}"
+        )
 
     # ========================================================================
     # Category C: Error Handling Tests
@@ -2208,7 +2218,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1, "Should not hang"
+        assert result.returncode == 1, "Should not hang"
+        assert "Connect failed: unknown" in result.combined_output
         assert not result.success, "Should fail on invalid host"
 
     def test_wrong_port(self, cli_runner, mock_host):
@@ -2224,7 +2235,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1, "Should not hang"
+        assert result.returncode == 1, "Should not hang"
+        assert "Connect failed: refused" in result.combined_output
         assert not result.success, "Should fail on wrong port"
 
     def test_nonroutable_host_timeout(self, cli_runner):
@@ -2239,7 +2251,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1, "Should not hang on non-routable host"
+        assert result.returncode == 1, "Should not hang on non-routable host"
+        assert "Connect failed: timeout" in result.combined_output
         assert result.execution_time < 20, "Should respect timeout"
 
     @pytest.mark.auth
@@ -2260,7 +2273,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1, "Should not crash"
+        assert result.returncode == 1, "Should not crash"
+        assert (
+            "Authentication failed (invalid_user:wrong_password) - User" in result.combined_output
+        )
         assert not result.success, "Invalid credentials should not succeed"
 
     @pytest.mark.auth
@@ -2278,7 +2294,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1, "Should not crash"
+        assert result.returncode == 1, "Should not crash"
+        assert (
+            "Username 'admin' provided but no password. Use -P '' for a" in result.combined_output
+        )
         # Should fail or warn about missing password
         output = result.combined_output.lower()
         assert not result.success or "password" in output, (
@@ -2332,6 +2351,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             f"Write without --confirm should show 'requires --confirm' message. Got: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: opcua exits 0 although the requested operation failed: --read-file on an unknown node (BadNodeIdUnknown).",
+    )
     @pytest.mark.containers("opcua-insecure")
     def test_read_file_invalid_node(self, cli_runner, mock_host, mock_ports):
         """Test reading from invalid file node [Category C]"""
@@ -2346,7 +2369,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "BadNodeIdUnknown" in result.combined_output
         # Invalid node should produce error indication even if returncode is 0
         # (scanner may succeed overall but report the node error in output)
         text = _combined_text(result, result.scan_log)
@@ -2370,12 +2394,17 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode != -1, "Should not hang"
+        assert result.returncode == 1, "Should not hang"
+        assert "requires --confirm" in result.combined_output
         output = result.combined_output.lower()
         assert "confirm" in output or not result.success, (
             "Write without --confirm should either warn about confirm or fail"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: opcua exits 0 although the requested operation failed: --node-id read of an unknown node (BadNodeIdUnknown).",
+    )
     @pytest.mark.containers("opcua-insecure")
     def test_read_nonexistent_node(self, cli_runner, mock_host, mock_ports):
         """Test reading a nonexistent node ID [Category C]"""
@@ -2390,12 +2419,13 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            text = _combined_text(result, result.scan_log)
-            assert any(
-                x in text for x in ["error", "fail", "not found", "bad", "invalid", "does not"]
-            ), f"Expected error for nonexistent node. Got: {text[:500]}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "BadNodeIdUnknown" in result.combined_output
+        assert result.scan_log, "expected JSON log events"
+        text = _combined_text(result, result.scan_log)
+        assert any(
+            x in text for x in ["error", "fail", "not found", "bad", "invalid", "does not"]
+        ), f"Expected error for nonexistent node. Got: {text[:500]}"
 
     # ========================================================================
     # Category C: Fuzzing Tests
@@ -2411,6 +2441,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             self.protocol_name,
             target,
             "--fuzz",
+            "--fuzz-mode",
             "nodes",
             "--fuzz-iterations",
             "3",
@@ -2422,10 +2453,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1, "Fuzzing should not hang"
-        assert result.returncode in [0, 1, 2], (
-            f"Node fuzzing unexpected returncode: {result.returncode}"
-        )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert "Starting OPC UA fuzzing (mode: nodes, iterations: 3)" in result.combined_output
 
     @pytest.mark.containers("opcua-insecure")
     @pytest.mark.fuzz
@@ -2436,6 +2465,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             self.protocol_name,
             target,
             "--fuzz",
+            "--fuzz-mode",
             "nodes",
             "--fuzz-node",
             "ns=2;i=10",
@@ -2447,10 +2477,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1, "Fuzzing should not hang"
-        assert result.returncode in [0, 1, 2], (
-            f"Specific node fuzzing unexpected returncode: {result.returncode}"
-        )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert "ns=2;i=10: 2 tests" in result.combined_output
 
     @pytest.mark.containers("opcua-insecure")
     @pytest.mark.fuzz
@@ -2470,10 +2498,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1, "Fuzzing should not hang"
-        assert result.returncode in [0, 1, 2], (
-            f"Method fuzzing unexpected returncode: {result.returncode}"
-        )
+        assert result.returncode == 0, f"Method fuzzing unexpected returncode: {result.returncode}"
         text = result.combined_output.lower()
         assert "fuzz" in text or "tests" in text or not result.success
 
@@ -2487,6 +2512,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             self.protocol_name,
             target,
             "--fuzz",
+            "--fuzz-mode",
             "methods",
             "--fuzz-iterations",
             "3",
@@ -2498,10 +2524,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1, "Fuzzing should not hang"
-        assert result.returncode in [0, 1, 2], (
-            f"All-methods fuzzing unexpected returncode: {result.returncode}"
-        )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert "Tests: 15" in result.combined_output
         text = result.combined_output.lower()
         assert "method" in text or "fuzz" in text or not result.success
 
@@ -2646,9 +2670,14 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should not crash (returncode -1 = timeout/hang)
-        assert result.returncode != -1, "Should not hang on malformed JSON"
+        assert result.returncode == 1, "Should not hang on malformed JSON"
+        assert "requires --confirm" in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: opcua exits 0 although the requested operation failed: --history-start not-a-date is rejected.",
+    )
     @pytest.mark.containers("opcua-insecure")
     def test_history_invalid_datetime(self, cli_runner, mock_host, mock_ports):
         """Test --history-start with invalid datetime doesn't crash [Category C]"""
@@ -2667,9 +2696,14 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should not crash
-        assert result.returncode != -1, "Should not hang on invalid datetime"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Invalid start time format" in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: opcua exits 0 although the requested operation failed: --ns abc is rejected.",
+    )
     @pytest.mark.containers("opcua-insecure")
     def test_namespace_filter_invalid(self, cli_runner, mock_host, mock_ports):
         """Test --ns with non-numeric value doesn't crash [Category C]"""
@@ -2688,7 +2722,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         # browse.py:41 has ValueError handling for invalid namespace filter
-        assert result.returncode != -1, "Should not hang on invalid namespace filter"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Invalid namespace filter" in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
         # Should indicate the error
         text = _combined_text(result, result.scan_log)
@@ -2696,6 +2731,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             f"Expected error indication for invalid namespace. Got: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: opcua exits 0 although the requested operation failed: --start-node garbage is rejected.",
+    )
     @pytest.mark.containers("opcua-insecure")
     def test_start_node_invalid(self, cli_runner, mock_host, mock_ports):
         """Test --start-node with garbage value doesn't crash [Category C]"""
@@ -2714,7 +2753,8 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should not crash
-        assert result.returncode != -1, "Should not hang on invalid start node"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Invalid start node" in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
 
     # ========================================================================
@@ -2758,7 +2798,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
                 timeout=45,
             )
 
-            assert result.returncode in [0, 1], f"Unexpected returncode: {result.returncode}"
+            assert result.returncode == 0, f"Unexpected returncode: {result.returncode}"
             text = _combined_text(result, result.scan_log)
             # The scanner must report a successful read of the FileType content.
             assert "bytes" in text.lower() or "saved" in text.lower(), (
@@ -2797,10 +2837,10 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode != -1, "SignAndEncrypt scan timed out"
-        assert result.returncode in [0, 1], (
-            f"SignAndEncrypt unexpected returncode: {result.returncode}"
-        )
+        assert result.returncode == 1, "SignAndEncrypt scan timed out"
+        assert "Error: The certificate provided as a parameter is not" in result.combined_output
+        assert result.returncode == 1, f"SignAndEncrypt unexpected returncode: {result.returncode}"
+        assert "Error: The certificate provided as a parameter is not" in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
@@ -2854,10 +2894,12 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode != -1, "--security-mode Sign timed out"
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, "--security-mode Sign timed out"
+        assert "Error: No matching endpoints: 2," in result.combined_output
+        assert result.returncode == 1, (
             f"--security-mode Sign unexpected returncode: {result.returncode}"
         )
+        assert "Error: No matching endpoints: 2," in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
 
     @pytest.mark.security
@@ -2877,10 +2919,12 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode != -1, "--security-policy Basic256 timed out"
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, "--security-policy Basic256 timed out"
+        assert "Error: No matching endpoints: 2," in result.combined_output
+        assert result.returncode == 1, (
             f"--security-policy Basic256 unexpected returncode: {result.returncode}"
         )
+        assert "Error: No matching endpoints: 2," in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
@@ -2904,10 +2948,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1, "--scan-writable timed out"
-        assert result.returncode in [0, 1], (
-            f"--scan-writable unexpected returncode: {result.returncode}"
-        )
+        assert result.returncode == 0, f"--scan-writable unexpected returncode: {result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "writable" in text or any(x in text for x in MOCK_WRITABLE_NAMES), (
             f"Expected writable-node info from --scan-writable. Got: {text[:500]}"
@@ -2934,8 +2975,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1, "--fuzz-mode methods should not hang"
-        assert result.returncode in [0, 1, 2], (
+        assert result.returncode == 0, (
             f"--fuzz-mode methods unexpected returncode: {result.returncode}"
         )
         text = _combined_text(result, result.scan_log)
@@ -2964,10 +3004,7 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1, "--fuzz-mode all should not hang"
-        assert result.returncode in [0, 1, 2], (
-            f"--fuzz-mode all unexpected returncode: {result.returncode}"
-        )
+        assert result.returncode == 0, f"--fuzz-mode all unexpected returncode: {result.returncode}"
 
     @pytest.mark.containers("opcua-insecure")
     def test_fuzz_mode_invalid_value_rejected(self, cli_runner, mock_host, mock_ports):

@@ -58,6 +58,9 @@ class _Logger:
     def fail(self, *a, **k):
         pass
 
+    def warning(self, *a, **k):
+        pass
+
 
 class _Harness(UDSMixin, ISOTPMixin):
     def __init__(self):
@@ -99,8 +102,7 @@ class TestResponsePendingHandling(unittest.TestCase):
         """An ECU that only ever sends 0x78 must not hang the scanner.
 
         The pending cap makes _recv_uds_response give up and return None; the
-        caller (uds_ecu_reset) maps None to "no response (ECU may have reset)"
-        -> True, which is its documented pre-existing contract for silence.
+        caller (uds_ecu_reset) maps None to "reset not confirmed" -> False.
         The regression property under test is TERMINATION within a bounded
         time, not the return value.
         """
@@ -120,17 +122,16 @@ class TestResponsePendingHandling(unittest.TestCase):
         self.assertLess(elapsed, UDS_P2_STAR_TIMEOUT * 2)
         self.assertIn(result, (True, False))
 
+    def test_silent_ecu_is_not_a_confirmed_reset(self):
+        """No answer at all must not count as an acknowledged reset (S11)."""
+        h = _Harness()
+        self.assertFalse(h.uds_ecu_reset(_FakeBus([]), 0x7E0, reset_type=0x01))
+
     def test_plain_positive_response_unchanged(self):
         """No 0x78 involved: single positive response still works."""
         h = _Harness()
         frames = [_sf(0x7E8, [0x11 + UDS_POSITIVE_RESPONSE_OFFSET, 0x01])]
         bus = _FakeBus(frames)
-        self.assertTrue(h.uds_ecu_reset(bus, 0x7E0, reset_type=0x01))
-
-    def test_no_response_still_treated_as_possible_success(self):
-        """Timeout with no frames keeps the pre-existing 'may have reset' True."""
-        h = _Harness()
-        bus = _FakeBus([])
         self.assertTrue(h.uds_ecu_reset(bus, 0x7E0, reset_type=0x01))
 
     def test_constants_are_sane(self):

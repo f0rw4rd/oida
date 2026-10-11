@@ -732,6 +732,43 @@ class TestIec101AsduProcessing(unittest.TestCase):
         scanner._process_asdu_101(bytes([1, 0x01, 3]))  # < 5 bytes
         self.assertEqual(len(scanner._discovered_points), 0)
 
+    def test_process_asdu_101_decodes_every_object(self):
+        """SQ=0 with three (IOA, SIQ) pairs yields all three points, not one."""
+        scanner = make_scanner()
+        asdu = bytes([1, 0x03, 20, 1, 7, 0, 1, 8, 0, 1, 9, 0, 1])
+        scanner._process_asdu_101(asdu)
+        self.assertEqual(sorted(scanner._discovered_points), [7, 8, 9])
+
+    def test_process_asdu_101_sequence_mode(self):
+        """SQ=1: one IOA, then N packed elements -> IOA, IOA+1, IOA+2."""
+        scanner = make_scanner()
+        asdu = bytes([1, 0x83, 20, 1, 50, 0, 1, 0, 1])
+        scanner._process_asdu_101(asdu)
+        self.assertEqual(sorted(scanner._discovered_points), [50, 51, 52])
+
+    def test_process_asdu_101_truncated_objects_dropped(self):
+        scanner = make_scanner()
+        # declares 3 objects but only carries 2 complete ones
+        asdu = bytes([1, 0x03, 20, 1, 7, 0, 1, 8, 0, 1, 9])
+        scanner._process_asdu_101(asdu)
+        self.assertEqual(sorted(scanner._discovered_points), [7, 8])
+
+    def test_valid_ft12_frame_marks_peer_seen(self):
+        """The runner's success verdict keys on _apdu_received; serial must set it."""
+        scanner = make_scanner()
+        self.assertFalse(scanner._apdu_received)
+        ud = bytes([0x08, 1, 1, 0x01, 20, 1, 7, 0, 1])
+        frame = bytes([0x68, len(ud), len(ud), 0x68]) + ud + bytes([sum(ud) & 0xFF, 0x16])
+        self.assertTrue(scanner._parse_serial_frame(frame)["valid"])
+        self.assertTrue(scanner._apdu_received)
+
+    def test_bad_checksum_frame_does_not_mark_peer_seen(self):
+        scanner = make_scanner()
+        ud = bytes([0x08, 1, 1, 0x01, 20, 1, 7, 0, 1])
+        frame = bytes([0x68, len(ud), len(ud), 0x68]) + ud + bytes([0x00, 0x16])
+        scanner._parse_serial_frame(frame)
+        self.assertFalse(scanner._apdu_received)
+
     def test_parse_iec101_config(self):
         scanner = make_scanner()
         scanner._parse_iec101_config("/dev/ttyUSB0:19200:O:2")

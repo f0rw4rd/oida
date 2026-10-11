@@ -20,7 +20,7 @@ import threading
 import pytest
 
 from oida.pcap.file_carving import FILE_SIGNATURES as PCAP_SIGNATURES
-from oida.protocols.discovery.file_carving import FILE_SIGNATURES as DISCOVERY_SIGNATURES
+from oida.protocols.discovery.passive.file_carving import FILE_SIGNATURES as DISCOVERY_SIGNATURES
 from oida.shared.file_carving_common import FileCarvingMixin, StreamBuffer
 
 

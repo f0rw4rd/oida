@@ -463,6 +463,62 @@ class TestMainDispatch:
         assert seen["protocol"] == "fuzz"
         assert seen["fuzz_protocol"] == "modbus"
 
+    def test_mocks_subcommand_routed(self, monkeypatch):
+        seen = {}
+
+        def fake_mocks(args):
+            seen["protocol"] = args.protocol
+            return 0
+
+        monkeypatch.setattr(cli, "handle_mocks_command", fake_mocks)
+        rc = cli.main(["mocks", "list"])
+        assert rc == 0
+        assert seen["protocol"] == "mocks"
+
+    def test_mocks_args_forwarded_verbatim(self, monkeypatch):
+        """REMAINDER catch-all must not eat flags meant for the manager."""
+        seen = {}
+
+        def fake(args):
+            seen["rest"] = args.mock_args
+            return 7
+
+        monkeypatch.setattr(cli, "handle_mocks_command", fake)
+        rc = cli.main(["mocks", "status", "-v", "modbus"])
+        assert rc == 7
+        assert seen["rest"] == ["status", "-v", "modbus"]
+
+    def test_mocks_bare_invocation_forwards_empty(self, monkeypatch):
+        """`oida mocks` with no manager command must reach the manager (help)."""
+        seen = {}
+
+        def fake(args):
+            seen["rest"] = args.mock_args
+            return 0
+
+        monkeypatch.setattr(cli, "handle_mocks_command", fake)
+        rc = cli.main(["mocks"])
+        assert rc == 0
+        assert seen["rest"] == []
+
+    @pytest.mark.parametrize("flag", ["-h", "--help"])
+    def test_mocks_help_is_the_managers(self, flag, capsys):
+        """`oida mocks -h` must render the manager's command list, not the
+        stub subparser's one-positional usage."""
+        with pytest.raises(SystemExit) as exc:
+            cli.main(["mocks", flag])
+        assert exc.value.code == 0
+        out = capsys.readouterr().out
+        assert out.startswith("usage: oida mocks ")
+        for cmd in ("up", "down", "status", "stale", "up-cve"):
+            assert cmd in out
+
+    def test_mocks_command_help_still_forwarded(self, capsys):
+        with pytest.raises(SystemExit) as exc:
+            cli.main(["mocks", "up", "-h"])
+        assert exc.value.code == 0
+        assert capsys.readouterr().out.startswith("usage: oida mocks up ")
+
     def test_protocol_scan_routes_to_scan_target(self, monkeypatch):
         rec = []
         _stub_scan(monkeypatch, rec)

@@ -324,12 +324,11 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # FC 17 may not be supported by all servers
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                info_events = result.scan_log.get_events(level="info")
-                assert len(info_events) > 0, "Expected info events on successful FC 17"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        info_events = result.scan_log.get_events(level="info")
+        assert len(info_events) > 0, "Expected info events on successful FC 17"
 
     def test_exception_status(self, cli_runner, target, port, docker_services):
         """Test Exception Status (FC 7) reads device status bits [Category B]"""
@@ -344,11 +343,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # FC 7 may not be supported by all servers
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_discover_mode(self, cli_runner, target, port, docker_services):
         """Test discover mode (scan-mode discovery) [Category A]"""
@@ -535,12 +533,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should complete without crashing
-        assert result.returncode != -1
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_function_code_enumeration(self, cli_runner, target, port, docker_services):
         """Test function code enumeration (--enumerate-functions) [Category B]"""
@@ -555,14 +551,11 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should complete without crashing
-        assert result.returncode != -1
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                # Function enumeration should log info about which FCs are supported
-                info_events = result.scan_log.get_events(level="info")
-                assert len(info_events) > 0, "Expected info events from function enumeration"
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        info_events = result.scan_log.get_events(level="info")
+        assert len(info_events) > 0, "Expected info events from function enumeration"
 
     def test_scan_fc(self, cli_runner, target, port, docker_services):
         """Test --scan-fc flag for function code scanning [Category B]"""
@@ -577,11 +570,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_fc_all(self, cli_runner, target, port, docker_services):
         """Test --fc-all flag scans all function codes 1-127 [Category B]"""
@@ -597,11 +589,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_fc_range(self, cli_runner, target, port, docker_services):
         """Test --fc-range with custom range [Category B]"""
@@ -617,11 +608,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Data Decoding Tests
@@ -918,11 +908,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_filter_zero(self, cli_runner, target, port, docker_services):
         """Test --filter-zero hides registers with zero values [Category A]"""
@@ -1027,14 +1016,13 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Diagnostics may not be supported by all servers
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                messages = _all_messages(result.scan_log)
-                assert any(
-                    term in messages for term in ["echo", "diag", "ok", "success", "response"]
-                ), "Expected diagnostic-related messages on success"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        assert any(term in messages for term in ["echo", "diag", "ok", "success", "response"]), (
+            "Expected diagnostic-related messages on success"
+        )
 
     def test_diagnostics_counters(self, cli_runner, target, port, docker_services):
         """Test diagnostics counters (FC 8) [Category B]"""
@@ -1050,11 +1038,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Diagnostics may not be supported
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_diagnostics_echo_with_custom_diag_data(
         self, cli_runner, target, port, docker_services
@@ -1084,6 +1071,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             f"Expected echo of custom --diag-data 0xABCD to match (PASS), got: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: modbus exits 0 although the requested operation failed: --diag-data not-a-hex-value is rejected.",
+    )
     def test_diagnostics_invalid_diag_data_rejected(
         self, cli_runner, target, port, docker_services
     ):
@@ -1103,6 +1094,8 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             format="json",
             json_log=True,
         )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Invalid --diag-data value" in result.combined_output
 
         assert "Traceback" not in result.combined_output
         text = _combined_text(result, result.scan_log)
@@ -1123,11 +1116,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Events may not be supported
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Convenience Workflow Tests
@@ -1197,11 +1189,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Security Tests
@@ -1216,6 +1207,7 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             "--port",
             str(port),
             "--test-write",
+            "--confirm",
             "--scan-range",
             "0-10",
             format="json",
@@ -1223,15 +1215,13 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should complete without error
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                # Write access detection may produce security findings
-                messages = _all_messages(result.scan_log)
-                assert any(
-                    term in messages for term in ["write", "access", "register", "test", "writable"]
-                ), "Expected write-related messages in log"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        assert any(
+            term in messages for term in ["write", "access", "register", "test", "writable"]
+        ), "Expected write-related messages in log"
 
     @pytest.mark.security
     def test_writable_access_security_finding(self, cli_runner, target, port, docker_services):
@@ -1255,6 +1245,7 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             "--port",
             str(port),
             "--test-write",
+            "--confirm",
             "--scan-range",
             "0-5",
             format="json",
@@ -1263,7 +1254,7 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Crash guard
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
         # --- UNCONDITIONAL: scanner must attempt the test-write operation ---
         _assert_log_has_events(result)
@@ -1318,11 +1309,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.security
     def test_restore_on_exit(self, cli_runner, target, port, docker_services):
@@ -1333,6 +1323,7 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             "--port",
             str(port),
             "--test-write",
+            "--confirm",
             "--restore-on-exit",
             "--scan-range",
             "0-3",
@@ -1340,11 +1331,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # SunSpec Discovery Tests
@@ -1422,14 +1412,17 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should handle gracefully (may fail but not crash)
-        assert result.returncode != -1
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
         # High unit IDs typically fail; success is acceptable if mock responds
         if not result.success:
             assert result.returncode == 1, "Failure should produce return code 1"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: modbus exits 0 although the requested operation failed: --broadcast over Modbus/TCP is refused as RTU-only.",
+    )
     def test_broadcast_mode(self, cli_runner, target, port, docker_services):
         """Test --broadcast flag sets unit ID to 0 [Category B]"""
         result = cli_runner.run(
@@ -1445,11 +1438,11 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Broadcast mode (unit 0) may produce warnings or different behavior
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--broadcast is Modbus-RTU only" in result.combined_output
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Error Handling Tests
@@ -1470,13 +1463,11 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should handle gracefully
-        assert result.returncode != -1
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
         # Invalid register range may succeed (empty result) or fail gracefully
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_connection_refused_on_closed_port(self, cli_runner, docker_services):
         """Test connection refused on a closed port handles gracefully [Category C]"""
@@ -1493,7 +1484,8 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should not crash (returncode != -1 means no timeout)
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: refused" in result.combined_output
         # Connection to closed port should fail
         assert not result.success, "Connection to closed port should not succeed"
         # Should indicate failure in output (connection failed/refused/error)
@@ -1539,12 +1531,15 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # CANopen MEI may not be supported by the mock
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: modbus exits 0 although the requested operation failed: the mock has no CANopen MEI (SDO read failed).",
+    )
     def test_canopen_read(self, cli_runner, target, port, docker_services):
         """Test --canopen-read for CANopen object dictionary read [Category B]"""
         result = cli_runner.run(
@@ -1559,12 +1554,16 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # CANopen MEI may not be fully supported
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "CANopen SDO read failed" in result.combined_output
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: modbus exits 0 although the requested operation failed: the mock has no CANopen MEI (SDO write failed).",
+    )
     def test_canopen_write(self, cli_runner, target, port, docker_services):
         """Test --canopen-write requires --confirm and writes CANopen object [Category B]"""
         result = cli_runner.run(
@@ -1580,11 +1579,11 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # CANopen write may not be fully supported
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "CANopen SDO write failed" in result.combined_output
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Fuzzing Tests
@@ -1617,8 +1616,7 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
 
         output = _combined_text(result, result.scan_log)
         summary = _parse_fuzz_summary(output)
@@ -1636,8 +1634,8 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             f"Expected 4 'Fuzzing register' lines: {output[:600]}"
         )
 
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -1666,7 +1664,7 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
 
         output = _combined_text(result, result.scan_log)
         assert "scan failed" not in output.lower(), f"Fuzz crashed: {output[:600]}"
@@ -1705,8 +1703,7 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
 
         output = _combined_text(result, result.scan_log)
         assert "fuzzing function codes 65-127" in output, (
@@ -1720,8 +1717,8 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         assert summary["writes"] == 0, f"Function fuzzing should not write registers: {summary}"
         assert summary["crashes"] == 0, f"Mock crashed during function fuzzing: {summary}"
 
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -1751,8 +1748,7 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
 
         output = _combined_text(result, result.scan_log)
         summary = _parse_fuzz_summary(output)
@@ -1763,8 +1759,8 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             f"Expected 4 'Fuzzing register' lines: {output[:600]}"
         )
 
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -1795,8 +1791,7 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
 
         output = _combined_text(result, result.scan_log)
         assert "fuzzing 3 of 51" in output, (
@@ -1811,8 +1806,8 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         assert summary["tests"] == 24, f"Expected 24 tests (3 regs x 8 payloads): {summary}"
         assert summary["crashes"] == 0, f"Mock crashed during fuzzing: {summary}"
 
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.fuzz
     def test_fuzz_without_confirm_is_rejected(self, cli_runner, target, port, docker_services):
@@ -1885,11 +1880,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -1913,11 +1907,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -1941,11 +1934,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -1969,11 +1961,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -1999,13 +1990,12 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
         output = _combined_text(result, result.scan_log)
         assert "2 of" in output, "Should report capped address count"
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -2031,11 +2021,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -2061,11 +2050,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.fuzz
     @pytest.mark.slow
@@ -2089,7 +2077,7 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
         output = _combined_text(result, result.scan_log)
         assert "fuzzing summary" in output, "Output should contain 'Fuzzing Summary' banner"
         assert "tests:" in output, "Summary should report test count"
@@ -2119,11 +2107,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1, -1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.fuzz
     def test_fuzz_against_wrong_port(self, cli_runner, target, docker_services):
@@ -2168,11 +2155,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], f"Unexpected return code: {result.returncode}"
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, f"Unexpected return code: {result.returncode}"
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Output Format Tests
@@ -2263,6 +2249,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             "Should retrieve RTU gateway Server ID (only readable with correct RTU framing)"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: modbus --ascii-over-tcp against the Modbus/TCP mock gets no ASCII-framed reply and pymodbus ModbusIOException ('No response received') escapes as a crash report instead of a clean failure.",
+    )
     def test_ascii_over_tcp(self, cli_runner, target, port, docker_services):
         """Test ASCII-over-TCP framing [Category B]"""
         result = cli_runner.run(
@@ -2278,11 +2268,11 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1, -1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "crash_reports" not in result.combined_output
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_ascii_serial_flag_over_tcp_is_noop(self, cli_runner, target, port, docker_services):
         """Test --ascii (serial ASCII framing) is accepted and has no effect
@@ -2318,6 +2308,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             f"Expected normal holding-register table output with --ascii, got: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: unhandled exception (crash report) instead of a clean error: modbus --udp against the TCP-only mock ends in a pymodbus 'No response received' crash report.",
+    )
     def test_udp_transport(self, cli_runner, target, port, docker_services):
         """Test UDP transport [Category B]"""
         result = cli_runner.run(
@@ -2333,11 +2327,11 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1, -1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "crash_reports" not in result.combined_output
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_transport_option_tcp(self, cli_runner, target, port, docker_services):
         """Test default TCP transport (no special flag needed) [Category A]"""
@@ -2360,6 +2354,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
     # TLS Tests
     # ========================================================================
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: modbus --tls against the TLS mock (802) completes the handshake and certificate inspection, then the register scan dies in pymodbus ('no response from device before it closed connection') and ends in a crash report with rc 1.",
+    )
     @pytest.mark.security
     @pytest.mark.containers("modbus-tls")
     def test_tls_transport(self, cli_runner, target, docker_services):
@@ -2384,7 +2382,8 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=20,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert "crash_reports" not in result.combined_output
         _assert_log_has_events(result)
         _assert_log_event_structure(result.scan_log)
         output = result.combined_output.lower()
@@ -2426,6 +2425,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             "Should retrieve TLS server identity or register data (uptime=1234)"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: unhandled exception (crash report) instead of a clean error: modbus --tls against the TLS mock with a mismatched client cert ends in a pymodbus crash report.",
+    )
     @pytest.mark.security
     @pytest.mark.containers("modbus-tls")
     def test_tls_invalid_cert(self, cli_runner, target, docker_services):
@@ -2456,7 +2459,8 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         # The mock's pymodbus ModbusTlsServer does not enforce mTLS client
         # cert verification at the handshake, so register reads may succeed
         # or fail -- accept either outcome.
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "crash_reports" not in result.combined_output
         _assert_log_has_events(result)
         _assert_log_event_structure(result.scan_log)
         output = result.combined_output.lower()
@@ -2508,11 +2512,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # File record read may not be supported by mock
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_fifo_queue_fc24(self, cli_runner, target, port, docker_services):
         """Test FIFO queue read (FC 24) [Category B]"""
@@ -2529,11 +2532,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # FIFO may not be supported by mock
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # MEI Object Tests
@@ -2553,22 +2555,21 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                text = _combined_text(result, result.scan_log)
-                # Basic MEI should return vendor/product/revision from mock
-                assert any(
-                    term in text
-                    for term in [
-                        MOCK_VENDOR_NAME,
-                        "oida",
-                        "vendor",
-                        "product",
-                        "mock",
-                    ]
-                ), f"Expected basic MEI identity info. Got: {text[:300]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        # Basic MEI should return vendor/product/revision from mock
+        assert any(
+            term in text
+            for term in [
+                MOCK_VENDOR_NAME,
+                "oida",
+                "vendor",
+                "product",
+                "mock",
+            ]
+        ), f"Expected basic MEI identity info. Got: {text[:300]}"
 
     def test_mei_object_id(self, cli_runner, target, port, docker_services):
         """Test specific MEI object ID 0 returns VendorName='OIDA Mock Devices' [Category A]"""
@@ -2585,15 +2586,13 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # MEI object may not be supported
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                # Object ID 0 is VendorName = "OIDA Mock Devices"
-                text = _combined_text(result, result.scan_log)
-                assert any(term in text for term in [MOCK_VENDOR_NAME, "oida", "vendor", "mock"]), (
-                    f"Expected vendor info for MEI object ID 0. Got: {text[:300]}"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        assert any(term in text for term in [MOCK_VENDOR_NAME, "oida", "vendor", "mock"]), (
+            f"Expected vendor info for MEI object ID 0. Got: {text[:300]}"
+        )
 
     def test_mei_object_regular(self, cli_runner, target, port, docker_services):
         """Test --identify with --mei-object regular [Category B]"""
@@ -2609,11 +2608,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_mei_object_extended(self, cli_runner, target, port, docker_services):
         """Test --identify with --mei-object extended [Category B]"""
@@ -2629,11 +2627,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_mei_object_specific(self, cli_runner, target, port, docker_services):
         """Test --mei-object specific with --mei-object-id [Category B]"""
@@ -2651,11 +2648,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_mei_object_id_vendor(self, cli_runner, target, port, docker_services):
         """Test --mei-object-id 0 returns VendorName = 'OIDA Mock Devices' [Category A]"""
@@ -2671,15 +2667,13 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                # Object ID 0 = VendorName = "OIDA Mock Devices"
-                text = _combined_text(result, result.scan_log)
-                assert any(term in text for term in [MOCK_VENDOR_NAME, "oida", "vendor", "mock"]), (
-                    f"Expected vendor name info for MEI object ID 0. Got: {text[:300]}"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        assert any(term in text for term in [MOCK_VENDOR_NAME, "oida", "vendor", "mock"]), (
+            f"Expected vendor name info for MEI object ID 0. Got: {text[:300]}"
+        )
 
     def test_mei_object_id_product_code(self, cli_runner, target, port, docker_services):
         """Test --mei-object-id 1 returns ProductCode = 'OIDA-MOCK-001' [Category A]"""
@@ -2695,15 +2689,13 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                # Object ID 1 = ProductCode = "OIDA-MOCK-001"
-                text = _combined_text(result, result.scan_log)
-                assert any(
-                    term in text for term in [MOCK_PRODUCT_CODE, "oida-mock", "product", "mock"]
-                ), f"Expected product code info for MEI object ID 1. Got: {text[:300]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        assert any(term in text for term in [MOCK_PRODUCT_CODE, "oida-mock", "product", "mock"]), (
+            f"Expected product code info for MEI object ID 1. Got: {text[:300]}"
+        )
 
     # ========================================================================
     # Write Operation Tests
@@ -2725,7 +2717,8 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should fail without --confirm or require confirmation
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         # Write without --confirm should be rejected (non-zero exit) or produce a warning
         if result.returncode != 0:
             assert not result.success, "Non-zero return code should mean not success"
@@ -2749,14 +2742,13 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Write may succeed or fail depending on mock support
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                messages = _all_messages(result.scan_log)
-                assert any(term in messages for term in ["write", "register", "success", "0"]), (
-                    "Expected write-related messages on success"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        assert any(term in messages for term in ["write", "register", "success", "0"]), (
+            "Expected write-related messages on success"
+        )
 
     @pytest.mark.security
     def test_write_coil_with_confirm(self, cli_runner, target, port, docker_services):
@@ -2775,11 +2767,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Write may succeed or fail depending on mock support
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.security
     def test_write_multiple_registers(self, cli_runner, target, port, docker_services):
@@ -2798,11 +2789,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Write may succeed or fail depending on mock support
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.security
     def test_write_multiple_coils(self, cli_runner, target, port, docker_services):
@@ -2821,11 +2811,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Write may succeed or fail depending on mock support
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.security
     def test_mask_write_register(self, cli_runner, target, port, docker_services):
@@ -2844,11 +2833,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Mask write may not be supported
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Atomic Operations Tests
@@ -2870,11 +2858,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Atomic operations may not be supported
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Monitoring Tests
@@ -2901,13 +2888,11 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Monitor should complete after duration
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                # Monitoring should produce multiple polling events
-                non_debug = [e for e in result.scan_log.events if e.get("level") != "debug"]
-                assert len(non_debug) > 0, "Monitor mode should produce non-debug events"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        non_debug = [e for e in result.scan_log.events if e.get("level") != "debug"]
+        assert len(non_debug) > 0, "Monitor mode should produce non-debug events"
 
     def test_monitor_on_change(self, cli_runner, target, port, docker_services):
         """Test monitoring mode with --on-change filter [Category B]"""
@@ -2927,11 +2912,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=10,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Register Map Tests
@@ -2945,7 +2929,7 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.success, f"List maps should succeed: {result.stderr}"
 
     def test_register_map(self, cli_runner, target, port, docker_services):
@@ -2962,11 +2946,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Map may or may not exist
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_list_names(self, cli_runner, target, port, docker_services):
         """Test --list-names for register map names [Category B]"""
@@ -2982,11 +2965,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_search_name(self, cli_runner, target, port, docker_services):
         """Test --search-name for register name search [Category B]"""
@@ -3003,11 +2985,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_read_name(self, cli_runner, target, port, docker_services):
         """Test --read-name for reading register by friendly name [Category B]"""
@@ -3024,11 +3005,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_write_name(self, cli_runner, target, port, docker_services):
         """Test --write-name for writing register by friendly name (with --confirm) [Category B]"""
@@ -3046,11 +3026,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Standard Tests
@@ -3101,12 +3080,11 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             debug=True,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.success, f"Debug output scan failed: {result.stderr}"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            # Debug mode should produce debug-level events
-            debug_events = result.scan_log.get_events(level="debug")
-            assert len(debug_events) > 0, "Debug mode should produce debug-level events"
+        assert result.scan_log, "expected JSON log events"
+        debug_events = result.scan_log.get_events(level="debug")
+        assert len(debug_events) > 0, "Debug mode should produce debug-level events"
 
     # ========================================================================
     # Custom Function Code Tests (--raw-fc)
@@ -3123,15 +3101,15 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             "3",
             "--payload",
             "00 00 00 01",  # addr=0, count=1
+            "--confirm",
             format="json",
             json_log=True,
         )
-        # Success or handled exception
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert "Response (3 bytes)" in result.combined_output
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_custom_fc_alias_reads_holding_registers(
         self, cli_runner, target, port, docker_services
@@ -3194,7 +3172,7 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             expect_json=False,
             json_log=True,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
         # The FC must actually be sent (proves --confirm gate was passed).
         log = result.scan_log
@@ -3223,14 +3201,15 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             "65",
             "--payload",
             "01 02",
+            "--confirm",
             expect_json=False,
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert "Sending raw function code 65 (0x41)" in result.combined_output
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_raw_fc_empty_payload(self, cli_runner, target, port, docker_services):
         """Send FC 17 (Server ID) with no payload data [Category B]"""
@@ -3241,14 +3220,15 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             str(port),
             "--raw-fc",
             "17",  # Server ID - no payload needed
+            "--confirm",
             expect_json=False,
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert "Response (39 bytes)" in result.combined_output
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_raw_fc_hexdump_format(self, cli_runner, target, port, docker_services):
         """Test hexdump response format (--response-format hexdump) [Category B]"""
@@ -3263,14 +3243,16 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             "00 00 00 01",
             "--response-format",
             "hexdump",
+            "--confirm",
             expect_json=False,
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        _assert_log_event_structure(result.scan_log)
+        # FC 3, one register: byte count 2 + the register's two bytes (the
+        # mock simulates the value, so only the framing is pinned).
+        assert "0000  02 00 " in result.combined_output
 
     def test_raw_fc_with_unit_id(self, cli_runner, target, port, docker_services):
         """Test raw FC with specific unit ID [Category B]"""
@@ -3285,14 +3267,14 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             "3",
             "--payload",
             "00 00 00 01",
+            "--confirm",
             expect_json=False,
             json_log=True,
         )
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        _assert_log_event_structure(result.scan_log)
+        assert "Response (3 bytes)" in result.combined_output
 
     def test_raw_fc_save_response(self, cli_runner, target, port, docker_services, tmp_path):
         """Test saving raw response to file (--save-response) [Category B]"""
@@ -3310,20 +3292,18 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             "00 00 00 01",
             "--save-response",
             str(response_file),
+            "--confirm",
             expect_json=False,
             json_log=True,
         )
 
         # Check execution succeeded
-        assert result.returncode in [0, 1]
-        # File may or may not exist depending on response success
-        if result.success and response_file.exists():
-            # Verify file was created with some content
-            assert response_file.stat().st_size >= 0
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        _assert_log_event_structure(result.scan_log)
+        # FC 3 response for one register: byte count 2 + two value bytes.
+        data = response_file.read_bytes()
+        assert len(data) == 3 and data[0] == 0x02, data.hex()
 
     # ========================================================================
     # Log File Tests
@@ -3354,17 +3334,15 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Monitor should complete
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # Log file may be created if monitoring was successful
-        if result.success:
-            # File should exist with content if monitoring worked
-            if log_file.exists():
-                content = log_file.read_text()
-                # Should have CSV header or data
-                assert len(content) > 0
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        if log_file.exists():
+            content = log_file.read_text()
+            # Should have CSV header or data
+            assert len(content) > 0
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Function Codes 21-23 Tests
@@ -3387,11 +3365,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # File record write may not be supported by mock
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.security
     def test_mask_write_fc22(self, cli_runner, target, port, docker_services):
@@ -3410,11 +3387,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Mask write may not be supported by mock
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.security
     def test_atomic_read_write_fc23(self, cli_runner, target, port, docker_services):
@@ -3433,11 +3409,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Atomic operations may not be supported by mock
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # MEI Object Filtering Tests
@@ -3457,23 +3432,22 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                text = _combined_text(result, result.scan_log)
-                # Basic MEI should return vendor/product/revision
-                assert any(
-                    term in text
-                    for term in [
-                        MOCK_VENDOR_NAME,
-                        "oida",
-                        "vendor",
-                        "product",
-                        "revision",
-                        "mock",
-                    ]
-                ), f"Expected basic MEI identity info. Got: {text[:300]}"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        text = _combined_text(result, result.scan_log)
+        # Basic MEI should return vendor/product/revision
+        assert any(
+            term in text
+            for term in [
+                MOCK_VENDOR_NAME,
+                "oida",
+                "vendor",
+                "product",
+                "revision",
+                "mock",
+            ]
+        ), f"Expected basic MEI identity info. Got: {text[:300]}"
 
     # ========================================================================
     # Fingerprint Aggressive Test
@@ -3500,11 +3474,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should complete without error
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_discover_units_small_range(self, cli_runner, target, port, docker_services):
         """Test --discover-units with small unit range 1-3 (baseline) [Category B]"""
@@ -3521,11 +3494,10 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.success:
-            _assert_log_has_events(result)
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        _assert_log_has_events(result)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
 
 @contextlib.contextmanager

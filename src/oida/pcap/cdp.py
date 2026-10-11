@@ -36,7 +36,7 @@ from datetime import datetime
 from typing import Any, List
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import normalize_mac
+from oida.protocols.discovery.netutil import normalize_mac
 
 
 # CDP capability bits

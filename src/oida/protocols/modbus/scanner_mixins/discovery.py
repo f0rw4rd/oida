@@ -107,7 +107,7 @@ class ScannerDiscoveryMixin(_ScannerBase):
 
         # Phase 2: Full scan - either no gateway detected or responses vary
         self.logger.debug(f"Scanning unit IDs ({self.unit_range})...")
-        progress = ProgressTracker(len(unit_range), logger=self.logger, show=True)
+        progress = ProgressTracker(len(unit_range), logger=self.logger)
 
         for unit_id in unit_range:
             progress.update()

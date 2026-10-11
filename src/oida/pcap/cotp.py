@@ -71,7 +71,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 # COTP PDU type codes (upper 4 bits of the type byte)
 # Keyed on the UPPER NIBBLE, matching Wireshark's cotp.type value_string
@@ -180,6 +180,8 @@ class COTPPassiveListener(PySharkListenerBase):
     PROTOCOL_NAME = "cotp"
     DISPLAY_FILTER = "cotp"
     REQUIRED_LAYERS = ("cotp",)
+    # ISO-TSAP (RFC 1006): the side on 102 is the responder.
+    SERVER_PORTS = (102,)
     PROTOCOL_COLUMNS = (
         "pdu_type",
         "src_ref",
@@ -269,33 +271,38 @@ class COTPPassiveListener(PySharkListenerBase):
         if dst_mac:
             dst_ep.mac = dst_mac
 
-        # Update connection tracking based on PDU type
-        direction = "request"
+        # Update connection tracking based on PDU type. Only CR and CC carry
+        # their own direction; DT, DR, ER and the rest flow both ways, so the
+        # direction comes from the sender's role (the side on port 102 is the
+        # responder).
+        native: Optional[bool] = None
         if pdu_type_raw == 0xE:  # CR
             self._handle_cr(src_ip, dst_ip, src_ref, dst_ref)
             src_ep.cr_sent += 1
             dst_ep.cr_received += 1
-            direction = "request"
+            native = True
         elif pdu_type_raw == 0xD:  # CC
             self._handle_cc(src_ip, dst_ip, src_ref, dst_ref)
             src_ep.cc_sent += 1
             dst_ep.cc_received += 1
-            direction = "response"
+            native = False
         elif pdu_type_raw == 0x8:  # DR
             self._handle_dr(src_ip, dst_ip, src_ref, dst_ref)
             src_ep.dr_sent += 1
-            direction = "request"
-        elif pdu_type_raw == 0xC:  # DC
-            direction = "response"
         elif pdu_type_raw == 0xF:  # DT
             src_ep.dt_count += 1
-            direction = "request"
         elif pdu_type_raw == 0x7:  # ER
             src_ep.er_count += 1
-            direction = "response"
         elif pdu_type_raw == 0x5:  # RJ
             src_ep.rj_count += 1
-            direction = "response"
+        direction = self.resolve_direction(
+            packet,
+            native,
+            src_ip=src_ip,
+            dst_ip=dst_ip,
+            src_port=src_port,
+            dst_port=dst_port,
+        ).direction
 
         # Track TSAPs on endpoints
         if calling_tsap:

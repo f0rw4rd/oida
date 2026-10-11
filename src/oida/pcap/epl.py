@@ -52,7 +52,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import lookup_mac_vendor
+from oida.protocols.discovery.netutil import lookup_mac_vendor
 
 # EPL message types (epl.mtyp)
 EPL_MSG_TYPES = {
@@ -236,6 +236,11 @@ class EPLPassiveListener(PySharkListenerBase):
         src_node = self._parse_int(self.get_field(epl, "src"), None)
         dst_node = self._parse_int(self.get_field(epl, "dest"), None)
 
+        if src_node is None or dst_node is None:
+            # EPL over UDP (port 3819) carries no source/destination node
+            # fields; like Wireshark, take the node ID from the last octet
+            # of the IPv4 address (192.168.100.<node>).
+            src_node, dst_node = self._udp_node_ids(packet, src_node, dst_node)
         if src_node is None or dst_node is None:
             return
 
@@ -428,14 +433,19 @@ class EPLPassiveListener(PySharkListenerBase):
         subindex_raw = self.get_field(epl, "asnd_sdo_cmd_data_subindex")
         subindex_val = self._parse_int(subindex_raw, None)
 
+        # The server's response repeats the command ID; count a transfer once,
+        # on the client's request.
+        is_response = bool(self._parse_int(self.get_field(epl, "asnd_sdo_cmd_response"), 0))
         rw = ""
         if cmd_id is not None:
             if cmd_id in SDO_WRITE_COMMANDS:
                 rw = "write"
-                node.sdo_write_count += 1
+                if not is_response:
+                    node.sdo_write_count += 1
             else:
                 rw = "read"
-                node.sdo_read_count += 1
+                if not is_response:
+                    node.sdo_read_count += 1
 
         parts = [cmd_name] if cmd_name else ["SDO"]
         if index_val is not None:
@@ -452,6 +462,23 @@ class EPLPassiveListener(PySharkListenerBase):
                 parts.append(f"ABORT=0x{abort_code:08x}")
 
         return " ".join(parts), rw
+
+    def _udp_node_ids(
+        self, packet, src_node: Optional[int], dst_node: Optional[int]
+    ) -> Tuple[Optional[int], Optional[int]]:
+        """Node IDs of an EPL-over-UDP frame from the IPv4 address last octets."""
+        if not hasattr(packet, "ip"):
+            return src_node, dst_node
+        src_ip, dst_ip = self.get_ip_info(packet)
+        ids = []
+        for node, ip in ((src_node, src_ip), (dst_node, dst_ip)):
+            if node is None and ip:
+                try:
+                    node = int(ip.rsplit(".", 1)[1])
+                except (IndexError, ValueError):
+                    node = None
+            ids.append(node)
+        return ids[0], ids[1]
 
     def _ensure_node(self, node_id: int, role: str, mac: str, now: str) -> EPLNode:
         """Ensure a node entry exists and return it."""

@@ -19,7 +19,7 @@ def test_vrrpv3_advertisement_is_reported():
     """A VRRPv3 advertisement must be parsed and reported, not dropped."""
     from scapy.all import IP, Ether
 
-    from oida.protocols.discovery.vrrp import VRRPPassiveListener
+    from oida.protocols.discovery.passive.vrrp import VRRPPassiveListener
 
     listener = VRRPPassiveListener(interface="eth0", timeout=1)
 

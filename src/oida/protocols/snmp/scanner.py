@@ -385,6 +385,7 @@ class SNMPScanner(
                     return results
                 if not self.confirm_brute:
                     self.logger.fail("--enum-users requires --confirm (active probing)")
+                    self.logger.record_refusal("--enum-users requires --confirm (active probing)")
                     return results
                 self.version = "3"  # --enum-users implies SNMPv3
                 from oida.utils.default_credentials import SNMP_V3_USERNAMES, parse_credential_input
@@ -446,6 +447,7 @@ class SNMPScanner(
                     )
                 if not is_single_credential and not self.confirm_brute:
                     self.logger.fail("-E/--enum-v3 requires --confirm (active probing)")
+                    self.logger.record_refusal("-E/--enum-v3 requires --confirm (active probing)")
                     return results
                 v3_results = self._enum_v3()
                 results["v3_enumeration"] = v3_results
@@ -475,6 +477,10 @@ class SNMPScanner(
                         "Brute-force requires --confirm flag "
                         "(e.g. oida snmp <target> --default-creds --confirm)"
                     )
+                    self.logger.record_refusal(
+                        "Brute-force requires --confirm flag "
+                        "(e.g. oida snmp <target> --default-creds --confirm)"
+                    )
                     return results
                 valid = self._brute_communities()
                 results["brute"] = valid
@@ -493,6 +499,10 @@ class SNMPScanner(
                 # (e.g. `-C public,private`) is a targeted test and stays ungated.
                 if self.community_is_file and not self.confirm_brute:
                     self.logger.fail(
+                        f"-C wordlist file ({len(candidates)} communities) requires "
+                        "--confirm (active brute-force)"
+                    )
+                    self.logger.record_refusal(
                         f"-C wordlist file ({len(candidates)} communities) requires "
                         "--confirm (active brute-force)"
                     )
@@ -543,6 +553,10 @@ class SNMPScanner(
                         "--test-write requires --confirm flag "
                         "(e.g. oida snmp <target> --test-write --confirm)"
                     )
+                    self.logger.record_refusal(
+                        "--test-write requires --confirm flag "
+                        "(e.g. oida snmp <target> --test-write --confirm)"
+                    )
                     return results
                 engine, auth_data, transport, context = connection
                 write_result = self._check_write_access(engine, auth_data, transport, context)
@@ -552,6 +566,10 @@ class SNMPScanner(
             if self.set_oid:
                 if not self.confirm_brute:
                     self.logger.fail(
+                        "--set requires --confirm flag "
+                        "(e.g. oida snmp <target> --set OID TYPE VALUE --confirm)"
+                    )
+                    self.logger.record_refusal(
                         "--set requires --confirm flag "
                         "(e.g. oida snmp <target> --set OID TYPE VALUE --confirm)"
                     )
@@ -589,6 +607,10 @@ class SNMPScanner(
             if self.walk_write:
                 if not self.confirm_brute:
                     self.logger.fail(
+                        "--walk-write requires --confirm flag "
+                        "(e.g. oida snmp <target> --walk-write OID --confirm)"
+                    )
+                    self.logger.record_refusal(
                         "--walk-write requires --confirm flag "
                         "(e.g. oida snmp <target> --walk-write OID --confirm)"
                     )

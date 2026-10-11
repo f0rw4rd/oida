@@ -18,6 +18,7 @@ Verified end-to-end (TLS 1.3 mutual-auth ReadProperty) against bacnet-stack
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid as uuidmod
 from typing import Optional
 
@@ -108,8 +109,10 @@ class SCLinkLayer(Server):
             self._reader.cancel()
         try:
             await self.websocket.close()
-        except Exception:
-            pass
+        except Exception as e:
+            # best-effort close on an already-broken link; still surface it
+            # for post-mortem instead of discarding it entirely
+            logging.getLogger(__name__).debug("websocket close failed: %s", e)
 
 
 class SCConnection:
@@ -203,5 +206,5 @@ class SCConnection:
         if self.websocket is not None:
             try:
                 await self.websocket.close()
-            except Exception:
-                pass
+            except Exception as e:
+                logging.getLogger(__name__).debug("websocket close failed: %s", e)

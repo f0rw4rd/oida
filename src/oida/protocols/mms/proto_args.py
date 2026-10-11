@@ -45,7 +45,9 @@ Write / fuzz testing (DANGEROUS - require --confirm):
 
     # Add network options (port, timeout)
     add_network_options(
-        mms_parser, default_port=102, port_help="MMS port (default: 102; a port in the target wins)"
+        mms_parser,
+        default_port=None,
+        port_help="MMS port (default: 102, or --tls-port 3782 with --tls; a port in the target wins)",
     )
 
     # MMS-specific options (match scanner protocol_options)

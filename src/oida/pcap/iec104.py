@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap._iec_common import CONTROL_TYPE_IDS, COT_NAMES, TYPE_IDS, IecAsduValueMixin
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 import logging
 
@@ -104,6 +104,10 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
         "value",
         "quality",
     )
+    # Link bookkeeping, not operations: S-frames acknowledge received
+    # I-frames and TESTFR is the keepalive. STARTDT/STOPDT stay ranked since
+    # they switch data transfer on and off.
+    SUMMARY_SKIP_OPERATIONS = frozenset({"S-frame (ACK)", "TESTFR act", "TESTFR con"})
 
     def __init__(
         self,
@@ -146,6 +150,13 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
             dst_port=dst_port,
             flow_id=flow_id,
         )
+        # Interaction direction follows the sender's role: frames from the
+        # controlling station are requests, frames from the controlled
+        # station (RTU) are responses, whatever the frame type. Tagging by
+        # frame type (S/U frames and command-type ASDUs always "request")
+        # counted the RTU's ACKs and activation confirmations as requests
+        # and made every RTU look like a client too.
+        self._frame_direction = "request" if d.is_request else "response"
         if d.is_request:
             # To controlled station (RTU): src is controlling (SCADA)
             controlling_ip = src_ip
@@ -240,7 +251,7 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
                 now,
                 src_ip,
                 dst_ip,
-                "request",
+                self._frame_direction,
                 "Malformed APDU",
                 {"frame_type": "malformed", "apdu_len": str(apdu_len)},
                 f"Malformed APDU (len={apdu_len})",
@@ -298,7 +309,7 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
                 now,
                 src_ip,
                 dst_ip,
-                "response",
+                self._frame_direction,
                 "I-frame (no ASDU)",
                 {"frame_type": "I", "malformed": True},
                 "I-frame without ASDU data",
@@ -352,7 +363,7 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
                 now,
                 src_ip,
                 dst_ip,
-                "response",
+                self._frame_direction,
                 "I-frame (malformed ASDU)",
                 {"frame_type": "I", "malformed": True},
                 "I-frame with empty/malformed ASDU",
@@ -374,7 +385,7 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
                 now,
                 src_ip,
                 dst_ip,
-                "response",
+                self._frame_direction,
                 "I-frame (bad typeid)",
                 {"frame_type": "I", "malformed": True, "raw_typeid": str(type_id_raw)},
                 f"I-frame with unparseable typeid={type_id_raw}",
@@ -397,8 +408,6 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
         ioa_list = parsed["ioa_list"]
         values = parsed["values"]
         quality_list = parsed["quality"]
-
-        direction = "request" if is_control else "response"
 
         details: Dict[str, Any] = {
             "type_id": type_id,
@@ -432,7 +441,7 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
             now,
             src_ip,
             dst_ip,
-            direction,
+            self._frame_direction,
             type_name,
             details,
             summary,
@@ -511,8 +520,6 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
         if all_quality:
             details["quality"] = all_quality
 
-        direction = "request" if primary["is_control"] else "response"
-
         summary = self._build_asdu_summary(
             primary["type_id"],
             primary["type_name"],
@@ -530,7 +537,7 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
             now,
             src_ip,
             dst_ip,
-            direction,
+            self._frame_direction,
             operation,
             details,
             summary,
@@ -557,7 +564,7 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
             now,
             src_ip,
             dst_ip,
-            "request",
+            self._frame_direction,
             "S-frame (ACK)",
             {"frame_type": "S"},
             "S-frame (ACK)",
@@ -610,7 +617,7 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
                     now,
                     src_ip,
                     dst_ip,
-                    "request",
+                    self._frame_direction,
                     uname,
                     {"utype": utype},
                     uname,
@@ -634,7 +641,7 @@ class IEC104PassiveListener(IecAsduValueMixin, PySharkListenerBase):
                 now,
                 src_ip,
                 dst_ip,
-                "request",
+                self._frame_direction,
                 "U-frame (malformed)",
                 {},
                 "U-frame (malformed)",

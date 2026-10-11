@@ -25,6 +25,11 @@ from tests.integration.cli_runner import CLIRunner
 # Configuration Constants
 MOCK_HOST = "127.0.0.1"
 
+# The pure-Python IEC 104 custom-types mock can also run as a local process
+# (IEC104_PORT=<p> python docker/mocks/services/iec104/mock/iec104_server.py);
+# point the tests at it with OIDA_IEC104_CUSTOM_PORT=<p>.
+IEC104_CUSTOM_PORT = int(os.environ.get("OIDA_IEC104_CUSTOM_PORT", "2405"))
+
 # Docker compose file path
 DOCKER_COMPOSE_PATH = Path(__file__).parent.parent.parent / "docker" / "mocks" / "compose.yml"
 
@@ -48,7 +53,7 @@ MOCK_PORTS: Dict[str, int] = {
     "s7pp": 10104,
     "s7pp_open": 10105,
     "iec104": 2404,
-    "iec104_custom": 2405,
+    "iec104_custom": IEC104_CUSTOM_PORT,
     "iec104_conpot": 2409,
     "iec104_tls": 19998,
     "mms": 102,
@@ -76,6 +81,15 @@ MOCK_PORTS: Dict[str, int] = {
     "fhir_hapi_r4": 8090,
     "fhir_hapi_r5": 8091,
     "fhir_hapi_r4_strict": 8092,
+    # Issue #71 protocols
+    "mtconnect": 5001,
+    "mtconnect_rich": 5002,
+    "iolink": 8085,
+    "fins": 9610,
+    "fins_strict": 9611,
+    "mc": 5010,
+    "secs": 5510,
+    "secs_strict": 5511,
     "dicom_orthanc": 4242,
     "dicom_orthanc_web": 8042,
     "hl7_mirth_web": 8443,
@@ -114,14 +128,15 @@ MOCK_PORTS: Dict[str, int] = {
     # HART-IP
     "hart": 5094,
     "hart_tls": 5095,
-    "hart_secondary_tcp": 5096,
-    "hart_secondary_udp": 5097,
-    "hart_tertiary_tcp": 5098,
-    "hart_tertiary_udp": 5099,
-    "hart_pymock_tcp": 5090,
-    "hart_pymock_udp": 5091,
-    "hart_pymock_multidrop_tcp": 5092,
-    "hart_pymock_multidrop_udp": 5093,
+    # compose publishes UDP on the even port and TCP on the odd one
+    "hart_secondary_udp": 5096,
+    "hart_secondary_tcp": 5097,
+    "hart_tertiary_udp": 5098,
+    "hart_tertiary_tcp": 5099,
+    "hart_pymock_udp": 5090,
+    "hart_pymock_tcp": 5091,
+    "hart_pymock_multidrop_udp": 5092,
+    "hart_pymock_multidrop_tcp": 5093,
     "hart_hipflow_hart5": 5100,
     "hart_hipflow_hart7": 5102,
     # SNMP
@@ -225,6 +240,11 @@ PROTOCOL_SERVICES: Dict[str, List[str]] = {
     "ocpp": ["ocpp-insecure"],
     "dicom": ["dicom-mock", "dicom-strict"],
     "hl7": ["hl7-node-mock", "hl7-mock"],
+    "mtconnect": ["mtconnect-agent", "mtconnect-agent-rich"],
+    "iolink": ["iolink-iotcore-master"],
+    "fins": ["fins-plc", "fins-plc-strict"],
+    "mc": ["mc-plc"],
+    "secs": ["secs-equipment", "secs-equipment-strict"],
     "fhir": [
         "fhir-mock",
         # Real HAPI FHIR servers (Apache-2.0) - R4, R5, R4 strict-validation
@@ -265,7 +285,7 @@ SERVICE_HEALTH_PORT: Dict[str, int] = {
     "mms-control": 10107,
     "mms-authentication": 10108,
     "iec104-lib60870": 2404,
-    "iec104-custom-types": 2405,
+    "iec104-custom-types": IEC104_CUSTOM_PORT,
     "iec104-conpot": 2409,
     "iec104-tls": 19998,
     "s7comm-snap7": 10102,
@@ -320,6 +340,18 @@ SERVICE_HEALTH_PORT: Dict[str, int] = {
     "dicom-mock": 11112,
     "dicom-strict": 11113,
     "fhir-mock": 8081,
+    "mtconnect-agent": 5001,
+    "mtconnect-agent-rich": 5002,
+    "iolink-iotcore-master": 8085,
+    "fins-plc": 9610,
+    "fins-plc-strict": 9611,
+    "mc-plc": 5010,
+    "secs-equipment": 5510,
+    # No TCP probe for the strict SECS mock: a bare connect is harmless
+    # (sessions are thread-per-accept), but its whole point is id-checking,
+    # and a TCP healthcheck against the one-shot secsgem mock next door
+    # would steal ITS session. Container-health via docker inspect only.
+    "secs-equipment-strict": None,
     "bacnet-mock": 47808,
     "bacnet-conpot": 47812,
     # --- Real OSS mock stacks -------------------------------------------------

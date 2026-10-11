@@ -49,7 +49,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 # PostgreSQL authentication types
 AUTH_OK = 0
@@ -310,16 +310,17 @@ class PostgreSQLPassiveListener(PySharkListenerBase):
         In XML mode, they may be single values or comma-separated.
         Returns a dict mapping parameter names to their values.
         """
-        raw_names = getattr(pgsql_layer, "parameter_name", None)
-        raw_values = getattr(pgsql_layer, "parameter_value", None)
+        raw_names = self._resolve_value(getattr(pgsql_layer, "parameter_name", None))
+        raw_values = self._resolve_value(getattr(pgsql_layer, "parameter_value", None))
 
         if raw_names is None or raw_values is None:
             return {}
 
-        # Handle list (EK mode) vs single string (XML mode)
+        # Handle list (EK mode) vs single string (XML mode); list elements
+        # can themselves be EkMultiField wrappers - unwrap each (#66 pattern)
         if isinstance(raw_names, list) and isinstance(raw_values, list):
-            names = [str(n) for n in raw_names]
-            values = [str(v) for v in raw_values]
+            names = [str(self._resolve_value(n, "")) for n in raw_names]
+            values = [str(self._resolve_value(v, "")) for v in raw_values]
         else:
             # get_field joins lists with commas; split back
             names_str = str(self._resolve_value(raw_names, ""))
@@ -426,8 +427,47 @@ class PostgreSQLPassiveListener(PySharkListenerBase):
         src_mac, dst_mac = self.get_mac_info(packet)
 
         flow_id = self.get_flow_id(packet)
-        pgsql_layer = packet.pgsql
 
+        for pgsql_layer in self._pdu_layers(packet.pgsql):
+            self._process_message(
+                packet, pgsql_layer, src_ip, dst_ip, src_port, dst_port, src_mac, dst_mac, flow_id
+            )
+
+    @staticmethod
+    def _pdu_layers(pgsql_layer) -> List[Any]:
+        """One layer per PostgreSQL message in the TCP segment.
+
+        A segment with several messages (AuthenticationOk, ParameterStatus,
+        ..., ReadyForQuery) makes the EK layer's ``_fields_dict`` a list
+        with one dict per message; read as one layer it had no usable
+        fields and became a bare "Multi-message" row, so the AuthOK that
+        confirms a login was never seen. Split them into one synthetic EK
+        layer each.
+        """
+        try:
+            fd = object.__getattribute__(pgsql_layer, "_fields_dict")
+        except AttributeError:
+            return [pgsql_layer]
+        if not isinstance(fd, list):
+            return [pgsql_layer]
+        from pyshark.packet.layers.ek_layer import EkLayer as _EkLayer
+
+        layers = [_EkLayer(pgsql_layer._layer_name, d) for d in fd if isinstance(d, dict)]
+        return layers or [pgsql_layer]
+
+    def _process_message(
+        self,
+        packet,
+        pgsql_layer,
+        src_ip: str,
+        dst_ip: str,
+        src_port: int,
+        dst_port: int,
+        src_mac: str,
+        dst_mac: str,
+        flow_id: str,
+    ) -> None:
+        """Process one PostgreSQL message."""
         # Handle empty pgsql layers (EK mode collapses multi-message TCP
         # segments into a single layer with no fields).  Record a generic
         # interaction so every packet that matched the display filter produces

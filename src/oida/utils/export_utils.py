@@ -683,3 +683,43 @@ def export_json(
     except Exception as e:
         _log_message(logger, f"Error exporting to JSON: {e}", level="error")
         return False
+
+
+def export_bytes(
+    data: bytes,
+    output_dir: Union[str, Path],
+    filename: str,
+    logger=None,
+) -> Optional[Path]:
+    """Write raw bytes (a downloaded file, a memory dump) into *output_dir*.
+
+    The binary counterpart of :func:`export_json` for runners that save to a
+    caller-chosen directory (e.g. a ``--file-output`` flag) rather than the
+    global ``--output`` dir that :func:`get_export_path` serves. *filename*
+    is often device-supplied, so it goes through ``safe_output_path()``:
+    directory parts are stripped and a path escaping *output_dir* is refused.
+
+    Returns:
+        The written path, or None when the name is unsafe or the write fails
+        (both reported through *logger*).
+    """
+    from oida.utils.common_types import safe_output_path
+
+    try:
+        os.makedirs(output_dir, exist_ok=True)
+        path = Path(safe_output_path(filename, str(output_dir)))
+    except ValueError:
+        _log_message(logger, f"Unsafe filename blocked: {filename}", level="error")
+        return None
+    except OSError as e:
+        _log_message(logger, f"Could not create {output_dir}: {e}", level="error")
+        return None
+
+    try:
+        path.write_bytes(data)
+    except OSError as e:
+        _log_message(logger, f"Could not write {path}: {e}", level="error")
+        return None
+
+    _log_message(logger, f"Saved {len(data)} bytes to {path}", level="good")
+    return path

@@ -28,7 +28,9 @@ class TestMMSProtoArgs:
         assert args.target == "127.0.0.1"
 
     def test_default_port(self):
-        assert _parse().port == 102
+        # None is the "not given" sentinel; the runner resolves it to 102
+        # (or the TLS port with --tls), so an explicit -p 102 stays 102.
+        assert _parse().port is None
 
     def test_custom_port(self):
         assert _parse("--port", "10102").port == 10102

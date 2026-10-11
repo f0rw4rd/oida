@@ -27,7 +27,7 @@ from enum import Enum
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip
+from oida.protocols.discovery.netutil import is_valid_discovered_ip
 
 # ---------------------------------------------------------------------------
 # Telnet protocol constants

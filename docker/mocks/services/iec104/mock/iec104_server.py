@@ -1,16 +1,31 @@
 #!/usr/bin/env python3
 """
 Mock IEC 104 Server for testing OIDA IEC 104 scanner
+
+Speaks IEC 60870-5-104 with the standard parameter set: 2-byte cause of
+transmission (cause + originator address), 2-byte common address, 3-byte
+information object address, k=12 / w=8 flow control. Sequence numbers are
+kept per connection.
+
+Listens on IEC104_HOST:IEC104_PORT (default 0.0.0.0:2404).
 """
 
 import asyncio
 import logging
+import os
 import struct
 import time
-from typing import Dict
+from typing import Dict, Optional, Set
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger(__name__)
+
+SEQ_MOD = 32768  # 15-bit sequence numbers
+K_WINDOW = 12  # max unacknowledged I-frames this station may send
+W_WINDOW = 8  # acknowledge at the latest after w received I-frames
+T1_TIMEOUT = 15.0  # seconds to wait for an acknowledgement of sent I-frames
+MAX_APDU_LENGTH = 253  # APCI length octet: 4 control octets + up to 249 ASDU octets
+STATION_COMMON_ADDRESS = 1  # answers a broadcast (0xFFFF) with this address
 
 
 class IEC104Frame:
@@ -18,6 +33,14 @@ class IEC104Frame:
 
     # APCI (Application Protocol Control Information)
     START_BYTE = 0x68
+
+    # U-format control octet 1 values
+    STARTDT_ACT = 0x07
+    STARTDT_CON = 0x0B
+    STOPDT_ACT = 0x13
+    STOPDT_CON = 0x23
+    TESTFR_ACT = 0x43
+    TESTFR_CON = 0x83
 
     # ASDU Types - Standard
     M_SP_NA_1 = 1  # Single-point information
@@ -36,58 +59,93 @@ class IEC104Frame:
 
     @staticmethod
     def create_i_frame(asdu_data: bytes, send_seq: int, recv_seq: int) -> bytes:
-        """Create I-format frame"""
+        """Create I-format frame: control octets carry N(S) << 1 and N(R) << 1."""
         apci_len = len(asdu_data) + 4
+        if apci_len > MAX_APDU_LENGTH:
+            raise ValueError(f"ASDU too long for one APDU: {len(asdu_data)} octets")
         apci = struct.pack(
             "<BBHH",
             IEC104Frame.START_BYTE,
             apci_len,
-            (send_seq << 1),  # Send sequence number
-            (recv_seq << 1),
-        )  # Receive sequence number
+            (send_seq % SEQ_MOD) << 1,
+            (recv_seq % SEQ_MOD) << 1,
+        )
         return apci + asdu_data
 
     @staticmethod
     def create_s_frame(recv_seq: int) -> bytes:
-        """Create S-format frame (supervisory)"""
-        apci = struct.pack(
-            "<BBHH",
-            IEC104Frame.START_BYTE,
-            4,  # Length
-            0x01,  # S-frame marker
-            (recv_seq << 1),
-        )
-        return apci
+        """Create S-format frame (supervisory): 0x01 0x00 then N(R) << 1."""
+        return struct.pack("<BBHH", IEC104Frame.START_BYTE, 4, 0x01, (recv_seq % SEQ_MOD) << 1)
 
     @staticmethod
     def create_u_frame(function: int) -> bytes:
-        """Create U-format frame (unnumbered)"""
-        apci = struct.pack(
-            "<BBHH",
-            IEC104Frame.START_BYTE,
-            4,  # Length
-            function,  # Function code
-            0,
-        )
-        return apci
+        """Create U-format frame (unnumbered): function octet then three zero octets."""
+        return struct.pack("<BBBBH", IEC104Frame.START_BYTE, 4, function, 0, 0)
 
 
 class IEC104ASDU:
     """IEC 60870-5-104 ASDU (Application Service Data Unit)"""
 
+    # TypeID(1) VSQ(1) COT(1) originator(1) CommonAddr(2), then IOA(3)
+    HEADER_FORMAT = "<BBBBH"
+    HEADER_LEN = 6
+    IOA_LEN = 3
+
+    COT_PERIODIC = 1
+    COT_ACTIVATION = 6
+    COT_ACTIVATION_CON = 7
+    COT_ACTIVATION_TERM = 10
+    COT_INTERROGATED_BY_STATION = 20
+    COT_UNKNOWN_TYPE = 44
+    COT_UNKNOWN_CAUSE = 45
+    COT_NEGATIVE = 0x40  # P/N bit of the cause octet
+    COT_TEST = 0x80  # T bit of the cause octet
+
     @staticmethod
-    def create_asdu(type_id: int, cause: int, common_addr: int, ioa: int, data: bytes) -> bytes:
-        """Create ASDU"""
-        # ASDU header: TypeID, VSQ, COT, CommonAddr, IOA
+    def create_asdu(
+        type_id: int,
+        cause: int,
+        common_addr: int,
+        ioa: int,
+        data: bytes,
+        originator: int = 0,
+    ) -> bytes:
+        """Create a single-object ASDU (VSQ = 1) with a 3-byte little-endian IOA."""
         vsq = 0x01  # Single information object
-        asdu_header = struct.pack("<BBHHL", type_id, vsq, cause, common_addr, ioa)
-        return asdu_header + data
+        header = struct.pack(
+            IEC104ASDU.HEADER_FORMAT, type_id, vsq, cause & 0xFF, originator & 0xFF, common_addr
+        )
+        return header + (ioa & 0xFFFFFF).to_bytes(IEC104ASDU.IOA_LEN, "little") + data
+
+    @staticmethod
+    def parse_header(asdu: bytes) -> Optional[Dict[str, int]]:
+        """Parse the data unit identifier and the first IOA, or None if too short."""
+        if len(asdu) < IEC104ASDU.HEADER_LEN + IEC104ASDU.IOA_LEN:
+            return None
+        type_id, vsq, cot, originator, common_addr = struct.unpack(
+            IEC104ASDU.HEADER_FORMAT, asdu[: IEC104ASDU.HEADER_LEN]
+        )
+        ioa = int.from_bytes(asdu[IEC104ASDU.HEADER_LEN : IEC104ASDU.HEADER_LEN + 3], "little")
+        return {
+            "type_id": type_id,
+            "vsq": vsq,
+            "cause": cot & 0x3F,
+            "negative": bool(cot & IEC104ASDU.COT_NEGATIVE),
+            "test": bool(cot & IEC104ASDU.COT_TEST),
+            "originator": originator,
+            "common_addr": common_addr,
+            "ioa": ioa,
+        }
 
     @staticmethod
     def create_single_point(value: bool, quality: int = 0x00) -> bytes:
-        """Create single point information"""
-        spi = (quality << 1) | (1 if value else 0)
-        return struct.pack("<B", spi)
+        """Create SIQ: SPI in bit 0, quality flags (BL/SB/NT/IV) in bits 4-7."""
+        return struct.pack("<B", (quality & 0xF0) | (1 if value else 0))
+
+    @staticmethod
+    def create_double_point(value: int, quality: int = 0x00) -> bytes:
+        """Create DIQ: DPI in bits 0-1, quality flags (BL/SB/NT/IV) in bits 4-7."""
+        return struct.pack("<B", (quality & 0xF0) | (value & 0x03))
 
     @staticmethod
     def create_measured_value_float(value: float, quality: int = 0x00) -> bytes:
@@ -100,6 +158,74 @@ class IEC104ASDU:
         return struct.pack("<hB", value, quality)
 
 
+class IEC104Connection:
+    """Per-connection link state: sequence numbers, STARTDT and flow control."""
+
+    def __init__(self, writer):
+        self.writer = writer
+        self.send_seq = 0  # N(S) of the next I-frame we send
+        self.recv_seq = 0  # N(R): next N(S) expected from the peer
+        self.peer_ack = 0  # highest N(R) the peer has acknowledged
+        self.unacked_received = 0  # I-frames received but not yet acknowledged
+        self.started = False  # STARTDT active
+        self.closed = False
+        self.ack_event = asyncio.Event()
+        self.send_lock = asyncio.Lock()
+        self.interrogation_task: Optional[asyncio.Task] = None
+        self.tasks: Set[asyncio.Task] = set()
+
+    def spawn(self, coro) -> asyncio.Task:
+        """Run a reply off the read loop, so S-frames keep opening the k window."""
+        task = asyncio.ensure_future(coro)
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+        return task
+
+    def outstanding(self) -> int:
+        return (self.send_seq - self.peer_ack) % SEQ_MOD
+
+    def acknowledge(self, nr: int) -> bool:
+        """Record an N(R) from the peer; False if it acknowledges unsent frames."""
+        if (nr - self.peer_ack) % SEQ_MOD > self.outstanding():
+            return False
+        self.peer_ack = nr
+        self.ack_event.set()
+        return True
+
+    async def send_i_frame(self, asdu: bytes):
+        """Send an I-frame, waiting while k frames are unacknowledged.
+
+        Raises asyncio.TimeoutError when no acknowledgement arrives within t1;
+        the caller closes the connection, as the standard requires.
+        """
+        async with self.send_lock:
+            while self.outstanding() >= K_WINDOW and not self.closed:
+                self.ack_event.clear()
+                await asyncio.wait_for(self.ack_event.wait(), T1_TIMEOUT)
+            if self.closed:
+                raise ConnectionError("connection closed")
+            frame = IEC104Frame.create_i_frame(asdu, self.send_seq, self.recv_seq)
+            self.send_seq = (self.send_seq + 1) % SEQ_MOD
+            self.unacked_received = 0  # this frame's N(R) acknowledges all received
+            self.writer.write(frame)
+            await self.writer.drain()
+
+    async def send_i_frames(self, asdus):
+        """Send ASDUs in order; close the link on t1 expiry or a dead socket."""
+        try:
+            for asdu in asdus:
+                await self.send_i_frame(asdu)
+        except asyncio.TimeoutError:
+            log.warning("t1 expired waiting for acknowledgement, closing connection")
+            self.writer.close()
+        except ConnectionError:
+            pass
+
+    async def send_raw(self, frame: bytes):
+        self.writer.write(frame)
+        await self.writer.drain()
+
+
 class MockIEC104Server:
     """Mock IEC 104 server implementation"""
 
@@ -107,8 +233,6 @@ class MockIEC104Server:
         self.host = host
         self.port = port
         self.clients = []
-        self.send_seq = 0
-        self.recv_seq = 0
         self.data_points = self._create_mock_data_points()
 
     def _create_mock_data_points(self) -> Dict[int, Dict]:
@@ -202,176 +326,212 @@ class MockIEC104Server:
         for ioa in range(71, 101):
             self.data_points[ioa]["value"] = ioa * 100 + random.randint(-50, 50)
 
+    def _encode_point(self, point: Dict):
+        """Return (type_id, information element bytes) for a data point, or None."""
+        kind = point["type"]
+        if kind == "digital":
+            return IEC104Frame.M_SP_NA_1, IEC104ASDU.create_single_point(point["value"])
+        if kind == "analog":
+            return IEC104Frame.M_ME_NC_1, IEC104ASDU.create_measured_value_float(point["value"])
+        if kind == "status":
+            return IEC104Frame.M_DP_NA_1, IEC104ASDU.create_double_point(int(point["value"]))
+        if kind == "scaled":
+            return IEC104Frame.M_ME_NB_1, IEC104ASDU.create_measured_value_scaled(
+                int(point["value"])
+            )
+        if kind.startswith("custom_vendor"):
+            type_id = point.get("type_id", 200)
+            value = point["value"]
+            if isinstance(value, bytes):
+                return type_id, value
+            if isinstance(value, float):
+                return type_id, struct.pack("<fB", value, 0x00)
+            return type_id, struct.pack("<hB", int(value), 0x00)
+        return None
+
     async def handle_client(self, reader, writer):
         """Handle individual client connection"""
         client_addr = writer.get_extra_info("peername")
         log.info(f"IEC 104 client connected from {client_addr}")
 
+        conn = IEC104Connection(writer)
         self.clients.append(writer)
-        connected = False
 
         try:
             while True:
-                # Read frame header
-                data = await reader.read(2)
-                if not data:
+                try:
+                    header = await reader.readexactly(2)
+                except asyncio.IncompleteReadError:
                     break
 
-                if len(data) < 2:
-                    continue
+                start_byte, length = header[0], header[1]
+                if start_byte != IEC104Frame.START_BYTE or not 4 <= length <= MAX_APDU_LENGTH:
+                    # Framing error: the stream cannot be resynchronised, close it.
+                    log.warning(f"Invalid APCI from {client_addr}: {header.hex()}")
+                    break
 
-                start_byte, length = struct.unpack("<BB", data)
+                try:
+                    body = await reader.readexactly(length)
+                except asyncio.IncompleteReadError:
+                    break
 
-                if start_byte != IEC104Frame.START_BYTE:
-                    continue
-
-                # Read rest of frame
-                if length > 0:
-                    remaining_data = await reader.read(length)
-                    if not remaining_data:
-                        break
-
-                    frame_data = data + remaining_data
-                    await self._process_frame(frame_data, writer, connected)
-
-                    # Update connection status based on frame type
-                    if length >= 4:
-                        frame_type = struct.unpack("<H", remaining_data[:2])[0]
-                        if frame_type & 0x03 == 0x03:  # U-frame
-                            u_type = (frame_type >> 2) & 0x3F
-                            if u_type == 0x01:  # STARTDT act
-                                connected = True
-                            elif u_type == 0x04:  # STOPDT act
-                                connected = False
+                if not await self._process_frame(header + body, conn):
+                    break
 
         except Exception as e:
             log.error(f"Error handling client {client_addr}: {e}")
         finally:
+            conn.closed = True
+            conn.ack_event.set()
+            for task in list(conn.tasks):
+                task.cancel()
             if writer in self.clients:
                 self.clients.remove(writer)
             writer.close()
-            await writer.wait_closed()
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
             log.info(f"IEC 104 client {client_addr} disconnected")
 
-    async def _process_frame(self, frame_data: bytes, writer, connected: bool):
-        """Process received IEC 104 frame"""
-        if len(frame_data) < 6:
-            return
+    async def _process_frame(self, frame_data: bytes, conn: IEC104Connection) -> bool:
+        """Process one received APDU. Returns False when the link must be closed."""
+        ctrl = frame_data[2:6]
 
-        start, length, ctrl1, ctrl2 = struct.unpack("<BBHH", frame_data[:6])
+        if ctrl[0] & 0x01 == 0:  # I-frame
+            ns = struct.unpack("<H", ctrl[0:2])[0] >> 1
+            nr = struct.unpack("<H", ctrl[2:4])[0] >> 1
+            if ns != conn.recv_seq:
+                log.warning(f"Sequence error: N(S)={ns}, expected {conn.recv_seq}")
+                return False
+            if not conn.acknowledge(nr):
+                log.warning(f"Invalid N(R)={nr} (sent up to {conn.send_seq})")
+                return False
+            conn.recv_seq = (conn.recv_seq + 1) % SEQ_MOD
+            conn.unacked_received += 1
+            if conn.started:
+                # Every handled ASDU gets an I-frame reply whose N(R) acknowledges it.
+                self._handle_i_frame(frame_data[6:], conn)
+            else:
+                # I-frames before STARTDT are not processed; acknowledge them.
+                await conn.send_raw(IEC104Frame.create_s_frame(conn.recv_seq))
+                conn.unacked_received = 0
 
-        # Determine frame type
-        if ctrl1 & 0x01 == 0:  # I-frame
-            if connected:
-                await self._handle_i_frame(frame_data[6:], writer)
-            self.recv_seq = (self.recv_seq + 1) % 32768
+        elif ctrl[0] & 0x03 == 0x01:  # S-frame
+            nr = struct.unpack("<H", ctrl[2:4])[0] >> 1
+            if not conn.acknowledge(nr):
+                log.warning(f"Invalid N(R)={nr} (sent up to {conn.send_seq})")
+                return False
 
-        elif ctrl1 & 0x03 == 0x01:  # S-frame
-            # Supervisory frame - acknowledge
-            pass
+        else:  # U-frame
+            await self._handle_u_frame(ctrl[0], conn)
 
-        elif ctrl1 & 0x03 == 0x03:  # U-frame
-            await self._handle_u_frame(ctrl1, writer)
+        return True
 
-    async def _handle_u_frame(self, ctrl: int, writer):
+    async def _handle_u_frame(self, ctrl: int, conn: IEC104Connection):
         """Handle U-format frames (connection control)"""
-        u_type = (ctrl >> 2) & 0x3F
-
-        if u_type == 0x01:  # STARTDT act
-            # Send STARTDT con
-            response = IEC104Frame.create_u_frame(0x0B)  # STARTDT con
-            writer.write(response)
-            await writer.drain()
+        if ctrl == IEC104Frame.STARTDT_ACT:
+            conn.started = True
+            await conn.send_raw(IEC104Frame.create_u_frame(IEC104Frame.STARTDT_CON))
             log.info("IEC 104 connection activated")
 
-        elif u_type == 0x04:  # STOPDT act
-            # Send STOPDT con
-            response = IEC104Frame.create_u_frame(0x23)  # STOPDT con
-            writer.write(response)
-            await writer.drain()
+        elif ctrl == IEC104Frame.STOPDT_ACT:
+            conn.started = False
+            await conn.send_raw(IEC104Frame.create_u_frame(IEC104Frame.STOPDT_CON))
             log.info("IEC 104 connection deactivated")
 
-        elif u_type == 0x10:  # TESTFR act
-            # Send TESTFR con
-            response = IEC104Frame.create_u_frame(0x83)  # TESTFR con
-            writer.write(response)
-            await writer.drain()
+        elif ctrl == IEC104Frame.TESTFR_ACT:
+            await conn.send_raw(IEC104Frame.create_u_frame(IEC104Frame.TESTFR_CON))
 
-    async def _handle_i_frame(self, asdu_data: bytes, writer):
-        """Handle I-format frames (data transmission)"""
-        if len(asdu_data) < 9:  # Minimum ASDU header size
+    def _handle_i_frame(self, asdu_data: bytes, conn: IEC104Connection):
+        """Handle I-format frames (data transmission); replies run as tasks."""
+        hdr = IEC104ASDU.parse_header(asdu_data)
+        if hdr is None:
+            # Too short to mirror: acknowledge it with the next reply or S-frame.
+            conn.spawn(conn.send_raw(IEC104Frame.create_s_frame(conn.recv_seq)))
             return
 
-        type_id, vsq, cause, common_addr, ioa = struct.unpack("<BBHHL", asdu_data[:9])
+        log.debug(
+            f"Received ASDU: Type={hdr['type_id']}, Cause={hdr['cause']}, "
+            f"CA={hdr['common_addr']}, IOA={hdr['ioa']}"
+        )
 
-        log.debug(f"Received ASDU: Type={type_id}, Cause={cause}, IOA={ioa}")
+        if hdr["type_id"] == IEC104Frame.C_IC_NA_1:
+            if hdr["cause"] != IEC104ASDU.COT_ACTIVATION:
+                self._send_mirror(
+                    conn, asdu_data, IEC104ASDU.COT_UNKNOWN_CAUSE | IEC104ASDU.COT_NEGATIVE
+                )
+                return
+            if conn.interrogation_task is not None and not conn.interrogation_task.done():
+                # One interrogation at a time: refuse the overlapping request.
+                self._send_mirror(
+                    conn, asdu_data, IEC104ASDU.COT_ACTIVATION_CON | IEC104ASDU.COT_NEGATIVE
+                )
+                return
+            qoi = asdu_data[9] if len(asdu_data) > 9 else IEC104ASDU.COT_INTERROGATED_BY_STATION
+            common_addr = hdr["common_addr"]
+            if common_addr == 0xFFFF:
+                common_addr = STATION_COMMON_ADDRESS
+            conn.interrogation_task = conn.spawn(
+                self._send_general_interrogation_response(conn, common_addr, qoi, hdr["originator"])
+            )
+        else:
+            # The mock implements no other command (no counters, clock sync,
+            # read or control): mirror it with "unknown type identification".
+            self._send_mirror(
+                conn, asdu_data, IEC104ASDU.COT_UNKNOWN_TYPE | IEC104ASDU.COT_NEGATIVE
+            )
 
-        if type_id == IEC104Frame.C_IC_NA_1:  # General interrogation
-            await self._send_general_interrogation_response(writer, common_addr)
+    def _send_mirror(self, conn: IEC104Connection, asdu_data: bytes, cot: int):
+        """Send the received ASDU back with a replaced cause of transmission."""
+        mirrored = bytes(asdu_data[:2]) + bytes([cot]) + bytes(asdu_data[3:])
+        conn.spawn(conn.send_i_frames([mirrored]))
 
-        # Send S-frame acknowledgment
-        s_frame = IEC104Frame.create_s_frame(self.recv_seq)
-        writer.write(s_frame)
-        await writer.drain()
-
-    async def _send_general_interrogation_response(self, writer, common_addr: int):
-        """Send response to general interrogation command"""
+    async def _send_general_interrogation_response(
+        self, conn: IEC104Connection, common_addr: int, qoi: int, originator: int
+    ):
+        """Send ACT_CON, the interrogated data points, then ACT_TERM."""
         log.info("Sending general interrogation response")
 
-        # Simulate data changes
+        def command(cause: int) -> bytes:
+            return IEC104ASDU.create_asdu(
+                IEC104Frame.C_IC_NA_1, cause, common_addr, 0, bytes([qoi]), originator
+            )
+
+        # Points answer with cause "interrogated by station/group n" (20-36).
+        data_cause = qoi if 20 <= qoi <= 36 else IEC104ASDU.COT_INTERROGATED_BY_STATION
+
         self._simulate_data_changes()
 
-        # Send all data points
-        for ioa, point in self.data_points.items():
-            if point["type"] == "digital":
-                data = IEC104ASDU.create_single_point(point["value"])
-                asdu = IEC104ASDU.create_asdu(IEC104Frame.M_SP_NA_1, 20, common_addr, ioa, data)
+        sent = 0
+        try:
+            await conn.send_i_frame(command(IEC104ASDU.COT_ACTIVATION_CON))
+            for ioa, point in self.data_points.items():
+                if not conn.started:
+                    return
+                encoded = self._encode_point(point)
+                if encoded is None:
+                    continue
+                type_id, data = encoded
+                await conn.send_i_frame(
+                    IEC104ASDU.create_asdu(type_id, data_cause, common_addr, ioa, data, originator)
+                )
+                sent += 1
 
-            elif point["type"] == "analog":
-                data = IEC104ASDU.create_measured_value_float(point["value"])
-                asdu = IEC104ASDU.create_asdu(IEC104Frame.M_ME_NC_1, 20, common_addr, ioa, data)
+                # Small delay to avoid overwhelming client
+                await asyncio.sleep(0.01)
 
-            elif point["type"] == "scaled":
-                data = IEC104ASDU.create_measured_value_scaled(int(point["value"]))
-                asdu = IEC104ASDU.create_asdu(IEC104Frame.M_ME_NB_1, 20, common_addr, ioa, data)
+            await conn.send_i_frame(command(IEC104ASDU.COT_ACTIVATION_TERM))
+        except asyncio.TimeoutError:
+            log.warning("t1 expired waiting for acknowledgement, closing connection")
+            conn.writer.close()
+            return
+        except ConnectionError:
+            return
 
-            elif point["type"].startswith("custom_vendor"):
-                # Send custom/vendor-specific type
-                type_id = point.get("type_id", 200)
-                if isinstance(point["value"], bytes):
-                    data = point["value"]
-                elif isinstance(point["value"], float):
-                    data = struct.pack("<fB", point["value"], 0x00)
-                else:
-                    data = struct.pack("<hB", int(point["value"]), 0x00)
-                asdu = IEC104ASDU.create_asdu(type_id, 20, common_addr, ioa, data)
-
-            else:
-                continue
-
-            # Send I-frame with data
-            i_frame = IEC104Frame.create_i_frame(asdu, self.send_seq, self.recv_seq)
-            writer.write(i_frame)
-            await writer.drain()
-
-            self.send_seq = (self.send_seq + 1) % 32768
-
-            # Small delay to avoid overwhelming client
-            await asyncio.sleep(0.01)
-
-        # Send end of interrogation
-        end_data = struct.pack("<B", 0x00)  # Qualifier of interrogation
-        end_asdu = IEC104ASDU.create_asdu(IEC104Frame.C_IC_NA_1, 10, common_addr, 0, end_data)
-        end_frame = IEC104Frame.create_i_frame(end_asdu, self.send_seq, self.recv_seq)
-        writer.write(end_frame)
-        await writer.drain()
-
-        self.send_seq = (self.send_seq + 1) % 32768
-
-        # Count custom types sent
         custom_count = sum(1 for p in self.data_points.values() if p["type"].startswith("custom"))
         log.info(
-            f"General interrogation complete - sent {len(self.data_points)} data points ({custom_count} custom types)"
+            f"General interrogation complete - sent {sent} data points ({custom_count} custom types)"
         )
 
     async def start_server(self):
@@ -387,7 +547,10 @@ class MockIEC104Server:
 
 async def main():
     """Start the mock IEC 104 server"""
-    server = MockIEC104Server()
+    server = MockIEC104Server(
+        host=os.environ.get("IEC104_HOST", "0.0.0.0"),
+        port=int(os.environ.get("IEC104_PORT", "2404")),
+    )
     await server.start_server()
 
 

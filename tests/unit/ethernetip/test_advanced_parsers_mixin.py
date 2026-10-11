@@ -376,6 +376,43 @@ class TestDownloadAllFiles(unittest.TestCase):
             with open(written, "rb") as fh:
                 self.assertEqual(fh.read(), b"FW")
 
+    def test_save_goes_through_export_utils(self):
+        """The download is written by export_utils.export_bytes, not a raw open().
+
+        A hand-rolled open() in the runner bypassed the central export layer
+        that the runner contract requires for every file it writes.
+        """
+        import builtins
+        import tempfile
+        from unittest.mock import patch
+
+        import oida.utils.export_utils as eu
+
+        conn = MagicMock()
+        self.host.set_attr(0x37, 0, 1, b"\x01\x00")
+        self.host.set_attr(0x37, 200, 1, b"\x02")
+        self.host.set_attr(0x37, 200, 4, short_string("a/b.x"))
+        self.host._download_file = MagicMock(return_value=b"FW")
+
+        real_open = builtins.open
+
+        def no_raw_write(file, mode="r", *args, **kwargs):
+            if "w" in mode:
+                raise AssertionError(f"raw open({file!r}, {mode!r}) in the runner")
+            return real_open(file, mode, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            self.host.file_output = tmp
+            with (
+                patch.object(eu, "export_bytes", wraps=eu.export_bytes) as spy,
+                patch("builtins.open", no_raw_write),
+            ):
+                result = self.host._download_all_files(conn)
+            spy.assert_called_once_with(b"FW", tmp, "a_b.x", logger=self.host.logger)
+            self.assertEqual(result["saved_to"], tmp)
+            with real_open(f"{tmp}/a_b.x", "rb") as fh:
+                self.assertEqual(fh.read(), b"FW")
+
     def test_unsafe_filename_blocked(self):
         import tempfile
 
@@ -414,21 +451,28 @@ class TestParsePortObject(unittest.TestCase):
     def setUp(self):
         self.host = MockAdvancedHost()
 
+    # Port Object is class 0xF4 (0x47 is Device Level Ring); Port Name
+    # (attr 4) is a SHORT_STRING with a 1-byte length.
     def test_backplane_and_name(self):
-        self.host.set_attr(0x47, 1, 1, struct.pack("<H", 1))  # Backplane
-        self.host.set_attr(0x47, 1, 4, short_string("BP"))
+        self.host.set_attr(0xF4, 1, 1, struct.pack("<H", 1))  # Backplane
+        self.host.set_attr(0xF4, 1, 4, b"\x02BP")
         info = self.host._parse_port_object(MagicMock())
         self.assertTrue(info["accessible"])
         self.assertEqual(info["ports"][1]["type"], "Backplane")
         self.assertEqual(info["ports"][1]["name"], "BP")
 
     def test_ethernet_ip_type(self):
-        self.host.set_attr(0x47, 1, 1, struct.pack("<H", 4))
+        self.host.set_attr(0xF4, 1, 1, struct.pack("<H", 4))
         info = self.host._parse_port_object(MagicMock())
         self.assertEqual(info["ports"][1]["type"], "EtherNet/IP")
 
+    def test_dlr_class_is_not_parsed_as_ports(self):
+        self.host.set_attr(0x47, 1, 1, struct.pack("<H", 1))
+        info = self.host._parse_port_object(MagicMock())
+        self.assertFalse(info["accessible"])
+
     def test_unknown_port_type(self):
-        self.host.set_attr(0x47, 1, 1, struct.pack("<H", 99))
+        self.host.set_attr(0xF4, 1, 1, struct.pack("<H", 99))
         info = self.host._parse_port_object(MagicMock())
         self.assertIn("Unknown", info["ports"][1]["type"])
         self.assertEqual(info["ports"][1]["type_raw"], 99)

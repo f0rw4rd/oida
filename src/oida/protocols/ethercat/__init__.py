@@ -206,7 +206,13 @@ class EtherCATScanner(
             try:
                 master.open(self.interface)
             except Exception as e:
-                self.logger.fail(f"Failed to open EtherCAT interface: {self.interface}: {e}")
+                # Layer-1 stays silent on connect failure (runner contract);
+                # the runner prints the canonical line from this exception.
+                self.logger.debug(f"Failed to open EtherCAT interface: {self.interface}: {e}")
+                # Keep the exception for the runner: connect() returning None
+                # loses the errno otherwise, and the runner has no layer-2
+                # probe to recover it with (same pattern as goose).
+                self._last_connect_exc = e
                 return None
 
             # Discover slaves
@@ -280,6 +286,10 @@ class EtherCATScanner(
                     if self.op_state:
                         if not self.confirm:
                             self.logger.fail(
+                                "--op-state requires --confirm (transitions slaves "
+                                "into OPERATIONAL, energising process outputs)"
+                            )
+                            self.logger.record_refusal(
                                 "--op-state requires --confirm (transitions slaves "
                                 "into OPERATIONAL, energising process outputs)"
                             )
@@ -562,6 +572,7 @@ class EtherCATScanner(
                 results["eeprom_write_result"] = self._execute_eeprom_write(connection)
             else:
                 self.logger.fail("EEPROM write requires --confirm flag (write operation)")
+                self.logger.record_refusal("EEPROM write requires --confirm flag (write operation)")
 
         # Set station alias (requires --confirm)
         if self.set_alias_cmd:
@@ -569,6 +580,7 @@ class EtherCATScanner(
                 results["set_alias_result"] = self._execute_set_alias(connection)
             else:
                 self.logger.fail("--set-alias requires --confirm flag (write operation)")
+                self.logger.record_refusal("--set-alias requires --confirm flag (write operation)")
 
         # Set CoE capabilities (requires --confirm)
         if self.set_coe_cmd:
@@ -576,6 +588,7 @@ class EtherCATScanner(
                 results["set_coe_result"] = self._execute_set_coe(connection)
             else:
                 self.logger.fail("--set-coe requires --confirm flag (write operation)")
+                self.logger.record_refusal("--set-coe requires --confirm flag (write operation)")
 
         # Set mailbox protocols (requires --confirm)
         if self.set_mailbox_cmd:
@@ -583,6 +596,9 @@ class EtherCATScanner(
                 results["set_mailbox_result"] = self._execute_set_mailbox(connection)
             else:
                 self.logger.fail("--set-mailbox requires --confirm flag (write operation)")
+                self.logger.record_refusal(
+                    "--set-mailbox requires --confirm flag (write operation)"
+                )
 
         if self.read_sdo and (self.device_info or self.dump_path):
             results["sdo_data"] = self._read_sdo_data(connection)
@@ -605,6 +621,7 @@ class EtherCATScanner(
                 results["sdo_write_result"] = self._execute_sdo_write(connection)
             else:
                 self.logger.fail("--sdo-write requires --confirm flag (write operation)")
+                self.logger.record_refusal("--sdo-write requires --confirm flag (write operation)")
 
         # FoE operations
         if self.foe_read:
@@ -614,6 +631,7 @@ class EtherCATScanner(
                 results["foe_results"]["write"] = self._foe_write_file(connection)
             else:
                 self.logger.fail("--foe-write requires --confirm flag (write operation)")
+                self.logger.record_refusal("--foe-write requires --confirm flag (write operation)")
 
         # Fuzzing operations (requires --confirm)
         if self.fuzz_sdo or self.fuzz_pdo:
@@ -622,6 +640,7 @@ class EtherCATScanner(
                 results["fuzzing_results"] = self._perform_fuzzing(connection)
             else:
                 self.logger.fail("--fuzz requires --confirm flag (dangerous operation)")
+                self.logger.record_refusal("--fuzz requires --confirm flag (dangerous operation)")
 
         # Collect emergency messages
         results["emergency_messages"] = self.emergency_messages

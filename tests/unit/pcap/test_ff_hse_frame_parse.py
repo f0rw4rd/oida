@@ -405,3 +405,52 @@ def test_format_protocol_columns_matches_details():
     assert cols[1] == "FDA_OpenSession"
     assert cols[2] == "TT-101"
     assert "session=5" in cols[3]
+
+
+def test_write_request_and_response_count_one_write():
+    # The response repeats the FMS_Write service id; it used to count again.
+    listener = _make_listener()
+    listener.process_packet(
+        _FakePacket(CLIENT_IP, SERVER_IP, {"hdr_srv_fms_service_id_confirm": "3"})
+    )
+    listener.process_packet(
+        _FakePacket(
+            SERVER_IP,
+            CLIENT_IP,
+            {"hdr_srv_fms_service_id_confirm": "3", "hdr_confirm_msg_type": "1"},
+            src_port=1089,
+            dst_port=49152,
+        )
+    )
+    assert listener.get_write_operations() == [
+        {"client": CLIENT_IP, "server": SERVER_IP, "write_count": 1}
+    ]
+
+
+def test_unconfirmed_device_report_keeps_the_host_session():
+    # An FMS InformationReport the device publishes to its host was tagged a
+    # request, so the device became the client of a second, reversed session.
+    listener = _make_listener()
+    listener.process_packet(
+        _FakePacket(CLIENT_IP, SERVER_IP, {"hdr_srv_fms_service_id_confirm": "2"})  # FMS_Read
+    )
+    listener.process_packet(
+        _FakePacket(
+            SERVER_IP,
+            CLIENT_IP,
+            {"hdr_srv_fms_service_id_unconfirm": "0"},  # FMS_InformationReport
+            src_port=1090,
+            dst_port=1090,
+        )
+    )
+    assert [ix.direction for ix in listener.interactions] == ["request", "response"]
+    assert list(listener.sessions) == [(CLIENT_IP, SERVER_IP)]
+
+
+def test_unconfirmed_without_session_follows_the_service():
+    # No session yet: FindTagQuery is the host's, the annunciation the device's.
+    _, query = _feed({"hdr_srv_sm_service_id_unconfirm": "1"})  # SM_FindTagQuery
+    assert query.direction == "request"
+    listener, annunc = _feed({"hdr_srv_sm_service_id_unconfirm": "16"})  # DeviceAnnunciation
+    assert annunc.direction == "response"
+    assert list(listener.sessions) == [(SERVER_IP, CLIENT_IP)]

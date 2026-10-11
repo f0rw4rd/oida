@@ -108,6 +108,9 @@ class EnumerationMixin(_ScannerBase):
 
         valid_aets = []
         rejected_aets = []
+        # AETs whose association never reached the peer (transport failure,
+        # timeout, refused): NOT a rejection, the AET was never evaluated.
+        unreached_aets = []
 
         # Get lazy-loaded classes
         AE = _get_ae()
@@ -145,18 +148,43 @@ class EnumerationMixin(_ScannerBase):
                         self.logger.success(
                             f"  {aet} (echo status: {status.Status if status else 'None'})"
                         )
-                else:
+                elif getattr(assoc, "is_rejected", False):
                     rejected_aets.append(aet)
                     self.logger.debug(f"  [REJECTED] {aet}")
+                else:
+                    unreached_aets.append(aet)
+                    self.logger.debug(f"  [NO ASSOCIATION] {aet}")
 
             except Exception as e:
-                rejected_aets.append(aet)
+                unreached_aets.append(aet)
                 self.logger.debug(f"  [ERROR] {aet}: {e}")
+
+        self.results["data"]["aet_brute"] = {
+            "valid": valid_aets,
+            "rejected_count": len(rejected_aets),
+            "unreached_count": len(unreached_aets),
+            "tested_count": len(aet_list),
+        }
+
+        if aet_list and not valid_aets and not rejected_aets:
+            # Not one association reached a DICOM peer: the server was never
+            # asked about any AET, so "0 valid / N rejected" would be a false
+            # negative reported as a successful run. Record it as the connect
+            # failure it is (one canonical line, success=False).
+            from oida.utils.protocol_helpers import probe_connect_failure_cause
+
+            cause = probe_connect_failure_cause(self.ip, port, timeout=timeout) or "unknown"
+            self.record_connect_failure(
+                cause, detail="AE Title brute force: no association", probed=True
+            )
+            return
 
         # Summary
         self.logger.display("AET Brute Force Results:")
         self.logger.display(f"  Valid AE Titles: {len(valid_aets)}")
         self.logger.display(f"  Rejected: {len(rejected_aets)}")
+        if unreached_aets:
+            self.logger.display(f"  Not reached (transport failure): {len(unreached_aets)}")
 
         if valid_aets:
             self.logger.success(f"  Valid: {', '.join(valid_aets)}")
@@ -167,12 +195,6 @@ class EnumerationMixin(_ScannerBase):
                 "No authentication",
                 detail="Server accepts many AE Titles - weak AET whitelist",
             )
-
-        self.results["data"]["aet_brute"] = {
-            "valid": valid_aets,
-            "rejected_count": len(rejected_aets),
-            "tested_count": len(aet_list),
-        }
 
     def _enum_operators(self):
         """

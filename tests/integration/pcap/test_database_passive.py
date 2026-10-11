@@ -206,31 +206,18 @@ class TestPgsqlPassiveEK:
             min_devices=0,
             min_interactions=1,
         )
-        # Check that requests come from client and responses from server
+        # Check that requests come from client and responses from server.
+        # Each message of a multi-message TCP segment is its own interaction
+        # (Parse/Bind/Execute from the client, ParameterStatus/BackendKeyData/
+        # DataRow from the server), so check the side, not an operation list:
+        # tshark shows the server on 5432 and pgsql.frontend True only from
+        # the client ports 45930/45931.
+        assert listener.interactions
         for ix in listener.interactions:
             if ix.direction == "request":
-                # Requests: src should be client (not port 5432). "Multi-message"
-                # appears when EK mode collapses several client PG messages into
-                # one TCP segment -- a legitimate client-side request (the server
-                # side produces the same operation in the response branch below).
-                assert ix.operation in (
-                    "Startup",
-                    "Password",
-                    "Termination",
-                    "Query",
-                    "Multi-message",
-                ), f"Unexpected request operation: {ix.operation}"
-            elif ix.direction == "response":
-                # Responses: src should be server. "Multi-message" appears when
-                # the listener merges several PG messages from one TCP segment
-                # (frequent in real PG traffic).
-                assert ix.operation.startswith("Auth") or ix.operation in (
-                    "Ready",
-                    "Error",
-                    "Notice",
-                    "ParameterStatus",
-                    "Multi-message",
-                ), f"Unexpected response operation: {ix.operation}"
+                assert ix.dst_port == 5432, f"request {ix.operation} not sent to the server"
+            else:
+                assert ix.src_port == 5432, f"response {ix.operation} not sent by the server"
 
     def test_pgsql_session_protocol_version(self):
         """Verify protocol version is stored in sessions."""

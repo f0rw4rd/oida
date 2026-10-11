@@ -170,8 +170,12 @@ class TestAstmCliIntegration(BaseProtocolIntegrationTest):
 
     @pytest.fixture(autouse=True, scope="class")
     def _start_mock(self, docker_setup):
-        """Override the base fixture: it keys off MOCK_PORTS["astm"] == 1394,
-        which is the broken astm-mock-server. We target astm-data (1396) instead.
+        """Override the base fixture: it keys off MOCK_PORTS["astm"] == 1394.
+        That third-party server is E1381-conformant within one transmission
+        but never resets its frame counter between transmissions on a
+        connection, so a second transfer on the same socket is NAKed. It was
+        called "broken" here while the client was actually nesting sessions
+        (see TestAstmConformantStack). We target astm-data (1396) instead.
         """
         del docker_setup
         if not check_port_open(MOCK_HOST, ASTM_DATA_PORT, timeout=2):
@@ -659,3 +663,35 @@ class TestAstmCliIntegration(BaseProtocolIntegrationTest):
         )
         assert not result.success
         assert "Traceback" not in result.combined_output
+
+
+ASTM_REALSTACK_PORT = 1397
+
+
+class TestAstmConformantStack:
+    """``oida astm`` against the python-astm LIS stack (astm-realstack, 1397).
+
+    That stack enforces the E1381 line rules our own mock used to ignore
+    (it ACKed ENQ in any state). The client nested a whole ENQ..EOT session
+    inside its own transfer and sent L frames with no ENQ; this stack then
+    went silent and the CLI printed "ENQ failed before query".
+    """
+
+    @pytest.fixture(autouse=True)
+    def _require_stack(self, docker_setup):
+        del docker_setup
+        if not check_port_open(MOCK_HOST, ASTM_REALSTACK_PORT, timeout=2):
+            pytest.fail(
+                f"astm-realstack ({MOCK_HOST}:{ASTM_REALSTACK_PORT}) is not reachable. "
+                "Bring it up with: python services.py up astm"
+            )
+
+    def test_header_exchange_and_query_are_accepted(self, cli_runner):
+        result = cli_runner.run(
+            "astm", MOCK_HOST, "--port", str(ASTM_REALSTACK_PORT), "--send-query", json_log=True
+        )
+        messages = _all_messages(result)
+        assert result.success, result.combined_output
+        assert "header record accepted" in messages
+        assert "query frame accepted" in messages or "query record accepted" in messages
+        assert "enq failed" not in messages

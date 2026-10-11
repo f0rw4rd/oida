@@ -102,6 +102,8 @@ class MQTTPassiveListener(PySharkListenerBase):
     PROTOCOL_NAME = "mqtt"
     DISPLAY_FILTER = "mqtt"
     REQUIRED_LAYERS = ("mqtt",)
+    # PUBLISH and its QoS acks flow both ways; the broker port decides.
+    SERVER_PORTS = (1883, 8883)
 
     PROTOCOL_COLUMNS = ("type", "client_id", "topic", "msg_id", "qos", "details")
 
@@ -130,6 +132,40 @@ class MQTTPassiveListener(PySharkListenerBase):
         src_port, dst_port = self.get_port_info(packet)
         stream_id = self.get_stream_id(packet)
 
+        for pdu in self._pdu_layers(mqtt):
+            self._process_pdu(pdu, src_ip, dst_ip, flow_id, src_port, dst_port, stream_id)
+
+    @staticmethod
+    def _pdu_layers(mqtt) -> List[Any]:
+        """One layer per MQTT control packet in the frame.
+
+        Several control packets in one TCP segment (e.g. PUBLISH followed by
+        DISCONNECT) turn the EK layer's ``_fields_dict`` into a list of dicts;
+        get_field() would comma-join them into msgtype "3,14". Split them into
+        one synthetic EK layer each so every packet is handled on its own.
+        """
+        try:
+            fd = object.__getattribute__(mqtt, "_fields_dict")
+        except AttributeError:
+            return [mqtt]
+        if not isinstance(fd, list):
+            return [mqtt]
+        from pyshark.packet.layers.ek_layer import EkLayer as _EkLayer
+
+        layers = [_EkLayer(mqtt._layer_name, d) for d in fd if isinstance(d, dict)]
+        return layers or [mqtt]
+
+    def _process_pdu(
+        self,
+        mqtt,
+        src_ip: str,
+        dst_ip: str,
+        flow_id: str,
+        src_port: int,
+        dst_port: int,
+        stream_id: str,
+    ) -> None:
+        """Handle one MQTT control packet."""
         # -- T1 field: mqtt.msgtype --
         msgtype_raw = str(self.get_field(mqtt, "msgtype", "") or "")
         if not msgtype_raw:
@@ -273,7 +309,12 @@ class MQTTPassiveListener(PySharkListenerBase):
             )
         else:
             # Other message types (PUBACK, PUBREC, PUBREL, PUBCOMP, UNSUBACK, AUTH)
-            direction = "response" if msgtype_raw in ("4", "5", "7", "11") else "request"
+            if msgtype_raw in ("4", "5", "6", "7"):
+                # The QoS handshake runs in both directions (broker -> client
+                # for a delivered PUBLISH), so the sender's role decides.
+                direction = self._sender_direction(src_ip, dst_ip, src_port, dst_port, flow_id)
+            else:
+                direction = "response" if msgtype_raw == "11" else "request"
             details: Dict[str, Any] = {"msg_type": msg_type_name}
             if msgid:
                 details["msgid"] = msgid
@@ -290,6 +331,20 @@ class MQTTPassiveListener(PySharkListenerBase):
                 dst_port=dst_port,
                 stream_id=stream_id,
             )
+
+    def _sender_direction(
+        self, src_ip: str, dst_ip: str, src_port: int, dst_port: int, flow_id: str
+    ) -> str:
+        """``"request"`` when the client sends, ``"response"`` when the broker does."""
+        return self.resolve_direction(
+            None,
+            native=None,
+            src_ip=src_ip,
+            dst_ip=dst_ip,
+            src_port=src_port,
+            dst_port=dst_port,
+            flow_id=flow_id,
+        ).direction
 
     def _handle_connect(
         self,
@@ -465,11 +520,13 @@ class MQTTPassiveListener(PySharkListenerBase):
         if msgid:
             details["msgid"] = msgid
 
+        # Both sides publish: a client to the broker, the broker to each
+        # subscriber. Only the client's PUBLISH is a request.
         self._record_interaction(
             now,
             src_ip,
             dst_ip,
-            "request",
+            self._sender_direction(src_ip, dst_ip, src_port, dst_port, flow_id),
             "MQTT PUBLISH",
             details,
             f"PUBLISH topic={topic}" + (f" qos={qos}" if qos else ""),

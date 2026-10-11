@@ -46,7 +46,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip, lookup_mac_vendor
+from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
 
 # HL7 message types (MSH-9.1)
 HL7_MESSAGE_TYPES = {
@@ -139,6 +139,7 @@ class HL7Interface:
     segments_seen: Set[str] = field(default_factory=set)
     message_count: int = 0
     phi_segments_seen: bool = False
+    phi_message_count: int = 0
     first_seen: str = ""
     last_seen: str = ""
 
@@ -179,6 +180,50 @@ class HL7PassiveListener(PySharkListenerBase):
         if not src_ip or not dst_ip:
             return
 
+        messages = self._ek_message_segments(hl7)
+        if messages:
+            for segments in messages:
+                self._process_message(packet, hl7, src_ip, dst_ip, segments)
+        else:
+            self._process_message(packet, hl7, src_ip, dst_ip, None)
+
+    @staticmethod
+    def _ek_message_segments(layer) -> List[List[str]]:
+        """Segments of each HL7 message in an EK layer, one list per message.
+
+        In EK output the hl7 layer carries only ``hl7_hl7_segment`` (the full
+        text of each segment) and ``hl7_hl7_field``; the message and event
+        type land outside the layer. Several MLLP messages in one TCP
+        segment make ``_fields_dict`` a list with one dict per message. The
+        raw dict is read directly because get_field() comma-joins the list
+        and segments themselves contain commas.
+        """
+        try:
+            fd = object.__getattribute__(layer, "_fields_dict")
+        except AttributeError:
+            return []
+        dicts = fd if isinstance(fd, list) else [fd]
+        messages: List[List[str]] = []
+        for d in dicts:
+            if not isinstance(d, dict):
+                continue
+            segs = d.get("hl7_hl7_segment")
+            if segs is None:
+                continue
+            if not isinstance(segs, list):
+                segs = [segs]
+            messages.append([str(s).strip("\r\n") for s in segs if str(s).strip()])
+        return [m for m in messages if m]
+
+    def _process_message(
+        self,
+        packet,
+        hl7,
+        src_ip: str,
+        dst_ip: str,
+        ek_segments: Optional[List[str]],
+    ) -> None:
+        """Record one HL7 message; ``ek_segments`` is its segment list in EK mode."""
         flow_id = self.get_flow_id(packet)
         src_port, dst_port = self.get_port_info(packet)
         stream_id = self.get_stream_id(packet)
@@ -201,6 +246,13 @@ class HL7PassiveListener(PySharkListenerBase):
 
         # Get raw message for parsing when tshark fields are minimal
         raw_msg = str(self.get_field(hl7, "raw", "") or "").strip()
+        if ek_segments:
+            # EK: hl7.segment holds whole segment texts, not a segment ID, and
+            # the message type fields sit outside the layer; rebuild the
+            # message from its segments so the MSH parse below applies.
+            raw_msg = "\r".join(ek_segments)
+            segment = ""
+            raw_segment = ""
 
         # Parse MSH from raw message if needed
         sending_app = ""
@@ -435,6 +487,7 @@ class HL7PassiveListener(PySharkListenerBase):
         iface.segments_seen.update(segments)
         if has_phi:
             iface.phi_segments_seen = True
+            iface.phi_message_count += 1
 
     def _update_devices(
         self,
@@ -518,7 +571,7 @@ class HL7PassiveListener(PySharkListenerBase):
                             f"HL7 PHI EXPOSURE: {iface.sending_app or iface.client_ip} -> "
                             f"{iface.receiving_app or iface.server_ip} "
                             f"({iface.client_ip} -> {iface.server_ip}) "
-                            f"PHI segments in {iface.message_count} message(s)"
+                            f"PHI segments in {iface.phi_message_count} message(s)"
                         ),
                     }
                 )

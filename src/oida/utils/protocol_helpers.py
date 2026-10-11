@@ -92,7 +92,9 @@ def is_auth_rejection(exc: Exception) -> bool:
 # message and a different JSON `error` per protocol. These helpers map the
 # underlying OSError (or its string form, for libraries that swallow the
 # exception) to a small cause vocabulary shared by every cli_runner:
-# refused / timeout / unreachable / tls / auth / unknown.
+# refused / timeout / unreachable / tls / auth / interface / unknown.
+# ``interface`` is recorded directly (never classified from an exception):
+# the layer-2 capture interface given as the target does not exist.
 
 
 def classify_connection_failure(
@@ -107,7 +109,9 @@ def classify_connection_failure(
     string (for libraries like pymodbus that return False and only leave
     the exception's text behind). Returns one of:
     ``refused`` / ``timeout`` / ``unreachable`` / ``tls`` / ``auth`` /
-    ``permission`` / ``unknown``.
+    ``permission`` / ``unknown``. (The ``interface`` cause is never
+    classified here: layer-2 runners record it directly from
+    validate_capture_interface, which has the kernel's answer.)
 
     ``elapsed`` / ``timeout_budget`` are optional wall-clock seconds the
     connect call consumed and the budget it was given. They disambiguate
@@ -163,6 +167,12 @@ def classify_connection_failure(
     if "timed out" in lowered or "timeout" in lowered:
         return "timeout"
     if "unreachable" in lowered or "no route to host" in lowered:
+        return "unreachable"
+    # "could not open interface X" (pysoem on a nonexistent/down/busy
+    # interface): layer-2 open failure carrying no errno. The interface
+    # itself is the target and could not be reached - unreachable is the
+    # closest vocabulary, the message rides along as detail.
+    if "could not open interface" in lowered:
         return "unreachable"
     if "ssl" in lowered or "certificate" in lowered or "handshake" in lowered:
         return "tls"
@@ -283,12 +293,15 @@ class ConnectionHelper:
 
     @staticmethod
     def create_tcp_socket(host: str, port: int, timeout: int = 5) -> socket.socket:
-        """Create and connect a TCP socket"""
+        """Create and connect a TCP socket.
+
+        Uses ``socket.create_connection`` so the address family is chosen from
+        ``getaddrinfo`` - an IPv6 target (or an AAAA-only hostname) connects
+        over AF_INET6 instead of raising, which the old hardcoded AF_INET
+        socket did (IPv6 ICS endpoints exist, e.g. link-local BACnet/IP).
+        """
         try:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            sock.settimeout(timeout)
-            sock.connect((host, port))
-            return sock
+            return socket.create_connection((host, port), timeout=timeout)
         except Exception as e:
             _logger.debug(f"TCP connection to {host}:{port} failed: {e}")
             raise

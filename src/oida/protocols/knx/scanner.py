@@ -15,7 +15,11 @@ from typing import Dict, List, Any, TYPE_CHECKING
 # xknx asyncio warning suppression is configured once in this package's __init__.
 
 from oida.utils import NetworkScanner, parse_bool
-from oida.protocols.knx.helpers import validate_individual_address
+from oida.protocols.knx.helpers import (
+    get_default_route_source_ip,
+    resolve_local_ip,
+    validate_individual_address,
+)
 from oida.protocols.knx.bcu import validate_bcu_key, load_keys_from_file, parse_key_range
 from oida.protocols.knx.constants import _xknx, _xknx_cls, _ensure_xknx_classes
 from oida.protocols.knx.data import COMMON_BCU_KEYS
@@ -71,6 +75,12 @@ class KNXScanner(
     def check_dependencies() -> bool:
         return _xknx.is_available
 
+    def _arg(self, key: str, default: Any = None) -> Any:
+        """Read a CLI flag from the normalized args bridge (dash or underscore)."""
+        if not isinstance(self.args, dict):
+            return getattr(self.args, key.replace("-", "_"), default)
+        return self.args.get(key, self.args.get(key.replace("-", "_"), default))
+
     def connect(self) -> Any:
         """Establish KNX connection"""
         # Ensure xknx classes are loaded
@@ -96,12 +106,37 @@ class KNXScanner(
 
             self.logger.display(f"KNX connection type: {'TCP' if use_tcp else 'UDP'} tunneling")
 
+            # NAT mode is the default (--no-nat opts out): route_back=True
+            # sends a wildcard HPAI so the gateway replies to the UDP source.
+            # --interface pins an explicit source IP for the tunnel too; with
+            # --no-nat and no --interface, the default-route source is used so
+            # xknx's fallback (same-subnet match only) cannot silently flip an
+            # off-subnet tunnel back into wildcard-HPAI mode (GH #75).
+            route_back = not self._arg("no-nat", False)
+            local_ip = resolve_local_ip(self._arg("interface", None))
+            if not local_ip and not route_back:
+                local_ip = get_default_route_source_ip(host)
+                if not local_ip:
+                    self.logger.warning(
+                        f"--no-nat: could not determine a source IP towards {host}; "
+                        "the tunnel may fall back to NAT mode (wildcard HPAI)"
+                    )
+
             # Create KNX connection configuration
+            # route_back=True (KNXnet/IP NAT mode): the tunnel's data-endpoint
+            # HPAI is the wildcard, so the gateway answers to the UDP packet's
+            # observed source instead of the payload address. Without it the
+            # local_ip (here 127.0.0.1 for a docker-published port) is copied
+            # into the CONNECT_REQUEST; a NAT'd or containerized gateway
+            # forwards its answers to that unusable address and the client
+            # times out on connect. Matches _unicast_search's default.
             connection_config = _xknx_cls.ConnectionConfig(
                 connection_type=conn_type,
                 gateway_ip=host,
                 gateway_port=port,
+                route_back=route_back,
                 auto_reconnect=False,  # Disabled for scanning (one-time operation)
+                local_ip=local_ip,
             )
 
             # Create XKNX instance
@@ -240,15 +275,41 @@ class KNXScanner(
             # Get gateway information
             results["gateway_info"] = await self._get_gateway_info(knx)
 
-            # Skip the device-discovery sweep for targeted operations (specific
-            # device, bus-scan, or serial / domain-serial lookups).
-            if (
-                self.scan_mode in ["discovery", "all"]
-                and not self.args.get("bus-scan")
-                and not self.args.get("individual-address")
-                and not self.args.get("serial-scan")
-                and not self.args.get("domain-serial")
-            ):
+            # Skip the device-discovery sweep for targeted operations. Any of
+            # these flags means the operator asked for one specific thing
+            # (a device, a scan, a lookup, a gateway sweep, or a single group
+            # address / memory / property access); running the 255-address
+            # nm_individual_address_check sweep first costs ~5s per unoccupied
+            # address against an emulated subnet (~15 min total) and buries
+            # the requested operation behind it.
+            targeted = (
+                any(
+                    self.args.get(flag)
+                    for flag in (
+                        "bus-scan",
+                        "individual-address",
+                        "serial-scan",
+                        "domain-serial",
+                        "gateway-scan",
+                        "group-address",
+                        "group-write",
+                        "device-info",
+                        "memory-dump",
+                        "memory-write",
+                        "memory-ext",
+                        "memory-user",
+                        "property-read",
+                        "property-write",
+                        "fuzz-property",
+                        "prop-dump",
+                        "enumerate-objects",
+                        "listen",
+                        "listen-time",
+                    )
+                )
+                or self.args.get("listen-time") is not None
+            )
+            if self.scan_mode in ["discovery", "all"] and not targeted:
                 # Discover devices (active probing)
                 self.logger.debug("Starting device discovery phase")
                 results["devices"] = await self._discover_devices(knx)
@@ -339,6 +400,9 @@ class KNXScanner(
                     results["group_write"] = await self._write_group_value(knx, ga, value)
                 else:
                     self.logger.fail("--group-write requires --confirm flag (DANGEROUS operation)")
+                    self.logger.record_refusal(
+                        "--group-write requires --confirm flag (DANGEROUS operation)"
+                    )
                     results["group_write"] = {"error": "Missing --confirm flag"}
 
             # Device restart
@@ -517,6 +581,9 @@ class KNXScanner(
                     )
                 else:
                     self.logger.fail("--key-write requires --confirm flag (DANGEROUS operation)")
+                    self.logger.record_refusal(
+                        "--key-write requires --confirm flag (DANGEROUS operation)"
+                    )
                     results["key_write"] = {"error": "Missing --confirm flag"}
 
             if self.test_routing:

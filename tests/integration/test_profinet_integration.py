@@ -275,7 +275,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1], f"Unexpected crash: rc={result.returncode}"
+        assert result.returncode == 1, f"Unexpected crash: rc={result.returncode}"
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     def test_timeout_flag(self, cli_runner):
@@ -289,7 +290,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     def test_no_rpc_flag(self, cli_runner):
@@ -302,7 +304,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     # ========================================================================
@@ -319,7 +322,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["rpc", "connect", "failed", "error", "profinet", "timeout"]
@@ -337,7 +341,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
 
     def test_device_id_flag(self, cli_runner):
         """Test --device-id flag is accepted [Category B]"""
@@ -351,7 +356,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
 
     def test_no_read_im_flag(self, cli_runner):
         """Test --no-read-im flag is accepted [Category B]"""
@@ -363,7 +369,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     def test_read_diagnosis_flag(self, cli_runner):
@@ -376,7 +383,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     def test_topology_flag(self, cli_runner):
@@ -389,7 +397,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     def test_module_diff_flag(self, cli_runner):
@@ -402,7 +411,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     def test_alarms_flag(self, cli_runner):
@@ -415,7 +425,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     def test_slots_flag(self, cli_runner):
@@ -428,7 +439,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     def test_enum_flag(self, cli_runner):
@@ -441,7 +453,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     def test_enum_smart_flag(self, cli_runner):
@@ -454,7 +467,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     def test_mac_target_flag(self, cli_runner):
@@ -468,7 +482,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     def test_flash_flag(self, cli_runner):
@@ -483,7 +498,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     # ========================================================================
@@ -501,7 +517,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     def test_confirm_with_write(self, cli_runner):
@@ -518,7 +535,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         _assert_profinet_attempted(result)
 
     # ========================================================================
@@ -535,7 +553,8 @@ class TestPROFINETIntegration:
             verbose=True,
         )
 
-        assert result.returncode in [0, 1, 2], f"Verbose mode crashed: rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         text = result.combined_output.lower()
         assert len(text) > 0, "No output produced with verbose flag"
         assert any(
@@ -552,7 +571,8 @@ class TestPROFINETIntegration:
             debug=True,
         )
 
-        assert result.returncode in [0, 1, 2], f"Debug mode crashed: rc={result.returncode}"
+        assert result.returncode == 1, f"Debug mode crashed: rc={result.returncode}"
+        assert "No PROFINET devices found" in result.combined_output
         text = result.combined_output.lower()
         assert len(text) > 0, "No output produced with debug flag"
 
@@ -570,7 +590,8 @@ class TestPROFINETIntegration:
         )
 
         # PROFINET may exit 0 even on interface failure (graceful error handling)
-        assert result.returncode in [0, 1], f"Unexpected crash: rc={result.returncode}"
+        assert result.returncode == 1, f"Unexpected crash: rc={result.returncode}"
+        assert "Connect failed: interface" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -591,7 +612,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -609,7 +631,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -629,7 +652,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "No PROFINET devices found" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -686,7 +710,8 @@ class TestPROFINETIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1143,7 +1168,8 @@ class TestPROFINETRpcOnly:
         )
         elapsed = time.monotonic() - start
         self._no_traceback(result)
-        assert result.returncode != -1, "run was killed by the harness -- looks like a hang"
+        assert result.returncode == 1, "run was killed by the harness -- looks like a hang"
+        assert "Connect failed: timeout" in result.combined_output
         assert elapsed < 15, f"expected the run to finish well within budget, took {elapsed:.1f}s"
 
     def test_enum_full_sweep_against_fast_mock(self, cli_runner):
@@ -1208,7 +1234,8 @@ class TestPROFINETRpcOnly:
         # The scanner rejects the inverted range up front with a clear message
         # rather than silently iterating garbage or crashing.
         assert "invalid range" in result.combined_output.lower()
-        assert result.returncode in (0, 1)
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
 
     def test_slot_filter_against_fast_mock(self, cli_runner):
         """--slot filters the enumeration to a specific slot/subslot."""
@@ -1227,7 +1254,8 @@ class TestPROFINETRpcOnly:
                 json_log=True,
             )
         self._no_traceback(result)
-        assert result.returncode in (0, 1)
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
         assert "I&M0:" not in result.combined_output
 
     def test_gsdml_missing_file_no_crash(self, cli_runner):
@@ -1248,7 +1276,8 @@ class TestPROFINETRpcOnly:
         self._no_traceback(result)
         # The scan must complete cleanly despite the bad GSDML path -- the parser
         # swallows its own errors and the scan proceeds without GSDML context.
-        assert result.returncode in (0, 1)
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
 
     def test_detect_write_only_confirm_gate(self, cli_runner):
         """P4: --detect-write-only refuses without --confirm, proceeds with it.
@@ -1311,7 +1340,8 @@ class TestPROFINETRpcOnly:
         # Both explicitly requested indices were actually probed.
         assert "0xAFF0" in result.combined_output
         assert "0xAFF1" in result.combined_output
-        assert result.returncode in (0, 1)
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
 
     def test_fuzz_iterations_negative_value(self, cli_runner):
         """P2: a negative --fuzz-iterations must not crash or silently misbehave.
@@ -1335,11 +1365,10 @@ class TestPROFINETRpcOnly:
             json_log=True,
         )
         self._no_traceback(result)
-        assert result.returncode in (0, 1)
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
         assert "-5" in result.combined_output
 
-    @pytest.mark.slow
-    @pytest.mark.timeout(30)
     def test_enum_all_bounded_smoke(self, cli_runner):
         """--enum-all sweeps ~65536 indices (documented SLOW) -- cannot complete in
         a test budget even against a fast responder. This is a bounded smoke test:
@@ -1361,13 +1390,11 @@ class TestPROFINETRpcOnly:
                 timeout=8,
             )
         self._no_traceback(result)
-        if result.returncode == -1:
-            # Killed by the harness -- expected for this inherently unbounded sweep.
-            assert "Progress" in result.combined_output or result.combined_output != ""
-        else:
-            assert result.returncode in (0, 1)
-
-    # -- Flag hygiene / hostile-argument tests (P6). --
+        # Killed by the harness: expected for this unbounded sweep. What must
+        # hold is that the sweep really started (the old "output != ''" branch
+        # could not fail).
+        assert result.returncode == -1, result.combined_output[-2000:]
+        assert "Enumerating record indices" in result.combined_output
 
     def test_unknown_flag_rejected(self, cli_runner):
         """An unrecognized flag must be rejected with a clean usage error."""

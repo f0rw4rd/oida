@@ -18,7 +18,9 @@ Mock services (ground truth from iec104_server.c and iec104_tls_server.c):
       * IOA 800-809: M_IT_NA_1 (Type 15, integrated totals)
       * File transfer: IOA 10001 (config.xml), 10002 (events.log), 10003 (parameters.cfg)
       * Supports: interrogation, counter interrogation, clock sync, read, commands
-  - iec104-custom-types (port 2405): c104 Python server with vendor Type IDs
+  - iec104-custom-types (port 2405, OIDA_IEC104_CUSTOM_PORT overrides): pure-Python
+      mock (iec104_server.py), IOA 1-100 standard points, vendor Type IDs
+      200/201/210/220 on IOA 1000-1019
   - iec104-conpot (port 2409): Conpot honeypot, ASDU address 7720
   - iec104-tls (port 19998): TLS-enabled lib60870 server
 
@@ -33,6 +35,7 @@ from typing import Dict, Any
 
 import pytest
 
+from tests.integration.conftest import MOCK_PORTS
 from tests.service_gate import require_import, require_port
 
 pytestmark = pytest.mark.xdist_group("iec104_service")
@@ -47,7 +50,7 @@ from oida.protocols.iec104 import IEC104Scanner  # noqa: E402
 
 MOCK_HOST = "127.0.0.1"
 MOCK_PORT = 2404
-MOCK_CUSTOM_PORT = 2405
+MOCK_CUSTOM_PORT = MOCK_PORTS["iec104_custom"]
 MOCK_CONPOT_PORT = 2409
 MOCK_TLS_PORT = 19998
 
@@ -73,6 +76,13 @@ MOCK_TYPE_IDS = {1, 3, 5, 7, 9, 11, 13, 15}
 MOCK_FILE_CONFIG_IOA = 10001
 MOCK_FILE_LOG_IOA = 10002
 MOCK_FILE_EVENTS_IOA = 10003
+
+# Custom-types mock (iec104_server.py): IOA 1-100 are standard monitoring
+# points (M_SP_NA_1, M_ME_NC_1, M_DP_NA_1, M_ME_NB_1); IOA 1000-1019 carry the
+# vendor Type IDs, which the scanner reports as custom type IDs, not points.
+CUSTOM_MOCK_STANDARD_IOAS = set(range(1, 101))
+CUSTOM_MOCK_STANDARD_TYPE_IDS = {1, 3, 11, 13}
+CUSTOM_MOCK_VENDOR_TYPE_IDS = {200, 201, 210, 220}
 
 # Conpot's ASDU address
 CONPOT_ASDU_ADDRESS = 7720
@@ -784,17 +794,30 @@ class TestIEC104CustomTypeProbing:
         assert len(custom) == 0, f"lib60870 mock should have no custom types, found: {custom}"
 
     def test_probe_custom_types_on_custom_mock(self, require_custom_mock):
-        """Probe custom types on port 2405 should find vendor types [Category B]"""
+        """GI + probe on the custom-types mock finds its points and vendor types [Category A]
+
+        The vendor Type IDs only arrive in the General Interrogation reply,
+        so the scan interrogates first and the probe reports what it saw.
+        """
         results = _run_scan(
             port=MOCK_CUSTOM_PORT,
+            interrogate=True,
             **{"probe-custom-types": True},
             wait_time=3,
         )
+        assert "error" not in results or results.get("error") is None
+
+        gi = results.get("interrogation", {})
+        assert gi.get("points_discovered") == len(CUSTOM_MOCK_STANDARD_IOAS), gi
+        assert set(results.get("data_points", {})) == CUSTOM_MOCK_STANDARD_IOAS
+        raw = set(gi.get("raw_type_ids", []))
+        assert CUSTOM_MOCK_STANDARD_TYPE_IDS | CUSTOM_MOCK_VENDOR_TYPE_IDS <= raw, raw
+        assert set(gi.get("custom_type_ids", [])) == CUSTOM_MOCK_VENDOR_TYPE_IDS
+
         probe = results.get("custom_type_probe", {})
         assert probe.get("probed") is True
-        # The custom mock may or may not respond to standard probes
-        # At minimum, the scan should complete without error
-        assert "error" not in results or results.get("error") is None
+        found = {t["type_id"] for t in probe.get("custom_types_found", [])}
+        assert found == CUSTOM_MOCK_VENDOR_TYPE_IDS, probe
 
 
 # ===========================================================================

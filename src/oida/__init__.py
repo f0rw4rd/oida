@@ -25,14 +25,32 @@ __email__ = "https://getoida.dev/contact"
 __license__ = "AGPL-3.0-or-later"
 __url__ = "https://github.com/f0rw4rd/oida"
 
-# Export main classes and functions (base utilities - lightweight)
-from oida.utils.base_scanner import BaseScanner, NetworkScanner, SerialScanner
-from oida.utils.protocol_helpers import (
-    ConnectionHelper,
-    ProtocolParser,
-    DataFormatter,
-    SecurityAnalyzer,
-)
+# Re-exported base utilities, resolved lazily (PEP 562). Importing any
+# ``oida.*`` submodule runs this file first, and these pull in third-party
+# deps (termcolor via ics_logger). The stdlib-only mock manager
+# (``oida.mocks.manager``, run from a fresh clone via ``services.py``) must
+# import without them, so nothing non-stdlib may load at package import.
+_LAZY_EXPORTS = {
+    "BaseScanner": "oida.utils.base_scanner",
+    "NetworkScanner": "oida.utils.base_scanner",
+    "SerialScanner": "oida.utils.base_scanner",
+    "ConnectionHelper": "oida.utils.protocol_helpers",
+    "ProtocolParser": "oida.utils.protocol_helpers",
+    "DataFormatter": "oida.utils.protocol_helpers",
+    "SecurityAnalyzer": "oida.utils.protocol_helpers",
+}
+
+
+def __getattr__(name):
+    module = _LAZY_EXPORTS.get(name)
+    if module is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    import importlib
+
+    value = getattr(importlib.import_module(module), name)
+    globals()[name] = value
+    return value
+
 
 __all__ = [
     # Version info

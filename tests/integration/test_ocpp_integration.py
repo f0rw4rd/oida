@@ -646,7 +646,7 @@ class TestOCPPCLIIntegration:
         )
 
         # May or may not get config depending on role, but should not crash or timeout
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"GetConfig returned unexpected code (rc={result.returncode}): {result.stderr}"
         )
 
@@ -663,9 +663,10 @@ class TestOCPPCLIIntegration:
 
         # Security flag runs passive checks (no --confirm needed for those);
         # active probes will warn but should not crash
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Security scan returned unexpected code (rc={result.returncode}): {result.stderr}"
         )
+        assert "Security probes require --confirm flag. These send real" in result.combined_output
 
         output = result.combined_output.lower()
         # Should include security-related output
@@ -708,7 +709,7 @@ class TestOCPPCLIIntegration:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"DataTransfer returned unexpected code (rc={result.returncode}): {result.stderr}"
         )
 
@@ -733,9 +734,10 @@ class TestOCPPErrorHandling:
         )
 
         # Should handle gracefully (not hang); OCPP CLI may exit 0 on connection failure
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Connection refused returned unexpected code (rc={result.returncode}): {result.stderr}"
         )
+        assert "Connect failed: refused" in result.combined_output
 
     def test_invalid_url(self, cli_runner):
         """Test handling of invalid WebSocket URL. [Category B]"""
@@ -749,9 +751,10 @@ class TestOCPPErrorHandling:
         )
 
         # Should handle gracefully (not hang); OCPP CLI may exit 0 on invalid URL
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Invalid URL returned unexpected code (rc={result.returncode}): {result.stderr}"
         )
+        assert "Connect failed: unreachable" in result.combined_output
 
     def test_timeout_enforcement(self, cli_runner):
         """Test that --timeout is properly enforced. [Category B]"""
@@ -766,9 +769,10 @@ class TestOCPPErrorHandling:
 
         # Should complete within reasonable time; OCPP CLI may exit 0 on timeout
         assert result.execution_time < 20, "Command did not respect timeout"
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Timeout returned unexpected code (rc={result.returncode}): {result.stderr}"
         )
+        assert "Connect failed: timeout" in result.combined_output
 
     def test_scanner_connect_refused(self):
         """Test scanner connect returns None on connection refused. [Category C]"""
@@ -2073,9 +2077,10 @@ class TestOCPPSecurityFindings:
         )
 
         # Security checks (passive) should succeed; active probes warn about --confirm
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Security scan failed unexpectedly (rc={result.returncode}): {result.stderr}"
         )
+        assert "Security probes require --confirm flag. These send real" in result.combined_output
 
         output = result.combined_output.lower()
         # Should include security-related output from passive checks
@@ -2119,7 +2124,7 @@ class TestOCPPSecurityFindings:
         )
 
         # Active probes may produce warnings but should not crash
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"Security probe scan failed (rc={result.returncode}): {result.stderr}"
         )
 
@@ -2199,7 +2204,7 @@ class TestOCPPFlagCoverageDiscovery:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"enum-versions failed (rc={result.returncode}): {result.stderr}"
         )
         output = result.combined_output.lower()
@@ -2217,7 +2222,7 @@ class TestOCPPFlagCoverageDiscovery:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--enumerate failed (rc={result.returncode}): {result.stderr}"
         )
         output = result.combined_output.lower()
@@ -2238,9 +2243,7 @@ class TestOCPPFlagCoverageDiscovery:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
-            f"--status failed (rc={result.returncode}): {result.stderr}"
-        )
+        assert result.returncode == 0, f"--status failed (rc={result.returncode}): {result.stderr}"
         output = result.combined_output.lower()
         assert "statusnotification" in output
         assert "accepted" in output
@@ -2260,7 +2263,7 @@ class TestOCPPFlagCoverageDiscovery:
             "10",
             expect_json=False,
         )
-        assert known.returncode in [0, 1], (
+        assert known.returncode == 0, (
             f"--trigger StatusNotification failed (rc={known.returncode}): {known.stderr}"
         )
         known_output = known.combined_output.lower()
@@ -2276,7 +2279,7 @@ class TestOCPPFlagCoverageDiscovery:
             "10",
             expect_json=False,
         )
-        assert unknown.returncode in [0, 1], (
+        assert unknown.returncode == 0, (
             f"--trigger BogusMessageType failed (rc={unknown.returncode}): {unknown.stderr}"
         )
         assert "notimplemented" in unknown.combined_output.lower()
@@ -2295,7 +2298,7 @@ class TestOCPPFlagCoverageDiscovery:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--local-list-version failed (rc={result.returncode}): {result.stderr}"
         )
         output = result.combined_output.lower()
@@ -2318,7 +2321,7 @@ class TestOCPPFlagCoverageDiscovery:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--composite-schedule failed (rc={result.returncode}): {result.stderr}"
         )
         output = result.combined_output.lower()
@@ -2340,7 +2343,7 @@ class TestOCPPFlagCoverageDiscovery:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--installed-certs failed (rc={result.returncode}): {result.stderr}"
         )
         output = result.combined_output.lower()
@@ -2362,7 +2365,7 @@ class TestOCPPFlagCoverageDiscovery:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--firmware-info failed (rc={result.returncode}): {result.stderr}"
         )
         assert "firmware" in result.combined_output.lower()
@@ -2387,11 +2390,19 @@ class TestOCPPFlagCoverageDiscovery:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--vendor/--model failed (rc={result.returncode}): {result.stderr}"
         )
         assert "traceback" not in result.combined_output.lower()
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason=(
+            "Bug: for a bare host:port target the runner appends the port twice "
+            "(ws://127.0.0.1:P:P/<cp-id>); websockets rejects it ('Port could not be "
+            "cast to integer value') and the scan ends in 'Connect failed: unknown'."
+        ),
+    )
     def test_cli_charge_point_id_and_cp_id_flags(self, cli_runner, ocpp_server):
         """Test --charge-point-id and its --cp-id alias against a bare target. [Category B]
 
@@ -2410,9 +2421,7 @@ class TestOCPPFlagCoverageDiscovery:
             "10",
             expect_json=False,
         )
-        assert long_form.returncode in [0, 1], (
-            f"--charge-point-id failed (rc={long_form.returncode}): {long_form.stderr}"
-        )
+        assert long_form.returncode == 0, long_form.combined_output[-2000:]
 
         alias = cli_runner.run(
             "ocpp",
@@ -2423,7 +2432,7 @@ class TestOCPPFlagCoverageDiscovery:
             "10",
             expect_json=False,
         )
-        assert alias.returncode in [0, 1], f"--cp-id failed (rc={alias.returncode}): {alias.stderr}"
+        assert alias.returncode == 0, alias.combined_output[-2000:]
 
     def test_cli_max_connector_id_flag(self, cli_runner, ws_url):
         """Test --max-connector-id bounds connector enumeration. [Category B]"""
@@ -2438,7 +2447,7 @@ class TestOCPPFlagCoverageDiscovery:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--max-connector-id failed (rc={result.returncode}): {result.stderr}"
         )
         assert "traceback" not in result.combined_output.lower()
@@ -2458,9 +2467,7 @@ class TestOCPPFlagCoverageDiscovery:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
-            f"--auth-id failed (rc={result.returncode}): {result.stderr}"
-        )
+        assert result.returncode == 0, f"--auth-id failed (rc={result.returncode}): {result.stderr}"
         output = result.combined_output.lower()
         assert "mytag001" in output
         assert "accepted" in output
@@ -2484,7 +2491,7 @@ class TestOCPPFlagCoverageDiscovery:
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--ws-brute failed (rc={result.returncode}): {result.stderr}"
         )
         assert "traceback" not in result.combined_output.lower()
@@ -2506,7 +2513,7 @@ class TestOCPPFlagCoverageDiscovery:
             timeout=40,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--ws-brute <file> failed (rc={result.returncode}): {result.stderr}"
         )
         assert "traceback" not in result.combined_output.lower()
@@ -2525,9 +2532,7 @@ class TestOCPPFlagCoverageDiscovery:
             timeout=25,
         )
 
-        assert result.returncode in [0, 1], (
-            f"--listen failed (rc={result.returncode}): {result.stderr}"
-        )
+        assert result.returncode == 0, f"--listen failed (rc={result.returncode}): {result.stderr}"
         assert result.execution_time < 20, "Listen mode did not respect --listen-timeout"
         assert "traceback" not in result.combined_output.lower()
 
@@ -2551,7 +2556,7 @@ class TestOCPPFlagCoverageSecurityChecks:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--check-auth failed (rc={result.returncode}): {result.stderr}"
         )
         assert "traceback" not in result.combined_output.lower()
@@ -2571,7 +2576,7 @@ class TestOCPPFlagCoverageSecurityChecks:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--check-auth with credentials failed (rc={result.returncode}): {result.stderr}"
         )
         output = result.combined_output.lower()
@@ -2592,7 +2597,7 @@ class TestOCPPFlagCoverageSecurityChecks:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--check-boot failed (rc={result.returncode}): {result.stderr}"
         )
         output = result.combined_output.lower()
@@ -2613,7 +2618,7 @@ class TestOCPPFlagCoverageSecurityChecks:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--check-config-keys failed (rc={result.returncode}): {result.stderr}"
         )
         output = result.combined_output.lower()
@@ -2637,7 +2642,7 @@ class TestOCPPFlagCoverageSecurityChecks:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--get-config --check-config-keys failed (rc={result.returncode}): {result.stderr}"
         )
         assert "traceback" not in result.combined_output.lower()
@@ -2671,9 +2676,10 @@ class TestOCPPFlagCoverageSecurityProbesAndCharging:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Security probes without --confirm failed (rc={result.returncode}): {result.stderr}"
         )
+        assert "requires --confirm" in result.combined_output
         cli_runner.assert_confirm_refused(result)
         assert "--test-config-write" in result.combined_output.lower()
 
@@ -2711,7 +2717,7 @@ class TestOCPPFlagCoverageSecurityProbesAndCharging:
             timeout=40,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"Security probes with --confirm failed (rc={result.returncode}): {result.stderr}"
         )
         output = result.combined_output.lower()
@@ -2736,7 +2742,7 @@ class TestOCPPFlagCoverageSecurityProbesAndCharging:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--test-remote-start failed (rc={result.returncode}): {result.stderr}"
         )
         assert "rejected" in result.combined_output.lower()
@@ -2754,9 +2760,10 @@ class TestOCPPFlagCoverageSecurityProbesAndCharging:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Charging flow without --confirm failed (rc={result.returncode}): {result.stderr}"
         )
+        assert "requires --confirm" in result.combined_output
         cli_runner.assert_confirm_refused(result)
 
     def test_cli_charging_flow_with_confirm(self, cli_runner, ws_url):
@@ -2777,7 +2784,7 @@ class TestOCPPFlagCoverageSecurityProbesAndCharging:
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"Charging flow with --confirm failed (rc={result.returncode}): {result.stderr}"
         )
         output = result.combined_output.lower()
@@ -2797,7 +2804,7 @@ class TestOCPPFlagCoverageSecurityProbesAndCharging:
             timeout=45,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"--charging --confirm failed (rc={result.returncode}): {result.stderr}"
         )
         output = result.combined_output.lower()
@@ -2850,9 +2857,10 @@ class TestOCPPFlagCoverageHostilePaths:
             srv.close()
             t.join(timeout=5)
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Silent impostor socket returned unexpected code: {result.stderr}"
         )
+        assert "Connect failed: timeout" in result.combined_output
         output = result.combined_output.lower()
         assert "traceback" not in output
         assert "accepted" not in output, "Must not claim a false-positive success"
@@ -2901,9 +2909,10 @@ class TestOCPPFlagCoverageHostilePaths:
             srv.close()
             t.join(timeout=5)
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"Garbage-bytes impostor socket returned unexpected code: {result.stderr}"
         )
+        assert "Connect failed: unknown" in result.combined_output
         output = result.combined_output.lower()
         assert "traceback" not in output
         assert "accepted" not in output, "Must not claim a false-positive success"
@@ -2927,9 +2936,10 @@ class TestOCPPFlagCoverageHostilePaths:
             expect_json=False,
         )
 
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 1, (
             f"TLS-mismatch scan returned unexpected code: {result.stderr}"
         )
+        assert "Connect failed: unknown" in result.combined_output
         assert "traceback" not in result.combined_output.lower()
 
     def test_malformed_args_invalid_version_choice(self, cli_runner, ws_url):

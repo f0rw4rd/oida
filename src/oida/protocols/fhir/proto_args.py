@@ -184,7 +184,7 @@ Examples:
     # Credential Testing (Brute Force)
     # ============================================================================
     # Add standard brute options: --brute, --default-creds, --wordlist, --brute-rate
-    brute_group = add_brute_options(fhir_parser, default_rate=0.5)
+    brute_group = add_brute_options(fhir_parser, default_delay=0.5)
 
     brute_group.add_argument(
         "--user-file",

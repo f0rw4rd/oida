@@ -60,7 +60,7 @@ from oida.pcap._imap_smtp_common import (
     is_new_hash,
 )
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import is_valid_discovered_ip
+from oida.protocols.discovery.netutil import is_valid_discovered_ip
 
 
 @dataclass

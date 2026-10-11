@@ -576,6 +576,9 @@ class DiscoveryMixin:
         # gated behind --confirm like other dangerous KNX operations.
         if not self.args.get("confirm"):
             self.logger.fail("--test-routing requires --confirm flag (DANGEROUS operation)")
+            self.logger.record_refusal(
+                "--test-routing requires --confirm flag (DANGEROUS operation)"
+            )
             routing_test["error"] = "Missing --confirm flag"
             return routing_test
 

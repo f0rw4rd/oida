@@ -1,5 +1,5 @@
 """
-Behavioral coverage tests for oida.protocols.discovery.network.
+Behavioral coverage tests for oida.protocols.discovery.active.llmnr and .netbios (formerly network.py).
 
 Targets the parse/processing methods that the existing network tests do not
 exercise: NetBIOSScanner._parse_nbstat_response (raw NBSTAT bytes),
@@ -50,7 +50,7 @@ def _nbstat_response(names, mac=(0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF)):
 class TestNetBIOSParseNbstat:
     @pytest.fixture
     def scanner(self):
-        from oida.protocols.discovery.network import NetBIOSScanner
+        from oida.protocols.discovery.active.netbios import NetBIOSScanner
 
         return NetBIOSScanner(interface="eth0")
 
@@ -98,7 +98,7 @@ class TestNetBIOSScannerScanFlow:
 
     @pytest.fixture
     def scanner(self):
-        from oida.protocols.discovery.network import NetBIOSScanner
+        from oida.protocols.discovery.active.netbios import NetBIOSScanner
 
         return NetBIOSScanner(interface="eth0", subnet="192.168.1.0/24", timeout=1)
 
@@ -144,7 +144,7 @@ class TestNetBIOSScannerScanFlow:
 class TestNetBIOSPassiveListener:
     @pytest.fixture
     def listener(self):
-        from oida.protocols.discovery.network import NetBIOSPassiveListener
+        from oida.protocols.discovery.passive.netbios import NetBIOSPassiveListener
 
         return NetBIOSPassiveListener(interface="eth0")
 
@@ -281,7 +281,7 @@ class TestNetBIOSPassiveListener:
 class TestSTPParseBpdu:
     @pytest.fixture
     def listener(self):
-        from oida.protocols.discovery.network import STPPassiveListener
+        from oida.protocols.discovery.passive.stp import STPPassiveListener
 
         return STPPassiveListener(interface="eth0")
 
@@ -368,12 +368,12 @@ class TestSTPParseBpdu:
 
 
 # ---------------------------------------------------------------------------
-# CDP address extraction + capability bitmask  (network.py copies)
+# CDP address extraction + capability bitmask  (passive/cdp.py copies)
 # ---------------------------------------------------------------------------
 class TestCDPAddressExtraction:
     @pytest.fixture
     def listener(self):
-        from oida.protocols.discovery.network import CDPPassiveListener
+        from oida.protocols.discovery.passive.cdp import CDPPassiveListener
 
         return CDPPassiveListener(interface="eth0")
 
@@ -436,7 +436,7 @@ class TestCDPAddressExtraction:
 class TestLLMNRParse:
     @pytest.fixture
     def scanner(self):
-        from oida.protocols.discovery.network import LLMNRScanner
+        from oida.protocols.discovery.active.llmnr import LLMNRScanner
 
         return LLMNRScanner(interface="eth0", timeout=1)
 
@@ -484,13 +484,13 @@ class TestLLMNRScanFlow:
 
     @pytest.fixture
     def scanner(self):
-        from oida.protocols.discovery.network import LLMNRScanner
+        from oida.protocols.discovery.active.llmnr import LLMNRScanner
 
         return LLMNRScanner(interface="eth0", subnet="192.168.1.0/24", timeout=1)
 
     def test_scan_active_and_passive_collect_device(self, scanner):
         from scapy.layers.dns import DNS, DNSQR
-        import oida.protocols.discovery.network as net
+        import oida.protocols.discovery.active.llmnr as net
 
         response = bytes(DNS(id=1, qr=1, qd=DNSQR(qname="WPADHOST", qtype="A", qclass="IN")))
 
@@ -518,7 +518,7 @@ class TestLLMNRScanFlow:
         assert devices["192.168.1.200"].name == "WPADHOST"
 
     def test_passive_skipped_when_no_iface_ip(self, scanner):
-        import oida.protocols.discovery.network as net
+        import oida.protocols.discovery.active.llmnr as net
 
         mock_sock = MagicMock()
         mock_sock.recvfrom.side_effect = socket.timeout()

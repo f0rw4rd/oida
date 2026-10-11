@@ -265,12 +265,15 @@ class BaseScanner(ConfirmGateMixin, ABC):
         line = f"Vulnerability found: {vuln_name} on {host}"
         if description:
             line += f" - {description}"
-        # security_finding (not logger.warning) so the structured event carries
-        # a finding title: warning() tags events as event_type "security" with
-        # no data payload, which breaks the every-security-event-is-a-finding
-        # contract of the JSON log.
-        title = f"{vuln_name}: {description}" if description else vuln_name
-        self.logger.security_finding(title, line)
+        # The JSON event for this line is event_type="security" (warning()
+        # hardcodes it), so it must carry a data.finding payload or consumers
+        # see a malformed security event. Keep it OUT of security_finding():
+        # that path dedups on (title, category) and would swallow the 2nd+
+        # concern reported under the same vuln_name.
+        vuln_data: Dict[str, str] = {"finding": vuln_name}
+        if description:
+            vuln_data["details"] = description
+        self.logger.warning(line, data=vuln_data)
         self.results["vulnerabilities"].append({f"{host}:{vuln_name}": info})
 
     def report_credential(self, username: str, password: str, **kwargs):

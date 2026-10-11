@@ -240,6 +240,10 @@ UDS_STANDARD_DIDS: Dict[int, str] = {
 UDS_DID_SCAN_DEFAULT_START = 0xF180
 UDS_DID_SCAN_DEFAULT_END = 0xF19F
 
+# Upper bound for --seed-count: each requestSeed is live SecurityAccess
+# traffic, so an unbounded count is an unbounded lockout risk.
+MAX_UDS_SEED_COUNT = 256
+
 # ---------------------------------------------------------------------------
 # OBD-II Service/Mode definitions
 # ---------------------------------------------------------------------------

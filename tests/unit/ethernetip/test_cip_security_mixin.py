@@ -341,7 +341,7 @@ class TestDumpEipSecurityObject(unittest.TestCase):
     def test_capability_flags_all(self):
         """All capability flags set."""
         self.host.set_attr(0x5E, 1, 1, b"\x01")
-        self.host.set_attr(0x5E, 1, 2, b"\x1f")  # all 5 bits
+        self.host.set_attr(0x5E, 1, 2, b"\x1f\x00\x00\x00")  # DWORD, all 5 bits
         result = self.host._dump_eip_security_object(self.conn)
         self.assertEqual(len(result["capabilities"]), 5)
         self.assertIn("TLS 1.2", result["capabilities"])
@@ -353,7 +353,7 @@ class TestDumpEipSecurityObject(unittest.TestCase):
     def test_capability_flags_tls_only(self):
         """Only TLS 1.2 and 1.3."""
         self.host.set_attr(0x5E, 1, 1, b"\x01")
-        self.host.set_attr(0x5E, 1, 2, b"\x03")
+        self.host.set_attr(0x5E, 1, 2, b"\x03\x00\x00\x00")  # DWORD
         result = self.host._dump_eip_security_object(self.conn)
         self.assertEqual(len(result["capabilities"]), 2)
         self.assertIn("TLS 1.2", result["capabilities"])
@@ -362,7 +362,7 @@ class TestDumpEipSecurityObject(unittest.TestCase):
     def test_capability_flags_none(self):
         """No capabilities."""
         self.host.set_attr(0x5E, 1, 1, b"\x01")
-        self.host.set_attr(0x5E, 1, 2, b"\x00")
+        self.host.set_attr(0x5E, 1, 2, b"\x00\x00\x00\x00")  # DWORD
         result = self.host._dump_eip_security_object(self.conn)
         self.assertEqual(result["capabilities"], [])
 

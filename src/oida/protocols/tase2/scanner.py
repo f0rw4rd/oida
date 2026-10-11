@@ -289,6 +289,9 @@ class TASE2Scanner(
             if self.test_write:
                 if self.read_only:
                     self.logger.warning("--test-write requires --confirm; skipping write tests")
+                    self.logger.record_refusal(
+                        "--test-write requires --confirm; skipping write tests"
+                    )
                 else:
                     self._test_write_access(connection, results)
 

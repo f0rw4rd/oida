@@ -13,14 +13,25 @@ from oida.protocols.mms import MMSScanner, _Lib, _pyiec61850, _write_under_fc
 class mms(NetworkConnection):
     """NXC-style MMS scanner (callable)"""
 
+    # Class default so harnesses that bypass __init__ behave like an unset -p.
+    _user_port = None
+
     def __init__(self, args, db, host):
         self.protocol_name = "IEC 61850 MMS"
         self.default_port = 102
+        # Capture the operator's port BEFORE super().__init__ deep-copies args
+        # and stamps args.port = default_port, erasing the None sentinel. An
+        # explicit "-p 102" must dial 102 even with --tls on; only an unset
+        # port may be auto-switched to the TLS port 3782 (port sentinel trap).
+        self._user_port = getattr(args, "port", None)
         super().__init__(args, db, host)
 
     def proto_flow(self):
         """Main MMS scanning workflow"""
         args_dict = self._convert_args_to_dict()
+        # Tell the scanner whether the operator pinned the port, so its own
+        # TLS-port switch respects an explicit "-p 102" (port sentinel trap).
+        args_dict["_port_explicit"] = self._user_port is not None
         self.scanner = MMSScanner(args_dict)
         self.create_conn_obj()
         if not self.conn:
@@ -41,7 +52,11 @@ class mms(NetworkConnection):
         # probe and results["port"] must all show the port actually dialed,
         # not the plaintext default (GH #59 port-consistency).
         effective_port = int(getattr(self.args, "port", 102) or 102)
-        if getattr(self.args, "tls", False) and effective_port == self.default_port:
+        if (
+            getattr(self.args, "tls", False)
+            and self._user_port is None
+            and effective_port == self.default_port
+        ):
             from oida.utils.protocol_helpers import safe_int_conversion
 
             effective_port = safe_int_conversion(

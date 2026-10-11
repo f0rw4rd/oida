@@ -230,32 +230,54 @@ class TestConvertValue(unittest.TestCase):
     def test_convert_boolean_true(self):
         """Test converting 'true' to Boolean"""
         result = self.instance._convert_value("true", "Boolean", False)
-        self.assertTrue(result)
+        self.assertTrue(result.Value)
 
     def test_convert_boolean_false(self):
         """Test converting 'false' to Boolean"""
         result = self.instance._convert_value("false", "Boolean", True)
-        self.assertFalse(result)
+        self.assertFalse(result.Value)
 
     def test_convert_boolean_1(self):
         """Test converting '1' to Boolean"""
         result = self.instance._convert_value("1", "Boolean", False)
-        self.assertTrue(result)
+        self.assertTrue(result.Value)
 
-    def test_convert_int32(self):
-        """Test converting string to Int32"""
-        result = self.instance._convert_value("42", "Int32", 0)
-        self.assertEqual(result, 42)
+    def test_convert_boolean_typo_is_rejected(self):
+        """A typo'd boolean must not silently become False (C7)."""
+        self.instance.logger = Mock()
+        result = self.instance._convert_value("ture", "Boolean", False)
+        self.assertIsNone(result)
 
-    def test_convert_float(self):
-        """Test converting string to Float"""
+    def test_convert_int32_carries_variant_type(self):
+        """An Int32 node must be written as Int32, not Int64 (C7)."""
+        from oida.protocols.opcua.helpers import ua
+
+        result = self.instance._convert_value("1500", "Int32", 0)
+        self.assertEqual(result.Value, 1500)
+        self.assertEqual(result.VariantType, ua.VariantType.Int32)
+
+    def test_convert_uint16_carries_variant_type(self):
+        from oida.protocols.opcua.helpers import ua
+
+        result = self.instance._convert_value("7", "UInt16", 0)
+        self.assertEqual(result.Value, 7)
+        self.assertEqual(result.VariantType, ua.VariantType.UInt16)
+
+    def test_convert_float_carries_variant_type(self):
+        """A Float node must stay Float, not be promoted to Double (C7)."""
+        from oida.protocols.opcua.helpers import ua
+
         result = self.instance._convert_value("3.14", "Float", 0.0)
-        self.assertAlmostEqual(result, 3.14, places=2)
+        self.assertAlmostEqual(result.Value, 3.14, places=2)
+        self.assertEqual(result.VariantType, ua.VariantType.Float)
 
     def test_convert_double(self):
         """Test converting string to Double"""
+        from oida.protocols.opcua.helpers import ua
+
         result = self.instance._convert_value("3.14159", "Double", 0.0)
-        self.assertAlmostEqual(result, 3.14159, places=5)
+        self.assertAlmostEqual(result.Value, 3.14159, places=5)
+        self.assertEqual(result.VariantType, ua.VariantType.Double)
 
     def test_convert_string(self):
         """Test string passthrough"""

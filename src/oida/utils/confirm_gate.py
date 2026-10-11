@@ -68,9 +68,43 @@ class ConfirmGateMixin:
 
         Returns:
             True if ``--confirm`` was supplied and the action may proceed;
-            False (after logging a standard failure line) otherwise.
+            False (after logging a standard failure line and stamping the
+            refusal on the result) otherwise.
         """
         if self._confirm_flag():
             return True
-        self.logger.fail(detail or f"{action_name} requires --confirm (dangerous operation)")
+        message = detail or f"{action_name} requires --confirm (dangerous operation)"
+        self.logger.fail(message)
+        self._stamp_refusal(message)
         return False
+
+    def _stamp_refusal(self, reason: str) -> None:
+        """Mark the scan result as refused, matching ``refuse_without_confirm``.
+
+        Callers return right after a refusal; without this the result kept its
+        optimistic ``success=None`` and ``run()`` reported the refused run as a
+        success with exit code 0. A Layer-2 runner's envelope is stamped
+        directly. A Layer-1 scanner has no envelope, so the refusal is noted
+        on the shared logger and ``connection.run()`` applies it.
+        """
+        record = getattr(self.logger, "record_refusal", None)
+        if callable(record):
+            record(reason)
+        stamp_refusal(getattr(self, "results", None), reason)
+
+
+def stamp_refusal(results: Any, reason: str) -> None:
+    """Stamp a refusal on a Layer-2 result envelope (no-op for anything else).
+
+    ``success`` becomes False, ``error`` becomes "refused: <reason>" unless an
+    earlier error is already set, and ``data["refused"]`` keeps the first
+    refusal's reason.
+    """
+    if not isinstance(results, dict) or "success" not in results:
+        return
+    results["success"] = False
+    if not results.get("error"):
+        results["error"] = f"refused: {reason}"
+    data = results.setdefault("data", {})
+    if isinstance(data, dict):
+        data.setdefault("refused", reason)

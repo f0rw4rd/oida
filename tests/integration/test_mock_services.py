@@ -620,6 +620,10 @@ class TestBACnetMockService:
 
 @pytest.mark.iec104
 @pytest.mark.mock_services
+# Same lib60870 mock (port 2404) as the iec104_service-grouped integration and
+# scanner suites; group here too or --dist loadgroup runs this class on another
+# worker while those suites hold the server's single-master interrogation state.
+@pytest.mark.xdist_group("iec104_service")
 class TestIEC104MockService:
     """Tests for IEC 104 mock server."""
 
@@ -702,12 +706,28 @@ class TestIEC104MockService:
         # At least some types should be found
         assert len(types_found) >= 1 or "type" in output.lower()
 
-    def test_iec104_custom_types_server(self, iec104_custom_port, mock_service):
-        """Test IEC 104 custom types server availability."""
+    def test_iec104_custom_types_server(self, cli_runner, iec104_custom_port, mock_service):
+        """The custom types server answers a GI with its vendor Type IDs.
+
+        An open port is not enough: the mock once accepted connections but
+        dropped every spec General Interrogation.
+        """
         require_port(MOCK_HOST, iec104_custom_port, "IEC 104 custom types server", timeout=3)
 
-        # Just verify it's up
-        assert check_port_open(MOCK_HOST, iec104_custom_port, timeout=5)
+        result = cli_runner.run(
+            "iec104",
+            MOCK_HOST,
+            "--port",
+            str(iec104_custom_port),
+            "--interrogate",
+            "--probe-custom-types",
+            expect_json=False,
+            timeout=45,
+        )
+        output = result.combined_output.lower()
+        assert result.returncode == 0, output[-800:]
+        assert "discovered 100 points" in output, output[-800:]
+        assert "found 4 custom type id(s)" in output, output[-800:]
 
 
 # =============================================================================

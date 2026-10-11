@@ -22,7 +22,7 @@ class TestOSPFPassiveListener:
     @pytest.fixture
     def ospf_listener(self):
         """Create OSPFPassiveListener instance."""
-        from oida.protocols.discovery.ospf_passive import OSPFPassiveListener
+        from oida.protocols.discovery.passive.ospf import OSPFPassiveListener
 
         return OSPFPassiveListener(interface="eth0", timeout=1)
 
@@ -59,7 +59,7 @@ class TestOSPFPassiveListener:
 
     def test_ospf_constants(self):
         """Test OSPF constants."""
-        from oida.protocols.discovery.ospf_passive import (
+        from oida.protocols.discovery.passive.ospf import (
             OSPF_PROTOCOL,
             OSPF_MULTICAST_ALL_ROUTERS,
             OSPF_MULTICAST_DR,
@@ -81,7 +81,7 @@ class TestOSPFPacketParsing:
 
     @pytest.fixture
     def ospf_listener(self):
-        from oida.protocols.discovery.ospf_passive import OSPFPassiveListener
+        from oida.protocols.discovery.passive.ospf import OSPFPassiveListener
 
         return OSPFPassiveListener(interface="eth0", timeout=1)
 
@@ -130,7 +130,7 @@ class TestEIGRPPassiveListener:
     @pytest.fixture
     def eigrp_listener(self):
         """Create EIGRPPassiveListener instance."""
-        from oida.protocols.discovery.eigrp_passive import EIGRPPassiveListener
+        from oida.protocols.discovery.passive.eigrp import EIGRPPassiveListener
 
         return EIGRPPassiveListener(interface="eth0", timeout=1)
 
@@ -162,7 +162,7 @@ class TestEIGRPPassiveListener:
 
     def test_eigrp_constants(self):
         """Test EIGRP constants."""
-        from oida.protocols.discovery.eigrp_passive import (
+        from oida.protocols.discovery.passive.eigrp import (
             EIGRP_PROTOCOL,
             EIGRP_MULTICAST,
             EIGRP_OPCODES,
@@ -187,7 +187,7 @@ class TestRIPPassiveListener:
     @pytest.fixture
     def rip_listener(self):
         """Create RIPPassiveListener instance."""
-        from oida.protocols.discovery.rip_passive import RIPPassiveListener
+        from oida.protocols.discovery.passive.rip import RIPPassiveListener
 
         return RIPPassiveListener(interface="eth0", timeout=1)
 
@@ -220,7 +220,7 @@ class TestRIPPassiveListener:
 
     def test_rip_constants(self):
         """Test RIP constants."""
-        from oida.protocols.discovery.rip_passive import (
+        from oida.protocols.discovery.passive.rip import (
             RIP_PORT,
             RIP_MULTICAST,
             RIP_COMMANDS,
@@ -244,7 +244,7 @@ class TestRIPPacketParsing:
 
     @pytest.fixture
     def rip_listener(self):
-        from oida.protocols.discovery.rip_passive import RIPPassiveListener
+        from oida.protocols.discovery.passive.rip import RIPPassiveListener
 
         return RIPPassiveListener(interface="eth0", timeout=1)
 
@@ -277,7 +277,7 @@ class TestPIMPassiveListener:
     @pytest.fixture
     def pim_listener(self):
         """Create PIMPassiveListener instance."""
-        from oida.protocols.discovery.pim_passive import PIMPassiveListener
+        from oida.protocols.discovery.passive.pim import PIMPassiveListener
 
         return PIMPassiveListener(interface="eth0", timeout=1)
 
@@ -309,7 +309,7 @@ class TestPIMPassiveListener:
 
     def test_pim_constants(self):
         """Test PIM constants."""
-        from oida.protocols.discovery.pim_passive import (
+        from oida.protocols.discovery.passive.pim import (
             PIM_PROTOCOL,
             PIM_MULTICAST,
             PIM_TYPES,
@@ -331,7 +331,7 @@ class TestPIMPacketParsing:
 
     @pytest.fixture
     def pim_listener(self):
-        from oida.protocols.discovery.pim_passive import PIMPassiveListener
+        from oida.protocols.discovery.passive.pim import PIMPassiveListener
 
         return PIMPassiveListener(interface="eth0", timeout=1)
 
@@ -369,7 +369,7 @@ class TestDiscoveredDeviceRoutingDataFields:
 
     def test_routing_data_fields_exist(self):
         """Test that all routing protocol data fields exist on DiscoveredDevice."""
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         device = DiscoveredDevice()
 
@@ -391,7 +391,7 @@ class TestDiscoveredDeviceRoutingDataFields:
 
     def test_merge_routing_data_fields(self):
         """Test merging devices with routing protocol data."""
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         device1 = DiscoveredDevice(
             mac_address="00:11:22:33:44:55",
@@ -425,7 +425,7 @@ class TestScannerRegistration:
 
     def test_scanner_configs_contain_routing_protocols(self):
         """Test that _SCANNER_CONFIGS has all routing scanner types."""
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
 
         # OSPF
         assert "ospf-passive" in _SCANNER_CONFIGS
@@ -441,11 +441,11 @@ class TestScannerRegistration:
 
     def test_scanner_class_types(self):
         """Test that scanner configs point to correct classes."""
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
-        from oida.protocols.discovery.ospf_passive import OSPFPassiveListener
-        from oida.protocols.discovery.eigrp_passive import EIGRPPassiveListener
-        from oida.protocols.discovery.rip_passive import RIPPassiveListener
-        from oida.protocols.discovery.pim_passive import PIMPassiveListener
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
+        from oida.protocols.discovery.passive.ospf import OSPFPassiveListener
+        from oida.protocols.discovery.passive.eigrp import EIGRPPassiveListener
+        from oida.protocols.discovery.passive.rip import RIPPassiveListener
+        from oida.protocols.discovery.passive.pim import PIMPassiveListener
 
         assert _SCANNER_CONFIGS["ospf-passive"][0] == OSPFPassiveListener
         assert _SCANNER_CONFIGS["eigrp-passive"][0] == EIGRPPassiveListener
@@ -454,7 +454,7 @@ class TestScannerRegistration:
 
     def test_scanner_categories(self):
         """Test that routing scanners are in passive category."""
-        from oida.protocols.discovery.scanner import _SCANNER_CONFIGS
+        from oida.protocols.discovery.registry import _SCANNER_CONFIGS
 
         # All routing protocol listeners should be passive
         assert _SCANNER_CONFIGS["ospf-passive"][3] == "passive"
@@ -493,13 +493,13 @@ class TestRoutingProtocolMulticasts:
 
     def test_all_multicast_addresses(self):
         """Test all routing protocol multicast addresses."""
-        from oida.protocols.discovery.ospf_passive import (
+        from oida.protocols.discovery.passive.ospf import (
             OSPF_MULTICAST_ALL_ROUTERS,
             OSPF_MULTICAST_DR,
         )
-        from oida.protocols.discovery.eigrp_passive import EIGRP_MULTICAST
-        from oida.protocols.discovery.rip_passive import RIP_MULTICAST
-        from oida.protocols.discovery.pim_passive import PIM_MULTICAST
+        from oida.protocols.discovery.passive.eigrp import EIGRP_MULTICAST
+        from oida.protocols.discovery.passive.rip import RIP_MULTICAST
+        from oida.protocols.discovery.passive.pim import PIM_MULTICAST
 
         # Verify they are valid multicast addresses (224.0.0.0/4)
         import ipaddress

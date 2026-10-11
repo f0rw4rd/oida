@@ -99,6 +99,10 @@ class RPCMixin(_ScannerBase):
 
             # I&M write operations (use library's high-level API if available)
             pn_dev = device._pn_device
+            if (write_im1 or write_im2 or write_im3) and not self._arg("confirm", False):
+                reason = "--write-im1/2/3 require --confirm flag (writes I&M data to the device)"
+                self.logger.fail(reason)
+                self.logger.record_refusal(reason)
             if write_im1 and self._arg("confirm", False):
                 self._write_im1(device, con, write_im1, pn_dev)
             if write_im2 and self._arg("confirm", False):
@@ -126,6 +130,9 @@ class RPCMixin(_ScannerBase):
             # --fuzz).
             if not self._arg("confirm", False):
                 self.logger.fail(
+                    "--cyclic requires --confirm flag (drives PLC outputs -- physical state change)"
+                )
+                self.logger.record_refusal(
                     "--cyclic requires --confirm flag (drives PLC outputs -- physical state change)"
                 )
             else:
@@ -546,6 +553,7 @@ class RPCMixin(_ScannerBase):
         """
         if not self._arg("confirm", False):
             self.logger.fail("--write-index requires --confirm flag")
+            self.logger.record_refusal("--write-index requires --confirm flag")
             return
 
         slot_arg = self._arg("slot", None)

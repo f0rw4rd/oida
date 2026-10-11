@@ -64,6 +64,9 @@ MOCK_IOA_RANGES = {
 # Custom types mock (port 2405)
 CUSTOM_TYPE_IDS = [200, 201, 210, 220]
 CUSTOM_IOA_RANGE = (1000, 1019)
+# IOA 1-100 are standard monitoring points; the vendor-type IOAs 1000-1019 are
+# reported as custom type IDs, not as points.
+CUSTOM_MOCK_POINT_COUNT = 100
 
 # Conpot (port 2409)
 CONPOT_ASDU_ADDRESS = 7720
@@ -124,6 +127,24 @@ def _get_security_findings(log):
 def _count_discovered_ioas(log) -> int:
     """Count debug-level 'Discovered IOA=...' events in the log."""
     return sum(1 for e in log.events if "discovered ioa=" in e.get("message", "").lower())
+
+
+def _assert_custom_mock_discovered(result):
+    """The GI against the custom-types mock returned its points and vendor types.
+
+    A mock that never answers the General Interrogation still "connects", so
+    connection-level assertions cannot tell a working mock from a dead one.
+    """
+    assert result.success, f"scan failed rc={result.returncode}: {result.stderr[-500:]}"
+    text = _combined_text(result, result.scan_log)
+    assert f"discovered {CUSTOM_MOCK_POINT_COUNT} points" in text, (
+        f"Expected the GI to discover {CUSTOM_MOCK_POINT_COUNT} points, got: {text[:800]}"
+    )
+    summary = _get_scan_summary(result.scan_log)
+    assert f"{CUSTOM_MOCK_POINT_COUNT} points" in summary, summary
+    assert f"({len(CUSTOM_TYPE_IDS)} custom)" in summary, (
+        f"Expected {len(CUSTOM_TYPE_IDS)} custom type IDs in summary, got: {summary}"
+    )
 
 
 def _get_scan_summary(log) -> str:
@@ -441,7 +462,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"--probe-files unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"--probe-files unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "file" in text, f"--probe-files should reference file operations, got: {text[:500]}"
 
@@ -508,7 +529,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Probe custom types unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Probe custom types unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "custom" in text or "probing" in text or "type" in text, (
             f"Expected custom type probe activity, got: {text[:500]}"
@@ -588,7 +609,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Files scan unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Files scan unexpected rc={result.returncode}"
         # Unconditional: scanner must attempt file transfer probing
         text = _combined_text(result, result.scan_log)
         assert any(
@@ -622,7 +643,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Write single unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Write single unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "writing" in text or "command" in text or "ioa" in text, (
             f"Expected write command in output, got: {text[:500]}"
@@ -644,7 +665,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Write double unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Write double unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "c_dc_na" in text or "double" in text or "ioa" in text, (
             f"Expected double command type in output, got: {text[:500]}"
@@ -666,7 +687,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Write float unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Write float unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "ioa" in text or "float" in text or "setpoint" in text, (
             f"Expected write float activity, got: {text[:500]}"
@@ -688,7 +709,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Write scaled unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Write scaled unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "ioa" in text or "scaled" in text or "setpoint" in text, (
             f"Expected write scaled activity, got: {text[:500]}"
@@ -710,7 +731,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Write normalized unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Write normalized unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "ioa" in text or "normalized" in text or "setpoint" in text, (
             f"Expected write normalized activity, got: {text[:500]}"
@@ -732,7 +753,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Write step unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Write step unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "ioa" in text or "step" in text or "command" in text, (
             f"Expected write step activity, got: {text[:500]}"
@@ -755,7 +776,8 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Select-execute unexpected rc={result.returncode}"
+        assert result.returncode == 1, f"Select-execute unexpected rc={result.returncode}"
+        assert "Command transmission failed for IOA=100" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "select" in text or "ioa" in text or "command" in text, (
             f"Expected select-execute activity, got: {text[:500]}"
@@ -779,7 +801,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Write type custom unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Write type custom unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "ioa" in text or "writing" in text or "command" in text, (
             f"Expected write operation in output, got: {text[:500]}"
@@ -804,7 +826,8 @@ class TestIEC104Integration:
             timeout=15,
         )
         # Scanner logs a failure message but the overall scan still returns rc=0
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--value required for write operations" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "--value" in text or "missing" in text or "required" in text, (
             f"Expected '--value required' error, got: {text[:500]}"
@@ -824,7 +847,8 @@ class TestIEC104Integration:
             json_log=True,
             timeout=15,
         )
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--value required for write operations" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "--value" in text or "missing" in text or "required" in text, (
             f"Expected '--value required' error, got: {text[:500]}"
@@ -849,7 +873,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=15,
         )
-        assert result.returncode in [0, 1], f"Listen mode unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Listen mode unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "connect" in text or "listen" in text, (
             f"Expected connection in listen mode, got: {text[:500]}"
@@ -872,7 +896,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=15,
         )
-        assert result.returncode in [0, 1], f"Listen with filter unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Listen with filter unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "connect" in text or "listen" in text, (
             f"Expected connection in listen with filter, got: {text[:500]}"
@@ -896,7 +920,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=15,
         )
-        assert result.returncode in [0, 1], f"Listen with output unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Listen with output unexpected rc={result.returncode}"
         # Listen mode must at least connect to the mock - verify via the log.
         _assert_log_has_events(result)
         text = _combined_text(result, result.scan_log)
@@ -931,7 +955,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=15,
         )
-        assert result.returncode in [0, 1], f"Listen raw unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Listen raw unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "connect" in text or "listen" in text, (
             f"Expected connection in listen raw, got: {text[:500]}"
@@ -952,7 +976,8 @@ class TestIEC104Integration:
             timeout=5,
         )
         # Expect timeout (-1) or normal exit
-        assert result.returncode in [-1, 0, 1], f"Listen T=0 unexpected rc={result.returncode}"
+        assert result.returncode == -1, result.combined_output[-2000:]
+        assert "Listening for ASDUs (indefinite)" in result.combined_output
 
     # ========================================================================
     # P10: Fuzzing
@@ -972,12 +997,17 @@ class TestIEC104Integration:
             timeout=15,
         )
         # Scanner logs a failure but overall scan returns rc=0
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "--confirm" in text or "blocked" in text or "requires" in text, (
             f"Expected '--confirm required' message, got: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
+    )
     @pytest.mark.fuzz
     @pytest.mark.slow
     def test_fuzz_with_confirm(self, cli_runner, target, port):
@@ -995,14 +1025,17 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1, 2], (
-            f"Fuzz with confirm unexpected rc={result.returncode}"
-        )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--fuzz is not supported" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "fuzzing" in text or "fuzz" in text, (
             f"Expected 'fuzzing' in output, got: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
+    )
     @pytest.mark.fuzz
     def test_fuzz_iterations(self, cli_runner, target, port):
         """Test --fuzz --confirm --fuzz-iterations 2 starts fuzzing [Category B]"""
@@ -1019,10 +1052,15 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1, 2], f"Fuzz iterations unexpected rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--fuzz is not supported" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "fuzzing" in text or "fuzz" in text, f"Expected fuzzing activity, got: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
+    )
     @pytest.mark.fuzz
     def test_fuzz_ioa(self, cli_runner, target, port):
         """Test --fuzz --confirm --fuzz-ioa 100 targets IOA 100 [Category B]"""
@@ -1041,7 +1079,8 @@ class TestIEC104Integration:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1, 2], f"Fuzz IOA unexpected rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--fuzz is not supported" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "ioa" in text or "fuzzing" in text or "fuzz" in text, (
             f"Expected fuzz targeting IOA in output, got: {text[:500]}"
@@ -1076,7 +1115,7 @@ class TestIEC104Integration:
             expect_json=False,
             timeout=20,
         )
-        assert result.returncode != -1, "Debug mode should not hang"
+        assert result.returncode == 0, "Debug mode should not hang"
 
     # ========================================================================
     # P14: Read Operations
@@ -1095,7 +1134,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1], f"Read IOA unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Read IOA unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "ioa" in text or "read" in text or "100" in text, (
             f"Expected read IOA activity, got: {text[:500]}"
@@ -1114,7 +1153,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1], f"Read multiple IOAs unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Read multiple IOAs unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "read" in text or "ioa" in text, f"Expected read activity, got: {text[:500]}"
 
@@ -1130,9 +1169,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1], (
-            f"Counter interrogation unexpected rc={result.returncode}"
-        )
+        assert result.returncode == 0, f"Counter interrogation unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "counter" in text or "interrogation" in text or "connect" in text, (
             f"Expected counter interrogation activity, got: {text[:500]}"
@@ -1150,7 +1187,8 @@ class TestIEC104Integration:
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1], f"Clock read unexpected rc={result.returncode}"
+        assert result.returncode == 1, f"Clock read unexpected rc={result.returncode}"
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "clock" in text or "time" in text or "connect" in text, (
             f"Expected clock read activity, got: {text[:500]}"
@@ -1173,10 +1211,12 @@ class TestIEC104Integration:
             json_log=True,
             timeout=10,
         )
-        assert result.returncode != -1, "Should not hang on connection refused"
-        assert result.returncode in [0, 1, 2], (
+        assert result.returncode == 1, "Should not hang on connection refused"
+        assert "Connect failed: refused" in result.combined_output
+        assert result.returncode == 1, (
             f"Connection refused should exit cleanly, got rc={result.returncode}"
         )
+        assert "Connect failed: refused" in result.combined_output
 
     def test_timeout_handling(self, cli_runner):
         """Test timeout with unreachable host [Category C]"""
@@ -1218,8 +1258,7 @@ class TestIEC104Integration:
             expect_json=False,
             timeout=15,
         )
-        assert result.returncode != -1, "Should not hang"
-        assert result.returncode in [0, 1, 2], (
+        assert result.returncode == 0, (
             f"Invalid ASDU address should exit cleanly, got rc={result.returncode}"
         )
 
@@ -1242,9 +1281,10 @@ class TestIEC104Integration:
             timeout=20,
         )
         # TLS handshake to plain TCP must fail
-        assert result.returncode in [0, 1, 2], (
+        assert result.returncode == 1, (
             f"TLS against non-TLS should fail cleanly, got rc={result.returncode}"
         )
+        assert "Connect failed: unknown" in result.combined_output
         text = _combined_text(result, result.scan_log)
         has_tls_error = any(
             term in text for term in ["tls", "handshake", "ssl", "failed to connect"]
@@ -1269,9 +1309,10 @@ class TestIEC104Integration:
             json_log=True,
             timeout=15,
         )
-        assert result.returncode in [0, 1, 2], (
+        assert result.returncode == 1, (
             f"Bad cert path should fail cleanly, got rc={result.returncode}"
         )
+        assert "Connect failed: unknown" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "cert" in text or "tls" in text or "error" in text, (
             f"Expected certificate error, got: {text[:300]}"
@@ -1401,6 +1442,10 @@ class TestIEC104Integration:
             f"Expected the known {MOCK_POINT_COUNT}-point CA=1 station in output: {text[:400]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: --station-scan 100-1 is not rejected; the CLI silently swaps it to 'probing CA 1-100' and is still scanning when the 20s harness budget expires (rc -1).",
+    )
     def test_station_scan_inverted_range_rejected(self, cli_runner, target, port):
         """Test --station-scan with an inverted range (start > end) fails
         cleanly instead of silently scanning nothing or crashing [Category C]
@@ -1418,6 +1463,7 @@ class TestIEC104Integration:
             json_log=True,
             timeout=20,
         )
+        assert result.returncode == 1, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert "traceback" not in text, f"Inverted range crashed: {text[:400]}"
 
@@ -2004,7 +2050,7 @@ class TestIEC104CustomTypes:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], (
+        assert result.returncode == 0, (
             f"Connection to custom port unexpected rc={result.returncode}"
         )
         text = _combined_text(result, result.scan_log)
@@ -2019,6 +2065,7 @@ class TestIEC104CustomTypes:
             target,
             "--port",
             str(port),
+            "--interrogate",
             "--probe-custom-types",
             format="json",
             json_log=True,
@@ -2027,22 +2074,20 @@ class TestIEC104CustomTypes:
         assert result.success, f"Probe custom types failed: {result.stderr}"
         _assert_log_has_events(result)
         text = _combined_text(result, result.scan_log)
-        # The probe must announce itself and then reach a definite verdict.
         assert "probing for custom type ids" in text, (
             f"Expected the custom-type probe to run, got: {text[:500]}"
         )
-        # Either it discovered vendor types (128-255) or it explicitly reported
-        # none - a vacuous run that does neither is a regression.
-        assert "discovered custom type id" in text or "no custom type ids detected" in text, (
-            f"Expected a definite custom-type verdict, got: {text[:500]}"
+        # The vendor Type IDs arrive in the GI reply; the probe must report all four.
+        assert f"found {len(CUSTOM_TYPE_IDS)} custom type id(s)" in text, (
+            f"Expected {len(CUSTOM_TYPE_IDS)} custom type IDs, got: {text[:800]}"
         )
+        assert "no custom type ids detected" not in text
+        _assert_custom_mock_discovered(result)
 
     @pytest.mark.security
     def test_custom_types_security_finding(self, cli_runner, target, port):
-        """Test 'Insecure configuration' finding when custom types detected [Category B]
+        """Custom types detected -> 'Insecure configuration' finding [Category A]
 
-        The c104-based probe may not detect custom types on the Python mock
-        (protocol-level incompatibility). Assert conditionally.
         Note: IEC 104 TCP mode does not emit 'No authentication' - only
         'Anonymous access allowed' (>100 pts), 'Insecure configuration'
         (custom types), and 'Writable access' (file transfer).
@@ -2052,28 +2097,20 @@ class TestIEC104CustomTypes:
             target,
             "--port",
             str(port),
+            "--interrogate",
             "--probe-custom-types",
             format="json",
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Custom types scan unexpected rc={result.returncode}"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_has_events(result)
-            messages = _all_messages(result.scan_log)
-            findings = _get_security_findings(result.scan_log)
-            # If custom types were actually found, the finding must be present
-            if "Insecure configuration" not in findings:
-                # c104 probe didn't find custom types on this mock;
-                # verify the negative message is present instead
-                text = _combined_text(result, result.scan_log)
-                assert "no custom" in text or "custom" in text, (
-                    f"Expected either 'Insecure configuration' finding or custom type message, "
-                    f"got findings={findings}, messages={messages[:500]}"
-                )
+        _assert_custom_mock_discovered(result)
+        findings = _get_security_findings(result.scan_log)
+        assert "Insecure configuration" in findings, (
+            f"Expected an 'Insecure configuration' finding for the vendor types, got {findings}"
+        )
 
     def test_custom_type_ioa_range(self, cli_runner, target, port):
-        """Test interrogation against custom types mock [Category B]"""
+        """Interrogation discovers every standard IOA of the custom types mock [Category A]"""
         result = cli_runner.run(
             "iec104",
             target,
@@ -2084,33 +2121,28 @@ class TestIEC104CustomTypes:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], (
-            f"Custom type IOA range unexpected rc={result.returncode}"
-        )
-        text = _combined_text(result, result.scan_log)
-        assert "connect" in text or "ioa" in text, (
-            f"Expected connection in custom type IOA scan, got: {text[:500]}"
-        )
+        _assert_custom_mock_discovered(result)
 
     def test_interrogation(self, cli_runner, target, port):
-        """Test basic interrogation against custom types mock connects [Category B]"""
+        """Interrogation plus counter interrogation against custom types mock [Category A]
+
+        The mock has no counters: it must still answer the GI in full and
+        refuse C_CI_NA_1 (mirrored, unknown type) instead of hanging.
+        """
         result = cli_runner.run(
             "iec104",
             target,
             "--port",
             str(port),
             "--interrogate",
+            "--counter-interrogation",
             format="json",
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], (
-            f"Custom types interrogation unexpected rc={result.returncode}"
-        )
+        _assert_custom_mock_discovered(result)
         text = _combined_text(result, result.scan_log)
-        assert "interrogation" in text or "connect" in text, (
-            f"Expected interrogation activity, got: {text[:500]}"
-        )
+        assert "counter interrogation: 0 counter points" in text, text[:800]
 
     def test_discovery_mode(self, cli_runner, target, port):
         """Test discovery-only (no flags) against custom types mock [Category B]"""
@@ -2123,9 +2155,7 @@ class TestIEC104CustomTypes:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], (
-            f"Custom types discovery unexpected rc={result.returncode}"
-        )
+        assert result.returncode == 0, f"Custom types discovery unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "connect" in text or "discover" in text, (
             f"Expected discovery activity, got: {text[:500]}"
@@ -2144,9 +2174,7 @@ class TestIEC104CustomTypes:
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1], (
-            f"Common address override unexpected rc={result.returncode}"
-        )
+        assert result.returncode == 0, f"Common address override unexpected rc={result.returncode}"
 
     def test_verbose_custom_types(self, cli_runner, target, port):
         """Test verbose output against custom types mock [Category A]"""
@@ -2155,15 +2183,15 @@ class TestIEC104CustomTypes:
             target,
             "--port",
             str(port),
+            "--interrogate",
             "--probe-custom-types",
             verbose=True,
             expect_json=False,
             timeout=45,
         )
-        assert result.returncode in [0, 1], (
-            f"Verbose custom types unexpected rc={result.returncode}"
-        )
-        assert result.stdout or result.stderr, "No output with verbose flag"
+        assert result.success, f"Verbose custom types failed rc={result.returncode}"
+        text = result.combined_output.lower()
+        assert f"found {len(CUSTOM_TYPE_IDS)} custom type id(s)" in text, text[-800:]
 
 
 # ===========================================================================
@@ -2213,9 +2241,7 @@ class TestIEC104Conpot:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], (
-            f"Conpot interrogation unexpected rc={result.returncode}"
-        )
+        assert result.returncode == 0, f"Conpot interrogation unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "connect" in text, f"Expected connection to Conpot, got: {text[:500]}"
         # Conpot's Siemens S7-300 IEC104 template serves a stable fingerprint:
@@ -2250,7 +2276,7 @@ class TestIEC104Conpot:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Conpot IOA range unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Conpot IOA range unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "scan complete" in text or "connect" in text, (
             f"Expected scan activity in Conpot IOA range, got: {text[:500]}"
@@ -2274,7 +2300,8 @@ class TestIEC104Conpot:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Conpot write single unexpected rc={result.returncode}"
+        assert result.returncode == 1, f"Conpot write single unexpected rc={result.returncode}"
+        assert "Command transmission failed for IOA=3370" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "ioa" in text or "writing" in text or "command" in text, (
             f"Expected write to IOA in output, got: {text[:500]}"
@@ -2304,20 +2331,20 @@ class TestIEC104Conpot:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Conpot scan unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Conpot scan unexpected rc={result.returncode}"
         # With 59 points the point-count findings stay silent, but the
         # always-on plaintext-transport finding ('No encryption') fires on the
         # confirmed non-TLS handshake. Any finding that does appear must be from
         # this allowed set.
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            findings = _get_security_findings(result.scan_log)
-            for f in findings:
-                assert f in (
-                    "No encryption",
-                    "Anonymous access allowed",
-                    "Writable access",
-                    "Insecure configuration",
-                ), f"Unexpected finding: {f}"
+        assert result.scan_log, "expected JSON log events"
+        findings = _get_security_findings(result.scan_log)
+        for f in findings:
+            assert f in (
+                "No encryption",
+                "Anonymous access allowed",
+                "Writable access",
+                "Insecure configuration",
+            ), f"Unexpected finding: {f}"
 
     def test_conpot_default_asdu(self, cli_runner, target, port):
         """Test scan with default ASDU address (1, not 7720) - may fail/timeout [Category C]"""
@@ -2333,7 +2360,7 @@ class TestIEC104Conpot:
             timeout=15,
         )
         # Conpot expects ASDU 7720; default 1 may not work
-        assert result.returncode in [0, 1, 2], (
+        assert result.returncode == 0, (
             f"Conpot default ASDU should exit cleanly, got rc={result.returncode}"
         )
 
@@ -2350,7 +2377,7 @@ class TestIEC104Conpot:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Conpot discovery unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Conpot discovery unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "connect" in text or "discover" in text, (
             f"Expected discovery activity against Conpot, got: {text[:500]}"
@@ -2369,7 +2396,7 @@ class TestIEC104Conpot:
             expect_json=False,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Conpot verbose unexpected rc={result.returncode}"
+        assert result.returncode == 0, f"Conpot verbose unexpected rc={result.returncode}"
         assert result.stdout or result.stderr, "No output with verbose flag against Conpot"
 
 
@@ -2570,7 +2597,8 @@ class TestIEC104TLS:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"TLS cert probe unexpected rc={result.returncode}"
+        assert result.returncode == 1, f"TLS cert probe unexpected rc={result.returncode}"
+        assert "Connect failed: unknown" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "tls" in text or "cert" in text or "connect" in text, (
             f"Expected TLS activity in output, got: {text[:500]}"
@@ -2600,6 +2628,10 @@ class TestIEC104Fuzz:
         """Skip all tests if the IEC 104 mock is not reachable."""
         require_port(target, port, "IEC 104 mock not reachable on {target}:{port}")
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
+    )
     @pytest.mark.slow
     def test_fuzz_full_cycle(self, cli_runner, target, port):
         """Test --fuzz --confirm --fuzz-iterations 5 full fuzz cycle [Category B]"""
@@ -2616,10 +2648,15 @@ class TestIEC104Fuzz:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1, 2], f"Fuzz full cycle unexpected rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--fuzz is not supported" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "fuzz" in text, f"Expected fuzzing activity, got: {text[:500]}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
+    )
     def test_fuzz_ioa_specific(self, cli_runner, target, port):
         """Test --fuzz --fuzz-ioa 500 targets normalized IOAs [Category B]"""
         result = cli_runner.run(
@@ -2637,7 +2674,8 @@ class TestIEC104Fuzz:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1, 2], f"Fuzz IOA 500 unexpected rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--fuzz is not supported" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "fuzz" in text or "500" in text, (
             f"Expected fuzz targeting IOA 500, got: {text[:500]}"
@@ -2657,12 +2695,17 @@ class TestIEC104Fuzz:
             json_log=True,
             timeout=15,
         )
-        assert result.returncode in [0, 1, 2], f"Fuzz dry-run unexpected rc={result.returncode}"
+        assert result.returncode == 1, f"Fuzz dry-run unexpected rc={result.returncode}"
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "--confirm" in text or "blocked" in text or "requires" in text, (
             f"Expected confirmation requirement message, got: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
+    )
     def test_fuzz_json_structure(self, cli_runner, target, port):
         """Test fuzz results produce valid JSON output [Category B]"""
         result = cli_runner.run(
@@ -2678,12 +2721,11 @@ class TestIEC104Fuzz:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1, 2], (
-            f"Fuzz JSON structure unexpected rc={result.returncode}"
-        )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--fuzz is not supported" in result.combined_output
         # If scan_log exists, validate event structure
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_fuzz_with_interrogation(self, cli_runner, target, port):
         """Test --fuzz combined with --interrogate [Category B]"""
@@ -2701,14 +2743,16 @@ class TestIEC104Fuzz:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1, 2], (
-            f"Fuzz with interrogation unexpected rc={result.returncode}"
-        )
+        assert result.returncode == 0, f"Fuzz with interrogation unexpected rc={result.returncode}"
         text = _combined_text(result, result.scan_log)
         assert "fuzz" in text or "interrogation" in text, (
             f"Expected fuzz or interrogation activity, got: {text[:500]}"
         )
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
+    )
     def test_fuzz_single_iteration(self, cli_runner, target, port):
         """Test --fuzz --fuzz-iterations 1 minimal fuzz [Category B]"""
         result = cli_runner.run(
@@ -2724,10 +2768,13 @@ class TestIEC104Fuzz:
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1, 2], (
-            f"Fuzz single iteration unexpected rc={result.returncode}"
-        )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--fuzz is not supported" in result.combined_output
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
+    )
     def test_fuzz_high_ioa(self, cli_runner, target, port):
         """Test --fuzz --fuzz-ioa 800 targets integrated totals range [Category B]"""
         result = cli_runner.run(
@@ -2745,8 +2792,13 @@ class TestIEC104Fuzz:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1, 2], f"Fuzz high IOA unexpected rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--fuzz is not supported" in result.combined_output
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
+    )
     def test_fuzz_nonexistent_ioa(self, cli_runner, target, port):
         """Test --fuzz --fuzz-ioa 99999 with nonexistent IOA [Category C]"""
         result = cli_runner.run(
@@ -2764,6 +2816,5 @@ class TestIEC104Fuzz:
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1, 2], (
-            f"Fuzz nonexistent IOA unexpected rc={result.returncode}"
-        )
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--fuzz is not supported" in result.combined_output

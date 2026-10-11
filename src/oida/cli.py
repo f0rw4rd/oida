@@ -40,8 +40,10 @@ from oida.loader import ProtocolLoader
 from oida.targets import parse_targets, split_host_port
 from oida.serial_cli import serial_args, handle_serial_command
 from oida.fuzz_cli import fuzz_args, handle_fuzz_command
+from oida.mocks.cli import mocks_args, handle_mocks_command
 from oida.utils.ics_logger import get_logger, ICSLogger, buffered_console, emit_buffered
 from oida.utils.export_utils import configure_from_args
+from oida.utils.proto_args_factory import port_number, positive_int, output_directory
 from oida.utils.result_types import ScanResult
 from oida.utils.ics_logger import get_module_logger
 from oida.utils import crash_report
@@ -129,10 +131,78 @@ def load_config_file(config_path: str) -> Dict[str, Any]:
         raise ValueError(f"Could not read config file {path}: {e}")
 
 
+_UNSET = object()
+
+
+def _iter_parsers(parser: argparse.ArgumentParser):
+    """Yield ``parser`` and every (nested) subparser once."""
+    seen: set = set()
+    stack = [parser]
+    while stack:
+        p = stack.pop()
+        if id(p) in seen:
+            continue
+        seen.add(id(p))
+        yield p
+        for act in p._actions:
+            if isinstance(act, argparse._SubParsersAction):
+                stack.extend(act.choices.values())
+
+
+def explicit_dests(parser: argparse.ArgumentParser, argv: List[str]) -> Optional[set]:
+    """Return the dests the operator actually set on the command line.
+
+    "Still equal to the default" cannot tell ``-p 502`` from no ``-p`` at
+    all, so re-parse ``argv`` with every default swapped for a marker and
+    collect the dests that no longer hold it. Defaults are restored before
+    returning. Returns None when the re-parse fails, so callers can fall
+    back to the default comparison.
+    """
+    saved: List[Tuple[Any, str, Any]] = []
+    try:
+        for p in _iter_parsers(parser):
+            for act in p._actions:
+                if act.default is argparse.SUPPRESS or act.dest == argparse.SUPPRESS:
+                    continue
+                saved.append((act, "default", act.default))
+                # count/append/extend add to the previous value; None is the
+                # only "nothing yet" value they accept.
+                if isinstance(act, (argparse._CountAction, argparse._AppendAction)):
+                    act.default = None
+                else:
+                    act.default = _UNSET
+            for key, value in list(p._defaults.items()):
+                saved.append((p._defaults, key, value))
+                p._defaults[key] = _UNSET
+        none_marked = {
+            act.dest
+            for p in _iter_parsers(parser)
+            for act in p._actions
+            if isinstance(act, (argparse._CountAction, argparse._AppendAction))
+        }
+        try:
+            ns, _ = parser.parse_known_args(argv)
+        except (SystemExit, Exception) as e:  # fall back to the default compare
+            logger.debug(f"explicit-flag re-parse failed: {e}")
+            return None
+        return {
+            dest
+            for dest, value in vars(ns).items()
+            if value is not _UNSET and not (value is None and dest in none_marked)
+        }
+    finally:
+        for target, key, value in reversed(saved):
+            if isinstance(target, dict):
+                target[key] = value
+            else:
+                setattr(target, key, value)
+
+
 def merge_config_with_args(
     args: argparse.Namespace,
     config: Dict[str, Any],
     parser: argparse.ArgumentParser,
+    argv: Optional[List[str]] = None,
 ) -> argparse.Namespace:
     """
     Merge config file values into parsed arguments.
@@ -146,7 +216,12 @@ def merge_config_with_args(
     Unknown keys (no matching dest, no matching subcommand action) are
     surfaced via a warning instead of being silently set - typos like
     `tiemout: 5` would otherwise create args.tiemout=5 that nothing reads.
+
+    When ``argv`` is given, a flag the operator typed always wins, even
+    when its value equals the default (``-p 502`` against a config
+    ``port: 5020``); without it only the default comparison is available.
     """
+    explicit = explicit_dests(parser, argv) if argv is not None else None
     # Walk the parser + every subparser so dests like 'unit_id' that
     # live under `oida modbus` are recognized. `-c/--config` is a
     # main-parser-only flag, so it must precede the subcommand
@@ -195,6 +270,10 @@ def merge_config_with_args(
         # argparse default. Identity-or-equality avoids weird edge
         # cases with mutable defaults (default=[] would compare True
         # for any empty list - fine here, the operator didn't set it).
+        if explicit is not None:
+            if attr_name not in explicit:
+                setattr(args, attr_name, value)
+            continue
         current = getattr(args, attr_name)
         if current == defaults.get(attr_name):
             setattr(args, attr_name, value)
@@ -470,7 +549,7 @@ def _select_parser_mode(argv, known_names):
     canonical = PROTOCOL_ALIASES.get(first, first)
     if canonical in known_names:
         return ("one", canonical)
-    if first in ("fuzz", "serial", "help"):
+    if first in ("fuzz", "serial", "mocks", "help"):
         return ("stub", None)
     return ("all", None)
 
@@ -584,7 +663,7 @@ def gen_cli_args(argv=None):
     parser.add_argument(
         "-t",
         "--threads",
-        type=int,
+        type=positive_int,
         default=10,
         help="Number of concurrent threads (default: 10)",
     )
@@ -605,7 +684,7 @@ def gen_cli_args(argv=None):
     output_group.add_argument(
         "-o",
         "--output",
-        type=str,
+        type=output_directory,
         metavar="DIR",
         help=(
             "Output directory for exported results (<protocol>.json/csv, "
@@ -652,6 +731,9 @@ def gen_cli_args(argv=None):
     # Register fuzz subcommand
     fuzz_args(subparsers, [])
 
+    # Register mocks (compose service manager) subcommand
+    mocks_args(subparsers, [])
+
     # Standard parser (inherited by all protocols)
     std_parser = argparse.ArgumentParser(add_help=False)
 
@@ -686,7 +768,7 @@ def gen_cli_args(argv=None):
     )
     post_cmd.add_argument(
         "--output",
-        type=str,
+        type=output_directory,
         default=argparse.SUPPRESS,
         metavar="DIR",
         help=(
@@ -701,7 +783,10 @@ def gen_cli_args(argv=None):
         help="Output format",
     )
     post_cmd.add_argument(
-        "--threads", type=int, default=argparse.SUPPRESS, help="Number of concurrent threads"
+        "--threads",
+        type=positive_int,
+        default=argparse.SUPPRESS,
+        help="Number of concurrent threads",
     )
     post_cmd.add_argument(
         "--full-width",
@@ -748,7 +833,7 @@ def gen_cli_args(argv=None):
         )
         stub.add_argument(
             "--port",
-            type=int,
+            type=port_number,
             help="Target port (protocol default if not specified; a port in the target wins)",
         )
 
@@ -842,7 +927,7 @@ def print_banner():
 # Subcommands that are utilities, not scannable wire protocols. These are
 # surfaced under "Discovery & tooling" rather than mixed into the protocol
 # list, since they don't take a single <target> the way a scanner does.
-_NON_PROTOCOL_SUBCOMMANDS = {"serial", "fuzz"}
+_NON_PROTOCOL_SUBCOMMANDS = {"serial", "fuzz", "mocks"}
 
 # Passive/active modules that read traffic or sweep a network rather than
 # scan one wire protocol - grouped with the tooling, not the scanners.
@@ -873,6 +958,11 @@ _PROTOCOL_CATEGORIES: List[Tuple[str, str, set]] = [
             "knx",
             "bacnet",
             "can",
+            "mtconnect",
+            "iolink",
+            "fins",
+            "mc",
+            "secs",
         },
     ),
     ("IoT / application", "green", {"mqtt", "coap", "ocpp", "snmp"}),
@@ -1633,8 +1723,10 @@ def _main(argv: Optional[List[str]] = None):
             continue
         try:
             reconfigure(encoding="utf-8", errors="replace")
-        except (AttributeError, ValueError):
-            pass
+        except (AttributeError, ValueError) as e:
+            # A stream that cannot reconfigure keeps its legacy encoding;
+            # output still flows, possibly with replacement chars.
+            print(f"oida: stream reconfigure failed: {e}", file=sys.stderr)
 
     args_to_parse = argv if argv is not None else sys.argv[1:]
 
@@ -1687,7 +1779,7 @@ def _main(argv: Optional[List[str]] = None):
     if args.config:
         try:
             config = load_config_file(args.config)
-            args = merge_config_with_args(args, config, parser=parser)
+            args = merge_config_with_args(args, config, parser=parser, argv=args_to_parse)
             logger.info(f"Loaded configuration from {args.config}")
         except ValueError as e:
             logger.error(f"Config error: {e}")
@@ -1717,6 +1809,8 @@ def _main(argv: Optional[List[str]] = None):
         return handle_serial_command(args)
     if args.protocol == "fuzz":
         return handle_fuzz_command(args)
+    if args.protocol == "mocks":
+        return handle_mocks_command(args)
 
     # Handle --list-ports for IEC 104 (IEC 101 serial mode)
     if args.protocol == "iec104" and getattr(args, "list_ports", False):

@@ -462,7 +462,7 @@ class TestHandleUDSDids:
 
 class TestHandleUDSSeeds:
     def test_seeds_serializes(self):
-        inst = _make_conn(uds_target_id="0x7E0", seed_level="0x01", seed_count=2)
+        inst = _make_conn(confirm=True, uds_target_id="0x7E0", seed_level="0x01", seed_count=2)
         inst.scanner.uds_security_seed_collect.return_value = [b"\x11\x22", b"\x33\x44"]
         inst._handle_uds_seeds()
         out = inst.results["data"]["uds_seeds"]
@@ -474,10 +474,24 @@ class TestHandleUDSSeeds:
         )
 
     def test_seeds_integer_level(self):
-        inst = _make_conn(uds_target_id="0x7E0", seed_level=3, seed_count=1)
+        inst = _make_conn(confirm=True, uds_target_id="0x7E0", seed_level=3, seed_count=1)
         inst.scanner.uds_security_seed_collect.return_value = [b"\xaa"]
         inst._handle_uds_seeds()
         assert inst.results["data"]["uds_seeds"]["security_level"] == "0x03"
+
+    def test_seeds_require_confirm(self):
+        """SecurityAccess requests are gated (G1)."""
+        inst = _make_conn(confirm=False, uds_target_id="0x7E0", seed_count=2)
+        inst._handle_uds_seeds()
+        inst.scanner.uds_security_seed_collect.assert_not_called()
+        assert "--confirm" in inst.logger.fail.call_args.args[0]
+
+    @pytest.mark.parametrize("count", [0, 257, 100000])
+    def test_seed_count_is_capped(self, count):
+        inst = _make_conn(confirm=True, uds_target_id="0x7E0", seed_count=count)
+        inst._handle_uds_seeds()
+        inst.scanner.uds_security_seed_collect.assert_not_called()
+        assert inst.results["success"] is False
 
 
 class TestHandleUDSRoutines:
@@ -516,6 +530,14 @@ class TestHandleUDSReset:
         inst = _make_conn(confirm=True, uds_target_id="bad")
         inst._handle_uds_reset()
         inst.scanner.uds_ecu_reset.assert_not_called()
+        assert inst.results["success"] is False
+
+    def test_unacknowledged_reset_fails_the_run(self):
+        inst = _make_conn(confirm=True, uds_target_id="0x7E0", uds_reset_type="0x01")
+        inst.scanner.uds_ecu_reset.return_value = False
+        inst._handle_uds_reset()
+        assert inst.results["success"] is False
+        assert "not acknowledged" in inst.results["error"]
 
 
 # ---------------------------------------------------------------------------
@@ -752,6 +774,35 @@ class TestHandleModbusGateway:
 
 
 class TestHandleSend:
+    def test_send_file_counts_only_frames_actually_sent(self, tmp_path):
+        """Invalid or unsent lines must not be counted as sent (S12)."""
+        path = tmp_path / "frames.txt"
+        path.write_text("# comment\n0x123#DEADBEEF\nnot-a-frame\n0x124#00\n")
+        inst = _make_conn(confirm=True)
+        inst.scanner.send_message.side_effect = [True, False]
+        inst.scanner.recv_message.return_value = None
+        inst._handle_send_file(str(path))
+        assert inst.results["data"]["send_file"] == {"sent": 1, "failed": 2}
+        assert inst.results["success"] is False
+        sent_lines = [c.args[0] for c in inst.logger.display.call_args_list]
+        assert any("Sent 1 frames" in line for line in sent_lines)
+
+    def test_send_file_all_sent_keeps_success(self, tmp_path):
+        path = tmp_path / "frames.txt"
+        path.write_text("0x123#DEADBEEF\n0x124#00\n")
+        inst = _make_conn(confirm=True)
+        inst.scanner.send_message.return_value = True
+        inst.scanner.recv_message.return_value = None
+        inst._handle_send_file(str(path))
+        assert inst.results["data"]["send_file"] == {"sent": 2, "failed": 0}
+        assert "success" not in inst.results
+
+    def test_send_unsent_frame_fails(self):
+        inst = _make_conn(confirm=True)
+        inst.scanner.send_message.return_value = False
+        inst._handle_send("0x123#DEADBEEF")
+        assert inst.results["success"] is False
+
     def test_send_requires_confirm(self):
         inst = _make_conn(confirm=False)
         inst._handle_send("0x123#DEADBEEF")

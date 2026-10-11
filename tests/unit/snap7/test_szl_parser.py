@@ -294,6 +294,95 @@ class TestSZLParse0x0011(unittest.TestCase):
         self.assertIsInstance(holder.get("result"), dict)
 
 
+def _diag_record(event_id, prio=1, ob=1, dat_id=0, info1=0, info2=0, ts=None):
+    """Build one 20-byte diagnostic-buffer record (SZL 0x00A0 layout)."""
+    if ts is None:
+        # 2026-10-06 12:34:56.789, weekday 2 (BCD), msec split per layout
+        ts = bytes([0x26, 0x10, 0x06, 0x12, 0x34, 0x56, 0x78, 0x92])
+    return struct.pack(">HBBHHL", event_id, prio, ob, dat_id, info1, info2) + ts
+
+
+class TestSZLParse0x00A0(unittest.TestCase):
+    """Test SZLParser._parse_0x00a0() - CPU diagnostic buffer (GH #81)."""
+
+    def test_single_entry_parsed_with_event_name(self):
+        from oida.protocols.snap7.szl_parser import SZLParser
+
+        data = struct.pack("<HH", 20, 1) + _diag_record(0x8032)
+        result = SZLParser.parse(0x00A0, 0, data)
+
+        self.assertTrue(result["parsed"])
+        self.assertEqual(result["entry_count"], 1)
+        entry = result["entries"][0]
+        self.assertEqual(entry["event_id"], 0x8032)
+        # 0x8xxx signal events are looked up by event_id & 0xF0FF
+        self.assertIn("RUN/STOP", entry["event"])
+        self.assertEqual(entry["timestamp"], "2026-10-06 12:34:56.789 (wd 2)")
+
+    def test_fixed_event_id_matched_exactly(self):
+        from oida.protocols.snap7.szl_parser import SZLParser
+
+        data = struct.pack("<HH", 20, 1) + _diag_record(0x2528)
+        result = SZLParser.parse(0x00A0, 0, data)
+
+        entry = result["entries"][0]
+        self.assertEqual(entry["event_id"], 0x2528)
+        self.assertIn("Alignment error", entry["event"])
+
+    def test_unknown_event_id_falls_back_to_hex(self):
+        from oida.protocols.snap7.szl_parser import SZLParser
+
+        data = struct.pack("<HH", 20, 1) + _diag_record(0x3333)
+        result = SZLParser.parse(0x00A0, 0, data)
+
+        entry = result["entries"][0]
+        self.assertEqual(entry["event"], "EventID 0x3333")
+
+    def test_multiple_entries(self):
+        from oida.protocols.snap7.szl_parser import SZLParser
+
+        recs = _diag_record(0x8032) + _diag_record(0x8035)
+        data = struct.pack("<HH", 20, 2) + recs
+        result = SZLParser.parse(0x00A0, 0, data)
+
+        self.assertEqual(result["entry_count"], 2)
+        self.assertIn("BATTF", result["entries"][1]["event"])
+
+    def test_short_record_len_marks_unparsed(self):
+        from oida.protocols.snap7.szl_parser import SZLParser
+
+        data = struct.pack("<HH", 10, 1) + bytes(10)
+        result = SZLParser.parse(0x00A0, 0, data)
+
+        self.assertFalse(result["parsed"])
+        self.assertIn("error", result)
+
+    def test_empty_data(self):
+        from oida.protocols.snap7.szl_parser import SZLParser
+
+        result = SZLParser.parse(0x00A0, 0, b"")
+        self.assertFalse(result["parsed"])
+
+    def test_header_only_no_entries(self):
+        from oida.protocols.snap7.szl_parser import SZLParser
+
+        result = SZLParser.parse(0x00A0, 0, struct.pack("<HH", 20, 0))
+        self.assertFalse(result["parsed"])
+        self.assertEqual(result.get("entry_count"), 0)
+
+
+class TestSZLNoParserFallback(unittest.TestCase):
+    """Unparsed SZLs must be visibly unparsed, not a silent empty section."""
+
+    def test_unknown_id_flags_no_parser(self):
+        from oida.protocols.snap7.szl_parser import SZLParser
+
+        result = SZLParser.parse(0x0031, 0, b"\x01\x02\x03")
+        self.assertFalse(result["parsed"])
+        self.assertTrue(result["no_parser"])
+        self.assertEqual(result["raw"], "010203")
+
+
 class TestSZLParse0x0132(unittest.TestCase):
     """Test SZLParser._parse_0x0132() - Protection level."""
 

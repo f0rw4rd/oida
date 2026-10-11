@@ -50,7 +50,18 @@ class TestMllpFraming(unittest.TestCase):
 
     def test_wrap_then_strip_roundtrip(self):
         body = "MSH|^~\\&|SENDER\rMSA|AA|MSG1"
-        self.assertEqual(strip_mllp(wrap_mllp(body)).decode(), body)
+        # The last segment gets its CR terminator; nothing else changes.
+        self.assertEqual(strip_mllp(wrap_mllp(body)).decode(), body + "\r")
+
+    def test_wrap_terminates_the_last_segment(self):
+        # HL7 v2: every segment ends with CR, then MLLP FS CR.
+        framed = wrap_mllp("MSH|^~\\&|A\rPID|1")
+        self.assertTrue(framed.endswith(b"PID|1\r\x1c\r"))
+
+    def test_wrap_does_not_double_an_existing_terminator(self):
+        framed = wrap_mllp("MSH|^~\\&|A\rPID|1\r")
+        self.assertTrue(framed.endswith(b"PID|1\r\x1c\r"))
+        self.assertNotIn(b"\r\r", framed)
 
 
 class TestExtractAckCode(unittest.TestCase):

@@ -74,7 +74,7 @@ from typing import Any, Dict, List, Optional, Set
 
 from oida.pcap._goose_common import collect_field_values, format_bool_display
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
-from oida.protocols.discovery.core import lookup_mac_vendor
+from oida.protocols.discovery.netutil import lookup_mac_vendor
 
 
 @dataclass
@@ -402,7 +402,7 @@ class GOOSEPassiveListener(PySharkListenerBase):
 
         Handles EK mode (Python list) and XML mode (.all_fields).
         """
-        raw_attr = getattr(goose_layer, "structure", None)
+        raw_attr = self._resolve_value(getattr(goose_layer, "structure", None))
         if raw_attr is None:
             return []
 
@@ -411,7 +411,7 @@ class GOOSEPassiveListener(PySharkListenerBase):
         # EK mode: field is a Python list of ints
         if isinstance(raw_attr, list):
             for item in raw_attr:
-                counts.append(self._parse_int(item, 0))
+                counts.append(self._parse_int(self._resolve_value(item, ""), 0))
             return counts
 
         # XML mode: try .all_fields iterator

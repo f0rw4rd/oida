@@ -22,6 +22,7 @@ from oida.protocols.can.constants import (
     CAN_STD_ID_MAX,
     CANOPEN_OD_ENTRIES,
     DEFAULT_BAUDRATE,
+    MAX_UDS_SEED_COUNT,
     OBD2_PIDS,
     OBD2_REQUEST_ID,
     OBD2_RESPONSE_RANGE,
@@ -663,17 +664,32 @@ class can(ISOTPMixin, SerialConnection):
         }
 
     def _handle_uds_seeds(self) -> None:
-        """Handle UDS SecurityAccess seed collection."""
+        """Handle UDS SecurityAccess seed collection (requires --confirm)."""
+        # Repeated requestSeed traffic can trip an ECU's SecurityAccess
+        # attempt counter / delay timer and lock out legitimate tester
+        # access, so it is gated like the other active UDS probes and the
+        # request count is capped.
+        if not self.require_confirm(
+            "--uds-seeds",
+            detail="--uds-seeds sends repeated SecurityAccess (0x27) requests, which can "
+            "trigger the ECU's security lockout - requires --confirm",
+        ):
+            return
+
+        count = int(getattr(self.args, "seed_count", 10))
+        if not 1 <= count <= MAX_UDS_SEED_COUNT:
+            self.logger.fail(f"--seed-count must be between 1 and {MAX_UDS_SEED_COUNT}")
+            self.results["success"] = False
+            self.results["error"] = f"--seed-count {count} out of range 1-{MAX_UDS_SEED_COUNT}"
+            return
+
         req_id = self._get_uds_target_id()
         if req_id is None:
             return
 
         level = getattr(self.args, "seed_level", 0x01)
-        count = getattr(self.args, "seed_count", 10)
-
         if isinstance(level, str):
             level = int(level, 0)
-        count = int(count)
 
         seeds = self.scanner.uds_security_seed_collect(
             self.conn,
@@ -727,6 +743,9 @@ class can(ISOTPMixin, SerialConnection):
             "reset_type": f"0x{reset_type:02X}",
             "success": success,
         }
+        if not success:
+            self.results["success"] = False
+            self.results["error"] = f"ECU reset not acknowledged by 0x{req_id:03X}"
 
     def _get_uds_target_id(self) -> Optional[int]:
         """Get the UDS target request arbitration ID from args."""
@@ -736,6 +755,8 @@ class can(ISOTPMixin, SerialConnection):
                 return int(target_id, 0)
             except ValueError:
                 self.logger.fail(f"Invalid --uds-target-id: {target_id}")
+                self.results["success"] = False
+                self.results["error"] = f"invalid --uds-target-id {target_id!r}"
                 return None
 
         # Default to 0x7E0 (ECU #1)
@@ -970,6 +991,12 @@ class can(ISOTPMixin, SerialConnection):
             self.results["success"] = False
             self.results["data"]["refused"] = "--send requires --confirm"
             return
+        if not self._send_frame(spec):
+            self.results["success"] = False
+            self.results["error"] = f"CAN frame not sent: {spec}"
+
+    def _send_frame(self, spec: str) -> bool:
+        """Parse one ID#HEXDATA spec and send it. Returns True only if sent."""
         try:
             parts = spec.split("#", 1)
             arb_id = int(parts[0].strip(), 0)
@@ -977,20 +1004,21 @@ class can(ISOTPMixin, SerialConnection):
             data = bytes.fromhex(data_hex.replace(" ", ""))
         except (ValueError, IndexError) as e:
             self.logger.fail(f"Invalid send format (expected ID#HEXDATA): {e}")
-            self.results["success"] = False
-            return
+            return False
 
         is_ext = arb_id > CAN_STD_ID_MAX
         success = self.scanner.send_message(self.conn, arb_id, data, is_extended=is_ext)
+        if not success:
+            return False
 
-        if success:
-            id_fmt = f"0x{arb_id:08X}" if is_ext else f"0x{arb_id:03X}"
-            self.logger.success(f"Sent: ID={id_fmt} Data={' '.join(f'{b:02X}' for b in data)}")
+        id_fmt = f"0x{arb_id:08X}" if is_ext else f"0x{arb_id:03X}"
+        self.logger.success(f"Sent: ID={id_fmt} Data={' '.join(f'{b:02X}' for b in data)}")
 
-            # Listen for response
-            resp_msg = self.scanner.recv_message(self.conn, timeout=1.0)
-            if resp_msg:
-                self.logger.display(f"  Response: ID={resp_msg.id_hex} Data={resp_msg.data_hex}")
+        # Listen for response
+        resp_msg = self.scanner.recv_message(self.conn, timeout=1.0)
+        if resp_msg:
+            self.logger.display(f"  Response: ID={resp_msg.id_hex} Data={resp_msg.data_hex}")
+        return True
 
     def _handle_send_file(self, filepath: str) -> None:
         """Handle sending CAN frames from a file."""
@@ -1012,14 +1040,22 @@ class can(ISOTPMixin, SerialConnection):
             return
 
         sent = 0
+        failed = 0
         for line in lines:
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            self._handle_send(line)
-            sent += 1
+            if self._send_frame(line):
+                sent += 1
+            else:
+                failed += 1
 
         self.logger.display(f"  Sent {sent} frames from {filepath}")
+        self.results["data"]["send_file"] = {"sent": sent, "failed": failed}
+        if failed:
+            self.logger.fail(f"  {failed} line(s) not sent (invalid or send error)")
+            self.results["success"] = False
+            self.results["error"] = f"{failed} of {sent + failed} frames not sent"
 
     def _handle_replay(self, filepath: str) -> None:
         """Handle replaying CAN traffic from a log file."""

@@ -39,6 +39,7 @@ class FuzzMixin(_ScannerBase):
 
         if not self._arg("confirm", False):
             self.logger.fail("--fuzz requires --confirm flag (DANGEROUS operation)")
+            self.logger.record_refusal("--fuzz requires --confirm flag (DANGEROUS operation)")
             return
 
         iterations = self._arg("fuzz_iterations", 10)

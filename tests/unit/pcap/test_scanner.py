@@ -344,7 +344,7 @@ class TestWriteAssetFiles:
     """Test _write_asset_files creates CSV and IP list files."""
 
     def test_write_asset_files_creates_csv(self, tmp_path):
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         scanner = PcapScanner("f.pcap", args={"output": str(tmp_path)})
         scanner.discovered_devices = {
@@ -362,7 +362,7 @@ class TestWriteAssetFiles:
         assert "00:11:22:33:44:55" in content
 
     def test_write_asset_files_creates_ipv4_txt(self, tmp_path):
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         scanner = PcapScanner("f.pcap", args={"output": str(tmp_path)})
         scanner.discovered_devices = {
@@ -380,7 +380,7 @@ class TestWriteAssetFiles:
         assert "10.0.0.2" in lines
 
     def test_write_asset_files_creates_ipv6_txt(self, tmp_path):
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         scanner = PcapScanner("f.pcap", args={"output": str(tmp_path)})
         scanner.discovered_devices = {
@@ -396,7 +396,7 @@ class TestWriteAssetFiles:
         assert "fe80::1" in ipv6_path.read_text()
 
     def test_write_asset_files_noop_without_output_dir(self):
-        from oida.protocols.discovery.core import DiscoveredDevice
+        from oida.protocols.discovery.model import DiscoveredDevice
 
         scanner = PcapScanner("f.pcap")
         scanner.discovered_devices = {

@@ -89,8 +89,8 @@ class TestDiscoveryScannerConnect:
         """Test interface validation"""
         scanner = scanner_class({"target": "eth0"})
 
-        with patch("scapy.all.get_if_list") as mock_get_if:
-            mock_get_if.return_value = ["eth0", "lo"]
+        with patch("oida.utils.interface_check.validate_capture_interface") as mock_val:
+            mock_val.return_value = (True, "")
 
             result = scanner.connect()
 
@@ -109,8 +109,8 @@ class TestDiscoveryScannerConnect:
         """Test that connect returns interface name"""
         scanner = scanner_class({"target": "eth0"})
 
-        with patch("scapy.all.get_if_list") as mock_get_if:
-            mock_get_if.return_value = ["eth0"]
+        with patch("oida.utils.interface_check.validate_capture_interface") as mock_val:
+            mock_val.return_value = (True, "")
 
             result = scanner.connect()
 
@@ -138,7 +138,7 @@ class TestDiscoveryScannerDiscover:
 
         # Mock scan methods and pass valid connection
         with patch(
-            "oida.protocols.discovery.scanner.check_raw_socket_capability",
+            "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
             return_value=(True, None),
         ):
             with patch.object(scanner, "_run_lldp_passive", return_value={}) as mock_lldp:
@@ -179,7 +179,7 @@ class TestDiscoveryScannerDiscover:
             return {}
 
         with patch(
-            "oida.protocols.discovery.scanner.check_raw_socket_capability",
+            "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
             return_value=(True, None),
         ):
             with patch.object(scanner, "_run_lldp_passive", return_value={}) as mock_lldp:
@@ -212,7 +212,7 @@ class TestDiscoveryScannerDiscover:
             return {}
 
         with patch(
-            "oida.protocols.discovery.scanner.check_raw_socket_capability",
+            "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
             return_value=(True, None),
         ):
             with patch.object(scanner, "_run_lldp_passive", return_value={}) as mock_lldp:
@@ -245,7 +245,7 @@ class TestDiscoveryScannerDiscover:
             return {}
 
         with patch(
-            "oida.protocols.discovery.scanner.check_raw_socket_capability",
+            "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
             return_value=(True, None),
         ):
             with patch.object(scanner, "_run_lldp_passive", return_value={}) as mock_lldp:
@@ -312,7 +312,7 @@ class TestDiscoveryScannerDiscover:
             return {}
 
         with patch(
-            "oida.protocols.discovery.scanner.check_raw_socket_capability",
+            "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
             return_value=(True, None),
         ):
             with patch.object(scanner, "_run_lldp_passive", side_effect=track_lldp):
@@ -336,7 +336,7 @@ class TestDiscoveryScannerDiscover:
         )
 
         with patch(
-            "oida.protocols.discovery.scanner.check_raw_socket_capability",
+            "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
             return_value=(True, None),
         ):
             with patch.object(scanner, "_run_lldp_passive", side_effect=Exception("LLDP error")):
@@ -662,7 +662,7 @@ class TestDiscoveryScannerTiming:
 
         start = time.time()
         with patch(
-            "oida.protocols.discovery.scanner.check_raw_socket_capability",
+            "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
             return_value=(True, None),
         ):
             with patch.object(scanner, "_run_lldp_passive", side_effect=mock_lldp):
@@ -699,7 +699,7 @@ class TestDiscoveryScannerTiming:
 
         start = time.time()
         with patch(
-            "oida.protocols.discovery.scanner.check_raw_socket_capability",
+            "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
             return_value=(True, None),
         ):
             with patch.object(scanner, "_run_lldp_passive", return_value={}):
@@ -736,7 +736,7 @@ class TestDiscoveryScannerTiming:
 
         start = time.time()
         with patch(
-            "oida.protocols.discovery.scanner.check_raw_socket_capability",
+            "oida.protocols.discovery.cli_runner.check_raw_socket_capability",
             return_value=(True, None),
         ):
             with patch.object(scanner, "_run_lldp_passive", return_value={}):
