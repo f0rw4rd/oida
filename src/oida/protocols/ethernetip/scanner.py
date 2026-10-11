@@ -752,7 +752,7 @@ class EtherNetIPScanner(
             0x06: ("connection_manager", self._parse_connection_manager),
             0x0F: ("parameters", self._parse_parameter_object),
             0x37: ("files", self._parse_file_object),
-            0x47: ("ports", self._parse_port_object),
+            0xF4: ("ports", self._parse_port_object),
         }
 
         for class_id, (key, parser) in deep_parsers.items():

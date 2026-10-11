@@ -414,21 +414,28 @@ class TestParsePortObject(unittest.TestCase):
     def setUp(self):
         self.host = MockAdvancedHost()
 
+    # Port Object is class 0xF4 (0x47 is Device Level Ring); Port Name
+    # (attr 4) is a SHORT_STRING with a 1-byte length.
     def test_backplane_and_name(self):
-        self.host.set_attr(0x47, 1, 1, struct.pack("<H", 1))  # Backplane
-        self.host.set_attr(0x47, 1, 4, short_string("BP"))
+        self.host.set_attr(0xF4, 1, 1, struct.pack("<H", 1))  # Backplane
+        self.host.set_attr(0xF4, 1, 4, b"\x02BP")
         info = self.host._parse_port_object(MagicMock())
         self.assertTrue(info["accessible"])
         self.assertEqual(info["ports"][1]["type"], "Backplane")
         self.assertEqual(info["ports"][1]["name"], "BP")
 
     def test_ethernet_ip_type(self):
-        self.host.set_attr(0x47, 1, 1, struct.pack("<H", 4))
+        self.host.set_attr(0xF4, 1, 1, struct.pack("<H", 4))
         info = self.host._parse_port_object(MagicMock())
         self.assertEqual(info["ports"][1]["type"], "EtherNet/IP")
 
+    def test_dlr_class_is_not_parsed_as_ports(self):
+        self.host.set_attr(0x47, 1, 1, struct.pack("<H", 1))
+        info = self.host._parse_port_object(MagicMock())
+        self.assertFalse(info["accessible"])
+
     def test_unknown_port_type(self):
-        self.host.set_attr(0x47, 1, 1, struct.pack("<H", 99))
+        self.host.set_attr(0xF4, 1, 1, struct.pack("<H", 99))
         info = self.host._parse_port_object(MagicMock())
         self.assertIn("Unknown", info["ports"][1]["type"])
         self.assertEqual(info["ports"][1]["type_raw"], 99)
