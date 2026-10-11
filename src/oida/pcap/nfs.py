@@ -2,7 +2,7 @@
 NFS Passive Listener for file access and device extraction.
 
 Passively captures NFS traffic to extract:
-- NFS version (v3, v4)
+- NFS version (v2, v3, v4)
 - Procedure calls (READ, WRITE, LOOKUP, CREATE, REMOVE, etc.)
 - File handles and filenames
 - UID/GID mappings from file attributes
@@ -16,7 +16,7 @@ NFS is security-relevant because:
 - No authentication in default NFSv3 (AUTH_SYS uses client-supplied UID/GID)
 
 tshark fields used (packet.nfs.*):
-- nfs.procedure_v3 / nfs.procedure_v4: Procedure number
+- nfs.procedure_v2 / nfs.procedure_v3 / nfs.procedure_v4: Procedure number
 - nfs.fhandle: File handle (opaque bytes)
 - nfs.name: Filename in lookup/create/remove operations
 - nfs.status / nfs.nfsstat3: NFS status code
@@ -31,6 +31,30 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
 from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
+
+# NFSv2 procedure names (RFC 1094). The numbering differs from v3: v2 has
+# ROOT (3), WRITECACHE (7) and STATFS (17) and no ACCESS, so a v3 table
+# would mislabel every v2 call past GETATTR/SETATTR.
+NFS2_PROCEDURES = {
+    "0": "NULL",
+    "1": "GETATTR",
+    "2": "SETATTR",
+    "3": "ROOT",
+    "4": "LOOKUP",
+    "5": "READLINK",
+    "6": "READ",
+    "7": "WRITECACHE",
+    "8": "WRITE",
+    "9": "CREATE",
+    "10": "REMOVE",
+    "11": "RENAME",
+    "12": "LINK",
+    "13": "SYMLINK",
+    "14": "MKDIR",
+    "15": "RMDIR",
+    "16": "READDIR",
+    "17": "STATFS",
+}
 
 # NFSv3 procedure names (RFC 1813)
 NFS3_PROCEDURES = {
@@ -385,7 +409,13 @@ class NFSPassiveListener(PySharkListenerBase):
 
     def _get_version_and_procedure(self, nfs) -> Tuple[str, str]:
         """Extract NFS version and procedure name from packet."""
-        # Try v3 first
+        # tshark carries each version's procedure in its own field
+        # (nfs.procedure_v2 / _v3 / _v4), and the numbering differs per version.
+        proc_v2 = self.get_field(nfs, "procedure_v2", None)
+        if proc_v2 is not None:
+            proc_name = NFS2_PROCEDURES.get(str(proc_v2), f"PROC_{proc_v2}")
+            return "v2", proc_name
+
         proc_v3 = self.get_field(nfs, "procedure_v3", None)
         if proc_v3 is not None:
             proc_name = NFS3_PROCEDURES.get(str(proc_v3), f"PROC_{proc_v3}")
