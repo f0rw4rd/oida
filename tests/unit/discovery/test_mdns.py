@@ -140,15 +140,20 @@ class TestMDNSScannerScan:
         """Test thread-safe access to discovered_devices"""
         scanner = mdns_scanner_class("eth0")
 
+        # One info per service name: a shared return_value would be overwritten
+        # by the other threads mid-call and drop a device.
+        infos = {}
+        for i in range(10):
+            info = MagicMock()
+            info.parsed_addresses.return_value = [f"192.168.1.{i}"]
+            info.port = 80
+            info.server = f"device{i}.local."
+            info.properties = {}
+            infos[f"Device{i}._http._tcp.local."] = info
         mock_zc = MagicMock()
+        mock_zc.get_service_info.side_effect = lambda _type, name: infos[name]
 
         def add_service(ip_suffix):
-            mock_info = MagicMock()
-            mock_info.parsed_addresses.return_value = [f"192.168.1.{ip_suffix}"]
-            mock_info.port = 80
-            mock_info.server = f"device{ip_suffix}.local."
-            mock_info.properties = {}
-            mock_zc.get_service_info.return_value = mock_info
             scanner._handle_service(
                 mock_zc, "_http._tcp.local.", f"Device{ip_suffix}._http._tcp.local."
             )
