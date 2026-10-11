@@ -119,6 +119,13 @@ FT_MASTER_ADDR = 2
 class TestDnp3Integration(BaseProtocolIntegrationTest):
     """Integration tests for DNP3 scanner"""
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: dnp3 against the unresolvable target 'not-a-valid-host-12345!!!' hangs past the 10s harness budget (rc -1) instead of failing fast.",
+    )
+    def test_invalid_target(self, cli_runner):
+        super().test_invalid_target(cli_runner)
+
     @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_basic_discovery(self, cli_runner, target, port):
         """Base discovery, with a rerun net for the known connect flake.
@@ -296,9 +303,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_class_poll_all(self, cli_runner, target, port, docker_services):
         """Test explicit 'all' class poll [Category A]"""
@@ -610,14 +617,13 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                messages = _all_messages(result.scan_log)
-                assert any(term in messages for term in ["restart", "cold", "delay"]), (
-                    "Expected restart-related messages on success"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        assert any(term in messages for term in ["restart", "cold", "delay"]), (
+            "Expected restart-related messages on success"
+        )
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_warm_restart(self, cli_runner, target, docker_services):
@@ -636,14 +642,13 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                messages = _all_messages(result.scan_log)
-                assert any(term in messages for term in ["restart", "warm", "delay"]), (
-                    "Expected restart-related messages"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        assert any(term in messages for term in ["restart", "warm", "delay"]), (
+            "Expected restart-related messages"
+        )
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_freeze_immediate(self, cli_runner, target, docker_services):
@@ -662,9 +667,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     @pytest.mark.flaky(reruns=2, reruns_delay=3)
@@ -689,9 +694,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_freeze_no_ack(self, cli_runner, target, docker_services):
@@ -711,9 +716,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_write_deadband(self, cli_runner, target, docker_services):
@@ -733,9 +738,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_write_deadband_multiple(self, cli_runner, target, docker_services):
@@ -757,9 +762,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_delay_measure(self, cli_runner, target, docker_services):
@@ -777,14 +782,13 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                messages = _all_messages(result.scan_log)
-                assert any(term in messages for term in ["delay", "round-trip", "ms"]), (
-                    "Expected delay measurement data"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        assert any(term in messages for term in ["delay", "round-trip", "ms"]), (
+            "Expected delay measurement data"
+        )
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_time_sync_lan(self, cli_runner, target, docker_services):
@@ -803,7 +807,8 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--confirm is required" in result.combined_output
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
 
@@ -824,7 +829,8 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "--confirm is required" in result.combined_output
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
 
@@ -845,9 +851,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_security_stats(self, cli_runner, target, docker_services):
@@ -866,9 +872,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
         )
 
         # Security stats may not be available on all outstations
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_record_time(self, cli_runner, target, docker_services):
@@ -886,9 +892,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Binary Output Control Tests (require --confirm)
@@ -912,14 +918,13 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                messages = _all_messages(result.scan_log)
-                assert any(
-                    term in messages for term in ["control", "direct", "operate", "success"]
-                ), "Expected control result messages"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        assert any(term in messages for term in ["control", "direct", "operate", "success"]), (
+            "Expected control result messages"
+        )
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_bo_sbo(self, cli_runner, target, docker_services):
@@ -939,9 +944,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_bo_control_code(self, cli_runner, target, docker_services):
@@ -963,9 +968,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Analog Output Control Tests (require --confirm)
@@ -993,9 +998,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_ao_direct_int32(self, cli_runner, target, docker_services):
@@ -1019,9 +1024,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_ao_sbo(self, cli_runner, target, docker_services):
@@ -1045,9 +1050,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Unsolicited Response Control Tests
@@ -1070,9 +1075,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_disable_unsolicited(self, cli_runner, target, docker_services):
@@ -1091,9 +1096,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Application Control Tests
@@ -1117,9 +1122,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
         )
 
         # Application control may not be supported by enhanced mock
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_start_application(self, cli_runner, target, docker_services):
@@ -1138,9 +1143,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_init_data(self, cli_runner, target, docker_services):
@@ -1159,7 +1164,7 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     @pytest.mark.containers("dnp3-enhanced")
     def test_save_config(self, cli_runner, target, docker_services):
@@ -1179,7 +1184,7 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
         )
 
         # Save config may not be available in the opendnp3 build
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     # ========================================================================
     # File Transfer Tests (port 20020) -- requires dnp3-filetransfer container
@@ -1204,7 +1209,10 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        # The stepfunc outstation does not serve Group 70 (dnp3-rs/src/main.rs:459),
+        # so the listing must fail. The exit code also depends on the integrity
+        # poll of the shared outstation, so it is not pinned here.
+        assert "Directory listing failed for '/'" in result.combined_output
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
             if result.success:
@@ -1232,9 +1240,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-filetransfer")
     def test_file_info(self, cli_runner, target, docker_services):
@@ -1255,9 +1263,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     @pytest.mark.containers("dnp3-filetransfer")
     def test_delete_file(self, cli_runner, target, docker_services):
@@ -1279,9 +1287,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Address Scan Tests
@@ -1356,7 +1364,10 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
         )
 
         # TLS without cert/key may succeed or fail depending on mock config
-        assert result.returncode in [0, 1], "TLS test should not hang or crash"
+        assert result.returncode == 1, "TLS test should not hang or crash"
+        assert (
+            "DNP3 scan failed for 127.0.0.1: [DNP3] --tls requires both" in result.combined_output
+        )
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
 
@@ -1446,14 +1457,13 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
-            if result.success:
-                messages = _all_messages(result.scan_log)
-                assert any(term in messages for term in ["probe", "group", "supported"]), (
-                    "Expected probe results"
-                )
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
+        messages = _all_messages(result.scan_log)
+        assert any(term in messages for term in ["probe", "group", "supported"]), (
+            "Expected probe results"
+        )
 
     # ========================================================================
     # Argument Validation / Error Handling Tests
@@ -1588,6 +1598,10 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: dnp3 --timeout 3 against the 10.255.255.1 blackhole is still running when the 20s harness budget expires (rc -1).",
+    )
     def test_timeout_handling(self, cli_runner):
         """Test timeout is properly enforced [Category C]"""
         result = cli_runner.run(
@@ -1604,7 +1618,8 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
 
         # Should complete within reasonable time (timeout + cleanup buffer)
         assert result.execution_time < 25, "Command did not respect timeout"
-        assert not result.success, "Should fail when connecting to unreachable host"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
 
     def test_wrong_outstation_address(self, cli_runner, target, port, docker_services):
         """Test connecting with wrong outstation address [Category C]"""
@@ -1624,7 +1639,8 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
 
         # May succeed connecting but integrity poll should fail
         # or connection may fail entirely - both are valid
-        assert result.returncode in [0, 1], "Should not hang with wrong address"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Integrity poll failed" in result.combined_output
 
     def test_invalid_assign_class_format(self, cli_runner, target, port, docker_services):
         """Test invalid --assign-class format is rejected [Category C]"""
@@ -1692,7 +1708,8 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
         )
 
         # UDP transport may or may not work depending on mock
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Integrity poll failed" in result.combined_output
 
     # ========================================================================
     # Output Format Tests
@@ -1801,9 +1818,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
         )
 
         # Class assignment may not be supported by enhanced mock
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Activate Configuration Tests
@@ -1827,7 +1844,7 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
         )
 
         # Activate config may not be available in opendnp3 build
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     # ========================================================================
     # Deadband Type Tests
@@ -1853,7 +1870,7 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     # ========================================================================
     # Freeze At Time Test
@@ -1877,9 +1894,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Additional Application Control Tests
@@ -1903,7 +1920,7 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
         )
 
         # Init app may not be supported by enhanced mock
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
 
     # ========================================================================
     # Write File Tests (require --confirm)
@@ -1954,9 +1971,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
         )
 
         # File write may or may not be supported by filetransfer mock
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Save File (--save-file) Test
@@ -1984,9 +2001,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # TLS Certificate Path Tests
@@ -2130,9 +2147,9 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1]
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     def test_no_ack_long_form(self, cli_runner, target, port, docker_services):
         """Test --no-ack (long form of -n) requests NR variants for the integrity poll [Category A]"""
@@ -2237,10 +2254,10 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert "Traceback" not in result.combined_output
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_event_structure(result.scan_log)
+        assert result.scan_log, "expected JSON log events"
+        _assert_log_event_structure(result.scan_log)
 
     # ========================================================================
     # Serial Transport (--transport serial + --serial-device/--baud/
@@ -2298,6 +2315,10 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
     # validated up front. Documented here as a known quality gap, not fixed.
     # ========================================================================
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Bug: --bo-direct -1 is not validated; the opendnp3 binding raises a TypeError ('Invoked with ... -1') that is swallowed and the run exits 0.",
+    )
     @pytest.mark.containers("dnp3-enhanced")
     def test_bo_direct_negative_index_no_crash(self, cli_runner, target, docker_services):
         """Test --bo-direct with a negative index fails cleanly instead of crashing [Category C]"""
@@ -2317,7 +2338,7 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
         assert "Traceback" not in result.combined_output
 
     # ========================================================================
