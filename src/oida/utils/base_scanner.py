@@ -226,7 +226,10 @@ class BaseScanner(ConfirmGateMixin, ABC):
         # self.logger (host-prefixed ICSLogger), not the module logger: sweep
         # blocks capture per-target output through it, so a host report that
         # bypasses it lands outside the target's block.
-        self.logger.display(f"Discovered host: {host} ({self.get_protocol_name()})")
+        # debug, not display: the host/port/protocol are already in the line
+        # gutter, so a [*] console echo here is pure redundancy. Kept in the
+        # JSON log and under -v; the bookkeeping append below is the real work.
+        self.logger.debug(f"Discovered host: {host} ({self.get_protocol_name()})")
         self.results["hosts"].append({host: info})
 
     def report_service_info(self, host: str, **kwargs):
@@ -242,7 +245,9 @@ class BaseScanner(ConfirmGateMixin, ABC):
             **kwargs,
         }
         port = kwargs.get("port", 0)
-        self.logger.display(f"Discovered service: {host}:{port} ({self.get_protocol_name()})")
+        # debug, not display: see report_host_info -- the gutter already carries
+        # host:port and protocol, so the console echo is redundant.
+        self.logger.debug(f"Discovered service: {host}:{port} ({self.get_protocol_name()})")
         self.results["services"].append({f"{host}:{port}": info})
 
     def report_vulnerability(self, host: str, vuln_name: str, **kwargs):
