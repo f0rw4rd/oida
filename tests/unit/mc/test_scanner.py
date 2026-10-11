@@ -12,7 +12,7 @@ import threading
 
 import pytest
 
-from oida.protocols.mc.scanner import MAX_POINTS, MCScanner, McError
+from oida.protocols.mc.scanner import MAX_POINTS, MCScanner, McConnectError, McError
 
 
 class MockMcPlc:
@@ -25,6 +25,8 @@ class MockMcPlc:
     WORDS[101] = -7
     BITS = {addr: addr % 3 == 0 for addr in range(64)}
     ops: list[str] = []
+    # command -> end code the PLC answers with instead of executing it
+    reject: dict[int, int] = {}
 
     def __init__(self):
         self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _Handler)
@@ -109,6 +111,8 @@ class _Handler(socketserver.BaseRequestHandler):
             0x1630: "remote_unlock",
             0x1631: "remote_lock",
         }
+        if command in mock.reject:
+            return cls._response(b"", mock.reject[command])
         if command in remote_ops:
             mock.ops.append(remote_ops[command])
             return cls._response(b"")
@@ -118,6 +122,8 @@ class _Handler(socketserver.BaseRequestHandler):
 @pytest.fixture
 def mock_plc():
     plc = MockMcPlc()
+    plc.ops = []
+    plc.reject = {}
     yield plc
     plc.close()
 
@@ -198,10 +204,67 @@ class TestRoundtrip:
         finally:
             s.disconnect(None)
 
+    def test_rejected_remote_op_is_mc_error_with_end_code(self, mock_plc):
+        # A PLC refusing remote STOP (e.g. remote ops disabled) answers with
+        # a non-zero end code; pymcprotocol raises its own MCProtocolError,
+        # which must reach the runner as McError, not abort the scan.
+        mock_plc.reject = {0x1002: 0x4013}
+        s = _scanner(mock_plc)
+        try:
+            with pytest.raises(McError) as exc:
+                s.remote_stop()
+            assert exc.value.end_code == "0x4013"
+            assert "remote_stop" not in mock_plc.ops
+        finally:
+            s.disconnect(None)
+
+    def test_unsupported_remote_op_carries_c059(self, mock_plc):
+        mock_plc.reject = {0x1003: 0xC059}
+        s = _scanner(mock_plc)
+        try:
+            with pytest.raises(McError) as exc:
+                s.remote_pause(False)
+            assert exc.value.end_code == "0xC059"
+        finally:
+            s.disconnect(None)
+
+    def test_remote_op_argument_check_stays_value_error(self, mock_plc):
+        s = _scanner(mock_plc)
+        try:
+            with pytest.raises(ValueError):
+                s.remote_run(7, False)
+        finally:
+            s.disconnect(None)
+
+    def test_reset_after_connect_is_not_connect_error(self):
+        # Accept the TCP connect, then drop the session with an RST.
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        port = srv.getsockname()[1]
+
+        def _serve():
+            conn, _ = srv.accept()
+            conn.recv(1024)
+            conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            conn.close()
+
+        threading.Thread(target=_serve, daemon=True).start()
+        s = MCScanner({"rhost": "127.0.0.1"})
+        s.configure("127.0.0.1", port, 3, "Q")
+        try:
+            with pytest.raises(McError) as exc:
+                s.read_identity()
+            assert not isinstance(exc.value, McConnectError)
+            assert isinstance(exc.value.__cause__, ConnectionResetError)
+        finally:
+            s.disconnect(None)
+            srv.close()
+
     def test_connect_refused_is_mc_error(self):
         s = MCScanner({"rhost": "127.0.0.1"})
         s.configure("127.0.0.1", 45672, 2, "Q")
-        with pytest.raises(McError, match="MC connect"):
+        with pytest.raises(McConnectError, match="MC connect"):
             s.connect()
 
     def test_wrong_protocol_is_mc_error(self):

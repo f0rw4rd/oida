@@ -14,7 +14,7 @@ from oida.protocols.mc.cli_runner import (
     _parse_device_count,
     mc as McConnection,
 )
-from oida.protocols.mc.scanner import McError
+from oida.protocols.mc.scanner import McConnectError, McError
 
 pytestmark = pytest.mark.core
 
@@ -103,7 +103,7 @@ class TestDocumentGate:
     def test_refused_is_connect_failure(self):
         conn = _make_conn()
         conn.scanner = MagicMock()
-        e = McError("MC connect to 127.0.0.1:5007 failed: [Errno 111] Connection refused")
+        e = McConnectError("MC connect to 127.0.0.1:5007 failed: [Errno 111] Connection refused")
         e.__cause__ = ConnectionRefusedError("[Errno 111] Connection refused")
         conn.scanner.read_identity.side_effect = e
         assert conn.create_conn_obj() is False
@@ -119,6 +119,28 @@ class TestDocumentGate:
         assert conn.create_conn_obj() is False
         assert conn.results["success"] is False
         assert "timeout" in (conn.results["error"] or "")
+
+    def test_reset_after_connect_is_protocol_failure(self):
+        conn = _make_conn()
+        conn.scanner = MagicMock()
+        e = McError("MC read_cputype failed: [Errno 104] Connection reset by peer")
+        e.__cause__ = ConnectionResetError(104, "Connection reset by peer")
+        conn.scanner.read_identity.side_effect = e
+        assert conn.create_conn_obj() is False
+        assert conn.results["success"] is False
+        error = conn.results["error"] or ""
+        assert error.startswith("MC peer closed the session after connect")
+        assert not error.startswith("connect")
+        conn.logger.fail.assert_called_once()
+
+    def test_reset_during_connect_stays_connect_failure(self):
+        conn = _make_conn()
+        conn.scanner = MagicMock()
+        e = McConnectError("MC connect to 127.0.0.1:5007 failed: reset")
+        e.__cause__ = ConnectionResetError(104, "Connection reset by peer")
+        conn.scanner.read_identity.side_effect = e
+        assert conn.create_conn_obj() is False
+        assert (conn.results["error"] or "").startswith("connect")
 
     def test_wrong_shape_server_is_not_connect_failure(self):
         conn = _make_conn()
@@ -203,7 +225,7 @@ class TestProtoFlow:
         scanner.configure.assert_not_called()
 
     def test_connect_failure_stops_flow(self):
-        e = McError("MC connect to 127.0.0.1:5007 failed: [Errno 111] Connection refused")
+        e = McConnectError("MC connect to 127.0.0.1:5007 failed: [Errno 111] Connection refused")
         e.__cause__ = ConnectionRefusedError("[Errno 111] Connection refused")
         scanner = MagicMock()
         scanner.read_identity.side_effect = e
@@ -254,6 +276,17 @@ class TestRemoteOps:
         conn = self._gated_conn(scanner, remote_stop=True)
         assert conn._execute_remote_ops() is True
         assert conn.results["data"]["remote_ops"][0].get("error")
+
+    def test_rejected_remote_op_records_end_code_and_continues(self):
+        scanner = MagicMock()
+        scanner.remote_stop.side_effect = McError(
+            "MC remote_stop failed: mc protocol error: error code 0x4013", end_code="0x4013"
+        )
+        conn = self._gated_conn(scanner, remote_stop=True, remote_run=True)
+        assert conn._execute_remote_ops() is True
+        ops = {op["operation"]: op for op in conn.results["data"]["remote_ops"]}
+        assert ops["stop"]["end_code"] == "0x4013"
+        assert "result" in ops["run"] and "error" not in ops["run"]
 
     def test_no_remote_ops_requested(self):
         scanner = MagicMock()

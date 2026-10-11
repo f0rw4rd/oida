@@ -50,7 +50,9 @@ Examples:
         mc_parser,
         default_port=5007,
         default_timeout=5,
-        port_help="MC protocol port (default: 5007, MELSOFT default)",
+        port_help="MC protocol port. MC has no fixed port: it is configured per "
+        "Ethernet module, so pass the module's MC port (default: 5007, the "
+        "MELSOFT/GX Works TCP port)",
         timeout_help="Socket timeout in seconds (default: 5)",
     )
     network.add_argument(
@@ -112,7 +114,7 @@ Examples:
     remote_group.add_argument(
         "--remote-pause",
         action="store_true",
-        help="Remote PAUSE the PLC (iQ-R/iQ-L only)",
+        help="Remote PAUSE the PLC (Q, L, QnA, iQ-R and iQ-L CPUs)",
     )
     remote_group.add_argument(
         "--remote-reset",

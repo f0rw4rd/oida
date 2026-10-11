@@ -33,7 +33,19 @@ _PLCTYPES = ("Q", "L", "QnA", "iQ-R", "iQ-L")
 
 
 class McError(Exception):
-    """MC client failure (transport, framing, end code)."""
+    """MC client failure (transport, framing, end code).
+
+    ``end_code`` carries the PLC's non-zero 3E end code (e.g. "0xC059")
+    when the peer answered and rejected the request; None otherwise.
+    """
+
+    def __init__(self, message: str, end_code: Optional[str] = None):
+        super().__init__(message)
+        self.end_code = end_code
+
+
+class McConnectError(McError):
+    """The TCP connect itself failed (no MC peer reached yet)."""
 
 
 class MCScanner(BaseScanner):
@@ -43,7 +55,10 @@ class MCScanner(BaseScanner):
         return "mc"
 
     def get_default_port(self) -> int:
-        return 5007  # MELSOFT default for Q/L-series Ethernet modules
+        # MC has no fixed port: it is whatever the Ethernet module is
+        # configured to open. 5007 (the MELSOFT/GX Works TCP port) is only
+        # a starting point; real targets usually need -p.
+        return 5007
 
     def check_dependencies(self) -> bool:
         try:
@@ -82,7 +97,7 @@ class MCScanner(BaseScanner):
             try:
                 client.connect(self.host, self.port)
             except Exception as e:
-                raise McError(f"MC connect to {self.host}:{self.port} failed: {e}") from e
+                raise McConnectError(f"MC connect to {self.host}:{self.port} failed: {e}") from e
             self._client = client
         return self._client
 
@@ -138,30 +153,44 @@ class MCScanner(BaseScanner):
 
     # -- remote operations (STATE-CHANGE: gated at Layer 2) ------------------
 
-    def remote_run(self, clear_mode: int = 0, force_exec: bool = False) -> Any:
+    def _remote(self, operation: str, *call_args: Any) -> Any:
+        """Call a pymcprotocol remote op, mapping its errors to McError.
+
+        The library raises its own MCProtocolError / UnsupportedComandError
+        for a non-zero end code and socket errors for transport loss; both
+        become McError (with the end code when the PLC answered) so the
+        runner records them per operation. ValueError passes through: it is
+        the library's client-side argument check, raised before anything
+        is sent.
+        """
         client = self._require_client()
-        return client.remote_run(clear_mode, force_exec)
+        try:
+            return getattr(client, operation)(*call_args)
+        except ValueError:
+            raise
+        except Exception as e:
+            end_code = getattr(e, "errorcode", None)
+            if end_code is None and type(e).__name__ == "UnsupportedComandError":
+                end_code = "0xC059"  # the one end code the library maps to its own type
+            raise McError(f"MC {operation} failed: {e}", end_code=end_code) from e
+
+    def remote_run(self, clear_mode: int = 0, force_exec: bool = False) -> Any:
+        return self._remote("remote_run", clear_mode, force_exec)
 
     def remote_stop(self) -> Any:
-        client = self._require_client()
-        return client.remote_stop()
+        return self._remote("remote_stop")
 
     def remote_pause(self, force_exec: bool = False) -> Any:
-        client = self._require_client()
-        return client.remote_pause(force_exec)
+        return self._remote("remote_pause", force_exec)
 
     def remote_reset(self) -> Any:
-        client = self._require_client()
-        return client.remote_reset()
+        return self._remote("remote_reset")
 
     def remote_latchclear(self) -> Any:
-        client = self._require_client()
-        return client.remote_latchclear()
+        return self._remote("remote_latchclear")
 
     def remote_lock(self, password: str = "", request_input: bool = False) -> Any:
-        client = self._require_client()
-        return client.remote_lock(password, request_input)
+        return self._remote("remote_lock", password, request_input)
 
     def remote_unlock(self, password: str = "", request_input: bool = False) -> Any:
-        client = self._require_client()
-        return client.remote_unlock(password, request_input)
+        return self._remote("remote_unlock", password, request_input)

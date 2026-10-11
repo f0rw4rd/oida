@@ -11,7 +11,7 @@ only behind --confirm.
 from typing import Any, Dict, List, Optional
 
 from oida.connection import NetworkConnection
-from oida.protocols.mc.scanner import MCScanner, McError
+from oida.protocols.mc.scanner import MCScanner, McConnectError, McError
 
 
 def _parse_device_count(spec: str, default: int) -> Dict[str, Any]:
@@ -112,6 +112,16 @@ class mc(NetworkConnection):
         from oida.utils.protocol_helpers import classify_connection_failure
 
         cause = e.__cause__ or e
+        if not isinstance(e, McConnectError) and isinstance(
+            cause, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)
+        ):
+            # The TCP connect succeeded and the peer then dropped the session:
+            # a live service, not a closed port - no connect vocabulary.
+            msg = f"MC peer closed the session after connect: {cause}"
+            self.results["success"] = False
+            self.results["error"] = msg
+            self.logger.fail(msg)
+            return
         if isinstance(cause, (ConnectionRefusedError, ConnectionResetError, BrokenPipeError)):
             self.record_connect_failure(classify_connection_failure(cause), exc=cause)
             return
@@ -207,6 +217,8 @@ class mc(NetworkConnection):
                     entry["result"] = str(self.scanner.remote_unlock(password, False))
             except McError as e:
                 entry["error"] = str(e)
+                if e.end_code:
+                    entry["end_code"] = e.end_code
                 self.logger.fail(f"remote_{name} failed: {e}")
             except ValueError as e:
                 # pymcprotocol validates args client-side (clear-mode range,
