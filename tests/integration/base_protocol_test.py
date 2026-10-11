@@ -123,7 +123,8 @@ class BaseProtocolIntegrationTest(ABC):
         args = [self.protocol_name, target] + self._get_port_args(port)
         result = cli_runner.run(*args, format="json")
 
-        if result.success and result.json_output:
+        assert result.success, result.combined_output[-2000:]
+        if result.json_output:
             self._validate_json_output(result.json_output)
 
     def _validate_json_output(self, data: Any):
@@ -155,8 +156,11 @@ class BaseProtocolIntegrationTest(ABC):
             expect_json=False,
         )
 
-        # Should handle gracefully, not hang
-        assert result.returncode != -1, "Command should not hang"
+        # A closed port is a failed scan (rc 1) with the canonical connect
+        # failure line. UDP transports cannot see a refusal, so the cause is
+        # not pinned here (refused for TCP, timeout for UDP).
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed:" in result.combined_output
 
     def test_timeout_handling(self, cli_runner):
         """Test timeout is properly enforced"""
@@ -169,7 +173,10 @@ class BaseProtocolIntegrationTest(ABC):
             expect_json=False,
         )
 
-        # Should complete within reasonable time
+        # Blackhole address: the scan fails with a timeout well inside the
+        # harness budget (rc -1 means the CLI outlived --timeout by >5x).
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
         assert result.execution_time < 20, "Command did not respect timeout"
 
     def test_invalid_target(self, cli_runner):
@@ -181,12 +188,11 @@ class BaseProtocolIntegrationTest(ABC):
             expect_json=False,
         )
 
-        # Should fail gracefully (non-zero exit or error/failure message)
-        output_lower = result.combined_output.lower()
-        has_error_indication = any(
-            term in output_lower for term in ["error", "failed", "cannot", "not found", "not known"]
-        )
-        assert not result.success or has_error_indication
+        # An unresolvable target is a failed scan (rc 1, not a hang or a
+        # success) and must not end in an unhandled exception / crash report.
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Traceback" not in result.combined_output
+        assert "crash_reports" not in result.combined_output
 
     # Concurrent Connection Tests
 
@@ -226,7 +232,7 @@ class BaseProtocolIntegrationTest(ABC):
         args = [self.protocol_name, target] + self._get_port_args(port) + ["-v"]
         result = cli_runner.run(*args, expect_json=False)
 
-        # Should produce more output with verbose flag
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert result.stdout or result.stderr, "No output with verbose flag"
 
     def test_debug_output(self, cli_runner, target, port):
@@ -234,5 +240,5 @@ class BaseProtocolIntegrationTest(ABC):
         args = [self.protocol_name, target] + self._get_port_args(port) + ["--debug"]
         result = cli_runner.run(*args, expect_json=False)
 
-        # Should not crash with debug flag
-        assert result.returncode != -1, "Debug mode should not hang"
+        assert result.returncode == 0, result.combined_output[-2000:]
+        assert "[D]" in result.combined_output or "DEBUG" in result.combined_output
