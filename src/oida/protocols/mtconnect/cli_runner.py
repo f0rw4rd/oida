@@ -10,7 +10,7 @@ group beyond the shared --confirm plumbing.
 from typing import Any, Optional
 
 from oida.connection import NetworkConnection
-from oida.protocols.mtconnect.scanner import MTConnectScanner
+from oida.protocols.mtconnect.scanner import MTConnectAgentError, MTConnectScanner
 
 
 class mtconnect(NetworkConnection):
@@ -99,9 +99,19 @@ class mtconnect(NetworkConnection):
             # or overloaded agent, not a wrong-protocol peer.
             self.record_connect_failure("timeout", exc=e, detail="read timed out")
             return False
+        except MTConnectAgentError as e:
+            # An MTConnect agent that refused /probe (MTConnectError, e.g.
+            # NO_DEVICE / UNAUTHORIZED): report its errorCodes, but there is
+            # no device model to scan, so the run fails.
+            self.results["data"]["agent_error"] = {"errors": e.errors}
+            self.results["success"] = False
+            self.results["error"] = str(e)
+            self.logger.fail(str(e))
+            return False
         except Exception as e:
             # Live server, wrong protocol: 404, oversized body, DTD guard,
-            # unparseable XML. Not a connect failure - stamp and stop.
+            # unparseable XML, or a document that is not MTConnectDevices
+            # (a web page). Not a connect failure - stamp and stop.
             self.results["success"] = False
             self.results["error"] = str(e)
             self.logger.fail(str(e))

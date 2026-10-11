@@ -111,7 +111,7 @@ class TestProbeWalker:
         scanner = _scanner()
         # probe() fetches; test the walker via the public path by monkeypatching
         # _http_get - keeps the walker logic under test without sockets.
-        scanner._http_get = lambda path, query="": ET.fromstring(PROBE_XML)  # type: ignore[method-assign]
+        scanner._http_get = lambda path, expected, query="": ET.fromstring(PROBE_XML)  # type: ignore[method-assign]
         result = scanner.probe()
         assert result["device_count"] == 1
         dev = result["devices"][0]
@@ -124,7 +124,7 @@ class TestProbeWalker:
 
     def test_dataitems_direct_children_only(self):
         scanner = _scanner()
-        scanner._http_get = lambda path, query="": ET.fromstring(PROBE_XML)  # type: ignore[method-assign]
+        scanner._http_get = lambda path, expected, query="": ET.fromstring(PROBE_XML)  # type: ignore[method-assign]
         result = scanner.probe()
         controller = [
             c for c in result["devices"][0]["components"] if c["component"] == "Controller"
@@ -181,7 +181,7 @@ class TestObservations:
 class TestAssetsWalker:
     def test_assets(self):
         scanner = _scanner()
-        scanner._http_get = lambda path, query="": ET.fromstring(ASSETS_XML)  # type: ignore[method-assign]
+        scanner._http_get = lambda path, expected, query="": ET.fromstring(ASSETS_XML)  # type: ignore[method-assign]
         result = scanner.assets()
         assert result["asset_count"] == 2
         assert result["assets"][0]["asset_id"] == "F00-ABC-123"
@@ -192,7 +192,7 @@ class TestSampleClamp:
         scanner = _scanner()
         calls = {}
 
-        def fake_get(path, query=""):
+        def fake_get(path, expected, query=""):
             calls["query"] = query
             return ET.fromstring(CURRENT_XML)
 

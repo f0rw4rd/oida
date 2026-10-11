@@ -200,3 +200,68 @@ class TestCleanup:
         conn.scanner = None
         conn.cleanup()
         assert conn.scanner is None  # must not raise and must not fabricate one
+
+
+class _FakeResponse:
+    """Minimal streamed requests.Response stand-in."""
+
+    def __init__(self, status: int, body: str):
+        self.status_code = status
+        self._body = body.encode()
+
+    def iter_content(self, chunk_size):
+        for i in range(0, len(self._body), chunk_size):
+            yield self._body[i : i + chunk_size]
+
+    def raise_for_status(self):
+        import requests
+
+        if self.status_code >= 400:
+            raise requests.exceptions.HTTPError(f"{self.status_code} Client Error")
+
+    def close(self):
+        pass
+
+
+class TestDocumentRootDetection:
+    """Real scanner, HTTP faked at requests.get: the /probe root decides."""
+
+    def _run(self, monkeypatch, status, body):
+        import requests
+
+        monkeypatch.setattr(requests, "get", lambda url, **kw: _FakeResponse(status, body))
+        conn = _make_conn()
+        conn.proto_flow()
+        return conn
+
+    def test_web_page_is_not_mtconnect(self, monkeypatch):
+        # Well-formed XHTML parses as XML; without a root check it reported
+        # an MTConnect agent with zero devices plus both security findings.
+        page = (
+            '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Router</title>'
+            "</head><body><p>Welcome</p></body></html>"
+        )
+        conn = self._run(monkeypatch, 200, page)
+        assert conn.results["success"] is False
+        assert "not an MTConnect agent" in conn.results["error"]
+        assert "probe" not in conn.results["data"]
+        conn.logger.security_finding.assert_not_called()
+
+    def test_mtconnect_error_reports_error_code(self, monkeypatch):
+        # MTConnectError_2.0.xsd: Errors/Error@errorCode. cppagent sends it
+        # with an HTTP error status; the body must still be read.
+        body = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<MTConnectError xmlns="urn:mtconnect.org:MTConnectError:2.0">'
+            '<Header creationTime="2026-10-05T12:00:00Z" sender="agent" '
+            'instanceId="1" version="2.0.0.1" bufferSize="131072"/>'
+            '<Errors><Error errorCode="NO_DEVICE">Could not find the device</Error>'
+            "</Errors></MTConnectError>"
+        )
+        conn = self._run(monkeypatch, 404, body)
+        assert conn.results["success"] is False
+        assert conn.results["data"]["agent_error"]["errors"] == [
+            {"error_code": "NO_DEVICE", "message": "Could not find the device"}
+        ]
+        assert "NO_DEVICE" in conn.results["error"]
+        conn.logger.security_finding.assert_not_called()

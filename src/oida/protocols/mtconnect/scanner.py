@@ -14,6 +14,7 @@ Information Model / Streams XML). Verified against the MTConnect
 Institute reference agent (cppagent) and the in-repo docker mock.
 """
 
+import re
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional
 
@@ -54,6 +55,57 @@ def guard_dtd(head: str, source: str) -> None:
 def _strip(tag: str) -> str:
     """Drop the XML namespace from a tag, leaving the local name."""
     return tag.rsplit("}", 1)[-1]
+
+
+# Response-document namespaces, MTConnect 1.x and 2.x
+# (urn:mtconnect.org:MTConnectDevices:2.0 and friends).
+_MTC_NS = re.compile(r"^urn:mtconnect\.org:MTConnect(Devices|Streams|Assets|Error):[12]\.\d+$")
+
+
+class NotMTConnectError(ValueError):
+    """The peer answered, but not with an MTConnect response document."""
+
+
+class MTConnectAgentError(ValueError):
+    """The agent answered with an MTConnectError document."""
+
+    def __init__(self, source: str, errors: List[Dict[str, str]]):
+        self.errors = errors
+        codes = ", ".join(
+            f"{e['error_code']}: {e['message']}" if e["message"] else e["error_code"]
+            for e in errors
+        )
+        super().__init__(f"MTConnect agent at {source} returned MTConnectError ({codes})")
+
+
+def check_root(root: ET.Element, expected: str, source: str) -> None:
+    """Accept only an ``MTConnect<expected>`` response document.
+
+    The root must be MTConnectDevices/Streams/Assets/Error in its own
+    MTConnect 1.x/2.x namespace. An ``MTConnectError`` root raises
+    MTConnectAgentError with the ``Errors/Error@errorCode`` list
+    (MTConnectError_2.0.xsd); any other document (an HTML page, some
+    other XML API) raises NotMTConnectError.
+    """
+    tag = root.tag
+    ns = tag[1:].split("}", 1)[0] if tag.startswith("{") else ""
+    local = _strip(tag)
+    m = _MTC_NS.match(ns)
+    if m is None or local != f"MTConnect{m.group(1)}":
+        where = f"namespace {ns}" if ns else "no namespace"
+        raise NotMTConnectError(
+            f"{source} is not an MTConnect agent (document root <{local}>, {where}; "
+            f"expected MTConnect{expected})"
+        )
+    if local == "MTConnectError":
+        errors = [
+            {"error_code": el.get("errorCode", ""), "message": (el.text or "").strip()}
+            for el in root.iter()
+            if _strip(el.tag) == "Error"
+        ]
+        raise MTConnectAgentError(source, errors)
+    if local != f"MTConnect{expected}":
+        raise NotMTConnectError(f"{source} returned {local}, expected MTConnect{expected}")
 
 
 class MTConnectScanner(BaseScanner):
@@ -108,8 +160,14 @@ class MTConnectScanner(BaseScanner):
     def discover(self, connection: Any) -> Dict[str, Any]:
         return connection if isinstance(connection, dict) else {}
 
-    def _http_get(self, path: str, query: str = "") -> ET.Element:
-        """GET ``{base}/{path}`` streamed, size-capped, DTD-guarded, parsed."""
+    def _http_get(self, path: str, expected: str, query: str = "") -> ET.Element:
+        """GET ``{base}/{path}`` streamed, size-capped, DTD-guarded, parsed.
+
+        The root must be ``MTConnect<expected>`` (see check_root). Agents
+        answer a failed request with an HTTP error status AND an
+        MTConnectError body, so the status is only raised after the body
+        was checked for one.
+        """
         import requests as _requests
 
         url = f"{self.base_url}/{path}"
@@ -117,7 +175,6 @@ class MTConnectScanner(BaseScanner):
             url = f"{url}?{query}"
         resp = _requests.get(url, timeout=self.timeout, stream=True, verify=self.verify)
         try:
-            resp.raise_for_status()
             body = b""
             for chunk in resp.iter_content(_CHUNK_BYTES):
                 if not body:
@@ -132,9 +189,14 @@ class MTConnectScanner(BaseScanner):
             resp.close()
         guard_dtd(body.decode("utf-8", errors="replace"), url)
         try:
-            return ET.fromstring(body.decode("utf-8", errors="replace"))
+            root = ET.fromstring(body.decode("utf-8", errors="replace"))
         except ET.ParseError as e:
+            resp.raise_for_status()
             raise ValueError(f"MTConnect agent at {url} returned unparseable XML: {e}") from e
+        if _strip(root.tag) != "MTConnectError":
+            resp.raise_for_status()
+        check_root(root, expected, url)
+        return root
 
     # ── Document walkers ──────────────────────────────────────────────────
 
@@ -150,7 +212,7 @@ class MTConnectScanner(BaseScanner):
 
     def probe(self) -> Dict[str, Any]:
         """The device model: devices -> components -> data items."""
-        root = self._http_get("probe")
+        root = self._http_get("probe", "Devices")
         devices: List[Dict[str, Any]] = []
         for dev in root.iter():
             if _strip(dev.tag) != "Device":
@@ -213,18 +275,18 @@ class MTConnectScanner(BaseScanner):
 
     def current(self) -> Dict[str, Any]:
         """Latest value of every data item (a snapshot of the machine now)."""
-        root = self._http_get("current")
+        root = self._http_get("current", "Streams")
         return {"observation_count": 0, "observations": self._observations(root), "root": root}
 
     def sample(self, count: int = DEFAULT_SAMPLE_COUNT) -> Dict[str, Any]:
         """One bounded /sample page (count clamped to [1, MAX_SAMPLE_COUNT])."""
         count = max(1, min(int(count), MAX_SAMPLE_COUNT))
-        root = self._http_get("sample", query=f"count={count}")
+        root = self._http_get("sample", "Streams", query=f"count={count}")
         return {"observation_count": 0, "observations": self._observations(root), "root": root}
 
     def assets(self) -> Dict[str, Any]:
         """Assets the agent knows (cutting tools, fixtures, programs)."""
-        root = self._http_get("assets")
+        root = self._http_get("assets", "Assets")
         asset_list: List[Dict[str, str]] = []
         for el in root.iter():
             if _strip(el.tag) != "Assets":
