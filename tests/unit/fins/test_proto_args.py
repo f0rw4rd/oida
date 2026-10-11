@@ -44,10 +44,26 @@ class TestFinsProtoArgs:
     def test_read_bits_spec(self):
         assert _parse("--read-bits", "CIO:0:0:16").read_bits == "CIO:0:0:16"
 
-    def test_confirm_flag_exists_no_fuzz(self):
-        args = _parse("--confirm")
-        assert args.confirm is True
+    def test_no_confirm_or_fuzz_flag(self):
+        # Nothing in the module is gated, so --confirm would be a no-op.
+        args = _parse()
+        assert not hasattr(args, "confirm")
         assert not hasattr(args, "fuzz")
+
+    def test_epilog_lists_only_what_runs(self):
+        import io
+
+        main = argparse.ArgumentParser()
+        proto_args(main.add_subparsers(), [argparse.ArgumentParser(add_help=False)])
+        out = io.StringIO()
+        try:
+            from contextlib import redirect_stdout
+
+            with redirect_stdout(out):
+                main.parse_args(["fins", "--help"])
+        except SystemExit:
+            pass
+        assert "peek" not in out.getvalue().lower()
 
     def test_no_output_flags_redeclared(self):
         from pathlib import Path

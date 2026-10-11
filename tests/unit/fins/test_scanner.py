@@ -160,6 +160,34 @@ class TestFraming:
         assert frame[4] == 10 and frame[7] == 1 and frame[9] == 7  # DA1/SA1/SID
         assert frame[10:12] == b"\x01\x01"
 
+    def test_udp_source_node_is_local_octet(self, monkeypatch):
+        # FINS/UDP auto-addressing: SA1 is the scanner's own node, the last
+        # octet of the local IP that routes to the PLC (not a fixed 1, which
+        # sends the reply to x.x.x.1 on PLCs with a static node table).
+        monkeypatch.setattr(
+            scanner_mod, "get_local_ip", lambda host, fallback="": ("10.0.0.42", None)
+        )
+        s = FINSScanner({"rhost": "10.0.0.9"})
+        s.configure("10.0.0.9", 9600, 3, "udp")
+        assert (s._da1, s._sa1) == (9, 42)
+
+    def test_udp_source_node_falls_back_to_1(self, monkeypatch):
+        monkeypatch.setattr(
+            scanner_mod, "get_local_ip", lambda host, fallback="": (fallback, OSError("no route"))
+        )
+        s = FINSScanner({"rhost": "10.0.0.9"})
+        s.configure("10.0.0.9", 9600, 3, "udp")
+        assert s._sa1 == 1
+
+    def test_udp_source_node_on_the_wire(self, monkeypatch):
+        monkeypatch.setattr(
+            scanner_mod, "get_local_ip", lambda host, fallback="": ("10.0.0.42", None)
+        )
+        s = FINSScanner({"rhost": "10.0.0.9"})
+        s.configure("10.0.0.9", 9600, 3, "udp")
+        frame = make_fins_frame(1, b"\x05\x01", da1=s._da1, sa1=s._sa1)
+        assert frame[7] == 42
+
     def test_response_roundtrip(self):
         response = bytes((0xC0, 0, 2, 0, 1, 0, 0, 10, 0, 7)) + b"\x01\x01\x00\x00" + b"\x12\x34"
         assert (

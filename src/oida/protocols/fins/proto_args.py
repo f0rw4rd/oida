@@ -9,7 +9,6 @@ from oida.utils.proto_args_factory import (
     create_protocol_parser,
     add_target_argument,
     add_network_options,
-    add_dangerous_options,
 )
 
 
@@ -25,7 +24,7 @@ def proto_args(parser, parents):
         parents=parents,
         epilog="""
 Examples:
-  # Full read-only scan (CPU data + status + CIO/DM peek)
+  # Read-only identity scan (CPU data + controller status)
   oida fins 10.0.0.9
 
   # FINS/TCP instead of the UDP default
@@ -74,8 +73,7 @@ Examples:
         help="Read bits from a memory area (e.g. CIO:0:0:16; COUNT defaults to 16, capped at 256)",
     )
 
-    # Standard dangerous options (--confirm only; FINS has no write ops and
-    # no fuzz surface here).
-    add_dangerous_options(fins_parser, include_fuzz=False)
+    # No --confirm: nothing in this module changes PLC state. Add
+    # add_dangerous_options() together with the first gated operation.
 
     return fins_parser

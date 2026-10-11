@@ -24,6 +24,7 @@ import struct
 from typing import Any, Dict, List, Optional
 
 from oida.utils.base_scanner import BaseScanner
+from oida.utils.socket_helpers import get_local_ip
 
 FINS_HEADER_LEN = 10
 DEFAULT_FINS_PORT = 9600
@@ -147,6 +148,18 @@ def _last_ip_octet(host: str) -> int:
     return value if 0 <= value <= 254 else 0
 
 
+def _local_fins_node(host: str) -> int:
+    """Our FINS/UDP source node: last octet of the local IP routed to host.
+
+    Falls back to node 1 when no IPv4 route resolves or the octet is not a
+    valid node (0 or 255).
+    """
+    local_ip, _err = get_local_ip(host, fallback="")
+    if not local_ip:
+        return 1
+    return _last_ip_octet(local_ip) or 1
+
+
 def make_fins_frame(sid: int, command: bytes, da1: int = 0, sa1: int = 1) -> bytes:
     """Build a raw FINS command frame (pure, unit-testable).
 
@@ -237,9 +250,12 @@ class FINSScanner(BaseScanner):
         self.timeout = float(timeout)
         self.transport = transport
         if transport == "udp":
-            # Automatic address conversion: destination node = IP last octet.
+            # Automatic address conversion: node = IP last octet, on both
+            # ends. SA1 is where the PLC sends the reply, so it must be our
+            # own node (the local address routed to the PLC), not a fixed
+            # 1 - with a static node table the PLC would answer x.x.x.1.
             self._da1 = _last_ip_octet(host)
-            self._sa1 = 1
+            self._sa1 = _local_fins_node(host)
 
     def _next_sid(self) -> int:
         self._sid = (self._sid % 0xFF) + 1  # 1..255, skipping 0
