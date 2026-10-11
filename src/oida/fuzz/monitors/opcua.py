@@ -116,14 +116,13 @@ class OPCUAMonitor(ProtocolMonitor):
         Returns:
             True if valid Acknowledge, False otherwise
         """
-        if len(response) < 28:  # Minimum ACK size: 8 header + 20 body
-            self.logger.warning(f"Response too short for ACK ({len(response)} bytes)")
-            return False
-
         # Check message type
         msg_type = response[:3]
         chunk_type = response[3:4]
 
+        # ERR is checked before the ACK length floor: a minimal ERR (header +
+        # StatusCode + null Reason) is only 16 bytes, so testing for the
+        # 28-byte ACK size first discarded the server's status code.
         if msg_type == self.MSG_ERROR:
             # Error response - parse status code and reason
             if len(response) >= 16:
@@ -135,6 +134,10 @@ class OPCUAMonitor(ProtocolMonitor):
                 self.logger.warning(
                     f"OPC UA Error: StatusCode=0x{status_code:08X}, Reason={reason}"
                 )
+            return False
+
+        if len(response) < 28:  # Minimum ACK size: 8 header + 20 body
+            self.logger.warning(f"Response too short for ACK ({len(response)} bytes)")
             return False
 
         if msg_type != self.MSG_ACKNOWLEDGE:

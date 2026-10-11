@@ -581,3 +581,22 @@ class TestZ10SeedZeroIsRecorded:
         db = MockDatabase()
         TestCaseManager(SimpleNamespace(config=config, log=_FakeLog(), session=None), database=db)
         assert db.get_all_metadata()["seed"] == expected
+
+
+class TestZ11OpcuaShortErrIsParsed:
+    """Z11: the 28-byte ACK length floor ran before the ERR branch, so a
+    minimal 16-byte ERR (header + StatusCode + null Reason) was logged as
+    "too short for ACK" and the server's status code was lost."""
+
+    def test_short_err_status_code_logged(self, monkeypatch):
+        import struct
+
+        from oida.fuzz.monitors.opcua import OPCUAMonitor
+
+        m = OPCUAMonitor("127.0.0.1", 4840)
+        msgs = []
+        monkeypatch.setattr(m.logger, "warning", msgs.append)
+        err = b"ERRF" + struct.pack("<I", 16) + struct.pack("<I", 0x80830000)
+        err += struct.pack("<i", -1)
+        assert m._parse_acknowledge(err) is False
+        assert any("StatusCode=0x80830000" in s for s in msgs), msgs
