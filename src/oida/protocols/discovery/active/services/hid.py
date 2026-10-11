@@ -1,10 +1,10 @@
 """HID Access Control discovery (HIDScanner, UDP 4070 broadcast)."""
 
 import threading
-import time
 from datetime import datetime
-from typing import Any, Dict, Optional, Set
+from typing import Any, Dict, Optional
 
+from oida.protocols.discovery.active.broadcast_scan import broadcast_probe_scan
 from oida.protocols.discovery.model import DiscoveredDevice
 from oida.protocols.discovery.netutil import (
     create_udp_socket,
@@ -13,7 +13,6 @@ from oida.protocols.discovery.netutil import (
     validate_timeout,
     validate_subnet,
 )
-from oida.utils.rate_limiter import sendto
 from oida.utils.ics_logger import get_module_logger
 
 
@@ -51,54 +50,13 @@ class HIDScanner:
 
     def scan(self) -> Dict[str, DiscoveredDevice]:
         """Send HID discovery broadcast and collect responses."""
-        sock = None
-        try:
-            sock = create_udp_socket(self.interface, timeout=0.5, broadcast=True)
-
-            broadcast_addrs = get_all_broadcast_addresses(self.interface, self.subnet)
-            for i, broadcast_addr in enumerate(broadcast_addrs):
-                sendto(sock, self.DISCOVERY_PROBE, (broadcast_addr, self.PORT))
-                logger.debug(f"HID: Sent discovery to {broadcast_addr}:{self.PORT}")
-                if i < len(broadcast_addrs) - 1:
-                    time.sleep(0.1)
-
-            start_time = time.time()
-            seen_ips: Set[str] = set()
-
-            while time.time() - start_time < self.timeout:
-                try:
-                    data, addr = sock.recvfrom(4096)
-                    ip = addr[0]
-
-                    if ip in seen_ips:
-                        continue
-
-                    device = self._parse_response(data, ip)
-                    if device:
-                        seen_ips.add(ip)
-                        with self._lock:
-                            self.discovered_devices[ip] = device
-                            logger.debug(f"HID: Found device at {ip}")
-
-                except TimeoutError:
-                    continue
-                except OSError as e:
-                    logger.debug(f"HID socket error: {e}")
-
-            logger.info(f"HID found {len(self.discovered_devices)} devices")
-
-        except OSError as e:
-            logger.warning(f"HID discovery socket error: {e}")
-        except Exception as e:
-            logger.warning(f"HID discovery failed: {e}")
-        finally:
-            if sock:
-                try:
-                    sock.close()
-                except OSError as e:
-                    logger.debug(f"sock.close(): {e}")
-
-        return self.discovered_devices
+        return broadcast_probe_scan(
+            self,
+            label="HID",
+            port=self.PORT,
+            create_socket=create_udp_socket,
+            broadcast_addresses=get_all_broadcast_addresses,
+        )
 
     def _parse_response(self, data: bytes, ip: str) -> Optional[DiscoveredDevice]:
         """Parse HID discovery response.

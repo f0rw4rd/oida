@@ -2,10 +2,10 @@
 
 import socket
 import threading
-import time
 from datetime import datetime
-from typing import Dict, Optional, Set
+from typing import Dict, Optional
 
+from oida.protocols.discovery.active.broadcast_scan import broadcast_probe_scan
 from oida.protocols.discovery.model import DiscoveredDevice
 from oida.protocols.discovery.netutil import (
     create_udp_socket,
@@ -52,57 +52,14 @@ class LantronixScanner:
 
     def scan(self) -> Dict[str, DiscoveredDevice]:
         """Send Lantronix discovery broadcast and collect responses."""
-        sock = None
-        try:
-            sock = create_udp_socket(self.interface, timeout=0.5, broadcast=True)
-
-            # Send discovery probe to all broadcast addresses
-            broadcast_addrs = get_all_broadcast_addresses(self.interface, self.subnet)
-            for i, broadcast_addr in enumerate(broadcast_addrs):
-                sendto(sock, self.DISCOVERY_PROBE, (broadcast_addr, self.LANTRONIX_PORT))
-                logger.debug(f"Lantronix: Sent discovery to {broadcast_addr}:{self.LANTRONIX_PORT}")
-                # Small delay between broadcasts
-                if i < len(broadcast_addrs) - 1:
-                    time.sleep(0.1)
-
-            # Collect responses
-            start_time = time.time()
-            seen_ips: Set[str] = set()
-
-            while time.time() - start_time < self.timeout:
-                try:
-                    data, addr = sock.recvfrom(1024)
-                    ip = addr[0]
-
-                    if ip in seen_ips:
-                        continue
-
-                    device = self._parse_response(data, ip)
-                    if device:
-                        seen_ips.add(ip)
-                        with self._lock:
-                            self.discovered_devices[ip] = device
-                            logger.debug(f"Lantronix: Found device at {ip}")
-
-                except TimeoutError:
-                    continue
-                except OSError as e:
-                    logger.debug(f"Lantronix receive error: {e}")
-
-            logger.info(f"Lantronix found {len(self.discovered_devices)} devices")
-
-        except OSError as e:
-            logger.warning(f"Lantronix discovery socket error: {e}")
-        except Exception as e:
-            logger.warning(f"Lantronix discovery failed: {e}")
-        finally:
-            if sock:
-                try:
-                    sock.close()
-                except OSError as e:
-                    logger.debug(f"sock.close(): {e}")
-
-        return self.discovered_devices
+        return broadcast_probe_scan(
+            self,
+            label="Lantronix",
+            port=self.LANTRONIX_PORT,
+            create_socket=create_udp_socket,
+            broadcast_addresses=get_all_broadcast_addresses,
+            recv_size=1024,
+        )
 
     def scan_host(self, host: str) -> Optional[DiscoveredDevice]:
         """Send discovery probe to specific host."""
