@@ -621,7 +621,8 @@ class MMSMonitor(ProtocolMonitor):
     def _check_alive_once(self, fuzz_data_logger=None) -> bool:
         """Single attempt to send MMS Identify request and verify response."""
         try:
-            if not self.socket or not self.connected:
+            reused = bool(self.socket and self.connected)
+            if not reused:
                 self.logger.debug("No MMS session, attempting connection")
                 if not self._connect() or not self.socket:
                     self.logger.warning("MMS connection failed")
@@ -629,20 +630,34 @@ class MMSMonitor(ProtocolMonitor):
                         fuzz_data_logger.log_info("MMSMonitor: Failed to connect")
                     return False
 
-            # Send MMS Identify request
-            identify = self._build_mms_identify()
-            identify_packet = self._build_tpkt(self.COTP_DT + identify)
-            self.logger.debug("Sending MMS Identify request")
-            self.socket.send(identify_packet)
+            try:
+                identify_packet, response = self._identify_roundtrip()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                if not reused:
+                    raise
+                response = b""
 
-            self.socket.settimeout(self.timeout)
-            response = self.socket.recv(512)
-            self.logger.debug(f"Received MMS Identify response ({len(response)} bytes)")
+            if not response and reused:
+                # The kept-alive session was closed by the peer (idle timeout,
+                # session limit, restart). That says nothing about the server
+                # being down: drop the dead socket and probe once on a fresh
+                # session instead of failing every probe on the stale one.
+                self.logger.debug("MMS session closed by peer, reconnecting")
+                self.connected = False
+                if not self._connect() or not self.socket:
+                    self.logger.warning("MMS reconnect failed")
+                    if fuzz_data_logger:
+                        fuzz_data_logger.log_info("MMSMonitor: Failed to reconnect")
+                    return False
+                identify_packet, response = self._identify_roundtrip()
 
             if len(response) < 10:
                 self.logger.warning(f"MMS Identify response too short ({len(response)} bytes)")
                 if fuzz_data_logger:
                     fuzz_data_logger.log_info("MMSMonitor: Invalid Identify response")
+                if not response:
+                    # Peer closed the connection: never reuse this socket.
+                    self.connected = False
                 return False
             if not self._is_data_reply(response, identify_packet):
                 # COTP DR / ER or a reflected probe: the session is unusable.
@@ -687,6 +702,22 @@ class MMSMonitor(ProtocolMonitor):
                 fuzz_data_logger.log_info(f"MMSMonitor: Error - {e}")
             self.connected = False
             return False
+
+    def _identify_roundtrip(self):
+        """Send an MMS Identify request on the current session.
+
+        Returns:
+            (sent packet, reply bytes); the reply is b"" if the peer closed.
+        """
+        identify = self._build_mms_identify()
+        identify_packet = self._build_tpkt(self.COTP_DT + identify)
+        self.logger.debug("Sending MMS Identify request")
+        self.socket.send(identify_packet)
+
+        self.socket.settimeout(self.timeout)
+        response = self.socket.recv(512)
+        self.logger.debug(f"Received MMS Identify response ({len(response)} bytes)")
+        return identify_packet, response
 
     def close(self):
         """Close the MMS connection."""

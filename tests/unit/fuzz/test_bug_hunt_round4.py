@@ -460,3 +460,37 @@ class TestZ8ProbeReplyIsValidated:
                 assert m._check_alive_once(None) is True
             finally:
                 m.close()
+
+
+class TestZ7MMSReconnectsAfterPeerClose:
+    """Z7: when the server idle-closed the monitor's kept-alive MMS session,
+    recv returned b"" and the monitor stayed "connected", so every later probe
+    went to the dead socket and a live server was scored down (false crash).
+    An empty recv must drop the session and the probe must reconnect."""
+
+    def test_probe_reconnects_after_server_closes_session(self):
+        from oida.fuzz.monitors.industrial import MMSMonitor
+
+        conns = []
+
+        def one_identify_then_close(c):
+            conns.append(1)
+            c.settimeout(2)
+            c.recv(256)
+            c.sendall(_COTP_CC)
+            c.recv(512)
+            c.sendall(_MMS_INITIATE_RESP)
+            c.recv(512)
+            c.sendall(_MMS_CONFIRMED_RESP)
+            # Next probe arrives: idle-close instead of answering.
+            c.recv(512)
+
+        with _tcp_server(one_identify_then_close) as port:
+            m = MMSMonitor("127.0.0.1", port, timeout=1)
+            try:
+                results = [m._check_alive_once(None) for _ in range(3)]
+            finally:
+                m.close()
+
+        assert results == [True, True, True]
+        assert len(conns) >= 2
