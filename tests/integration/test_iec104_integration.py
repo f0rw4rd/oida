@@ -64,6 +64,9 @@ MOCK_IOA_RANGES = {
 # Custom types mock (port 2405)
 CUSTOM_TYPE_IDS = [200, 201, 210, 220]
 CUSTOM_IOA_RANGE = (1000, 1019)
+# IOA 1-100 are standard monitoring points; the vendor-type IOAs 1000-1019 are
+# reported as custom type IDs, not as points.
+CUSTOM_MOCK_POINT_COUNT = 100
 
 # Conpot (port 2409)
 CONPOT_ASDU_ADDRESS = 7720
@@ -124,6 +127,24 @@ def _get_security_findings(log):
 def _count_discovered_ioas(log) -> int:
     """Count debug-level 'Discovered IOA=...' events in the log."""
     return sum(1 for e in log.events if "discovered ioa=" in e.get("message", "").lower())
+
+
+def _assert_custom_mock_discovered(result):
+    """The GI against the custom-types mock returned its points and vendor types.
+
+    A mock that never answers the General Interrogation still "connects", so
+    connection-level assertions cannot tell a working mock from a dead one.
+    """
+    assert result.success, f"scan failed rc={result.returncode}: {result.stderr[-500:]}"
+    text = _combined_text(result, result.scan_log)
+    assert f"discovered {CUSTOM_MOCK_POINT_COUNT} points" in text, (
+        f"Expected the GI to discover {CUSTOM_MOCK_POINT_COUNT} points, got: {text[:800]}"
+    )
+    summary = _get_scan_summary(result.scan_log)
+    assert f"{CUSTOM_MOCK_POINT_COUNT} points" in summary, summary
+    assert f"({len(CUSTOM_TYPE_IDS)} custom)" in summary, (
+        f"Expected {len(CUSTOM_TYPE_IDS)} custom type IDs in summary, got: {summary}"
+    )
 
 
 def _get_scan_summary(log) -> str:
@@ -2019,6 +2040,7 @@ class TestIEC104CustomTypes:
             target,
             "--port",
             str(port),
+            "--interrogate",
             "--probe-custom-types",
             format="json",
             json_log=True,
@@ -2027,22 +2049,20 @@ class TestIEC104CustomTypes:
         assert result.success, f"Probe custom types failed: {result.stderr}"
         _assert_log_has_events(result)
         text = _combined_text(result, result.scan_log)
-        # The probe must announce itself and then reach a definite verdict.
         assert "probing for custom type ids" in text, (
             f"Expected the custom-type probe to run, got: {text[:500]}"
         )
-        # Either it discovered vendor types (128-255) or it explicitly reported
-        # none - a vacuous run that does neither is a regression.
-        assert "discovered custom type id" in text or "no custom type ids detected" in text, (
-            f"Expected a definite custom-type verdict, got: {text[:500]}"
+        # The vendor Type IDs arrive in the GI reply; the probe must report all four.
+        assert f"found {len(CUSTOM_TYPE_IDS)} custom type id(s)" in text, (
+            f"Expected {len(CUSTOM_TYPE_IDS)} custom type IDs, got: {text[:800]}"
         )
+        assert "no custom type ids detected" not in text
+        _assert_custom_mock_discovered(result)
 
     @pytest.mark.security
     def test_custom_types_security_finding(self, cli_runner, target, port):
-        """Test 'Insecure configuration' finding when custom types detected [Category B]
+        """Custom types detected -> 'Insecure configuration' finding [Category A]
 
-        The c104-based probe may not detect custom types on the Python mock
-        (protocol-level incompatibility). Assert conditionally.
         Note: IEC 104 TCP mode does not emit 'No authentication' - only
         'Anonymous access allowed' (>100 pts), 'Insecure configuration'
         (custom types), and 'Writable access' (file transfer).
@@ -2052,28 +2072,20 @@ class TestIEC104CustomTypes:
             target,
             "--port",
             str(port),
+            "--interrogate",
             "--probe-custom-types",
             format="json",
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], f"Custom types scan unexpected rc={result.returncode}"
-        if result.scan_log is not None and len(result.scan_log) > 0:
-            _assert_log_has_events(result)
-            messages = _all_messages(result.scan_log)
-            findings = _get_security_findings(result.scan_log)
-            # If custom types were actually found, the finding must be present
-            if "Insecure configuration" not in findings:
-                # c104 probe didn't find custom types on this mock;
-                # verify the negative message is present instead
-                text = _combined_text(result, result.scan_log)
-                assert "no custom" in text or "custom" in text, (
-                    f"Expected either 'Insecure configuration' finding or custom type message, "
-                    f"got findings={findings}, messages={messages[:500]}"
-                )
+        _assert_custom_mock_discovered(result)
+        findings = _get_security_findings(result.scan_log)
+        assert "Insecure configuration" in findings, (
+            f"Expected an 'Insecure configuration' finding for the vendor types, got {findings}"
+        )
 
     def test_custom_type_ioa_range(self, cli_runner, target, port):
-        """Test interrogation against custom types mock [Category B]"""
+        """Interrogation discovers every standard IOA of the custom types mock [Category A]"""
         result = cli_runner.run(
             "iec104",
             target,
@@ -2084,33 +2096,28 @@ class TestIEC104CustomTypes:
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], (
-            f"Custom type IOA range unexpected rc={result.returncode}"
-        )
-        text = _combined_text(result, result.scan_log)
-        assert "connect" in text or "ioa" in text, (
-            f"Expected connection in custom type IOA scan, got: {text[:500]}"
-        )
+        _assert_custom_mock_discovered(result)
 
     def test_interrogation(self, cli_runner, target, port):
-        """Test basic interrogation against custom types mock connects [Category B]"""
+        """Interrogation plus counter interrogation against custom types mock [Category A]
+
+        The mock has no counters: it must still answer the GI in full and
+        refuse C_CI_NA_1 (mirrored, unknown type) instead of hanging.
+        """
         result = cli_runner.run(
             "iec104",
             target,
             "--port",
             str(port),
             "--interrogate",
+            "--counter-interrogation",
             format="json",
             json_log=True,
             timeout=45,
         )
-        assert result.returncode in [0, 1], (
-            f"Custom types interrogation unexpected rc={result.returncode}"
-        )
+        _assert_custom_mock_discovered(result)
         text = _combined_text(result, result.scan_log)
-        assert "interrogation" in text or "connect" in text, (
-            f"Expected interrogation activity, got: {text[:500]}"
-        )
+        assert "counter interrogation: 0 counter points" in text, text[:800]
 
     def test_discovery_mode(self, cli_runner, target, port):
         """Test discovery-only (no flags) against custom types mock [Category B]"""
@@ -2155,15 +2162,15 @@ class TestIEC104CustomTypes:
             target,
             "--port",
             str(port),
+            "--interrogate",
             "--probe-custom-types",
             verbose=True,
             expect_json=False,
             timeout=45,
         )
-        assert result.returncode in [0, 1], (
-            f"Verbose custom types unexpected rc={result.returncode}"
-        )
-        assert result.stdout or result.stderr, "No output with verbose flag"
+        assert result.success, f"Verbose custom types failed rc={result.returncode}"
+        text = result.combined_output.lower()
+        assert f"found {len(CUSTOM_TYPE_IDS)} custom type id(s)" in text, text[-800:]
 
 
 # ===========================================================================
