@@ -22,8 +22,9 @@ tshark fields used:
 - dcom.oid: OID (Object ID) -- identifies a specific COM object instance
 - dcom.ipid: IPID (Interface Pointer ID) -- identifies a bound interface
 - dcom.iid: Interface ID (IID) -- which COM interface is being used
-- dcom.opnum: Operation number within the interface
-- dcom.resp.hresult: HRESULT response code
+- dcerpc.opnum: Operation number within the interface
+- dcerpc.pkt_type: 0 = Request, 2 = Response
+- dcom.hresult: HRESULT response code
 - dcom.version_major / dcom.version_minor: DCOM version
 - oxid.bindings: String bindings (network addresses of DCOM servers)
 
@@ -325,12 +326,13 @@ class OPCDAPassiveListener(PySharkListenerBase):
         oid = self.get_field(dcom, "oid")
         ipid = self.get_field(dcom, "ipid")
         iid_raw = self.get_field(dcom, "iid")
-        opnum_raw = self.get_field(dcom, "opnum")
-        hresult_raw = self.get_field(dcom, "resp_hresult")
-
-        # Also try the dot-separated field name variant
-        if hresult_raw is None:
-            hresult_raw = self.get_field(dcom, "resp.hresult")
+        # The opnum and packet type live in the DCERPC header (dcerpc.opnum,
+        # dcerpc.pkt_type); the DCOM layer only carries the ORPC HRESULT
+        # (dcom.hresult). There is no dcom.opnum or dcom.resp_hresult field.
+        dcerpc = getattr(packet, "dcerpc", None)
+        opnum_raw = self.get_field(dcerpc, "opnum") if dcerpc is not None else None
+        pkt_type = self.get_field(dcerpc, "pkt_type") if dcerpc is not None else None
+        hresult_raw = self.get_field(dcom, "hresult")
 
         # Extract DCOM version
         ver_major = self.get_field(dcom, "version_major")
@@ -369,21 +371,22 @@ class OPCDAPassiveListener(PySharkListenerBase):
             if hresult is not None:
                 hresult_name = HRESULT_NAMES.get(hresult, "")
 
-        # HRESULT presence is the protocol's response *content* signal (responses
-        # carry an HRESULT, requests do not).  It drives HRESULT semantics and
-        # request-only operation counting below, so keep it as-is.  It is NOT a
-        # clean dcerpc packet-type field, however, so we do NOT feed it to
-        # resolve_direction as a native signal (be conservative -> native=None);
-        # the known-server-port tier (135) reproduces the old role assignment for
-        # standard-port traffic while adding non-standard-port / --decode-as
-        # robustness.
-        is_response = hresult is not None
+        # dcerpc.pkt_type is the native signal (0 = Request, 2 = Response) and
+        # also fixes the roles on the dynamic high ports DCOM objects use.
+        # Without it, HRESULT presence (responses carry one) is the fallback.
+        pkt_type = str(pkt_type).strip() if pkt_type is not None else ""
+        if pkt_type in ("0", "2"):
+            is_response = pkt_type == "2"
+            native: Optional[bool] = not is_response
+        else:
+            is_response = hresult is not None
+            native = None
         direction = "response" if is_response else "request"
 
         # Determine client/server roles via the shared direction resolver.
         d = self.resolve_direction(
             packet,
-            native=None,
+            native=native,
             src_ip=src_ip,
             dst_ip=dst_ip,
             src_port=src_port,
