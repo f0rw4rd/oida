@@ -42,7 +42,7 @@ try:
     from s7commplus.server import S7CommPlusServer
 except ImportError as e:
     logger.error(f"s7commplus not installed or import error: {e}")
-    logger.error("Run: pip install s7commplus==0.1.0")
+    logger.error("Run: pip install s7commplus==0.2.0")
     sys.exit(1)
 
 # Deterministic mock data (same values in unit tests and the docker image).
