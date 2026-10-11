@@ -279,7 +279,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
         )
 
         # cpppo mock may or may not support ListServices
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -308,7 +308,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
         )
 
         # cpppo mock may or may not support ListInterfaces
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -339,7 +339,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -368,7 +368,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -396,7 +396,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # deep-scan auto-enables --enumerate-objects
         text = _combined_text(result, result.scan_log)
         assert any(
@@ -426,7 +426,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -455,7 +455,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -482,7 +482,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -513,7 +513,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -544,7 +544,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -577,7 +577,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -604,7 +604,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -635,7 +635,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -663,7 +663,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -694,7 +694,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -720,7 +720,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -753,7 +753,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # Should warn that --discover-routes is required
         text = _combined_text(result, result.scan_log)
         assert any(
@@ -782,7 +782,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         # Should warn that --discover-routes is required
         text = _combined_text(result, result.scan_log)
         assert any(
@@ -812,7 +812,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -842,7 +842,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1169,7 +1169,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
 
         # Since CIP Security is not accessible on cpppo, "not configured" should NOT appear,
@@ -1210,7 +1210,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
 
         # Controller mode findings require LogixDriver - may not fire on cpppo mock.
@@ -1249,7 +1249,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
 
         # Faulted state requires Logix controller - not reachable on cpppo mock.
@@ -1297,7 +1297,8 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
 
         # The scanner should at minimum attempt the write test operation.
@@ -1336,7 +1337,8 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
 
         # Full enum + write probes all classes and tests writability
@@ -1374,7 +1376,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
 
         # The mock has DI_EmergencyStop (EMERGENCY -> high risk) but tag reading
@@ -1417,7 +1419,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
 
         # Tag dump requires LogixDriver. On cpppo, may fall back to CIPDriver.
@@ -1576,7 +1578,8 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1609,7 +1612,8 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1640,7 +1644,8 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1671,7 +1676,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1701,7 +1706,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1729,7 +1734,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1761,7 +1766,8 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
         )
 
         # Should not crash but may error due to missing --confirm
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         # MUST validate error content
         text = _combined_text(result, result.scan_log)
         assert any(
@@ -1793,7 +1799,8 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1830,7 +1837,8 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1864,7 +1872,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
         )
 
         # Mock won't actually stop, but the scanner should attempt the operation
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1893,7 +1901,8 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "requires --confirm" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -1973,7 +1982,8 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1, "Command should not hang on wrong port"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: refused" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2000,7 +2010,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2030,7 +2040,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2085,7 +2095,8 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: unknown" in result.combined_output
         text = result.combined_output.lower()
         assert any(
             term in text
@@ -2113,7 +2124,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
         )
 
         # --confirm alone without any attack flag should just do a normal scan
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2139,7 +2150,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode != -1
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2171,7 +2182,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -2201,7 +2212,7 @@ class TestEtherNetIPIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
