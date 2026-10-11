@@ -25,6 +25,11 @@ from tests.integration.cli_runner import CLIRunner
 # Configuration Constants
 MOCK_HOST = "127.0.0.1"
 
+# The pure-Python IEC 104 custom-types mock can also run as a local process
+# (IEC104_PORT=<p> python docker/mocks/services/iec104/mock/iec104_server.py);
+# point the tests at it with OIDA_IEC104_CUSTOM_PORT=<p>.
+IEC104_CUSTOM_PORT = int(os.environ.get("OIDA_IEC104_CUSTOM_PORT", "2405"))
+
 # Docker compose file path
 DOCKER_COMPOSE_PATH = Path(__file__).parent.parent.parent / "docker" / "mocks" / "compose.yml"
 
@@ -46,7 +51,7 @@ MOCK_PORTS: Dict[str, int] = {
     "ads_twincat_hvac": 48902,
     "s7": 10102,
     "iec104": 2404,
-    "iec104_custom": 2405,
+    "iec104_custom": IEC104_CUSTOM_PORT,
     "iec104_conpot": 2409,
     "iec104_tls": 19998,
     "mms": 102,
@@ -264,7 +269,7 @@ SERVICE_HEALTH_PORT: Dict[str, int] = {
     "mms-control": 10107,
     "mms-authentication": 10108,
     "iec104-lib60870": 2404,
-    "iec104-custom-types": 2405,
+    "iec104-custom-types": IEC104_CUSTOM_PORT,
     "iec104-conpot": 2409,
     "iec104-tls": 19998,
     "s7comm-snap7": 10102,
