@@ -147,6 +147,13 @@ def _make_mock_socket(recv_sequence=None):
     return sock
 
 
+def _spec_frame(text: str, frame_number: int = 1) -> bytes:
+    """One E1381 frame: STX FN text CR ETX checksum CR LF (what a conformant
+    peer actually sends, unlike a bare STX ... ETX)."""
+    body = f"{frame_number % 8}{text}".encode() + b"\r\x03"
+    return b"\x02" + body + f"{sum(body) % 256:02X}".encode() + b"\r\n"
+
+
 def _ack_sequence(n: int):
     """Return a list of n ACK responses (for ENQ + n frames)."""
     return [ACK] * n
@@ -761,7 +768,7 @@ class TestOrderRecord:
         args = _make_args(send_order=True, confirm=False)
         instance = _instantiate_astm_nxc(args, mock_sock)
 
-        assert instance.results["success"] is True
+        assert instance.results["success"] is False  # refusal fails the run
         # Order should NOT have been sent
         assert instance.results["data"].get("order_accepted") is None
 
@@ -930,7 +937,7 @@ class TestResultRecord:
         args = _make_args(send_result=True, confirm=False)
         instance = _instantiate_astm_nxc(args, mock_sock)
 
-        assert instance.results["success"] is True
+        assert instance.results["success"] is False  # refusal fails the run
         assert instance.results["data"].get("result_accepted") is None
 
     def test_result_status_corrected(self):
@@ -1180,7 +1187,7 @@ class TestEnumeration:
         args = _make_args(enum_patients=True, confirm=False)
         instance = _instantiate_astm_nxc(args, mock_sock)
 
-        assert instance.results["success"] is True
+        assert instance.results["success"] is False  # refusal fails the run
         assert instance.results["data"].get("patient_enum_accepted") is None
 
     @pytest.mark.security
@@ -1533,7 +1540,7 @@ class TestFuzzing:
         args = _make_args(fuzz=True, confirm=False)
         instance = _instantiate_astm_nxc(args, mock_sock)
 
-        assert instance.results["success"] is True
+        assert instance.results["success"] is False  # refusal fails the run
         assert instance.results["data"].get("fuzz_results") is None
 
     @pytest.mark.fuzz
@@ -1698,7 +1705,7 @@ class TestAnalyzerIdentification:
         assert instance.results["success"] is True
         # Manually test _extract_analyzer_info with known data
         # Header format: H|\^&|||COBAS_8000^Roche^8.1.2|...
-        test_data = b"\x02" + b"1H|\\^&|||COBAS_8000^Roche^8.1.2|||||||||P|E1394|" + b"\x03"
+        test_data = _spec_frame("H|\\^&|||COBAS_8000^Roche^8.1.2|||||||||P|E1394|")
         instance._extract_analyzer_info(test_data)
 
         info = instance.results["data"].get("analyzer_info", {})
@@ -1715,7 +1722,7 @@ class TestAnalyzerIdentification:
 
         assert instance.results["success"] is True
         # Header with only name, no vendor component
-        test_data = b"\x02" + b"1H|\\^&|||SYSMEX|||||||||P|E1394|" + b"\x03"
+        test_data = _spec_frame("H|\\^&|||SYSMEX|||||||||P|E1394|")
         instance._extract_analyzer_info(test_data)
 
         info = instance.results["data"].get("analyzer_info", {})
