@@ -136,3 +136,40 @@ class TestZ3SerialMapsToBoofuzz:
         c._serial = None
         with pytest.raises(bz.BoofuzzTargetConnectionAborted):
             c.send(b"x")
+
+
+class TestZ4StatefulOpenPreservesHandshakeError:
+    """Z4: when close() during the except also raises, reusing the name `e`
+    deleted the outer handshake error and the log line raised
+    UnboundLocalError. open() must surface the original handshake error."""
+
+    def _conn(self):
+        from oida.fuzz.core.connections.stateful import StatefulConnection
+
+        class _C(StatefulConnection):
+            def _perform_handshake(self):
+                raise ConnectionError("handshake rejected")
+
+        c = _C("127.0.0.1", 1, max_retries=1, retry_delay=0)
+        c._log = _FakeLog()
+        return c
+
+    def test_open_raises_handshake_error_not_unboundlocal(self, monkeypatch):
+        from boofuzz import TCPSocketConnection
+        from oida.fuzz.core.connections.tcp import ResilientTCPConnection
+
+        conn = self._conn()
+        # open() reaches the socket via super()._open_socket/_connect_socket,
+        # so stub those on the boofuzz base (an instance attr would be
+        # bypassed) to get past TCP connect and into the handshake.
+        monkeypatch.setattr(TCPSocketConnection, "_open_socket", lambda self: None)
+        monkeypatch.setattr(TCPSocketConnection, "_connect_socket", lambda self: None)
+        monkeypatch.setattr(
+            ResilientTCPConnection,
+            "close",
+            lambda self: (_ for _ in ()).throw(OSError("close boom")),
+        )
+        with pytest.raises(Exception) as exc:
+            conn.open()
+        assert not isinstance(exc.value, UnboundLocalError)
+        assert "handshake rejected" in str(exc.value)

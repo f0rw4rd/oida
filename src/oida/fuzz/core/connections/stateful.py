@@ -105,8 +105,8 @@ class StatefulConnection(ResilientTCPConnection, ABC):
                 # Close connection on failure
                 try:
                     super().close()
-                except Exception as e:
-                    logger.debug(f"super call failed: {e}")
+                except Exception as close_err:
+                    logger.debug(f"super call failed: {close_err}")
 
                 if attempt < self.max_retries:
                     self._log.warning(
