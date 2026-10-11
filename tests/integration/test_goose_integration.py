@@ -224,7 +224,8 @@ class TestGOOSEIntegration:
         )
 
         # Connection will fail without raw socket capability or pyiec61850-ng
-        assert result.returncode in [0, 1], f"Unexpected crash: rc={result.returncode}"
+        assert result.returncode == 1, f"Unexpected crash: rc={result.returncode}"
+        assert "gocb-ref required for GOOSE capture. Use --gocb-ref" in result.combined_output
         _assert_goose_attempted(result)
 
     def test_timeout_flag(self, cli_runner):
@@ -238,7 +239,8 @@ class TestGOOSEIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "gocb-ref required for GOOSE capture. Use --gocb-ref" in result.combined_output
         _assert_goose_attempted(result)
 
     def test_appid_filter_flag(self, cli_runner):
@@ -252,7 +254,8 @@ class TestGOOSEIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "gocb-ref required for GOOSE capture. Use --gocb-ref" in result.combined_output
         _assert_goose_attempted(result)
 
     # ========================================================================
@@ -269,7 +272,8 @@ class TestGOOSEIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "R-GOOSE mode not yet supported in the high-level API." in result.combined_output
         _assert_goose_attempted(result)
 
     def test_rgoose_port_flag(self, cli_runner):
@@ -284,7 +288,8 @@ class TestGOOSEIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "R-GOOSE mode not yet supported in the high-level API." in result.combined_output
         _assert_goose_attempted(result)
 
     def test_rgoose_auth_flag(self, cli_runner):
@@ -298,7 +303,8 @@ class TestGOOSEIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "R-GOOSE mode not yet supported in the high-level API." in result.combined_output
         _assert_goose_attempted(result)
 
     def test_rgoose_key_flag(self, cli_runner, tmp_path):
@@ -316,7 +322,8 @@ class TestGOOSEIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "R-GOOSE mode not yet supported in the high-level API." in result.combined_output
         _assert_goose_attempted(result)
 
     # ========================================================================
@@ -335,7 +342,8 @@ class TestGOOSEIntegration:
         )
 
         # Will fail because target is unreachable, but flag should be accepted
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
         _assert_goose_attempted(result)
 
     def test_mms_port_flag(self, cli_runner):
@@ -351,7 +359,8 @@ class TestGOOSEIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
         _assert_goose_attempted(result)
 
     # ========================================================================
@@ -368,7 +377,8 @@ class TestGOOSEIntegration:
             verbose=True,
         )
 
-        assert result.returncode in [0, 1, 2], f"Verbose mode crashed: rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "gocb-ref required" in result.combined_output
         text = result.combined_output.lower()
         assert len(text) > 0, "No output produced with verbose flag"
         assert any(
@@ -385,7 +395,8 @@ class TestGOOSEIntegration:
             debug=True,
         )
 
-        assert result.returncode in [0, 1, 2], f"Debug mode crashed: rc={result.returncode}"
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "gocb-ref required" in result.combined_output
         text = result.combined_output.lower()
         assert len(text) > 0, "No output produced with debug flag"
 
@@ -403,7 +414,8 @@ class TestGOOSEIntegration:
         )
 
         # GOOSE may exit 0 even on interface failure (graceful error handling)
-        assert result.returncode in [0, 1], f"Unexpected crash: rc={result.returncode}"
+        assert result.returncode == 1, f"Unexpected crash: rc={result.returncode}"
+        assert "Connect failed: interface" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -439,7 +451,8 @@ class TestGOOSEIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["failed", "connect", "timeout", "error", "unreachable"]
@@ -458,7 +471,8 @@ class TestGOOSEIntegration:
             timeout=15,
         )
 
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: refused" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(term in text for term in ["failed", "connect", "refused", "error", "timeout"]), (
             f"Expected connection failure in output: {text[:500]}"
@@ -475,7 +489,8 @@ class TestGOOSEIntegration:
         )
 
         # R-GOOSE is not yet supported -- scanner should report this
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "R-GOOSE mode not yet supported in the high-level API." in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text
@@ -697,7 +712,7 @@ class TestGOOSEGocbRefRealCapture:
             output=str(out_dir),
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 0, result.combined_output[:800]
         assert "Traceback" not in result.combined_output
 
         out_file = out_dir / "goose.json"
@@ -736,7 +751,7 @@ class TestGOOSEGocbRefRealCapture:
             output=str(out_dir),
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 0, result.combined_output[:800]
         assert "Traceback" not in result.combined_output
         assert "captured 0 goose messages" in result.combined_output.lower(), (
             result.combined_output[:800]
@@ -761,7 +776,7 @@ class TestGOOSEGocbRefRealCapture:
             output=str(out_dir),
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 0, result.combined_output[:800]
         assert "Traceback" not in result.combined_output
 
     def test_gocb_ref_missing_fails_cleanly_with_real_raw_socket(self, cli_runner):
@@ -777,7 +792,8 @@ class TestGOOSEGocbRefRealCapture:
             use_sudo=needs_sudo,
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "gocb-ref required for GOOSE capture. Use --gocb-ref" in result.combined_output
         assert "Traceback" not in result.combined_output
         text = result.combined_output.lower()
         assert "connection failed" in text or "gocb-ref" in text, text[:500]
@@ -796,7 +812,7 @@ class TestGOOSEGocbRefRealCapture:
             use_sudo=needs_sudo,
             expect_json=False,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 0, result.combined_output[-2000:]
         stderr_text = (result.stderr or "").lower()
         for leak_term in (
             "exception in thread",
@@ -836,7 +852,8 @@ class TestGOOSEMmsEnumAndTLS:
             "5",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: refused" in result.combined_output
         assert "Traceback" not in result.combined_output
         text = result.combined_output.lower()
         assert "connected to iec 61850 server" not in text, (
@@ -859,7 +876,8 @@ class TestGOOSEMmsEnumAndTLS:
             "3",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: tls" in result.combined_output
         assert "Traceback" not in result.combined_output
         assert "/nonexistent/ca.pem" in result.combined_output, result.combined_output[:500]
 
@@ -879,7 +897,8 @@ class TestGOOSEMmsEnumAndTLS:
             "3",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: tls" in result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_tls_client_cert_and_key_nonexistent_fail_cleanly(self, cli_runner):
@@ -900,7 +919,8 @@ class TestGOOSEMmsEnumAndTLS:
             "3",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: tls" in result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_tls_port_flag_is_actually_used(self, cli_runner):
@@ -918,7 +938,8 @@ class TestGOOSEMmsEnumAndTLS:
             "3",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: refused" in result.combined_output
         assert "Traceback" not in result.combined_output
         assert "9999" in result.combined_output, (
             f"--tls-port value not reflected in connection attempt: {result.combined_output[:500]}"
@@ -938,7 +959,8 @@ class TestGOOSEMmsEnumAndTLS:
             "5",
             expect_json=False,
         )
-        assert result.returncode in [0, 1], result.combined_output[:800]
+        assert result.returncode == 1, result.combined_output[:800]
+        assert "Connect failed: refused" in result.combined_output
         assert "Traceback" not in result.combined_output
         text = result.combined_output.lower()
         assert "connected to iec 61850 server" not in text, (
@@ -977,7 +999,8 @@ class TestGOOSEP1FalsePositiveRegression:
             output=str(out_dir),
             expect_json=False,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: interface" in result.combined_output
         out_file = out_dir / "goose.json"
         assert out_file.exists(), result.combined_output[:500]
         payload = json.loads(out_file.read_text())
@@ -1009,7 +1032,8 @@ class TestGOOSEP1FalsePositiveRegression:
             output=str(out_dir),
             expect_json=False,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: timeout" in result.combined_output
         out_file = out_dir / "goose.json"
         assert out_file.exists(), result.combined_output[:500]
         payload = json.loads(out_file.read_text())
@@ -1047,7 +1071,8 @@ class TestGOOSEArgValidationAndHygiene:
         """A negative --appid is accepted by argparse but must not crash the
         scanner downstream [Category C, P2 unvalidated range]."""
         result = cli_runner.run("goose", "lo", "--appid", "-1", "--timeout", "1", expect_json=False)
-        assert result.returncode in [0, 1, 2]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "gocb-ref required for GOOSE capture. Use --gocb-ref" in result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_mms_port_non_numeric_rejected_by_parser(self, cli_runner):
@@ -1080,7 +1105,8 @@ class TestGOOSEArgValidationAndHygiene:
             "2",
             expect_json=False,
         )
-        assert result.returncode in [0, 1]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert "Connect failed: refused" in result.combined_output
         assert "Traceback" not in result.combined_output
 
     def test_unknown_flag_rejected(self, cli_runner):
