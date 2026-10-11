@@ -180,7 +180,9 @@ class mtconnect(NetworkConnection):
                 preview.append(o)
                 if len(preview) >= 3:
                     break
-            first_sample = next((o for o in res["observations"] if o["sequence"]), None)
+            first_sample = next(
+                (o for o in res["observations"] if o.get("category") == "SAMPLE"), None
+            )
             if first_sample and first_sample["type"] not in seen_types:
                 preview.append(first_sample)
             for o in preview:
