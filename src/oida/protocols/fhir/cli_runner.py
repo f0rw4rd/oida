@@ -40,14 +40,33 @@ class fhir(SearchMixin, SecurityMixin, CRUDMixin, NetworkConnection):
         self.smart_client = None
         self.conn = None  # Initialize early for cleanup
 
+        # A URL target (http://host:8081/fhir) keeps its URL for the requests,
+        # but the base class gets the bare hostname and the URL's port, so the
+        # logger prefix, results host/port and resolution are right. Passing
+        # the whole URL showed "http://127.0.0.1:8081/fhir:443": the URL as
+        # host and the default port instead of 8081.
+        self._target_url: Optional[str] = None
+        if host.startswith(("http://", "https://")):
+            parsed = urlparse(host)
+            if parsed.hostname:
+                self._target_url = host.rstrip("/")
+                self.default_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+                host = parsed.hostname
+        elif not getattr(args, "tls", True):
+            # --no-tls talks plain HTTP on 80; 443 here mislabelled the
+            # prefix and results while the request went to port 80.
+            self.default_port = 80
+
         super().__init__(args, db, host)
 
     def _get_base_url(self) -> str:
         """Get FHIR base URL from target"""
-        target = self.host
-
         # An explicit scheme in the target always wins, so an https:// target is
         # never downgraded to cleartext (and an http:// target is honored as-is).
+        if self._target_url:
+            return self._target_url
+
+        target = self.host
         if target.startswith("http://") or target.startswith("https://"):
             return target.rstrip("/")
 

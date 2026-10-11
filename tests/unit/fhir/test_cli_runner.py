@@ -1007,8 +1007,19 @@ class TestScannerInit(unittest.TestCase):
         self.assertIsInstance(scanner.results["data"], dict)
 
     def test_host_attribute(self):
+        # A URL target: host is the bare hostname (logger prefix, results),
+        # the full URL is kept for requests, the port comes from the scheme.
         scanner = _create_scanner("https://fhir.example.com/r4")
-        self.assertEqual(scanner.host, "https://fhir.example.com/r4")
+        self.assertEqual(scanner.host, "fhir.example.com")
+        self.assertEqual(scanner._get_base_url(), "https://fhir.example.com/r4")
+        self.assertEqual(scanner.results["port"], 443)
+
+    def test_url_target_port_reaches_results(self):
+        # The FHIR CLI has no --port flag, so args.port is unset there.
+        scanner = _create_scanner("http://127.0.0.1:8081/fhir", port=None)
+        self.assertEqual(scanner.host, "127.0.0.1")
+        self.assertEqual(scanner.results["port"], 8081)
+        self.assertEqual(scanner._get_base_url(), "http://127.0.0.1:8081/fhir")
 
     def test_smart_client_initially_none(self):
         scanner = _create_scanner()

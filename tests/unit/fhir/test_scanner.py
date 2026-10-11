@@ -149,7 +149,8 @@ class TestFHIRScannerInit(unittest.TestCase):
 
         self.assertEqual(scanner.protocol_name, "fhir")
         self.assertEqual(scanner.default_port, 443)
-        self.assertEqual(scanner.host, "https://fhir.example.com/r4")
+        self.assertEqual(scanner.host, "fhir.example.com")
+        self.assertEqual(scanner._get_base_url(), "https://fhir.example.com/r4")
 
     @patch("oida.protocols.fhir.is_fhirclient_available", return_value=True)
     def test_scanner_has_results_structure(self, mock_available):
