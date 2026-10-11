@@ -27,7 +27,7 @@ pcap/ntp.py:399
 pcap/pyshark_base.py:533
 protocols/ads/ethercat_ops.py:361
 protocols/astm/mixins/framing.py:99
-protocols/astm/mixins/framing.py:254
+protocols/astm/mixins/framing.py:325
 protocols/bacnet/cli_runner.py:395
 protocols/bacnet/mixins/sc.py:241
 protocols/bacnet/mixins/sc.py:347

@@ -162,10 +162,31 @@ class FramingMixin:
 
     # -- handshake -----------------------------------------------------
 
-    def _send_enq(self) -> bool:
-        """Send ENQ and wait for ACK"""
+    # After our EOT the line is neutral and the peer commonly takes it at
+    # once to answer (the third-party ASTM server bids about 100 ms after our
+    # EOT). Bidding again immediately collides with that. Listen this long for
+    # the peer's ENQ before bidding.
+    _PEER_TURN_WAIT = 0.5
+    # E1381 contention: the side with priority re-sends its ENQ no sooner than
+    # 1 s after a contention; wait a little longer than that for it.
+    _CONTENTION_WAIT = 3.0
+
+    def _send_enq(self, _retry_after_contention: bool = True) -> bool:
+        """Send ENQ and wait for ACK.
+
+        Right after our own EOT, first give the peer its turn (see
+        _PEER_TURN_WAIT). On line contention (the peer answers our ENQ with
+        its own ENQ) we yield as E1381 requires: do not ACK the contending
+        ENQ, wait for the peer to bid again and take its message, then bid
+        once more. Answering contention with more ENQs or with frames leaves
+        the peer holding the line and NAKing them.
+        """
         if not self.conn:
             return False
+
+        if getattr(self, "_line_released", False):
+            self._line_released = False
+            self._take_peer_message(self._PEER_TURN_WAIT)
 
         try:
             self.conn.sendall(ENQ)
@@ -178,9 +199,18 @@ class FramingMixin:
                 self.frame_number = 1
                 # Evidence of a real ASTM peer: silences the P1 false-positive.
                 self._astm_response_seen = True
+                self._session_active = True
                 return True
             elif response == NAK:
                 self.logger.debug("Received NAK to ENQ")
+                return False
+            elif response == ENQ:
+                # A peer that bids for the line is a real ASTM peer too.
+                self._astm_response_seen = True
+                self.logger.debug("ENQ contention: yielding to the peer")
+                self._take_peer_message(self._CONTENTION_WAIT)
+                if _retry_after_contention:
+                    return self._send_enq(_retry_after_contention=False)
                 return False
             else:
                 self.logger.debug(f"Unexpected response to ENQ: {response!r}")
@@ -192,14 +222,55 @@ class FramingMixin:
             self.logger.debug(f"ENQ error: {e}")
             return False
 
+    def _take_peer_message(self, wait: float) -> list:
+        """If the peer bids (ENQ) within ``wait`` seconds, receive its message.
+
+        ACKs the ENQ, reads frames until EOT and hands them to
+        ``_on_peer_frames`` when the host defines it (the runner uses it for
+        analyzer identification). Returns the frames; empty when the peer
+        stayed silent or sent something other than ENQ.
+        """
+        frames: list = []
+        if not self.conn:
+            return frames
+        previous_timeout = self.conn.gettimeout()
+        try:
+            self.conn.settimeout(wait)
+            if self._buf_recv(1) != ENQ:
+                return frames
+            self._astm_response_seen = True
+            self.conn.sendall(ACK)
+            frames = self._read_frames_until_eot(timeout=self._CONTENTION_WAIT)
+            handler = getattr(self, "_on_peer_frames", None)
+            if callable(handler) and frames:
+                handler(frames)
+        except TimeoutError:
+            self.logger.debug("peer did not take the line")
+        except Exception as e:
+            self.logger.debug(f"receiving the peer's message failed: {e}")
+        finally:
+            try:
+                self.conn.settimeout(previous_timeout)
+            except Exception as e:
+                self.logger.debug(f"restoring socket timeout failed: {e}")
+        return frames
+
     def _send_eot(self) -> bool:
         """Send EOT (end of transmission)"""
         if not self.conn:
             return False
 
+        if getattr(self, "_session_active", None) is False:
+            # The transfer already ended (aborted after retries, or the peer
+            # interrupted with EOT); there is no line to release.
+            return True
         try:
             self.conn.sendall(EOT)
+            self._session_active = False
             self.frame_number = 1  # Reset frame counter
+            # The line is neutral now; give the peer its turn before our
+            # next bid (see _PEER_TURN_WAIT).
+            self._line_released = True
             return True
         except Exception as e:
             self.logger.debug(f"EOT error: {e}")
@@ -273,6 +344,12 @@ class FramingMixin:
         """
         if not self.conn:
             return False
+        if getattr(self, "_session_active", True) is False:
+            # Sending frames without an ACKed ENQ is a protocol violation
+            # (it used to happen after a session was lost: Q and L frames
+            # went out after the peer's EOT).
+            self.logger.debug("Not sending frame: no active transmission (ENQ not acknowledged)")
+            return False
 
         frame_num = str(self.frame_number % 8).encode()
         checksum_data = frame_num + data_bytes + terminator
@@ -286,6 +363,11 @@ class FramingMixin:
 
                 if response == ACK:
                     return True
+                elif response == EOT:
+                    # Receiver interrupt: the peer ended the transfer.
+                    self.logger.debug(f"Peer sent EOT in reply to frame {self.frame_number}")
+                    self._session_active = False
+                    return False
                 elif response == NAK:
                     self.logger.debug(
                         f"Received NAK for frame {self.frame_number} "
@@ -308,6 +390,9 @@ class FramingMixin:
         self.logger.debug(
             f"Frame {self.frame_number} rejected after {1 + self._MAX_FRAME_RETRIES} attempts"
         )
+        # E1381: after the retries the sender terminates the transfer with
+        # EOT; nothing else may be sent until a new ENQ is acknowledged.
+        self._send_eot()
         return False
 
     def _send_frame(self, record_data: str) -> bool:
