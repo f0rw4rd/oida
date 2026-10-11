@@ -146,6 +146,10 @@ class mtconnect(NetworkConnection):
         self.logger.display(f"  UUID:          {info.get('uuid', '')}")
         probe_doc = self.results["data"].get("probe", {})
         for dev in probe_doc.get("devices", []):
+            if dev.get("data_items"):
+                self.logger.display(
+                    f"  Device items:  {dev.get('name', '?')} ({len(dev['data_items'])} data items)"
+                )
             for comp in dev.get("components", []):
                 self.logger.display(
                     f"  Component:     {comp.get('component', '?')} "

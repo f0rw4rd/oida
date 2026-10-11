@@ -108,6 +108,31 @@ def check_root(root: ET.Element, expected: str, source: str) -> None:
         raise NotMTConnectError(f"{source} returned {local}, expected MTConnect{expected}")
 
 
+# Observation element suffixes for non-default DataItem representations
+# (PositionTimeSeries, VariableDataSet, WorkOffsetTable).
+_REPR_SUFFIXES = ("TimeSeries", "DataSet", "Table")
+_CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+# Streams container element -> DataItem category.
+_CATEGORY = {"Samples": "SAMPLE", "Events": "EVENT", "Condition": "CONDITION"}
+# Condition states (MTConnectStreams_2.0.xsd substitution group Condition).
+_CONDITION_STATES = ("Normal", "Warning", "Fault", "Unavailable")
+
+
+def observation_type(element_name: str) -> str:
+    """Map a Streams observation element name to its DataItem type.
+
+    Samples and Events are named after the DataItem type in PascalCase
+    (ControllerMode, SpindleSpeed); the type itself is the UPPER_SNAKE
+    form (CONTROLLER_MODE, SPINDLE_SPEED).
+    """
+    name = element_name
+    for suffix in _REPR_SUFFIXES:
+        if name.endswith(suffix) and len(name) > len(suffix):
+            name = name[: -len(suffix)]
+            break
+    return _CAMEL_BOUNDARY.sub("_", name).upper()
+
+
 class MTConnectScanner(BaseScanner):
     """Read-only MTConnect agent client."""
 
@@ -210,6 +235,14 @@ class MTConnectScanner(BaseScanner):
             "units": di.get("units", ""),
         }
 
+    @classmethod
+    def _direct_items(cls, el: ET.Element) -> List[Dict[str, str]]:
+        """DataItems in ``el``'s own <DataItems> container (not nested ones)."""
+        container = next((c for c in el if _strip(c.tag) == "DataItems"), None)
+        if container is None:
+            return []
+        return [cls._dataitem(di) for di in container if _strip(di.tag) == "DataItem"]
+
     def probe(self) -> Dict[str, Any]:
         """The device model: devices -> components -> data items."""
         root = self._http_get("probe", "Devices")
@@ -224,10 +257,7 @@ class MTConnectScanner(BaseScanner):
                 # A component is any element with a direct <DataItems>
                 # container; only its DIRECT DataItem children belong to it
                 # (avoids nested double-count).
-                container = next((c for c in comp if _strip(c.tag) == "DataItems"), None)
-                if container is None:
-                    continue
-                items = [self._dataitem(di) for di in container if _strip(di.tag) == "DataItem"]
+                items = self._direct_items(comp)
                 if items:
                     components.append(
                         {
@@ -237,10 +267,14 @@ class MTConnectScanner(BaseScanner):
                             "data_items": items[:MAX_OBSERVATIONS],
                         }
                     )
+            # DeviceType extends ComponentType (MTConnectDevices_2.0.xsd),
+            # so a Device carries its own DataItems (AVAILABILITY,
+            # ASSET_CHANGED, ...) beside <Components>.
             devices.append(
                 {
                     "name": dev.get("name", ""),
                     "uuid": dev.get("uuid", ""),
+                    "data_items": self._direct_items(dev)[:MAX_OBSERVATIONS],
                     "component_count": len(components),
                     "components": components,
                 }
@@ -249,40 +283,65 @@ class MTConnectScanner(BaseScanner):
 
     @staticmethod
     def _observations(root: ET.Element) -> List[Dict[str, str]]:
-        """Every element carrying a dataItemId, attributed to its DeviceStream."""
+        """Observations of every ComponentStream, attributed to its DeviceStream.
+
+        Streams > DeviceStream > ComponentStream > Samples|Events|Condition
+        > observation (MTConnectStreams_2.0.xsd). Samples and Events are
+        named after their DataItem type in PascalCase (ControllerMode is
+        CONTROLLER_MODE). Condition observations are named after their
+        state (Normal/Warning/Fault/Unavailable) and carry the DataItem
+        type in ``@type``.
+        """
         out: List[Dict[str, str]] = []
         for stream in root.iter():
             if _strip(stream.tag) != "DeviceStream":
                 continue
             device = stream.get("name", "")
-            for el in stream.iter():
-                if "dataItemId" not in el.attrib:
+            for comp in stream:
+                if _strip(comp.tag) != "ComponentStream":
                     continue
-                out.append(
-                    {
-                        "data_item_id": el.get("dataItemId", ""),
-                        "type": _strip(el.tag),
-                        "name": el.get("name", ""),
-                        "device": device,
-                        "timestamp": el.get("timestamp", ""),
-                        "sequence": el.get("sequence", ""),
-                        "value": (el.text or "").strip(),
-                    }
-                )
-                if len(out) >= MAX_OBSERVATIONS:
-                    return out
+                for container in comp:
+                    category = _CATEGORY.get(_strip(container.tag))
+                    if category is None:
+                        continue
+                    for el in container:
+                        tag = _strip(el.tag)
+                        state = ""
+                        if category == "CONDITION" and tag in _CONDITION_STATES:
+                            state = tag.upper()
+                            dtype = (el.get("type") or "").upper()
+                        else:
+                            dtype = observation_type(tag)
+                        out.append(
+                            {
+                                "data_item_id": el.get("dataItemId", ""),
+                                "type": dtype,
+                                "category": category,
+                                "condition_state": state,
+                                "name": el.get("name", ""),
+                                "device": device,
+                                "component": comp.get("component", ""),
+                                "timestamp": el.get("timestamp", ""),
+                                "sequence": el.get("sequence", ""),
+                                "value": (el.text or "").strip(),
+                            }
+                        )
+                        if len(out) >= MAX_OBSERVATIONS:
+                            return out
         return out
 
     def current(self) -> Dict[str, Any]:
         """Latest value of every data item (a snapshot of the machine now)."""
         root = self._http_get("current", "Streams")
-        return {"observation_count": 0, "observations": self._observations(root), "root": root}
+        obs = self._observations(root)
+        return {"observation_count": len(obs), "observations": obs, "root": root}
 
     def sample(self, count: int = DEFAULT_SAMPLE_COUNT) -> Dict[str, Any]:
         """One bounded /sample page (count clamped to [1, MAX_SAMPLE_COUNT])."""
         count = max(1, min(int(count), MAX_SAMPLE_COUNT))
         root = self._http_get("sample", "Streams", query=f"count={count}")
-        return {"observation_count": 0, "observations": self._observations(root), "root": root}
+        obs = self._observations(root)
+        return {"observation_count": len(obs), "observations": obs, "root": root}
 
     def assets(self) -> Dict[str, Any]:
         """Assets the agent knows (cutting tools, fixtures, programs)."""
@@ -321,7 +380,7 @@ class MTConnectScanner(BaseScanner):
         """AVAILABILITY/EXECUTION/mode/program picks across devices."""
         picks: Dict[str, Dict[str, str]] = {}
         for o in observations:
-            key = (o.get("type") or "").upper()
+            key = o.get("type") or ""
             if key in _OEE_KEYS and key not in picks:
                 picks[key] = o
         return {k.lower(): v.get("value", "") for k, v in picks.items()}

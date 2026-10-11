@@ -265,3 +265,20 @@ class TestDocumentRootDetection:
         ]
         assert "NO_DEVICE" in conn.results["error"]
         conn.logger.security_finding.assert_not_called()
+
+    def test_devices_document_with_device_level_items(self, monkeypatch):
+        # A 1.x namespace is still an agent; its only DataItem sits on the
+        # Device itself (DeviceType extends ComponentType).
+        body = (
+            '<MTConnectDevices xmlns="urn:mtconnect.org:MTConnectDevices:1.3">'
+            '<Header creationTime="2026-10-05T12:00:00Z" sender="a" instanceId="1" '
+            'version="1.3.0" bufferSize="1" assetBufferSize="1" assetCount="0"/>'
+            '<Devices><Device id="d" name="M" uuid="u"><DataItems>'
+            '<DataItem id="av" type="AVAILABILITY" category="EVENT"/>'
+            "</DataItems></Device></Devices></MTConnectDevices>"
+        )
+        conn = self._run(monkeypatch, 200, body)
+        assert conn.results["success"] is None  # run() maps None -> True
+        assert conn.results["data"]["device_info"]["device_name"] == "M"
+        dev = conn.results["data"]["probe"]["devices"][0]
+        assert [d["type"] for d in dev["data_items"]] == ["AVAILABILITY"]
