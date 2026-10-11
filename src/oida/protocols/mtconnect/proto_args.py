@@ -51,7 +51,7 @@ Examples:
     add_target_argument(mtconnect_parser)
 
     # Network Options (port + timeout) - MTConnect agents default to 5000
-    network = add_network_options(
+    add_network_options(
         mtconnect_parser,
         default_port=5000,
         default_timeout=10,

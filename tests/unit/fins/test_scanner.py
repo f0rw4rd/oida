@@ -361,7 +361,7 @@ class TestUdpRoundtrip:
         s.configure("10.0.0.9", 9600, 3, "udp")
         try:
             s.connect()
-            frame = make_fins_frame(s._next_sid(), b"\x05\x01", da1=0, sa1=1)
+            make_fins_frame(s._next_sid(), b"\x05\x01", da1=0, sa1=1)
             spoofed = b"\xc0\x00\x02" + b"\x00" * 6 + b"\x01\x02" + b"\x00\x00" + b"X" * 40
 
             class _FakeSock:
