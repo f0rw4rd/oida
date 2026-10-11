@@ -189,6 +189,11 @@ def wrap_mllp(message: str) -> bytes:
     Returns:
         MLLP-framed message bytes
     """
+    # HL7 v2 terminates every segment with CR, the last one included, and
+    # MLLP then adds FS CR. Builders join segments with "\r", which leaves
+    # the final segment unterminated; strict receivers reject that.
+    if message and not message.endswith("\r"):
+        message += "\r"
     return MLLP_START + message.encode("utf-8") + MLLP_END
 
 
