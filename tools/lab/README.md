@@ -57,10 +57,29 @@ cd lab && git add lab.yaml.enc .gitattributes && git commit -m "add lab config"
 | `power status [name...]` | outlet on/off, watts, and which devices it feeds |
 | `power on NAME` | switch an outlet (or a device's outlet) on |
 | `power off\|cycle NAME --confirm` | refuses without `--confirm`; cycle waits for every device on the outlet, refuses inside the cooldown unless `--force` |
+| `net leases` | DHCP leases networkd handed out on the lab NIC (dynamic and static) |
+| `net pin-leases [--dry-run]` | pin every new dynamic lease as a static one (sudo), save an encrypted copy in oida-lab |
 | `cat FILE` | decrypt any lab file to stdout (the textconv driver uses it) |
 
 Run them as `uv run --frozen python -m tools.lab <command>` from the oida
 checkout root.
+
+## Lab NIC (systemd-networkd)
+
+The lab NIC is configured by `/etc/systemd/network/10-knx.network` on the
+host (encrypted copy: `lab/host/10-knx.network.enc`): one host address per
+device subnet, plus networkd's DHCP server for devices that want DHCP.
+
+```sh
+python -m tools.lab cat lab/host/10-knx.network.enc | sudo tee /etc/systemd/network/10-knx.network
+sudo networkctl reload
+```
+
+A device that takes a DHCP address from us keeps it for good once pinned:
+`python -m tools.lab net pin-leases` turns every new dynamic lease into a
+`[DHCPServerStaticLease]` in `10-knx.network.d/50-static-leases.conf` (an
+existing pin is never moved) and stores an encrypted copy under `lab/host/`.
+The NIC comes from `network.interface` in the lab config.
 
 ## Python API (for tests)
 

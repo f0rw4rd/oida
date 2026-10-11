@@ -14,6 +14,7 @@ from pathlib import Path
 from tools.lab.config import load, parse, redact, validate
 from tools.lab.errors import LabError
 from tools.lab.lab import Lab
+from tools.lab.net import leases_from_status, pin_leases, read_status
 from tools.lab.paths import config_path, key_file, lab_dir
 from tools.lab.store import generate_key, load_key, read_encrypted, write_encrypted
 
@@ -148,6 +149,41 @@ def cmd_power(args: argparse.Namespace) -> int:
     return 0 if all(h.ok for h in results) else 2
 
 
+def _interface(args: argparse.Namespace) -> str:
+    if args.interface:
+        return args.interface
+    interface = (Lab.load().config.get("network") or {}).get("interface")
+    if not interface:
+        raise LabError("no network.interface in the lab config; pass --interface")
+    return interface
+
+
+def cmd_net(args: argparse.Namespace) -> int:
+    interface = _interface(args)
+    if args.action == "leases":
+        dynamic, static = leases_from_status(read_status(interface))
+        for kind, leases in (("dynamic", dynamic), ("static", static)):
+            for lease in leases:
+                print(f"{kind:8} {lease.address:15} {lease.mac}  {lease.hostname}")
+        if not dynamic and not static:
+            print(f"no DHCP leases on {interface}")
+        return 0
+    dropin, new, content = pin_leases(interface, dry_run=args.dry_run)
+    if not new:
+        print(f"nothing to pin: no new dynamic leases on {interface}")
+        return 0
+    for lease in new:
+        print(f"pinned {lease.address} -> {lease.mac} {lease.hostname}")
+    if args.dry_run:
+        print(f"--dry-run: would write {dropin}:\n{content}")
+        return 0
+    copy = lab_dir() / "host" / dropin.parent.name / (dropin.name + ".enc")
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    write_encrypted(copy, content.encode(), load_key())
+    print(f"wrote {dropin}, reloaded networkd; commit {copy} in {lab_dir()}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m tools.lab", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -174,6 +210,11 @@ def build_parser() -> argparse.ArgumentParser:
     power.add_argument("--force", action="store_true", help="cycle inside the cooldown")
     power.add_argument("--no-wait", action="store_true", help="don't wait for devices")
     power.set_defaults(func=cmd_power)
+    net = sub.add_parser("net", help="lab NIC: DHCP leases (systemd-networkd)")
+    net.add_argument("action", choices=["leases", "pin-leases"])
+    net.add_argument("--interface", help="default: network.interface from the lab config")
+    net.add_argument("--dry-run", action="store_true", help="show the drop-in, write nothing")
+    net.set_defaults(func=cmd_net)
     cat = sub.add_parser("cat", help="decrypt any lab file to stdout (git textconv)")
     cat.add_argument("file")
     cat.set_defaults(func=cmd_cat)

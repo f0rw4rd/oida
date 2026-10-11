@@ -13,7 +13,7 @@ from tools.lab.store import load_key, read_encrypted
 VERSION = 1
 HEALTH_CHECKS = {"ping", "tcp", "probe"}
 POWER_TYPES = {"shelly-gen1", "shelly-gen2", "shelly-cloud"}
-TOP_KEYS = {"version", "default_power", "power", "devices"}
+TOP_KEYS = {"version", "default_power", "power", "devices", "network"}
 DEVICE_KEYS = {
     "host",
     "vendor",
@@ -98,6 +98,9 @@ def validate(cfg: Any) -> list[str]:
             errors.append(f"power.{name}.type: one of {sorted(POWER_TYPES)}")
     if "default_power" in cfg and cfg["default_power"] not in power:
         errors.append(f"default_power: no power entry named {cfg['default_power']!r}")
+    network = cfg.get("network", {})
+    if not isinstance(network, dict) or not isinstance(network.get("interface", ""), str):
+        errors.append("network.interface: the lab NIC's name, e.g. enx6c6e07103af0")
     devices = cfg.get("devices")
     if not isinstance(devices, dict) or not devices:
         errors.append("devices: required, a non-empty mapping")
