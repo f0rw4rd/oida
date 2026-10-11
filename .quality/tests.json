@@ -117,7 +117,7 @@
       "name": "test_no_unbaselined_invalid_tokens"
     },
     {
-      "where": "tests/contracts/test_silent_except_ratchet.py:71",
+      "where": "tests/contracts/test_silent_except_ratchet.py:92",
       "name": "test_silent_except_baseline_drift"
     },
     {
@@ -125,7 +125,7 @@
       "name": "test_credential_log_leak_snapshot_drift"
     },
     {
-      "where": "tests/contracts/test_uv_lockfile_drift.py:31",
+      "where": "tests/contracts/test_uv_lockfile_drift.py:38",
       "name": "test_lock_check_passes"
     },
     {
@@ -325,19 +325,19 @@
       "name": "test_summary_empty"
     },
     {
-      "where": "tests/unit/discovery/test_scanner_coverage.py:544",
+      "where": "tests/unit/discovery/test_scanner_coverage.py:546",
       "name": "test_report_no_devices"
     },
     {
-      "where": "tests/unit/discovery/test_scanner_coverage.py:578",
+      "where": "tests/unit/discovery/test_scanner_coverage.py:580",
       "name": "test_write_output_files_no_output_dir"
     },
     {
-      "where": "tests/unit/discovery/test_llmnr.py:196",
+      "where": "tests/unit/discovery/test_llmnr.py:200",
       "name": "test_handle_compression_pointer"
     },
     {
-      "where": "tests/unit/discovery/test_llmnr.py:220",
+      "where": "tests/unit/discovery/test_llmnr.py:224",
       "name": "test_non_ascii_name_handling"
     },
     {
@@ -345,12 +345,8 @@
       "name": "test_missing_namespace_handled"
     },
     {
-      "where": "tests/unit/discovery/test_infra_coverage.py:147",
+      "where": "tests/unit/discovery/test_infra_coverage.py:190",
       "name": "test_query_identity_handles_socket_error"
-    },
-    {
-      "where": "tests/unit/pcap/test_category_filters.py:28",
-      "name": "test_network_category_on_snmp"
     },
     {
       "where": "tests/unit/pcap/test_scanner.py:398",
@@ -527,11 +523,11 @@
       "name": "test_joins_multicast_group"
     },
     {
-      "where": "tests/unit/discovery/test_llmnr.py:143",
+      "where": "tests/unit/discovery/test_llmnr.py:145",
       "name": "test_listens_on_port_5355"
     },
     {
-      "where": "tests/unit/discovery/test_dhcp_parsing.py:218",
+      "where": "tests/unit/discovery/test_dhcp_parsing.py:217",
       "name": "test_network_mismatch_warns"
     },
     {
@@ -559,7 +555,7 @@
       "name": "test_scan_sends_nbstat_query"
     },
     {
-      "where": "tests/unit/discovery/test_ics_protocols.py:187",
+      "where": "tests/unit/discovery/test_ics_protocols.py:192",
       "name": "test_scan_sends_who_is"
     },
     {
