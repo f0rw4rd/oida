@@ -11,7 +11,7 @@
 # Usage:
 #   ./scripts/run-all-tests.sh [lane] [select-opts] [-- pytest-args]
 #
-# Lanes (positional, default 'all'):  all | unit | integration | coverage
+# Lanes (positional, default 'all'):  all | unit | integration | coverage | lab
 #   'all' = unit + integration. The coverage lane is opt-in: it is a scorecard
 #   suite designed to skip on unreachable targets, which strict mode below would
 #   turn into hard failures. It runs non-gating in the coverage-nightly workflow.
@@ -31,6 +31,7 @@
 # Examples:
 #   ./scripts/run-all-tests.sh                         # unit + integration
 #   ./scripts/run-all-tests.sh coverage                # scorecard lane (opt-in)
+#   ./scripts/run-all-tests.sh lab                     # physical lab (opt-in, needs the lab key)
 #   ./scripts/run-all-tests.sh integration -k bacnet   # bacnet integration tests
 #   ./scripts/run-all-tests.sh integration -m hart     # hart-marked integration
 #   ./scripts/run-all-tests.sh unit -k modbus          # modbus unit tests
@@ -252,7 +253,7 @@ main() {
             --coverage|--cov)               COV=1; shift ;;
             -k|--keyword)  [[ ${2:-} ]] || { echo -e "${RED}$1 needs an argument${NC}"; exit 2; }; KEY="$2";  shift 2 ;;
             -m|--marker)   [[ ${2:-} ]] || { echo -e "${RED}$1 needs an argument${NC}"; exit 2; }; MARK="$2"; shift 2 ;;
-            unit|integration|coverage|all)  LANE="$1"; shift ;;
+            unit|integration|coverage|lab|all)  LANE="$1"; shift ;;
             -h|--help)                      usage; exit 0 ;;
             --)                             shift; PYARGS=("$@"); break ;;
             *) echo -e "${RED}Unknown argument: $1${NC}\n"; usage; exit 2 ;;
@@ -312,6 +313,15 @@ main() {
                 uv run pytest tests/coverage -m "$COVMARK" -p no:randomly \
                     "${CSEL[@]}" "${COV_ARGS[@]}"
         else rc=1; fi
+    fi
+
+    # Opt-in only, NOT part of `all`: real hardware from the private oida-lab
+    # config (tools/lab). Serial, because the devices are shared and one power
+    # outlet may feed many of them. Strict: a missing key or config fails.
+    if [[ "$LANE" == "lab" ]]; then
+        run_lane "lab (serial, physical devices)" \
+            env OIDA_LAB_STRICT=1 uv run pytest tests/lab -p no:randomly \
+                "${SEL[@]}" "${COV_ARGS[@]}"
     fi
 
     if [[ $COV -eq 1 ]]; then

@@ -83,6 +83,25 @@ devices (BACnet, KNX) need `probe`, which is not implemented yet. A failed
 check that is routed into a local docker bridge says so: the mock network
 `oida-test_ics-network` (172.19.0.0/16) shadows the lab subnet while it exists.
 
+## Lab tests (tests/lab)
+
+```python
+@pytest.mark.lab_device("m241")              # health-checked before the test
+def test_codesys_banner(lab_device):
+    host, port = lab_device.target("codesys")
+
+@pytest.mark.lab_device("m241", write=True)  # skipped unless allow_write: true
+def test_write_coil(lab_device): ...
+
+def test_across_devices(lab):                # the session-wide Lab
+    lab.device("s7-1200").require_healthy()
+```
+
+`./scripts/run-all-tests.sh lab` runs them serially and strict (missing key,
+config or device fails). `OIDA_LAB_RECOVER=1` lets a test power-cycle a
+device it finds down; every device on that outlet goes down too. A device
+still down fails the test with the health summary.
+
 ## Key handling
 
 - One key, shared by the maintainers. Lose it and the config is gone: keep

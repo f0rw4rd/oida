@@ -330,6 +330,7 @@ markers = [
     "flaky: timing-sensitive against a shared mock; auto-retried (pytest-rerunfailures). NOT for code bugs",
     "slow: marks tests as slow running (deselect with '-m \"not slow\"')",
     "network: marks tests requiring network access",
+    "lab_device(name, write=False): live physical-lab test against a device from the oida-lab config (tests/lab, needs the lab key)",
     "auth: marks tests requiring authentication",
     "fuzz: marks fuzzing tests (potentially dangerous)",
     # core/unit classify a test's lane/tier rather than gating it; nothing
