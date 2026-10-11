@@ -341,21 +341,6 @@ class S7PlusScanner(NetworkScanner):
             return
         self.client.delete_alarm_subscription(subscription_id)
 
-    # ------------------------------------------------------------------
-    # Session state
-    # ------------------------------------------------------------------
-
-    def session_state(self) -> Dict[str, Any]:
-        """Negotiated session facts for the result envelope."""
-        if self.client is None:
-            return {}
-        return {
-            "connected": self.client.connected,
-            "protocol_version": self.client.protocol_version,
-            "session_setup_ok": self.client.session_setup_ok,
-            "tls_active": self.client.tls_active,
-        }
-
     def discover(self) -> Dict[str, Any]:
         """Session-level discovery: CPU state + protection level."""
         result: Dict[str, Any] = {}

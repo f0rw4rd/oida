@@ -42,7 +42,6 @@ MAX_RESPONSE_BYTES = 262_144
 MAX_PORTS = 16
 
 # IoT Core diagnostic codes (AL1331 manual p.37).
-IOTCORE_OK = 200
 IOTCORE_OK_CODES = frozenset({200, 230, 231, 232, 233})
 IOTCORE_UNAVAILABLE = 503  # no IO-Link device at the port / wrong port mode
 IOTCORE_CODE_TEXT = {

@@ -67,7 +67,7 @@ class s7(NetworkConnection):
             # classic -> classic engine below, unchanged
 
         if engine == "s7plus":
-            self._proto_flow_s7plus(forced=forced_s7pp)
+            self._proto_flow_s7plus()
             return
 
         args_dict = self._convert_args_to_dict()
@@ -91,7 +91,7 @@ class s7(NetworkConnection):
             # unconditionally regardless of whether the slot was auto-detected.
             self._execute_scan()
 
-    def _proto_flow_s7plus(self, forced: bool):
+    def _proto_flow_s7plus(self):
         """S7CommPlus engine: identification + (optional) session operations."""
         from oida.protocols.snap7.s7plus_scanner import S7PlusScanner
 

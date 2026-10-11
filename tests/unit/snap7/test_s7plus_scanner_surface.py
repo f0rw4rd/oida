@@ -301,24 +301,6 @@ class TestAlarmSubscriptionLifecycle:
         assert client.delete_alarm_subscription.call_args[0] == (5,)
 
 
-class TestSessionState:
-    def test_none_client_guard(self):
-        assert _scanner(None).session_state() == {}
-
-    def test_session_state_collects_properties(self):
-        client = MagicMock()
-        client.connected = True
-        client.protocol_version = 2
-        client.session_setup_ok = True
-        client.tls_active = False
-        assert _scanner(client).session_state() == {
-            "connected": True,
-            "protocol_version": 2,
-            "session_setup_ok": True,
-            "tls_active": False,
-        }
-
-
 class TestConnectWiring:
     def test_connect_passes_rack_slot_password(self):
         client = MagicMock()

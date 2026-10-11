@@ -162,6 +162,10 @@ last_recv_was_reset  # unused attribute (fuzz TCP connection RST flag, tested AP
 # before _main_fuzz_loop (which reads it via SessionInfo) -- external contract
 total_num_mutations  # unused attribute (boofuzz session attr, set externally)
 
+# boofuzz Session._skip_current_node_after_current_test_case: set on the
+# external boofuzz session to skip the rest of a node -- read by boofuzz
+_skip_current_node_after_current_test_case  # unused attribute (boofuzz session attr)
+
 # CombinedMonitor property asserted by tests/unit/fuzz/test_monitors_loop2.py
 health_signal_available  # unused property (monitor API, tested)
 
