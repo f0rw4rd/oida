@@ -624,7 +624,8 @@ class TestMMSMonitorConnect:
             # COTP CC response
             mock_socket.recv.side_effect = [
                 bytes([0x03, 0x00, 0x00, 0x0B, 0x02, 0xD0, 0x00, 0x00, 0x00, 0x00, 0x00]),
-                bytes([0x03, 0x00] + [0x00] * 20),  # MMS Initiate response
+                # TPKT + COTP DT + MMS initiate-ResponsePDU (tag 0xA9)
+                bytes([0x03, 0x00, 0x00, 0x0C, 0x02, 0xF0, 0x80, 0xA9, 0x03, 0x80, 0x01, 0x05]),
             ]
             mock_socket_class.return_value = mock_socket
 
@@ -660,7 +661,11 @@ class TestMMSMonitorCheckAlive:
         with patch.object(MMSMonitor, "_connect", return_value=True):
             with patch.object(MMSMonitor, "_build_mms_identify", return_value=b"\xa0\x00"):
                 mock_socket = MagicMock()
-                mock_socket.recv.return_value = bytes([0x03, 0x00] + [0x00] * 20)
+                # TPKT + COTP DT + MMS confirmed-ResponsePDU (tag 0xA1)
+                mock_socket.recv.return_value = bytes(
+                    [0x03, 0x00, 0x00, 0x0E, 0x02, 0xF0, 0x80]
+                    + [0xA1, 0x05, 0x02, 0x01, 0x01, 0xA2, 0x00]
+                )
 
                 monitor = MMSMonitor("192.168.1.1")
                 monitor.socket = mock_socket

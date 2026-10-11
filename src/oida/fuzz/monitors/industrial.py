@@ -74,6 +74,38 @@ class ModbusMonitor(ProtocolMonitor):
             transaction_id + protocol_id + length + unit_id + function_code + start_addr + quantity
         )
 
+    # Fields of the probe built by _create_read_request(); a reply must echo
+    # the transaction id and unit id back.
+    PROBE_TRANSACTION_ID = 1
+    PROBE_UNIT_ID = 1
+    PROBE_FC = 0x03
+
+    def _reply_matches_probe(self, response: bytes) -> bool:
+        """True if ``response`` is a well-framed MBAP reply to our probe.
+
+        A reflector that echoes the request back carries the same transaction
+        id, unit id and FC 3, so those alone do not prove a Modbus server
+        answered. The MBAP length must also match the bytes received and the
+        PDU shape: a normal FC 3 reply is FC + byte count + data (length 3 +
+        byte count); an exception reply is FC|0x80 + code (length 3).
+        """
+        if len(response) < 9:
+            return False
+        tid, pid, length = struct.unpack(">HHH", response[:6])
+        if tid != self.PROBE_TRANSACTION_ID or pid != 0:
+            return False
+        if response[6] != self.PROBE_UNIT_ID:
+            return False
+        if length != len(response) - 6:
+            return False
+        function_code = response[7]
+        if function_code == self.PROBE_FC:
+            byte_count = response[8]
+            return byte_count > 0 and length == 3 + byte_count
+        if function_code == (self.PROBE_FC | 0x80):
+            return length == 3
+        return False
+
     def _store_baseline(self, response: bytes, fuzz_data_logger=None):
         """Store the first successful response as baseline"""
         function_code = response[7] if len(response) > 7 else None
@@ -153,7 +185,12 @@ class ModbusMonitor(ProtocolMonitor):
                 self._set_probe_evidence("bad-reply")
 
             # Check if response is valid Modbus format
-            if len(response) >= 9:
+            if len(response) >= 9 and not self._reply_matches_probe(response):
+                self.logger.warning(
+                    f"Modbus reply does not match the probe (echo or foreign frame): "
+                    f"{response[:16].hex()}"
+                )
+            elif len(response) >= 9:
                 protocol_id = struct.unpack(">H", response[2:4])[0]
                 function_code = response[7]
                 probe_fc = 0x03  # _create_read_request() sends Read Holding Registers
@@ -473,6 +510,33 @@ class MMSMonitor(ProtocolMonitor):
         self.socket: Optional[socket.socket] = None
         self.connected = False
 
+    # MMS PDU tags of the requests this monitor sends (confirmed-RequestPDU
+    # and initiate-RequestPDU). A reply starting with one is our own probe
+    # reflected back, not a server answer.
+    _REQUEST_PDU_TAGS = (0xA0, 0xA8)
+
+    def _is_data_reply(self, response: bytes, sent: bytes) -> bool:
+        """True if ``response`` is a TPKT + COTP DT frame that is not our probe.
+
+        Rejects short frames, non-TPKT data, any COTP TPDU other than DT
+        (a Disconnect Request 0x80 or Error 0x70 means the session is being
+        torn down, not that the server answered) and an echo of the request.
+        """
+        if len(response) < 8 or response[0] != self.TPKT_VERSION:
+            return False
+        tpkt_len = (response[2] << 8) | response[3]
+        if tpkt_len < 8 or tpkt_len > len(response):
+            return False
+        cotp_li = response[4]
+        if cotp_li < 2 or response[5] != 0xF0:
+            return False
+        if response == sent:
+            return False
+        payload_off = 5 + cotp_li
+        if payload_off < tpkt_len and response[payload_off] in self._REQUEST_PDU_TAGS:
+            return False
+        return True
+
     def _build_tpkt(self, data: bytes) -> bytes:
         """Wrap data in TPKT header (RFC 1006)."""
         length = len(data) + 4  # TPKT header is 4 bytes
@@ -535,6 +599,11 @@ class MMSMonitor(ProtocolMonitor):
             if len(response) < 10:
                 self.logger.warning(f"MMS Initiate response too short ({len(response)} bytes)")
                 return False
+            if not self._is_data_reply(response, init_packet):
+                self.logger.warning(
+                    f"MMS Initiate reply is not a COTP DT data frame: {response[:16].hex()}"
+                )
+                return False
 
             self.connected = True
             self.logger.display("MMS session established")
@@ -574,6 +643,15 @@ class MMSMonitor(ProtocolMonitor):
                 self.logger.warning(f"MMS Identify response too short ({len(response)} bytes)")
                 if fuzz_data_logger:
                     fuzz_data_logger.log_info("MMSMonitor: Invalid Identify response")
+                return False
+            if not self._is_data_reply(response, identify_packet):
+                # COTP DR / ER or a reflected probe: the session is unusable.
+                self.logger.warning(
+                    f"MMS Identify reply is not a COTP DT data frame: {response[:16].hex()}"
+                )
+                if fuzz_data_logger:
+                    fuzz_data_logger.log_info("MMSMonitor: Identify reply is not an MMS answer")
+                self.connected = False
                 return False
 
             # Store baseline on first success
@@ -924,6 +1002,26 @@ class ModbusRTUMonitor(ProtocolMonitor):
 
         return True
 
+    def _rtu_reply_matches_probe(self, response: bytes) -> bool:
+        """True if a CRC-valid frame is a reply to our FC 3 probe.
+
+        An echo of the request (loopback, reflector, half-duplex adapter that
+        hears its own transmission) is CRC-valid and carries our slave address
+        and FC 3. A real reply comes from the probed slave and has the reply
+        shape: FC 3 + byte count + data + CRC, or FC|0x80 + code + CRC.
+        """
+        if response == self._create_rtu_read_request():
+            return False
+        if response[0] != self.slave_address:
+            return False
+        function_code = response[1]
+        if function_code == 0x03:
+            byte_count = response[2]
+            return byte_count > 0 and len(response) == 5 + byte_count
+        if function_code >= 0x80:
+            return len(response) == 5
+        return True
+
     def _check_alive_serial(self, fuzz_data_logger=None) -> bool:
         """Health check over serial connection."""
         import serial as pyserial
@@ -1026,6 +1124,17 @@ class ModbusRTUMonitor(ProtocolMonitor):
             if fuzz_data_logger:
                 fuzz_data_logger.log_fail(
                     f"ModbusRTUMonitor: Invalid RTU response ({len(response)} bytes)"
+                )
+            return False
+
+        if not self._rtu_reply_matches_probe(response):
+            self.logger.warning(
+                f"Modbus RTU reply does not match the probe (echo or foreign frame): "
+                f"{response[:16].hex()}"
+            )
+            if fuzz_data_logger:
+                fuzz_data_logger.log_fail(
+                    "ModbusRTUMonitor: reply does not match the probe (echo or foreign frame)"
                 )
             return False
 

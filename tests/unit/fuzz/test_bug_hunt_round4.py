@@ -3,6 +3,7 @@
 Each class names the review item it pins.
 """
 
+import contextlib
 import errno
 import socket
 import threading
@@ -291,3 +292,171 @@ class TestZ6AuthFailureStopsTheSend:
 
         assert not any(d.startswith(b"AUTHREQ") for d in got), got
         assert any(d.startswith(b"PREAUTH") for d in got), got
+
+
+@contextlib.contextmanager
+def _tcp_server(handler):
+    """Serve each accepted connection with ``handler(conn)`` on a thread."""
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(8)
+
+    def run():
+        while True:
+            try:
+                c, _ = srv.accept()
+            except OSError:
+                return
+            try:
+                handler(c)
+            except OSError:
+                pass
+            finally:
+                c.close()
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    try:
+        yield srv.getsockname()[1]
+    finally:
+        srv.close()
+        t.join(timeout=2)
+
+
+def _echo(c):
+    c.settimeout(2)
+    c.sendall(c.recv(256))
+
+
+_COTP_CC = b"\x03\x00\x00\x0b\x06\xd0" + b"\x00" * 5
+_COTP_DR = b"\x03\x00\x00\x0b\x06\x80\x00\x00\x00\x00\x00"
+# TPKT + COTP DT + MMS confirmed-ResponsePDU / initiate-ResponsePDU
+_MMS_CONFIRMED_RESP = b"\x03\x00\x00\x0e\x02\xf0\x80\xa1\x05\x02\x01\x01\xa2\x00"
+_MMS_INITIATE_RESP = b"\x03\x00\x00\x0c\x02\xf0\x80\xa9\x03\x80\x01\x05"
+
+
+def _mms_server(identify_reply, initiate_reply=_MMS_INITIATE_RESP):
+    def handler(c):
+        c.settimeout(2)
+        c.recv(256)
+        c.sendall(_COTP_CC)
+        c.recv(512)
+        c.sendall(initiate_reply)
+        while c.recv(512):
+            c.sendall(identify_reply)
+
+    return handler
+
+
+class TestZ8ProbeReplyIsValidated:
+    """Z8: Modbus TCP, Modbus RTU-over-TCP and MMS monitors accepted any
+    long-enough reply as proof of life: a reflector echoing the probe, or an
+    MMS peer answering with a COTP Disconnect Request, kept a dead service
+    scored alive."""
+
+    def test_modbus_rejects_probe_echo(self):
+        from oida.fuzz.monitors.industrial import ModbusMonitor
+
+        with _tcp_server(_echo) as port:
+            assert ModbusMonitor("127.0.0.1", port, timeout=1)._check_alive_once(None) is False
+
+    def test_modbus_accepts_real_reply(self):
+        from oida.fuzz.monitors.industrial import ModbusMonitor
+
+        def reply(c):
+            c.settimeout(2)
+            c.recv(256)
+            c.sendall(b"\x00\x01\x00\x00\x00\x05\x01\x03\x02\x00\x2a")
+
+        with _tcp_server(reply) as port:
+            assert ModbusMonitor("127.0.0.1", port, timeout=1)._check_alive_once(None) is True
+
+    def test_modbus_rejects_wrong_transaction_id(self):
+        from oida.fuzz.monitors.industrial import ModbusMonitor
+
+        def reply(c):
+            c.settimeout(2)
+            c.recv(256)
+            c.sendall(b"\x00\x07\x00\x00\x00\x05\x01\x03\x02\x00\x2a")
+
+        with _tcp_server(reply) as port:
+            assert ModbusMonitor("127.0.0.1", port, timeout=1)._check_alive_once(None) is False
+
+    def test_modbus_rtu_rejects_probe_echo(self):
+        from oida.fuzz.monitors.industrial import ModbusRTUMonitor
+
+        with _tcp_server(_echo) as port:
+            m = ModbusRTUMonitor(
+                "127.0.0.1", slave_address=1, transport="tcp", tcp_port=port, timeout=1
+            )
+            assert m._check_alive_once(None) is False
+
+    def test_modbus_rtu_accepts_real_reply(self):
+        from oida.fuzz.monitors.industrial import ModbusRTUMonitor
+
+        frame = b"\x01\x03\x02\x00\x2a"
+        frame += ModbusRTUMonitor._calculate_crc(frame)
+
+        def reply(c):
+            c.settimeout(2)
+            c.recv(256)
+            c.sendall(frame)
+
+        with _tcp_server(reply) as port:
+            m = ModbusRTUMonitor(
+                "127.0.0.1", slave_address=1, transport="tcp", tcp_port=port, timeout=1
+            )
+            assert m._check_alive_once(None) is True
+
+    def test_mms_rejects_cotp_dr(self):
+        from oida.fuzz.monitors.industrial import MMSMonitor
+
+        with _tcp_server(_mms_server(_COTP_DR, initiate_reply=_COTP_DR)) as port:
+            m = MMSMonitor("127.0.0.1", port, timeout=1)
+            try:
+                assert m._check_alive_once(None) is False
+            finally:
+                m.close()
+
+    def test_mms_rejects_dr_to_identify(self):
+        from oida.fuzz.monitors.industrial import MMSMonitor
+
+        with _tcp_server(_mms_server(_COTP_DR)) as port:
+            m = MMSMonitor("127.0.0.1", port, timeout=1)
+            try:
+                assert m._check_alive_once(None) is False
+                assert m.connected is False
+            finally:
+                m.close()
+
+    def test_mms_rejects_probe_echo(self):
+        from oida.fuzz.monitors.industrial import MMSMonitor
+
+        def handler(c):
+            c.settimeout(2)
+            c.recv(256)
+            c.sendall(_COTP_CC)
+            c.recv(512)
+            c.sendall(_MMS_INITIATE_RESP)
+            while True:
+                d = c.recv(512)
+                if not d:
+                    return
+                c.sendall(d)
+
+        with _tcp_server(handler) as port:
+            m = MMSMonitor("127.0.0.1", port, timeout=1)
+            try:
+                assert m._check_alive_once(None) is False
+            finally:
+                m.close()
+
+    def test_mms_accepts_real_reply(self):
+        from oida.fuzz.monitors.industrial import MMSMonitor
+
+        with _tcp_server(_mms_server(_MMS_CONFIRMED_RESP)) as port:
+            m = MMSMonitor("127.0.0.1", port, timeout=1)
+            try:
+                assert m._check_alive_once(None) is True
+            finally:
+                m.close()
