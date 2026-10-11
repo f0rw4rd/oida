@@ -205,6 +205,72 @@ class MDNSPassiveListener(PySharkListenerBase):
                 dst_port=dst_port,
             )
 
+    def _field_list(self, layer, field_name: str) -> List[str]:
+        """Return a multi-value field as a list, one element per record.
+
+        ``get_field`` comma-joins EK lists, which turned a response carrying
+        PTR, TXT, SRV, AAAA and A records into one device name such as
+        ``_raop._tcp.local,9F1D...@Kueche._raop._tcp.local,jw-pi01.local``.
+        Covers the EK ``dns_dns_`` key prefix like ``get_field`` does.
+        """
+        values = self.get_field_values(layer, field_name, None)
+        if values is None:
+            fields_dict = getattr(layer, "_fields_dict", None) or {}
+            raw = fields_dict.get(f"dns_{field_name}")
+            if raw is None:
+                return []
+            values = [str(v) for v in raw] if isinstance(raw, list) else [str(raw)]
+        return [str(v).rstrip(".") for v in values if str(v) != ""]
+
+    @staticmethod
+    def _is_host_name(name: str) -> bool:
+        """True for an owner name that can carry A/AAAA records (not a service)."""
+        lowered = name.lower()
+        return bool(
+            name
+            and name != "<Root>"
+            and "._" not in name
+            and not name.startswith("_")
+            and not lowered.endswith(".arpa")
+        )
+
+    def _addr_owner_names(self, names: List[str], count: int) -> List[str]:
+        """Owner host name for each of ``count`` address records.
+
+        tshark's ``dns.resp.name`` list is not index-aligned with ``dns.a``
+        (SRV records have no ``dns.resp.name``), so the owner is the distinct
+        host name in the response. With several hosts and as many records
+        they pair in order; otherwise the name stays unknown rather than
+        guessed.
+        """
+        hosts: List[str] = []
+        for name in names:
+            if self._is_host_name(name) and name not in hosts:
+                hosts.append(name)
+        if len(hosts) == 1:
+            return hosts * count
+        if hosts and len(hosts) == count:
+            return hosts
+        if hosts:
+            self.logger.debug(
+                f"mDNS: {count} address records for hosts {hosts}; owner left unknown"
+            )
+        return [""] * count
+
+    @staticmethod
+    def _ptr_owner_name(target: str, names: List[str], reverse: List[str]) -> str:
+        """Owner name (service type or reverse zone) of one PTR record."""
+        for name in names:
+            if target.endswith("." + name):
+                return name
+        if target.startswith("_"):
+            for name in names:
+                if name.startswith("_services._dns-sd."):
+                    return name
+        if reverse:
+            return reverse.pop(0)
+        return ""
+
     def _process_answers(
         self,
         dns_layer,
@@ -215,160 +281,127 @@ class MDNSPassiveListener(PySharkListenerBase):
         src_port: int = 0,
         dst_port: int = 0,
     ) -> None:
-        """Process DNS answer records from mDNS response.
+        """Process DNS answer records from mDNS response, one record at a time.
 
         PyShark mDNS layer uses ``dns_*`` attribute names (dots become underscores).
         E.g. ``dns.a`` -> ``dns_a``, ``dns.resp.name`` -> ``dns_resp_name``.
         """
-        # A records
-        a_records = self.get_field(dns_layer, "dns_a", None)
-        if a_records is not None:
-            resp_name = str(self.get_field(dns_layer, "dns_resp_name", "") or "")
-            resp_ttl = str(self.get_field(dns_layer, "dns_resp_ttl", "") or "")
-            ip_addr = str(a_records)
-            dedup_key = f"A:{resp_name}:{ip_addr}"
-            if dedup_key not in self._seen_records:
-                self._seen_records.add(dedup_key)
-                hostname = resp_name.rstrip(".")
+        names = self._field_list(dns_layer, "dns_resp_name")
+        resp_ttl = str(self.get_field(dns_layer, "dns_resp_ttl", "") or "")
 
-                now = datetime.now().isoformat()
+        # A / AAAA records
+        for field_name, rtype in (("dns_a", "A"), ("dns_aaaa", "AAAA")):
+            addrs = self._field_list(dns_layer, field_name)
+            for ip_addr, hostname in zip(addrs, self._addr_owner_names(names, len(addrs))):
+                dedup_key = f"{rtype}:{hostname}:{ip_addr}"
+                if dedup_key in self._seen_records:
+                    continue
+                self._seen_records.add(dedup_key)
                 self._record_interaction(
-                    now,
+                    datetime.now().isoformat(),
                     src_ip,
                     dst_ip,
                     "response",
-                    "mDNS A Record",
+                    f"mDNS {rtype} Record",
                     {
-                        "record_type": "A",
+                        "record_type": rtype,
                         "name": hostname,
                         "data": ip_addr,
                         "ttl": resp_ttl,
                     },
-                    f"mDNS A {hostname} -> {ip_addr}",
+                    f"mDNS {rtype} {hostname} -> {ip_addr}",
                     flow_id=flow_id,
                     src_port=src_port,
                     dst_port=dst_port,
                 )
+                self._create_device_from_record(ip_addr, hostname, src_mac, rtype)
 
-                self._create_device_from_record(ip_addr, hostname, src_mac, "A")
-
-        # AAAA records
-        aaaa_records = self.get_field(dns_layer, "dns_aaaa", None)
-        if aaaa_records is not None:
-            resp_name = str(self.get_field(dns_layer, "dns_resp_name", "") or "")
-            resp_ttl = str(self.get_field(dns_layer, "dns_resp_ttl", "") or "")
-            ip_addr = str(aaaa_records)
-            dedup_key = f"AAAA:{resp_name}:{ip_addr}"
-            if dedup_key not in self._seen_records:
-                self._seen_records.add(dedup_key)
-                hostname = resp_name.rstrip(".")
-
-                now = datetime.now().isoformat()
-                self._record_interaction(
-                    now,
-                    src_ip,
-                    dst_ip,
-                    "response",
-                    "mDNS AAAA Record",
-                    {
-                        "record_type": "AAAA",
-                        "name": hostname,
-                        "data": ip_addr,
-                        "ttl": resp_ttl,
-                    },
-                    f"mDNS AAAA {hostname} -> {ip_addr}",
-                    flow_id=flow_id,
-                    src_port=src_port,
-                    dst_port=dst_port,
-                )
-
-                self._create_device_from_record(ip_addr, hostname, src_mac, "AAAA")
-
-        # PTR records (service pointers)
-        ptr_name = self.get_field(dns_layer, "dns_ptr_domain_name", None)
-        if ptr_name is not None:
-            resp_name = str(self.get_field(dns_layer, "dns_resp_name", "") or "")
-            resp_ttl = str(self.get_field(dns_layer, "dns_resp_ttl", "") or "")
-            ptr_target = str(ptr_name).rstrip(".")
-            service_type = resp_name.rstrip(".")
+        # PTR records (service pointers and reverse lookups)
+        reverse: List[str] = []
+        for name in names:
+            if name.lower().endswith(".arpa") and name not in reverse:
+                reverse.append(name)
+        for ptr_target in self._field_list(dns_layer, "dns_ptr_domain_name"):
+            service_type = self._ptr_owner_name(ptr_target, names, reverse)
             dedup_key = f"PTR:{service_type}:{ptr_target}"
-            if dedup_key not in self._seen_records:
-                self._seen_records.add(dedup_key)
+            if dedup_key in self._seen_records:
+                continue
+            self._seen_records.add(dedup_key)
+            self._record_interaction(
+                datetime.now().isoformat(),
+                src_ip,
+                dst_ip,
+                "response",
+                "mDNS PTR Record",
+                {
+                    "record_type": "PTR",
+                    "name": service_type,
+                    "data": ptr_target,
+                    "ttl": resp_ttl,
+                },
+                f"mDNS PTR {service_type} -> {ptr_target}",
+                flow_id=flow_id,
+                src_port=src_port,
+                dst_port=dst_port,
+            )
+            self.services[ptr_target] = {
+                "type": service_type,
+                "name": ptr_target,
+                "src_ip": src_ip,
+            }
 
-                now = datetime.now().isoformat()
-                self._record_interaction(
-                    now,
-                    src_ip,
-                    dst_ip,
-                    "response",
-                    "mDNS PTR Record",
-                    {
-                        "record_type": "PTR",
-                        "name": service_type,
-                        "data": ptr_target,
-                        "ttl": resp_ttl,
-                    },
-                    f"mDNS PTR {service_type} -> {ptr_target}",
-                    flow_id=flow_id,
-                    src_port=src_port,
-                    dst_port=dst_port,
-                )
-
-                self.services[ptr_target] = {
-                    "type": service_type,
-                    "name": ptr_target,
-                    "src_ip": src_ip,
-                }
-
-        # SRV records (service location)
-        srv_port = self.get_field(dns_layer, "dns_srv_port", None)
-        if srv_port is not None:
-            resp_name = str(self.get_field(dns_layer, "dns_resp_name", "") or "")
-            resp_ttl = str(self.get_field(dns_layer, "dns_resp_ttl", "") or "")
-            srv_target = str(self.get_field(dns_layer, "dns_srv_target", "") or "").rstrip(".")
-            port_str = str(srv_port)
-            service_name = resp_name.rstrip(".")
+        # SRV records (service location). The owner name is split into
+        # instance/service/proto/name fields, one element per SRV record.
+        srv_ports = self._field_list(dns_layer, "dns_srv_port")
+        srv_targets = self._field_list(dns_layer, "dns_srv_target")
+        srv_parts = [
+            self._field_list(dns_layer, f)
+            for f in ("dns_srv_instance", "dns_srv_service", "dns_srv_proto", "dns_srv_name")
+        ]
+        for i, port_str in enumerate(srv_ports):
+            srv_target = srv_targets[i] if i < len(srv_targets) else ""
+            service_name = ".".join(p[i] for p in srv_parts if i < len(p) and p[i])
             dedup_key = f"SRV:{service_name}:{srv_target}:{port_str}"
-            if dedup_key not in self._seen_records:
-                self._seen_records.add(dedup_key)
+            if dedup_key in self._seen_records:
+                continue
+            self._seen_records.add(dedup_key)
+            self._record_interaction(
+                datetime.now().isoformat(),
+                src_ip,
+                dst_ip,
+                "response",
+                "mDNS SRV Record",
+                {
+                    "record_type": "SRV",
+                    "name": service_name,
+                    "data": f"{srv_target}:{port_str}",
+                    "ttl": resp_ttl,
+                },
+                f"mDNS SRV {service_name} -> {srv_target}:{port_str}",
+                flow_id=flow_id,
+                src_port=src_port,
+                dst_port=dst_port,
+            )
+            if service_name in self.services:
+                self.services[service_name]["target"] = srv_target
+                self.services[service_name]["port"] = port_str
 
-                now = datetime.now().isoformat()
-                self._record_interaction(
-                    now,
-                    src_ip,
-                    dst_ip,
-                    "response",
-                    "mDNS SRV Record",
-                    {
-                        "record_type": "SRV",
-                        "name": service_name,
-                        "data": f"{srv_target}:{port_str}",
-                        "ttl": resp_ttl,
-                    },
-                    f"mDNS SRV {service_name} -> {srv_target}:{port_str}",
-                    flow_id=flow_id,
-                    src_port=src_port,
-                    dst_port=dst_port,
-                )
-
-                if service_name in self.services:
-                    self.services[service_name]["target"] = srv_target
-                    self.services[service_name]["port"] = port_str
-
-        # TXT records (service properties)
+        # TXT records (service properties). tshark lists every TXT string of
+        # every record flat, so the strings stay together; the owner is the
+        # service instance when the response names exactly one.
         txt_data = self.get_field(dns_layer, "dns_txt", None)
         if txt_data is not None:
-            resp_name = str(self.get_field(dns_layer, "dns_resp_name", "") or "")
-            resp_ttl = str(self.get_field(dns_layer, "dns_resp_ttl", "") or "")
+            instances = []
+            for name in names:
+                if "._" in name and not name.startswith("_") and name not in instances:
+                    instances.append(name)
+            service_name = instances[0] if len(instances) == 1 else ""
             txt_str = str(txt_data)
-            service_name = resp_name.rstrip(".")
             dedup_key = f"TXT:{service_name}:{txt_str}"
             if dedup_key not in self._seen_records:
                 self._seen_records.add(dedup_key)
-
-                now = datetime.now().isoformat()
                 self._record_interaction(
-                    now,
+                    datetime.now().isoformat(),
                     src_ip,
                     dst_ip,
                     "response",
@@ -384,7 +417,6 @@ class MDNSPassiveListener(PySharkListenerBase):
                     src_port=src_port,
                     dst_port=dst_port,
                 )
-
                 if service_name in self.services:
                     self.services[service_name]["txt"] = txt_str
 
