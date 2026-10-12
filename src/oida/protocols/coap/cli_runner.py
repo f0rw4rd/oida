@@ -743,6 +743,14 @@ class coap(NetworkConnection):
         if value and value.startswith("@"):
             self.logger.display("Loaded %d bytes from %s", len(payload), value[1:])
         content_format = self._resolve_content_format()
+        if getattr(self.args, "content_format", None) is not None and content_format is None:
+            # --content-format was supplied but is neither a known numeric ID
+            # nor a known alias: _resolve_content_format already logged the
+            # rejection. Stamp failure so the write is NOT silently sent with
+            # no Content-Format option (false "exit 0").
+            self.results["success"] = False
+            self.results["error"] = f"Unknown content format '{self.args.content_format}'"
+            return
 
         if content_format is not None:
             cf_name = CONTENT_FORMATS.get(content_format, content_format)
@@ -763,6 +771,11 @@ class coap(NetworkConnection):
             self.logger.success("%s %s: %s", method, path, result["code"])
         else:
             self.logger.fail("%s %s: %s", method, path, result["code"])
+            # The requested operation got a non-2.xx response (e.g. 4.05
+            # Method Not Allowed): report it so the CLI exits 1 instead of
+            # mapping success=None -> True (false "exit 0").
+            self.results["success"] = False
+            self.results["error"] = f"{method} {path} failed: {result['code']}"
 
         entry = {
             "method": method,

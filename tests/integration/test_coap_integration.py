@@ -944,10 +944,6 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             f"Expected numeric Content-Format 50 to resolve to application/json: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: coap exits 0 although the requested operation failed: --content-format not-a-real-format is rejected.",
-    )
     @pytest.mark.security
     def test_content_format_invalid_value_rejected(self, cli_runner, target, port):
         """An unrecognized --content-format name is rejected cleanly [Category C]
@@ -985,10 +981,6 @@ class TestCoAPIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected an 'unknown content format' rejection: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: coap exits 0 although the requested operation failed: the mock answers POST /config with 4.05 Method Not Allowed.",
-    )
     @pytest.mark.security
     def test_post_with_confirm(self, cli_runner, target, port):
         """Test --post with --confirm attempts POST [Category B]"""
