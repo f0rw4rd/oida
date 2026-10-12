@@ -71,7 +71,13 @@ class ads(NetworkConnection):
 
         # Build scanner args
         args_dict = self._convert_args_to_dict()
-        self.scanner = ADSScanner(args_dict)
+        try:
+            self.scanner = ADSScanner(args_dict)
+        except ValueError as e:
+            # Invalid AMS Net ID (or other bad scanner config): clean failure,
+            # not an unhandled exception / crash report.
+            self._op_fail(str(e))
+            return
 
         # Capture pyads C library stderr (Info/Error/Warning lines)
         # and route through oida debug logger instead.
@@ -113,9 +119,34 @@ class ads(NetworkConnection):
             # Handle operation modes
             self._execute_operations()
 
+    def _op_fail(self, msg: str) -> None:
+        """Report a failed requested operation and stamp the scan as failed.
+
+        ``run()`` maps ``success=None`` to True, so an operation that only
+        logged its failure would exit 0 (false positive). The first failure
+        message is kept as the envelope ``error``.
+        """
+        self.logger.fail(msg)
+        self.results["success"] = False
+        if not self.results.get("error"):
+            self.results["error"] = str(msg)
+
     def create_conn_obj(self):
         """Create ADS connection"""
         self.logger.info(f"Connecting to {self.ip}:{self.args.port}")
+        # pyads.Connection() always dials the AMS router on 48898 and ignores
+        # --port, so a closed/unreachable requested port would silently
+        # succeed. One cheap TCP probe of the requested port classifies it first.
+        from oida.utils.protocol_helpers import probe_connect_failure_cause
+
+        pre_cause = probe_connect_failure_cause(
+            self.ip,
+            int(getattr(self.args, "port", 48898) or 48898),
+            timeout=float(getattr(self.args, "timeout", 2) or 2),
+        )
+        if pre_cause:
+            self.record_connect_failure(pre_cause, probed=True)
+            return
         self.conn = self.scanner.connect()
         if self.conn:
             self.logger.success("Connected to ADS device")
@@ -591,10 +622,10 @@ class ads(NetworkConnection):
                         except Exception:
                             break
                 else:
-                    self.logger.fail(f"Error reading state: {e}")
+                    self._op_fail(f"Error reading state: {e}")
             except Exception as e2:
                 self.logger.debug("EtherCAT master state also failed: %s", e2)
-                self.logger.fail(f"Error reading state: {e}")
+                self._op_fail(f"Error reading state: {e}")
             finally:
                 if master_conn:
                     try:
@@ -617,7 +648,7 @@ class ads(NetworkConnection):
         }
 
         if new_state not in state_map:
-            self.logger.fail(f"Unknown state: {new_state}")
+            self._op_fail(f"Unknown state: {new_state}")
             return
 
         try:
@@ -627,7 +658,7 @@ class ads(NetworkConnection):
 
         except Exception as e:
             self.logger.debug("set state failed: %s", e)
-            self.logger.fail(f"Error setting state: {e}")
+            self._op_fail(f"Error setting state: {e}")
 
     def _list_symbols(self):
         """List all symbols (names only)"""
@@ -648,7 +679,7 @@ class ads(NetworkConnection):
 
         except Exception as e:
             self.logger.debug("list symbols failed: %s", e)
-            self.logger.fail(f"Error listing symbols: {e}")
+            self._op_fail(f"Error listing symbols: {e}")
 
     def _enumerate_symbols(self):
         """Enumerate symbols with values"""
@@ -691,7 +722,7 @@ class ads(NetworkConnection):
 
         except Exception as e:
             self.logger.debug("enumerate symbols failed: %s", e)
-            self.logger.fail(f"Error enumerating symbols: {e}")
+            self._op_fail(f"Error enumerating symbols: {e}")
 
     def _read_symbol(self, name: str):
         """Read a specific symbol"""
@@ -702,7 +733,7 @@ class ads(NetworkConnection):
 
         except Exception as e:
             self.logger.debug("read symbol failed: %s", e)
-            self.logger.fail(f"Error reading {name}: {e}")
+            self._op_fail(f"Error reading {name}: {e}")
 
     def _write_symbol(self, arg: str):
         """Write to a symbol"""
@@ -726,17 +757,17 @@ class ads(NetworkConnection):
 
         except ValueError as e:
             self.logger.debug("write symbol failed: %s", e)
-            self.logger.fail("Format: NAME:VALUE")
+            self._op_fail("Format: NAME:VALUE")
         except Exception as e:
             self.logger.debug("write symbol failed: %s", e)
-            self.logger.fail(f"Error writing: {e}")
+            self._op_fail(f"Error writing: {e}")
 
     def _memory_read(self, arg: str):
         """Read memory directly"""
         try:
             parts = arg.split(":")
             if len(parts) != 3:
-                self.logger.fail("Format: GROUP:OFFSET:SIZE")
+                self._op_fail("Format: GROUP:OFFSET:SIZE")
                 return
 
             group = int(parts[0], 0)  # Allows hex (0x...)
@@ -748,7 +779,7 @@ class ads(NetworkConnection):
             # 4 GB allocation. Mirror the 100 MB cap used for file reads.
             max_read_size = 100 * 1024 * 1024  # 100 MB
             if size < 0 or size > max_read_size:
-                self.logger.fail(f"--memory-read size {size} out of range (0..{max_read_size})")
+                self._op_fail(f"--memory-read size {size} out of range (0..{max_read_size})")
                 return
 
             data = _read_raw(self.conn, group, offset, size)
@@ -757,7 +788,7 @@ class ads(NetworkConnection):
 
         except Exception as e:
             self.logger.debug("memory read failed: %s", e)
-            self.logger.fail(f"Error reading memory: {e}")
+            self._op_fail(f"Error reading memory: {e}")
 
     def _memory_write(self, arg: str):
         """Write memory directly"""
@@ -766,7 +797,7 @@ class ads(NetworkConnection):
         try:
             parts = arg.split(":")
             if len(parts) != 3:
-                self.logger.fail("Format: GROUP:OFFSET:DATA (hex)")
+                self._op_fail("Format: GROUP:OFFSET:DATA (hex)")
                 return
 
             group = int(parts[0], 0)
@@ -778,7 +809,7 @@ class ads(NetworkConnection):
 
         except Exception as e:
             self.logger.debug("memory write failed: %s", e)
-            self.logger.fail(f"Error writing memory: {e}")
+            self._op_fail(f"Error writing memory: {e}")
 
     def _test_memory(self):
         """Test memory area accessibility"""
@@ -862,7 +893,7 @@ class ads(NetworkConnection):
                 # Display XML to console
                 self.logger.display(f"\n{result['xml']}")
         else:
-            self.logger.fail(
+            self._op_fail(
                 f"Failed to get target description: {result.get('error', 'Unknown error')}"
             )
 
@@ -937,7 +968,7 @@ class ads(NetworkConnection):
             self.results["data"]["license_info"] = result
             self.logger.success("License information retrieved")
         else:
-            self.logger.fail(f"License query failed: {result.get('error', 'Unknown error')}")
+            self._op_fail(f"License query failed: {result.get('error', 'Unknown error')}")
 
     def _io_devices_nxc(self):
         """Enumerate I/O devices (NXC wrapper)"""
@@ -999,7 +1030,7 @@ class ads(NetworkConnection):
                     logger=self.logger,
                 )
         else:
-            self.logger.fail(f"File listing failed: {result.get('error', 'Unknown error')}")
+            self._op_fail(f"File listing failed: {result.get('error', 'Unknown error')}")
 
     def _read_file_nxc(self, path: str):
         """Read file content (NXC wrapper)"""
@@ -1021,7 +1052,7 @@ class ads(NetworkConnection):
                 try:
                     out_path = safe_output_path(filename, output_dir)
                 except ValueError:
-                    self.logger.fail(f"Path traversal detected in filename: {filename}")
+                    self._op_fail(f"Path traversal detected in filename: {filename}")
                     return
                 with open(out_path, "wb") as f:
                     f.write(result["data"])
@@ -1035,7 +1066,7 @@ class ads(NetworkConnection):
                     self.logger.debug("read file nxc failed: %s", e)
                     self.logger.display(f"Content (hex): {result['data'].hex()}")
         else:
-            self.logger.fail(f"File read failed: {result.get('error', 'Unknown error')}")
+            self._op_fail(f"File read failed: {result.get('error', 'Unknown error')}")
 
     def _task_info_nxc(self):
         """Read PLC task runtime data (NXC wrapper for --task-info)"""
@@ -1064,7 +1095,7 @@ class ads(NetworkConnection):
                     logger=self.logger,
                 )
         else:
-            self.logger.fail(
+            self._op_fail(
                 f"Task data read failed: {result.get('error', 'ig=0xF200 not supported')}"
             )
 
@@ -1073,13 +1104,13 @@ class ads(NetworkConnection):
         # Parse PORT:FILENAME
         parts = spec.split(":", 1)
         if len(parts) != 2:
-            self.logger.fail("Invalid format. Use: PORT:FILENAME (e.g., '1001:systrace')")
+            self._op_fail("Invalid format. Use: PORT:FILENAME (e.g., '1001:systrace')")
             return
 
         try:
             port = int(parts[0])
         except ValueError:
-            self.logger.fail(f"Invalid port number: {parts[0]}")
+            self._op_fail(f"Invalid port number: {parts[0]}")
             return
 
         filename = parts[1]
@@ -1089,7 +1120,7 @@ class ads(NetworkConnection):
 
         if not result.get("success"):
             hint = result.get("hint", "")
-            self.logger.fail(f"FoE delete failed: {result.get('error', 'Unknown')}")
+            self._op_fail(f"FoE delete failed: {result.get('error', 'Unknown')}")
             if hint:
                 self.logger.display(f"  Hint: {hint}")
 
@@ -1180,12 +1211,12 @@ class ads(NetworkConnection):
                 finally:
                     conn.close()
             except Exception as e:
-                self.logger.fail(f"Watch failed: {e}")
+                self._op_fail(f"Watch failed: {e}")
 
             self.logger.display(f"\n  Stopped watching. Collected {len(values)} values.")
 
         except Exception as e:
-            self.logger.fail(f"Watch failed: {e}")
+            self._op_fail(f"Watch failed: {e}")
 
         self.results["data"]["watch"] = {
             "symbol": symbol_name,
@@ -1198,7 +1229,7 @@ class ads(NetworkConnection):
         # Parse HIVE:KEY[:VALUE]
         parts = spec.split(":", 2)
         if len(parts) < 2:
-            self.logger.fail("Invalid format. Use: HIVE:KEY[:VALUE]")
+            self._op_fail("Invalid format. Use: HIVE:KEY[:VALUE]")
             return
 
         hive = parts[0]
@@ -1216,7 +1247,7 @@ class ads(NetworkConnection):
                 "decoded": result.get("decoded"),
             }
         else:
-            self.logger.fail(f"Registry read failed: {result.get('error', 'Unknown error')}")
+            self._op_fail(f"Registry read failed: {result.get('error', 'Unknown error')}")
 
     def _download_program_nxc(self):
         """Download PLC program (NXC wrapper)"""
@@ -1246,7 +1277,7 @@ class ads(NetworkConnection):
                         f.write(result["datatypes"])
                     self.logger.success(f"Datatypes saved to: {dt_path}")
         else:
-            self.logger.fail(f"Program download failed: {result.get('error', 'Unknown error')}")
+            self._op_fail(f"Program download failed: {result.get('error', 'Unknown error')}")
 
     def _scan_ethercat_nxc(self):
         """Scan EtherCAT configuration (NXC wrapper)"""
@@ -1577,12 +1608,12 @@ class ads(NetworkConnection):
         """
         parts = spec.split(":", 1)
         if len(parts) != 2:
-            self.logger.fail("--foe-read format: PORT:FILENAME (e.g., '1001:firmware.bin')")
+            self._op_fail("--foe-read format: PORT:FILENAME (e.g., '1001:firmware.bin')")
             return
         try:
             port = int(parts[0])
         except ValueError:
-            self.logger.fail(f"Invalid port number: {parts[0]}")
+            self._op_fail(f"Invalid port number: {parts[0]}")
             return
         filename = parts[1]
 
@@ -1605,7 +1636,7 @@ class ads(NetworkConnection):
                 try:
                     out_path = safe_output_path(safe_name, output_dir)
                 except ValueError:
-                    self.logger.fail(f"Path traversal detected in filename: {filename}")
+                    self._op_fail(f"Path traversal detected in filename: {filename}")
                     return
                 with open(out_path, "wb") as f:
                     f.write(data)
@@ -1617,7 +1648,7 @@ class ads(NetworkConnection):
             msg = f"FoE read failed: {result.get('error', 'unknown')}"
             if result.get("hint"):
                 msg += f" - {result['hint']}"
-            self.logger.fail(msg)
+            self._op_fail(msg)
 
     def _scan_foe_nxc(self):
         """Scan FoE support on all EtherCAT slaves (NXC wrapper).
@@ -1697,7 +1728,7 @@ class ads(NetworkConnection):
         try:
             port = int(parts[0])
         except ValueError:
-            self.logger.fail(f"Invalid port number: {parts[0]}")
+            self._op_fail(f"Invalid port number: {parts[0]}")
             return
 
         patterns = None
@@ -1719,7 +1750,7 @@ class ads(NetworkConnection):
         self.results["data"]["foe_save_dir"] = save_dir
 
         if result.get("error"):
-            self.logger.fail(f"FoE list failed: {result['error']}")
+            self._op_fail(f"FoE list failed: {result['error']}")
             return
 
         output_dir = getattr(self.args, "output", None)
@@ -1759,20 +1790,20 @@ class ads(NetworkConnection):
         """
         parts = spec.split(":", 2)
         if len(parts) != 3:
-            self.logger.fail(
+            self._op_fail(
                 "--foe-write format: PORT:LOCAL_FILE:REMOTE_NAME (e.g., '1001:fw.bin:firmware.bin')"
             )
             return
         try:
             port = int(parts[0])
         except ValueError:
-            self.logger.fail(f"Invalid port number: {parts[0]}")
+            self._op_fail(f"Invalid port number: {parts[0]}")
             return
         local_path = parts[1]
         remote_name = parts[2]
 
         if not os.path.isfile(local_path):
-            self.logger.fail(f"Local file not found: {local_path}")
+            self._op_fail(f"Local file not found: {local_path}")
             return
 
         with open(local_path, "rb") as f:
@@ -1798,7 +1829,7 @@ class ads(NetworkConnection):
             msg = f"FoE write failed: {result.get('error', 'unknown')}"
             if result.get("hint"):
                 msg += f" - {result['hint']}"
-            self.logger.fail(msg)
+            self._op_fail(msg)
 
     def _scan_soe_nxc(self):
         """Scan SoE IDNs on EtherCAT slaves (NXC wrapper)."""
@@ -1921,23 +1952,21 @@ class ads(NetworkConnection):
         """
         parts = spec.split(":")
         if len(parts) < 2 or len(parts) > 3:
-            self.logger.fail(
-                "--read-soe format: PORT:IDN[:DRIVE] (e.g., '1001:135' or '1001:135:0')"
-            )
+            self._op_fail("--read-soe format: PORT:IDN[:DRIVE] (e.g., '1001:135' or '1001:135:0')")
             return
         try:
             port = int(parts[0])
             idn = int(parts[1])
             drive = int(parts[2]) if len(parts) == 3 else 0
         except ValueError:
-            self.logger.fail(f"Invalid --read-soe values: {spec}")
+            self._op_fail(f"Invalid --read-soe values: {spec}")
             return
 
         result = self.scanner._read_soe_idn_via_ads(port, idn, drive=drive)
         self.results["data"]["soe_read"] = result
 
         if result.get("error"):
-            self.logger.fail(f"SoE read failed: {result['error']}")
+            self._op_fail(f"SoE read failed: {result['error']}")
             return
 
         elements = result.get("elements", {})
@@ -2047,7 +2076,7 @@ class ads(NetworkConnection):
 
         result = self.scanner._scan_ethercat()
         if not result.get("success") or not result.get("slaves"):
-            self.logger.fail(f"EtherCAT discovery failed: {result.get('error', 'no slaves found')}")
+            self._op_fail(f"EtherCAT discovery failed: {result.get('error', 'no slaves found')}")
             return None
         self._ethercat_scan = result
         return [s["port"] for s in result["slaves"]]
@@ -2082,7 +2111,7 @@ class ads(NetworkConnection):
             self.logger.display(f"Using custom CoE ranges: {desc}")
             return ranges
         except ValueError as e:
-            self.logger.fail(f"Invalid --coe-range: {e}")
+            self._op_fail(f"Invalid --coe-range: {e}")
             return False
 
     def _parse_coe_spec(self, spec, need_data=False):
@@ -2094,7 +2123,7 @@ class ads(NetworkConnection):
         expected = 4 if need_data else 3
         if len(parts) < expected:
             label = "PORT:INDEX:SUB:DATA" if need_data else "PORT:INDEX:SUB"
-            self.logger.fail(f"Invalid format. Use: {label}")
+            self._op_fail(f"Invalid format. Use: {label}")
             return None
 
         try:
@@ -2102,7 +2131,7 @@ class ads(NetworkConnection):
             index = int(parts[1], 0)  # accept 0x prefix
             sub = int(parts[2], 0)
         except ValueError as e:
-            self.logger.fail(f"Invalid number in spec: {e}")
+            self._op_fail(f"Invalid number in spec: {e}")
             return None
 
         data = None
@@ -2110,7 +2139,7 @@ class ads(NetworkConnection):
             try:
                 data = bytes.fromhex(parts[3])
             except ValueError:
-                self.logger.fail(f"Invalid hex data: '{parts[3]}'")
+                self._op_fail(f"Invalid hex data: '{parts[3]}'")
                 return None
 
         return (port, index, sub, data)
@@ -2131,7 +2160,7 @@ class ads(NetworkConnection):
 
             data = _read_coe_sdo(conn, index, sub)
             if data is None:
-                self.logger.fail(f"Object 0x{index:04X}:{sub} not found on port {port}")
+                self._op_fail(f"Object 0x{index:04X}:{sub} not found on port {port}")
                 return
 
             name = get_coe_object_name(index, sub)
@@ -2161,7 +2190,7 @@ class ads(NetworkConnection):
             }
 
         except Exception as e:
-            self.logger.fail(f"CoE read failed: {e}")
+            self._op_fail(f"CoE read failed: {e}")
         finally:
             if conn:
                 try:
@@ -2203,7 +2232,7 @@ class ads(NetworkConnection):
             }
 
         except Exception as e:
-            self.logger.fail(f"CoE write failed: {e}")
+            self._op_fail(f"CoE write failed: {e}")
         finally:
             if conn:
                 try:
@@ -2218,7 +2247,7 @@ class ads(NetworkConnection):
         # Format: "192.168.1.50.1.1:192.168.1.50" or "192.168.1.50.1.1:192.168.1.50:routename"
         all_parts = spec.split(":")
         if len(all_parts) < 2:
-            self.logger.fail("Invalid format. Use: NETID:IP[:NAME]")
+            self._op_fail("Invalid format. Use: NETID:IP[:NAME]")
             return
 
         netid = all_parts[0]
@@ -2235,7 +2264,7 @@ class ads(NetworkConnection):
                 "name": name,
             }
         else:
-            self.logger.fail(f"Route add failed: {result.get('error', 'Unknown error')}")
+            self._op_fail(f"Route add failed: {result.get('error', 'Unknown error')}")
 
     def _scan_ports(self, extended: bool = False):
         """Scan AMS service ports over existing TCP connection.
@@ -2340,7 +2369,7 @@ class ads(NetworkConnection):
 
         except Exception as e:
             self.logger.debug("test write access failed: %s", e)
-            self.logger.fail(f"Error testing write access: {e}")
+            self._op_fail(f"Error testing write access: {e}")
 
     def _handle_fuzz(self):
         """Handle fuzzing operations"""
@@ -2456,7 +2485,7 @@ class ads(NetworkConnection):
 
         except Exception as e:
             self.logger.debug("fuzz all writable symbols failed: %s", e)
-            self.logger.fail(f"Error during fuzzing: {e}")
+            self._op_fail(f"Error during fuzzing: {e}")
 
     def cleanup(self):
         """Cleanup ADS connection"""

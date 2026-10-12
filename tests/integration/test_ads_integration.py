@@ -194,17 +194,9 @@ def _assert_confirm_rejected(result, flag_name):
 class TestADSIntegration(BaseProtocolIntegrationTest):
     """Integration tests for Beckhoff ADS protocol scanner"""
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads --timeout 3 against the 10.255.255.1 blackhole prints 'Connect failed: timeout' but the process (leaked pyads open() thread) outlives the 15s harness budget (rc -1).",
-    )
     def test_timeout_handling(self, cli_runner):
         super().test_timeout_handling(cli_runner)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads ignores --port. pyads.Connection() always dials the AMS router on 48898, so a scan of closed port 65534 reaches the ads mock and exits 0 instead of 'Connect failed: refused'.",
-    )
     def test_connection_refused(self, cli_runner):
         super().test_connection_refused(cli_runner)
 
@@ -340,10 +332,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
             f"Expected symbol names in output, got: {text[:400]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: the ads mock serves ~60 symbols incl. MAIN.rTemperature (REAL ~25), MAIN.nSetpoint and MAIN.Motor1.* (docker/mocks/services/ads/mock/ads_server.py:363-395), but the CLI reports 'Found 0 symbols' / 'No data to export' and symbol access fails with 'Insufficient data (expected 16448 bytes, 67 were read)'.",
-    )
     def test_enumerate_symbols(self, cli_runner, target, port, docker_services):
         """Test enumerating symbols with values [Category A]"""
         result = cli_runner.run(
@@ -367,10 +355,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         # The mock defines MAIN.rTemperature among its ~60 symbols.
         assert "main.rtemperature" in text, text[-600:]
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: the ads mock serves ~60 symbols incl. MAIN.rTemperature (REAL ~25), MAIN.nSetpoint and MAIN.Motor1.* (docker/mocks/services/ads/mock/ads_server.py:363-395), but the CLI reports 'Found 0 symbols' / 'No data to export' and symbol access fails with 'Insufficient data (expected 16448 bytes, 67 were read)'.",
-    )
     def test_max_symbols_limit(self, cli_runner, target, port, docker_services):
         """Test --max-symbols limits enumeration output [Category B]"""
         result = cli_runner.run(
@@ -391,10 +375,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         text = _combined_text(result, result.scan_log)
         assert "main." in text and "no data to export" not in text, text[-600:]
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: the ads mock serves ~60 symbols incl. MAIN.rTemperature (REAL ~25), MAIN.nSetpoint and MAIN.Motor1.* (docker/mocks/services/ads/mock/ads_server.py:363-395), but the CLI reports 'Found 0 symbols' / 'No data to export' and symbol access fails with 'Insufficient data (expected 16448 bytes, 67 were read)'.",
-    )
     def test_symbol_filter(self, cli_runner, target, port, docker_services):
         """Test filtering symbols by name pattern [Category B]"""
         result = cli_runner.run(
@@ -421,10 +401,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
     # Symbol Read/Write Tests
     # ========================================================================
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: the ads mock serves ~60 symbols incl. MAIN.rTemperature (REAL ~25), MAIN.nSetpoint and MAIN.Motor1.* (docker/mocks/services/ads/mock/ads_server.py:363-395), but the CLI reports 'Found 0 symbols' / 'No data to export' and symbol access fails with 'Insufficient data (expected 16448 bytes, 67 were read)'.",
-    )
     def test_read_symbol(self, cli_runner, target, port, docker_services):
         """Test reading specific symbol -- MAIN.rTemperature ~25.5 [Category A]"""
         result = cli_runner.run(
@@ -450,10 +426,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert "error reading" not in text, text[-600:]
         assert re.search(r"main\.rtemperature\D{1,40}\d{2}\.\d", text), text[-600:]
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: the ads mock serves ~60 symbols incl. MAIN.rTemperature (REAL ~25), MAIN.nSetpoint and MAIN.Motor1.* (docker/mocks/services/ads/mock/ads_server.py:363-395), but the CLI reports 'Found 0 symbols' / 'No data to export' and symbol access fails with 'Insufficient data (expected 16448 bytes, 67 were read)'.",
-    )
     def test_write_symbol_with_confirm(self, cli_runner, target, port, docker_services):
         """Test writing to a symbol with --confirm [Category B]"""
         result = cli_runner.run(
@@ -1410,10 +1382,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     @pytest.mark.security
     def test_write_coe_with_confirm(self, cli_runner, target, port, docker_services):
         """Test --write-coe with --confirm proceeds (no slaves = graceful fail) [Category C]"""
@@ -1460,10 +1428,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     @pytest.mark.security
     def test_scan_coe_access_with_confirm(self, cli_runner, target, port, docker_services):
         """Test --scan-coe-access with --confirm proceeds (no slaves) [Category C]"""
@@ -1576,10 +1540,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     @pytest.mark.security
     def test_fuzz_coe_force_write_with_confirm(self, cli_runner, target, port, docker_services):
         """Test --fuzz-coe --force-write with --confirm proceeds (no slaves = graceful fail) [Category C]"""
@@ -1608,10 +1568,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
     # Extended Discovery Tests
     # ========================================================================
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_target_desc(self, cli_runner, target, port, docker_services):
         """Test --target-desc for XML device description [Category B]"""
         result = cli_runner.run(
@@ -1631,10 +1587,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_license_info(self, cli_runner, target, port, docker_services):
         """Test --license-info query [Category B]"""
         result = cli_runner.run(
@@ -1672,10 +1624,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_task_info(self, cli_runner, target, port, docker_services):
         """Test --task-info PLC task data [Category B]"""
         result = cli_runner.run(
@@ -1695,10 +1643,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_list_files(self, cli_runner, target, port, docker_services):
         """Test --list-files via SystemService [Category B]"""
         result = cli_runner.run(
@@ -1718,10 +1662,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_read_file(self, cli_runner, target, port, docker_services):
         """Test --read-file for file content read [Category B]"""
         result = cli_runner.run(
@@ -1742,10 +1682,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_read_registry(self, cli_runner, target, port, docker_services):
         """Test --read-registry for Windows registry read [Category B]"""
         result = cli_runner.run(
@@ -1823,10 +1759,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_scan_coe(self, cli_runner, target, port, docker_services):
         """Test --scan-coe -- no EtherCAT slaves on mock [Category C]"""
         result = cli_runner.run(
@@ -1846,10 +1778,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_read_coe(self, cli_runner, target, port, docker_services):
         """Test --read-coe with no EtherCAT slaves [Category C]"""
         result = cli_runner.run(
@@ -1870,10 +1798,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_eeprom_dump(self, cli_runner, target, port, docker_services):
         """Test --eeprom-dump -- no EtherCAT slaves [Category C]"""
         result = cli_runner.run(
@@ -1893,10 +1817,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_esc_registers(self, cli_runner, target, port, docker_services):
         """Test --esc-registers -- no EtherCAT slaves [Category C]"""
         result = cli_runner.run(
@@ -1916,10 +1836,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_foe_read(self, cli_runner, target, port, docker_services):
         """Test --foe-read -- no EtherCAT slaves [Category C]"""
         result = cli_runner.run(
@@ -1940,10 +1856,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_scan_foe(self, cli_runner, target, port, docker_services):
         """Test --scan-foe -- no EtherCAT slaves [Category C]"""
         result = cli_runner.run(
@@ -1982,10 +1894,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_scan_soe(self, cli_runner, target, port, docker_services):
         """Test --scan-soe -- no EtherCAT slaves [Category C]"""
         result = cli_runner.run(
@@ -2005,10 +1913,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_read_soe(self, cli_runner, target, port, docker_services):
         """Test --read-soe -- no EtherCAT slaves [Category C]"""
         result = cli_runner.run(
@@ -2029,10 +1933,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_scan_fsoe(self, cli_runner, target, port, docker_services):
         """Test --scan-fsoe -- no EtherCAT slaves [Category C]"""
         result = cli_runner.run(
@@ -2105,10 +2005,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: the ads mock serves ~60 symbols incl. MAIN.nSetpoint (ads_server.py:363-395), but symbol access fails with 'Insufficient data (expected 16448 bytes, 62 were read)' and --fuzz symbols --fuzz-symbol crashes with that RuntimeError (crash report, rc 1).",
-    )
     @pytest.mark.fuzz
     def test_fuzz_specific_symbol(self, cli_runner, target, port, docker_services):
         """Test fuzzing a specific symbol -- MAIN.nSetpoint [Category C]"""
@@ -2139,10 +2035,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
     # Error Handling Tests
     # ========================================================================
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: unhandled exception (crash report) instead of a clean error: ads --ams-netid invalid.netid raises ValueError out of the runner.",
-    )
     def test_invalid_ams_netid(self, cli_runner, target, port, docker_services):
         """Test handling of invalid AMS Net ID format [Category C]"""
         result = cli_runner.run(
@@ -2194,10 +2086,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
             f"rc={result.returncode}, output: {text[:300]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads ignores --port. pyads.Connection() always dials the AMS router on 48898, so a scan of closed port 65534 reaches the ads mock and exits 0 instead of 'Connect failed: refused'.",
-    )
     def test_connection_refused_port(self, cli_runner):
         """Test connection to closed port [Category C]"""
         result = cli_runner.run(
@@ -2231,10 +2119,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         # Should complete within reasonable time
         assert result.execution_time < 25, "Command did not respect timeout"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads ignores --port. pyads.Connection() always dials the AMS router on 48898, so a scan of closed port 65534 reaches the ads mock and exits 0 instead of 'Connect failed: refused'.",
-    )
     def test_watch_connection_failure(self, cli_runner):
         """Test --watch against a closed port fails cleanly without entering the
         blocking notification/poll loop [Category C]
@@ -2271,10 +2155,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         )
         assert "Traceback" not in result.combined_output
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_memory_read_invalid_format(self, cli_runner, target, port, docker_services):
         """Test --memory-read with badly formatted argument [Category C]"""
         result = cli_runner.run(
@@ -2295,10 +2175,6 @@ class TestADSIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ads exits 0 when the requested operation fails (mock answers 'Target port not found' / no EtherCAT slaves / symbol not found / bad argument); the runner never stamps success=False for a failed operation.",
-    )
     def test_read_symbol_nonexistent(self, cli_runner, target, port, docker_services):
         """Test --read-symbol for a symbol that does not exist [Category C]"""
         result = cli_runner.run(

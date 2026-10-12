@@ -736,6 +736,17 @@ class MockADSServer:
 
         log.debug(f"Read: group=0x{index_group:x} offset=0x{index_offset:x} len={length}")
 
+        # pyads get_all_symbols() issues plain ADS READs (not READWRITE) for
+        # the symbol upload info/table, so dispatch them here too.
+        # Likewise read_by_name() reads the value with a plain READ of
+        # SYM_VALBYHND after acquiring the handle.
+        if index_group == IndexGroup.SYM_VALBYHND:
+            return self._read_value_by_handle(ctx, index_offset, length)
+        if index_group == IndexGroup.SYM_UPLOADINFO2:
+            return self._get_upload_info(ctx, length)
+        if index_group == IndexGroup.SYM_UPLOAD:
+            return self._upload_symbols(ctx, length)
+
         read_data = self._read_data(ctx, index_group, index_offset, length)
 
         if read_data is None:
@@ -753,6 +764,19 @@ class MockADSServer:
         write_data = data[12 : 12 + length]
 
         log.debug(f"Write: group=0x{index_group:x} offset=0x{index_offset:x} len={length}")
+
+        # Symbol-handle operations arrive as plain WRITEs (pyads read_by_name
+        # releases its handle this way; write_by_name writes via the handle).
+        if index_group == IndexGroup.SYM_RELEASEHND:
+            if len(write_data) >= 4:
+                ctx.handles.pop(struct.unpack("<I", write_data[:4])[0], None)
+            return struct.pack("<I", 0)
+        if index_group == IndexGroup.SYM_VALBYHND:
+            sym = ctx.symbols.get(ctx.handles.get(index_offset, ""))
+            if sym is None:
+                return struct.pack("<I", ADSError.SYMBOLNOTFOUND)
+            sym.set_from_bytes(write_data)
+            return struct.pack("<I", 0)
 
         success = self._write_data(ctx, index_group, index_offset, write_data)
 
@@ -927,21 +951,28 @@ class MockADSServer:
             type_bytes = sym.type_name.encode("utf-8")
             comment_bytes = sym.comment.encode("utf-8")
 
-            # Info structure (simplified)
+            # Symbol entry layout MUST match pyads SAdsSymbolEntry
+            # (pyads/structs.py): a 30-byte header led by entryLength, then
+            # iGroup/iOffs/size/dataType/flags and the three 16-bit
+            # name/type/comment lengths, followed by the NUL-terminated
+            # strings. The old layout omitted entryLength (and dataType), so
+            # pyads read iGroup (0x4040) as the entry length and failed with
+            # "Insufficient data (expected 16448 bytes, N were read)".
+            strings = name_bytes + b"\x00" + type_bytes + b"\x00" + comment_bytes + b"\x00"
+            entry_length = 30 + len(strings)
             info = struct.pack(
-                "<IIIIHHHH",
-                sym.index_group,  # Index group
-                sym.index_offset,  # Index offset
-                sym.size,  # Size
-                sym.flags,  # Flags
-                len(name_bytes) + 1,  # Name length
-                len(type_bytes) + 1,  # Type length
-                len(comment_bytes) + 1,  # Comment length
-                0,  # Reserved
+                "<IIIIIIHHH",
+                entry_length,  # entryLength (full entry incl. strings)
+                sym.index_group,  # iGroup
+                sym.index_offset,  # iOffs
+                sym.size,  # size
+                0,  # dataType (pyads resolves the PLC type from the type name)
+                sym.flags,  # flags
+                len(name_bytes),  # nameLength (excl. NUL, pyads adds +1 itself)
+                len(type_bytes),  # typeLength (excl. NUL)
+                len(comment_bytes),  # commentLength (excl. NUL)
             )
-            info += name_bytes + b"\x00"
-            info += type_bytes + b"\x00"
-            info += comment_bytes + b"\x00"
+            info += strings
 
             return struct.pack("<II", 0, len(info)) + info
 
@@ -958,7 +989,8 @@ class MockADSServer:
             name_len = len(sym.name.encode("utf-8")) + 1
             type_len = len(sym.type_name.encode("utf-8")) + 1
             comment_len = len(sym.comment.encode("utf-8")) + 1
-            total_size += 30 + name_len + type_len + comment_len  # Entry header + strings
+            raw_len = 30 + name_len + type_len + comment_len  # 30-byte header + strings
+            total_size += raw_len + (-raw_len) % 4  # 4-byte padded stride, matches _upload_symbols
 
         # Response: result(4) + length(4) + nSymbols(4) + nSymSize(4)
         data = struct.pack("<II", symbol_count, total_size)
@@ -973,27 +1005,28 @@ class MockADSServer:
             type_bytes = sym.type_name.encode("utf-8")
             comment_bytes = sym.comment.encode("utf-8")
 
-            # Symbol entry structure (pyads compatible)
+            # Match pyads SAdsSymbolEntry exactly (see _get_symbol_info):
+            # 30-byte header led by entryLength, then the NUL-terminated
+            # name/type/comment strings padded to a 4-byte boundary.
+            # entryLength is the stride to the next entry (incl. padding) -
+            # that is how pyads walks the upload buffer.
+            strings = name_bytes + b"\x00" + type_bytes + b"\x00" + comment_bytes + b"\x00"
+            raw_len = 30 + len(strings)
+            pad = (-raw_len) % 4
+            entry_length = raw_len + pad
             entry = struct.pack(
-                "<IIIIHHHHHH",
-                sym.index_group,  # Index group
-                sym.index_offset,  # Index offset
-                sym.size,  # Size
-                0,  # Data type
-                sym.flags,  # Flags
-                0,  # Reserved 1
-                len(name_bytes) + 1,  # Name length
-                len(type_bytes) + 1,  # Type length
-                len(comment_bytes) + 1,  # Comment length
-                0,  # Reserved 2
+                "<IIIIIIHHH",
+                entry_length,  # entryLength (stride, incl. padding)
+                sym.index_group,  # iGroup
+                sym.index_offset,  # iOffs
+                sym.size,  # size
+                0,  # dataType
+                sym.flags,  # flags
+                len(name_bytes),  # nameLength (excl. NUL, pyads adds +1 itself)
+                len(type_bytes),  # typeLength (excl. NUL)
+                len(comment_bytes),  # commentLength (excl. NUL)
             )
-            entry += name_bytes + b"\x00"
-            entry += type_bytes + b"\x00"
-            entry += comment_bytes + b"\x00"
-
-            # Pad to 4-byte alignment
-            while len(entry) % 4 != 0:
-                entry += b"\x00"
+            entry += strings + b"\x00" * pad
 
             data += entry
 

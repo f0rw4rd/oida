@@ -166,8 +166,6 @@ class ADSScanner(EtherCATOpsMixin, NetworkScanner):
 
     def connect(self) -> Any:
         """Establish ADS connection"""
-        import concurrent.futures
-
         # Serialize the whole handshake: set_local_address() writes the shared
         # global local AMS address that Connection.open() then consumes, so a
         # concurrent connect in another thread would overwrite it mid-open (and
@@ -189,25 +187,28 @@ class ADSScanner(EtherCATOpsMixin, NetworkScanner):
                 # Use timeout for connection.open() as pyads can block indefinitely
                 timeout = self.timeout
 
-                def do_connect():
-                    connection.open()
+                # A daemon thread (not a ThreadPoolExecutor worker): executor
+                # workers are joined by an atexit hook, so a stuck open() would
+                # keep the whole process alive long after --timeout. A daemon
+                # thread that never returns is simply abandoned at exit.
+                outcome: Dict[str, Any] = {}
 
-                # Manage the executor explicitly rather than via `with`: its __exit__
-                # calls shutdown(wait=True), which would block until the (possibly
-                # stuck) open() returns, defeating the timeout this guard exists for.
-                # shutdown(wait=False) returns promptly; on timeout the worker thread
-                # and its stuck open()/connection are left to leak intentionally.
-                executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-                future = executor.submit(do_connect)
-                try:
-                    future.result(timeout=timeout)
-                except concurrent.futures.TimeoutError as e:
-                    self.logger.debug("do connect failed: %s", e)
+                def do_connect():
+                    try:
+                        connection.open()
+                    except BaseException as exc:  # noqa: BLE001 - re-raised below
+                        outcome["error"] = exc
+
+                worker = threading.Thread(target=do_connect, name="ads-open", daemon=True)
+                worker.start()
+                worker.join(timeout)
+                if worker.is_alive():
+                    self.logger.debug("connection.open() still blocked after %ss", timeout)
                     self.logger.fail(f"Connection timed out after {timeout}s")
                     pyads.close_port()
-                    executor.shutdown(wait=False)
                     return None
-                executor.shutdown(wait=False)
+                if "error" in outcome:
+                    raise outcome["error"]
 
                 self.logger.display(f"Connected to {self.ams_netid} (AMS port {ads_port})")
                 return connection
