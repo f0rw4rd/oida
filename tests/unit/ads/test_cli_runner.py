@@ -119,16 +119,37 @@ class TestCreateConnObj(unittest.TestCase):
         obj = _make_ads_instance()
         obj.scanner.connect.return_value = Mock()
 
-        obj.create_conn_obj()
+        # The requested port is TCP-probed first (pyads ignores --port); the
+        # fake 192.168.1.100 is not listening, so stub the probe as "open".
+        with patch(
+            "oida.utils.protocol_helpers.probe_connect_failure_cause", return_value=None
+        ) as probe:
+            obj.create_conn_obj()
 
+        probe.assert_called_once()
         self.assertIsNotNone(obj.conn)
         obj.logger.success.assert_called()
+
+    def test_closed_requested_port_fails_before_pyads(self):
+        """A closed --port is reported even though pyads would dial 48898 anyway."""
+        obj = _make_ads_instance()
+        obj.record_connect_failure = Mock()
+
+        with patch(
+            "oida.utils.protocol_helpers.probe_connect_failure_cause", return_value="refused"
+        ):
+            obj.create_conn_obj()
+
+        obj.record_connect_failure.assert_called_once_with("refused", probed=True)
+        obj.scanner.connect.assert_not_called()
+        self.assertIsNone(obj.conn)
 
     def test_failed_connection(self):
         obj = _make_ads_instance()
         obj.scanner.connect.return_value = None
 
-        obj.create_conn_obj()
+        with patch("oida.utils.protocol_helpers.probe_connect_failure_cause", return_value=None):
+            obj.create_conn_obj()
 
         self.assertIsNone(obj.conn)
         obj.logger.fail.assert_called()

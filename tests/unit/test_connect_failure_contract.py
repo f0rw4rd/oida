@@ -190,6 +190,7 @@ class TestLayer2Interface(unittest.TestCase):
         obj.results = {"data": {}, "success": None, "port": None}
         obj.args = Mock()
         obj.args.timeout = 2
+        obj.args.scan_range = None  # operator did not pass --scan-range
         self._assert_interface_failure(obj, "oida.utils.permissions.check_raw_socket_capability")
 
     def test_goose_nonexistent_interface(self):
@@ -397,6 +398,7 @@ class TestProtocolConnectFailurePaths(unittest.TestCase):
         obj.scanner = Mock()
         obj.scanner.connect.return_value = None
         obj.scanner.common_address = 1
+        obj.scanner.station_scan_error = None  # real scanner always sets this
 
         with (
             patch.object(IEC104Class, "_convert_args_to_dict", return_value={}),
@@ -519,6 +521,7 @@ class TestEtherCATConnectFailure(unittest.TestCase):
         obj.results = {"data": {}, "success": None, "port": None}
         obj.args = Mock()
         obj.args.timeout = 2
+        obj.args.scan_range = None  # operator did not pass --scan-range
         obj.scanner = Mock()
         obj.scanner.connect.return_value = None
         obj.scanner._last_connect_exc = ConnectionError("could not open interface eth0")

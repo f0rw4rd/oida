@@ -135,7 +135,9 @@ class TestAsyncRawQueries:
         scanner.get_oids = None
         with patch("oida.utils.export_utils.export_table", MagicMock()):
             out = run(scanner._async_raw_queries(None, None, None, None))
-        assert out == {}
+        # The error key is what makes the runner stamp success=False (exit 1);
+        # an unknown list must not look like a silent, successful no-op.
+        assert out == {"error": "unknown walk list 'doesnotexist'"}
         scanner.logger.fail.assert_called()
 
     def test_single_walk_oid(self, scanner, monkeypatch):

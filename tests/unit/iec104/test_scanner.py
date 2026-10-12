@@ -1760,10 +1760,14 @@ class TestStationScanArgs(unittest.TestCase):
         self.assertEqual(scanner.ca_scan_end, 10)
 
     def test_station_scan_reversed_range(self):
-        """Test reversed range (end < start) gets swapped"""
+        """A reversed range (end < start) is rejected, not silently swapped"""
         scanner = IEC104Scanner({"rhost": "127.0.0.1", "rport": 2404, "station-scan": "100-10"})
-        self.assertEqual(scanner.ca_scan_start, 10)
-        self.assertEqual(scanner.ca_scan_end, 100)
+        self.assertIsNotNone(scanner.station_scan_error)
+        self.assertIn("100-10", scanner.station_scan_error)
+
+    def test_station_scan_valid_range_has_no_error(self):
+        scanner = IEC104Scanner({"rhost": "127.0.0.1", "rport": 2404, "station-scan": "10-100"})
+        self.assertIsNone(scanner.station_scan_error)
 
     def test_station_scan_single_value_invalid(self):
         """Test single value (not a range) falls back to default"""

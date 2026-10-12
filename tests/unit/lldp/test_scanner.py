@@ -96,7 +96,9 @@ class MockLLDPDUManagementAddress:
 class MockAsyncSniffer:
     """Mock async packet sniffer"""
 
-    def __init__(self, iface, filter, prn, store, timeout):
+    def __init__(self, iface, filter, prn, store, timeout=None):
+        # scapy 2.8.0 rejects timeout= on the AsyncSniffer constructor, so the
+        # runner no longer passes it; keep the kwarg optional to match.
         self.iface = iface
         self.filter = filter
         self.prn = prn

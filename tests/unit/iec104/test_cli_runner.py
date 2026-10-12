@@ -421,6 +421,7 @@ class TestProtoFlow(unittest.TestCase):
         mock_scanner_inst = Mock()
         mock_scanner_inst.connect.return_value = mock_conn
         mock_scanner_inst.common_address = 1
+        mock_scanner_inst.station_scan_error = None  # real scanner always sets this
         mock_scanner_inst.get_server_info.return_value = {"connected": True}
         mock_scanner_inst.discover.return_value = {"type_ids": {}}
         mock_scanner_cls.return_value = mock_scanner_inst
@@ -443,6 +444,7 @@ class TestProtoFlow(unittest.TestCase):
 
         mock_scanner_inst = Mock()
         mock_scanner_inst.connect.return_value = None
+        mock_scanner_inst.station_scan_error = None  # real scanner always sets this
 
         with (
             patch(
@@ -467,6 +469,27 @@ class TestProtoFlow(unittest.TestCase):
         self.assertEqual(obj.results["error"], "connect refused (TCP)")
         # enum_host_info should not be called since conn is None
         mock_scanner_inst.get_server_info.assert_not_called()
+
+    def test_flow_fails_on_invalid_station_scan_range(self):
+        """A scanner-reported station_scan_error stamps failure before any connect."""
+        obj = _make_iec104_instance()
+        obj.proto_logger = Mock()
+        obj.logger = Mock()
+        obj.results = {"data": {}, "success": None}
+        obj._convert_args_to_dict = Mock(return_value={"rhost": "192.168.1.100"})
+
+        mock_scanner_inst = Mock()
+        mock_scanner_inst.station_scan_error = "Invalid --station-scan range '100-1'"
+
+        with patch(
+            "oida.protocols.iec104.cli_runner.IEC104Scanner",
+            return_value=mock_scanner_inst,
+        ):
+            obj.proto_flow()
+
+        self.assertFalse(obj.results["success"])
+        self.assertEqual(obj.results["error"], "Invalid --station-scan range '100-1'")
+        mock_scanner_inst.connect.assert_not_called()
 
     def test_flow_creates_scanner_with_args_dict(self):
         """proto_flow should pass _convert_args_to_dict result to IEC104Scanner."""

@@ -977,8 +977,20 @@ class TestEnumHostInfo(unittest.TestCase):
         self.assertFalse(result)
         self.assertIs(scanner.results.get("success"), False)
 
-    def test_generic_exception_returns_true(self):
-        """Test generic exception returns True (non-fatal)"""
+    def test_non_transport_exception_returns_true(self):
+        """A non-transport, non-404 error (e.g. parse failure) is best-effort: keep scanning"""
+        scanner = _create_scanner()
+        scanner.smart_client = MagicMock()
+
+        with patch("oida.protocols.fhir.cli_runner.capabilitystatement") as mock_cs:
+            mock_cs.CapabilityStatement.read_from.side_effect = ValueError("bad metadata body")
+            result = scanner.enum_host_info()
+
+        self.assertTrue(result)
+        self.assertIn("error", scanner.results["data"]["server_info"])
+
+    def test_timeout_returns_false(self):
+        """A /metadata timeout means no HTTP response: unreachable, a failed scan"""
         scanner = _create_scanner()
         scanner.smart_client = MagicMock()
 
@@ -986,8 +998,9 @@ class TestEnumHostInfo(unittest.TestCase):
             mock_cs.CapabilityStatement.read_from.side_effect = Exception("Timeout")
             result = scanner.enum_host_info()
 
-        self.assertTrue(result)
-        self.assertIn("error", scanner.results["data"]["server_info"])
+        self.assertFalse(result)
+        self.assertIs(scanner.results.get("success"), False)
+        self.assertFalse(scanner.results["data"].get("connected", False))
 
 
 class TestScannerInit(unittest.TestCase):
