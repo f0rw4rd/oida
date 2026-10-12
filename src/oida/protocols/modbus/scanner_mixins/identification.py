@@ -85,6 +85,14 @@ class ScannerIdentificationMixin(_ScannerBase):
         success=True and falsely reports the endpoint as a Modbus device
         (the framework-wide "connection-1" false-positive).
         """
+        # ModbusIOException / ConnectionException (both ModbusException
+        # subclasses) are raised, not returned, when the peer never answers a
+        # valid Modbus frame (wrong framing on UDP/ASCII-over-TCP, or a TLS
+        # server that drops the data plane). They are a non-responsive peer,
+        # not a crash, so they must fail the probe cleanly instead of escaping
+        # to the generic crash reporter.
+        from pymodbus.exceptions import ModbusException
+
         unit_id = getattr(self, "unit_id", 1)
 
         def _is_modbus_response(resp: Any) -> bool:
@@ -105,7 +113,7 @@ class ScannerIdentificationMixin(_ScannerBase):
         for probe in probes:
             try:
                 resp = probe()
-            except (OSError, TimeoutError, ValueError, TypeError) as exc:
+            except (OSError, TimeoutError, ValueError, TypeError, ModbusException) as exc:
                 self.logger.debug(f"Modbus identification probe failed: {exc}")
                 continue
             if _is_modbus_response(resp):

@@ -79,6 +79,10 @@ class CANopenMixin(_ScannerBase):
             self.logger.success(f"  {obj_name}: {value}")
         else:
             self.logger.fail("CANopen SDO read failed")
+            # Failed operation: stamp it so the run reports exit 1, not a
+            # false success=None -> True.
+            self.results["success"] = False
+            self.results["error"] = "CANopen SDO read failed"
 
     def _handle_canopen_write(self):
         """Handle --canopen-write flag for SDO download."""
@@ -147,8 +151,14 @@ class CANopenMixin(_ScannerBase):
             self.results["data"]["canopen_write"] = {"success": True, "value": value}
         elif result is None:
             self.logger.fail("CANopen SDO write failed: no response (CANopen MEI not supported?)")
+            # Failed write: stamp it so the run reports exit 1.
+            self.results["success"] = False
+            self.results["error"] = "CANopen SDO write failed: no response"
         else:
-            self.logger.fail(f"CANopen SDO write failed: {result.get('error', 'Unknown error')}")
+            err = result.get("error", "Unknown error")
+            self.logger.fail(f"CANopen SDO write failed: {err}")
+            self.results["success"] = False
+            self.results["error"] = f"CANopen SDO write failed: {err}"
 
     def _parse_canopen_spec(self, spec: str) -> Tuple[Optional[int], int, int]:
         """Parse CANopen node:index:subindex specification."""

@@ -52,6 +52,19 @@ class DiagnosticsMixin(_ScannerBase):
             tests = ",".join(kept)
         self.logger.display(f"Running diagnostics: {tests}...")
         diag_data = getattr(self.args, "diag_data", None)
+        if diag_data:
+            # A non-hex --diag-data must fail the run, not silently fall back to
+            # the 0x1234 default: reject it here and stamp the failure so the
+            # run reports exit 1 instead of a false success=None -> True.
+            try:
+                int(diag_data, 16)
+            except (ValueError, TypeError):
+                self.logger.fail(
+                    f"Invalid --diag-data value: {diag_data!r} (expected hex, e.g. 0x1234)"
+                )
+                self.results["success"] = False
+                self.results["error"] = f"Invalid --diag-data value: {diag_data!r}"
+                return
         diag_results = self.scanner._run_diagnostics(self.conn, tests, diag_data=diag_data)
         self.results["data"]["diagnostics"] = diag_results
 

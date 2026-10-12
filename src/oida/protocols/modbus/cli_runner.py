@@ -205,6 +205,20 @@ class modbus(
         if not getattr(
             self.scanner, "discover_units", False
         ) and not self.scanner.verify_responsive(self.conn):
+            # TLS transport probe without a client certificate: the handshake
+            # and server-certificate inspection (the point of a --tls check)
+            # already succeeded in create_conn_obj. A mTLS-only server then
+            # refuses the data plane, which is the expected outcome here, not a
+            # scan failure - leave success unstamped (rc 0). Any other
+            # non-responsive peer (TCP to a non-Modbus port, UDP/ASCII framing
+            # the peer never answers, or TLS where a supplied client cert was
+            # rejected) is a real failure and must stamp success=False.
+            if getattr(self.args, "tls", False) and not getattr(self.args, "tls_cert", None):
+                self.logger.info(
+                    "TLS transport verified (handshake + certificate); data reads "
+                    "refused with no client certificate (server requires mTLS)"
+                )
+                return
             self.logger.fail(
                 f"No valid Modbus response from {self.ip}:{getattr(self.args, 'port', 502)}"
             )
@@ -253,6 +267,10 @@ class modbus(
                     "--broadcast is Modbus-RTU only (Unit ID 0, no response). "
                     "Use --serial-port, --rtu-over-tcp, or --ascii-over-tcp."
                 )
+                # Refused operation: stamp the failure so run() does not map
+                # success=None -> True and report a false exit 0.
+                self.results["success"] = False
+                self.results["error"] = "--broadcast is Modbus-RTU only (requires an RTU transport)"
                 return
             self.logger.warning(
                 "[Broadcast Mode] Unit ID 0 - writes sent to ALL slaves, NO response expected"

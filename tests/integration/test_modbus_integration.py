@@ -1071,10 +1071,6 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             f"Expected echo of custom --diag-data 0xABCD to match (PASS), got: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: modbus exits 0 although the requested operation failed: --diag-data not-a-hex-value is rejected.",
-    )
     def test_diagnostics_invalid_diag_data_rejected(
         self, cli_runner, target, port, docker_services
     ):
@@ -1419,10 +1415,6 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: modbus exits 0 although the requested operation failed: --broadcast over Modbus/TCP is refused as RTU-only.",
-    )
     def test_broadcast_mode(self, cli_runner, target, port, docker_services):
         """Test --broadcast flag sets unit ID to 0 [Category B]"""
         result = cli_runner.run(
@@ -1536,10 +1528,6 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: modbus exits 0 although the requested operation failed: the mock has no CANopen MEI (SDO read failed).",
-    )
     def test_canopen_read(self, cli_runner, target, port, docker_services):
         """Test --canopen-read for CANopen object dictionary read [Category B]"""
         result = cli_runner.run(
@@ -1560,10 +1548,6 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: modbus exits 0 although the requested operation failed: the mock has no CANopen MEI (SDO write failed).",
-    )
     def test_canopen_write(self, cli_runner, target, port, docker_services):
         """Test --canopen-write requires --confirm and writes CANopen object [Category B]"""
         result = cli_runner.run(
@@ -2249,10 +2233,6 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             "Should retrieve RTU gateway Server ID (only readable with correct RTU framing)"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: modbus --ascii-over-tcp against the Modbus/TCP mock gets no ASCII-framed reply and pymodbus ModbusIOException ('No response received') escapes as a crash report instead of a clean failure.",
-    )
     def test_ascii_over_tcp(self, cli_runner, target, port, docker_services):
         """Test ASCII-over-TCP framing [Category B]"""
         result = cli_runner.run(
@@ -2308,10 +2288,6 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             f"Expected normal holding-register table output with --ascii, got: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: unhandled exception (crash report) instead of a clean error: modbus --udp against the TCP-only mock ends in a pymodbus 'No response received' crash report.",
-    )
     def test_udp_transport(self, cli_runner, target, port, docker_services):
         """Test UDP transport [Category B]"""
         result = cli_runner.run(
@@ -2354,10 +2330,6 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
     # TLS Tests
     # ========================================================================
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: modbus --tls against the TLS mock (802) completes the handshake and certificate inspection, then the register scan dies in pymodbus ('no response from device before it closed connection') and ends in a crash report with rc 1.",
-    )
     @pytest.mark.security
     @pytest.mark.containers("modbus-tls")
     def test_tls_transport(self, cli_runner, target, docker_services):
@@ -2425,10 +2397,6 @@ class TestModbusIntegration(BaseProtocolIntegrationTest):
             "Should retrieve TLS server identity or register data (uptime=1234)"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: unhandled exception (crash report) instead of a clean error: modbus --tls against the TLS mock with a mismatched client cert ends in a pymodbus crash report.",
-    )
     @pytest.mark.security
     @pytest.mark.containers("modbus-tls")
     def test_tls_invalid_cert(self, cli_runner, target, docker_services):
