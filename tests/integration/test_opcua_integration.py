@@ -1413,10 +1413,6 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: opcua exits 0 although the requested operation failed: FindServersOnNetwork is denied (BadUserAccessDenied).",
-    )
     @pytest.mark.containers("opcua-gds")
     def test_find_servers_on_network(self, cli_runner, mock_host, mock_ports):
         """Test GDS/LDS discovery [Category B]"""
@@ -1437,10 +1433,6 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: opcua exits 0 although the requested operation failed: FindServersOnNetwork is denied (BadUserAccessDenied).",
-    )
     @pytest.mark.containers("opcua-gds")
     def test_gds_url(self, cli_runner, mock_host, mock_ports):
         """Test GDS endpoint URL [Category B]"""
@@ -2351,10 +2343,6 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             f"Write without --confirm should show 'requires --confirm' message. Got: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: opcua exits 0 although the requested operation failed: --read-file on an unknown node (BadNodeIdUnknown).",
-    )
     @pytest.mark.containers("opcua-insecure")
     def test_read_file_invalid_node(self, cli_runner, mock_host, mock_ports):
         """Test reading from invalid file node [Category C]"""
@@ -2401,10 +2389,6 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             "Write without --confirm should either warn about confirm or fail"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: opcua exits 0 although the requested operation failed: --node-id read of an unknown node (BadNodeIdUnknown).",
-    )
     @pytest.mark.containers("opcua-insecure")
     def test_read_nonexistent_node(self, cli_runner, mock_host, mock_ports):
         """Test reading a nonexistent node ID [Category C]"""
@@ -2674,10 +2658,6 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         assert "requires --confirm" in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: opcua exits 0 although the requested operation failed: --history-start not-a-date is rejected.",
-    )
     @pytest.mark.containers("opcua-insecure")
     def test_history_invalid_datetime(self, cli_runner, mock_host, mock_ports):
         """Test --history-start with invalid datetime doesn't crash [Category C]"""
@@ -2700,10 +2680,6 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         assert "Invalid start time format" in result.combined_output
         assert result.stdout or result.stderr, "Should produce output"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: opcua exits 0 although the requested operation failed: --ns abc is rejected.",
-    )
     @pytest.mark.containers("opcua-insecure")
     def test_namespace_filter_invalid(self, cli_runner, mock_host, mock_ports):
         """Test --ns with non-numeric value doesn't crash [Category C]"""
@@ -2731,10 +2707,6 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
             f"Expected error indication for invalid namespace. Got: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: opcua exits 0 although the requested operation failed: --start-node garbage is rejected.",
-    )
     @pytest.mark.containers("opcua-insecure")
     def test_start_node_invalid(self, cli_runner, mock_host, mock_ports):
         """Test --start-node with garbage value doesn't crash [Category C]"""

@@ -174,6 +174,9 @@ class FilesMixin:
             except Exception as e:
                 self.logger.debug("read file failed: %s", e)
                 self.logger.fail(f"Could not find file methods: {e}")
+                # Requested file read cannot proceed; stamp failure (rc 1).
+                self.results["success"] = False
+                self.results["error"] = f"Could not find file methods: {e}"
                 return
 
             # Open file for reading (mode = 1 = Read)
@@ -188,6 +191,9 @@ class FilesMixin:
                     self.logger.fail("Access denied - authentication required")
                 else:
                     self.logger.fail(f"Failed to open file: {e}")
+                # Requested file read failed to open; stamp failure (rc 1).
+                self.results["success"] = False
+                self.results["error"] = f"Failed to open file: {e}"
                 return
 
             # Read file content
@@ -273,6 +279,9 @@ class FilesMixin:
             except Exception as e:
                 self.logger.debug("read file failed: %s", e)
                 self.logger.fail(f"Error reading file: {e}")
+                # Requested file read failed mid-stream; stamp failure (rc 1).
+                self.results["success"] = False
+                self.results["error"] = f"Error reading file: {e}"
                 # Try to close the file handle
                 try:
                     await file_node.call_method(close_method, file_handle)
@@ -283,6 +292,10 @@ class FilesMixin:
         except Exception as e:
             self.logger.debug("read file failed: %s", e)
             self.logger.fail(f"Error accessing file node: {e}")
+            # The requested file read failed (e.g. BadNodeIdUnknown on an unknown
+            # node); stamp failure so run() does not map success=None -> True.
+            self.results["success"] = False
+            self.results["error"] = f"Error accessing file node: {e}"
 
     async def _write_file(self):
         """Write/upload a file to a FileType node."""

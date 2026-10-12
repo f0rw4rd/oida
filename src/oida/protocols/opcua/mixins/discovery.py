@@ -74,6 +74,10 @@ class DiscoveryMixin:
             self.logger.debug("find servers on network failed: %s", e)
             self.logger.fail(f"FindServersOnNetwork failed: {e}")
             self.logger.display("Note: GDS/LDS discovery requires a discovery server")
+            # The requested discovery operation failed (e.g. BadUserAccessDenied);
+            # stamp failure so run() does not map success=None -> True (false rc 0).
+            self.results["success"] = False
+            self.results["error"] = f"FindServersOnNetwork failed: {e}"
 
     async def _get_server_info(self):
         """Read and display server build/version info for fingerprinting."""

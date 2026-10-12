@@ -119,6 +119,9 @@ class BrowseMixin:
                 ns_filter = set(int(x.strip()) for x in ns_filter_str.split(","))
             except ValueError:
                 self.logger.fail(f"Invalid namespace filter: {ns_filter_str}")
+                # Rejected arg: stamp failure (rc 1), not log-and-exit-0.
+                self.results["success"] = False
+                self.results["error"] = f"Invalid namespace filter: {ns_filter_str}"
                 return
 
         # Determine start node
@@ -130,6 +133,9 @@ class BrowseMixin:
                 self.logger.display(f"Starting from: {start_name.Name} ({start_node_id})")
             except Exception as e:
                 self.logger.fail(f"Invalid start node '{start_node_id}': {e}")
+                # Rejected arg: stamp failure (rc 1), not log-and-exit-0.
+                self.results["success"] = False
+                self.results["error"] = f"Invalid start node '{start_node_id}': {e}"
                 return
         else:
             start_node = self._client.get_root_node()
@@ -450,3 +456,10 @@ class BrowseMixin:
 
         except Exception as e:
             self.logger.fail(f"Failed to read node: {e}")
+            # BadNodeIdUnknown (node absent) / access errors are genuine failures;
+            # stamp them so run() does not map success=None -> True (false rc 0).
+            # BadAttributeIdInvalid is benign: the node exists but is not a Variable
+            # with a Value (e.g. the Server Object node), so it is not a scan failure.
+            if "BadAttributeIdInvalid" not in str(e):
+                self.results["success"] = False
+                self.results["error"] = f"Failed to read node: {e}"

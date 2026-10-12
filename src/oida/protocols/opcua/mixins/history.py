@@ -17,6 +17,9 @@ class HistoryMixin:
         node_id = getattr(self.args, "node_id", None)
         if not node_id:
             self.logger.fail("--history-read requires --node-id")
+            # Missing required arg for the requested op: stamp failure (rc 1).
+            self.results["success"] = False
+            self.results["error"] = "--history-read requires --node-id"
             return
 
         try:
@@ -49,6 +52,9 @@ class HistoryMixin:
                 except ValueError as e:
                     self.logger.debug("read history failed: %s", e)
                     self.logger.fail(f"Invalid start time format: {self.args.history_start}")
+                    # Rejected arg: stamp failure (rc 1), not log-and-exit-0.
+                    self.results["success"] = False
+                    self.results["error"] = f"Invalid start time format: {self.args.history_start}"
                     return
 
             if getattr(self.args, "history_end", None):
@@ -57,6 +63,9 @@ class HistoryMixin:
                 except ValueError as e:
                     self.logger.debug("read history failed: %s", e)
                     self.logger.fail(f"Invalid end time format: {self.args.history_end}")
+                    # Rejected arg: stamp failure (rc 1), not log-and-exit-0.
+                    self.results["success"] = False
+                    self.results["error"] = f"Invalid end time format: {self.args.history_end}"
                     return
 
             max_values = getattr(self.args, "history_max", 100)
@@ -136,10 +145,16 @@ class HistoryMixin:
                     self.logger.fail("Historical data not readable (access denied)")
                 else:
                     self.logger.fail(f"History read failed: {e}")
+                # The requested history read failed; stamp failure (rc 1).
+                self.results["success"] = False
+                self.results["error"] = f"History read failed: {e}"
 
         except Exception as e:
             self.logger.debug("read history failed: %s", e)
             self.logger.fail(f"Error reading history: {e}")
+            # The requested history read failed; stamp failure (rc 1).
+            self.results["success"] = False
+            self.results["error"] = f"Error reading history: {e}"
 
     async def _dump_historizing_nodes(self):
         """Dump all nodes with historizing enabled."""
