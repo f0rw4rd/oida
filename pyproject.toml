@@ -103,7 +103,7 @@ iolink = ["requests==2.34.2"]
 # FINS is pure stdlib (socket/struct) - no third-party dependency.
 fins = []
 mqtt = ["paho-mqtt==2.1.0"]
-opcua = ["asyncua==2.0.1"]
+opcua = ["asyncua==2.1.0"]
 # pyshark: the PyPI repackage `oida-pyshark` (imports as `pyshark`). It carries
 # upstream's unreleased tshark-4.6 EK fixes. A direct git+https URL here would
 # make PyPI reject the whole `oida` upload (direct-URL deps are not allowed).
