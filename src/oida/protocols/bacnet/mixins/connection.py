@@ -55,6 +55,11 @@ class ConnectionMixin:
         except Exception as e:
             self.logger.debug(f"async create conn obj failed: {e}")
             self.logger.fail(f"Failed to connect to BACnet network: {e}")
+            # Stamp the failure: _async_proto_flow returns early on a False
+            # return here, so without this run() would map success=None -> True
+            # and report a false "exit 0" despite never reaching the network.
+            self.results["success"] = False
+            self.results["error"] = f"Failed to connect to BACnet network: {e}"
             return False
 
     def _disconnect(self):

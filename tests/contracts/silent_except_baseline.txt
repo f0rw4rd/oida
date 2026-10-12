@@ -30,8 +30,6 @@ protocols/astm/mixins/framing.py:325
 protocols/bacnet/cli_runner.py:395
 protocols/bacnet/mixins/sc.py:241
 protocols/bacnet/mixins/sc.py:347
-protocols/bacnet/mixins/security.py:1078
-protocols/bacnet/mixins/security.py:1120
 protocols/bacnet/sc_link.py:104
 protocols/discovery/active/artnet.py:98
 protocols/discovery/active/crestron.py:84

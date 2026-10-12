@@ -702,6 +702,17 @@ class ObjectsMixin:
                     return response
             except (asyncio.TimeoutError, TimeoutError) as e:
                 self.logger.debug(f"read prop failed: {e}")
+            except error_types as e:
+                # bacpypes3 RAISES Error/Reject/Abort PDUs (ErrorRejectAbortNack,
+                # a BaseException - NOT Exception) from app.request(), e.g.
+                # unknown-property for an optional program property. The bare
+                # `except Exception` below never caught them, so they escaped as
+                # a crash-report traceback. Treat the property as absent and
+                # stamp a clean failure so the escaped protocol error reports
+                # exit 1 instead of a crash.
+                self.logger.debug(f"Program enum read {prop_name} failed: {e}")
+                self.results["success"] = False
+                self.results["error"] = f"program enumeration read error: {e}"
             except Exception as e:
                 self.logger.debug(f"Program enum read {prop_name} failed: {e}")
             return None

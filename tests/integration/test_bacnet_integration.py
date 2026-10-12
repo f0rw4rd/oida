@@ -944,10 +944,6 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
                 f"Weak password finding details should mention password/DCC: {details!r}"
             )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: unhandled exception (crash report) instead of a clean error: bacnet --test-dcc: the mock answers DeviceCommunicationControl with Reject (unrecognized-service) and bacpypes3 RejectPDU escapes as a traceback.",
-    )
     @pytest.mark.security
     def test_finding_weak_password_test_dcc(self, cli_runner, target, port):
         """Test 'Weak password' finding via --test-dcc [Category B]
@@ -1206,10 +1202,6 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
     # Finding: "Insecure configuration" (programs)
     # ========================================================================
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: unhandled exception (crash report) instead of a clean error: bacnet --enum-programs: the mock answers ReadProperty with unknown-property and the bacpypes3 Error escapes as a traceback.",
-    )
     @pytest.mark.security
     def test_finding_program_security_concerns(self, cli_runner, target, port):
         """Test 'Insecure configuration' finding via --enum-programs [Category B]

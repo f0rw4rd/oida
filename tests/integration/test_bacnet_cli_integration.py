@@ -1025,10 +1025,6 @@ class TestBACnetCLIFlags(BaseProtocolIntegrationTest):
         text = _text(result)
         assert "read" in text and "write" in text
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: bacnet --use-bac0 logs 'Failed to connect to BACnet network' (BAC0 rejects the host IP) yet exits 0.",
-    )
     def test_use_bac0_flag_does_not_crash(self, cli_runner, target, port):
         result = cli_runner.run(
             self.protocol_name,

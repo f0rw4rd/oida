@@ -632,10 +632,25 @@ class SecurityMixin:
                         if "password" in response_str:
                             self.logger.display(f"  [-] Password rejected: '{password}'")
                         elif "service" in response_str and "not" in response_str:
-                            self.logger.display("  [-] DCC service not supported")
+                            self._record_dcc_unsupported("DCC service not supported")
                             return
 
-                except asyncio.TimeoutError as e:
+                except (asyncio.TimeoutError, TimeoutError) as e:
+                    self.logger.debug(f"bacpypes3 test dcc failed: {e}")
+                    continue
+                except (types["RejectPDU"], types["AbortPDU"]) as e:
+                    # bacpypes3 RAISES a Reject/Abort PDU (a BaseException, so
+                    # the bare `except Exception` below never caught it and it
+                    # escaped as a crash) when the device refuses DCC at the
+                    # protocol level - e.g. unrecognized-service means DCC is
+                    # not supported. The test cannot proceed, so convert it to a
+                    # clean stamped failure instead of trying the next password.
+                    self._record_dcc_unsupported(f"DeviceCommunicationControl rejected: {e}")
+                    return
+                except types["ErrorRejectAbortNack"] as e:
+                    # An Error PDU (also BaseException) is a per-password
+                    # rejection (wrong DCC password) - the expected miss; try
+                    # the next password.
                     self.logger.debug(f"bacpypes3 test dcc failed: {e}")
                     continue
                 except Exception as e:
@@ -647,6 +662,17 @@ class SecurityMixin:
                 continue
 
         self.logger.display("  No working password found")
+
+    def _record_dcc_unsupported(self, detail: str) -> None:
+        """Stamp a clean DCC-test failure (device refused the service).
+
+        Shared by the raised-Reject and returned-error paths so a device that
+        does not support DeviceCommunicationControl reports a stamped error
+        (exit 1) rather than a false success.
+        """
+        self.logger.fail(detail)
+        self.results["success"] = False
+        self.results["error"] = detail
 
     async def _bacpypes3_test_reinit(self, app, target_addr, device_id: int, timeout: float):
         """Test ReinitializeDevice password (DANGEROUS - requires --confirm)"""
@@ -1075,9 +1101,9 @@ class SecurityMixin:
 
             try:
                 await asyncio.wait_for(app.request(request), timeout=min(timeout, 3.0))
-            except (asyncio.TimeoutError, TimeoutError):
+            except (asyncio.TimeoutError, TimeoutError) as e:
                 # Expected for an unconfirmed service - NOT evidence of anything.
-                pass
+                self.logger.debug(f"TimeSync send: no ACK (expected, unconfirmed service): {e}")
         except Exception as e:
             self.logger.debug(f"Time sync test error: {e}")
             self.logger.display(f"  Time sync test failed: {e}")
@@ -1117,8 +1143,9 @@ class SecurityMixin:
                 restore.pduDestination = target_addr
                 try:
                     await asyncio.wait_for(app.request(restore), timeout=min(timeout, 3.0))
-                except (asyncio.TimeoutError, TimeoutError):
-                    pass  # unconfirmed service -- no ACK expected
+                except (asyncio.TimeoutError, TimeoutError) as e:
+                    # unconfirmed service -- no ACK expected
+                    self.logger.debug(f"TimeSync restore: no ACK (expected, unconfirmed): {e}")
                 self.logger.display("  Restored device clock to the correct time")
             except Exception as e:
                 self.logger.debug(f"Time sync restore failed: {e}")
