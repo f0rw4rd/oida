@@ -26,6 +26,13 @@ class iec104(NetworkConnection):
         args_dict = self._convert_args_to_dict()
         self.scanner = IEC104Scanner(args_dict)
 
+        range_error = getattr(self.scanner, "station_scan_error", None)
+        if range_error:
+            self.logger.fail(range_error)
+            self.results["success"] = False
+            self.results["error"] = range_error
+            return
+
         self.create_conn_obj()
         if not self.conn:
             # create_conn_obj() already recorded the canonical failure
@@ -152,6 +159,20 @@ class iec104(NetworkConnection):
                 self.results["success"] = False
                 if not self.results.get("error"):
                     self.results["error"] = f"{key} failed: {op.get('error') or 'unknown error'}"
+
+        # --fuzz is unsupported (no raw-send in c104): a run that asked only
+        # for it did nothing and must fail. When combined with another phase
+        # (e.g. --interrogate) that phase still produced data, so the fuzz
+        # failure stays recorded in data without failing the whole scan.
+        fuzz = scan_results.get("commands") if isinstance(scan_results, dict) else None
+        if (
+            isinstance(fuzz, dict)
+            and fuzz.get("success") is False
+            and not scan_results.get("interrogation")
+        ):
+            self.results["success"] = False
+            if not self.results.get("error"):
+                self.results["error"] = fuzz.get("error") or "--fuzz is not supported"
 
     def cleanup(self):
         """Cleanup Iec104 connection"""

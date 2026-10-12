@@ -1004,10 +1004,6 @@ class TestIEC104Integration:
             f"Expected '--confirm required' message, got: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
-    )
     @pytest.mark.fuzz
     @pytest.mark.slow
     def test_fuzz_with_confirm(self, cli_runner, target, port):
@@ -1032,10 +1028,6 @@ class TestIEC104Integration:
             f"Expected 'fuzzing' in output, got: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
-    )
     @pytest.mark.fuzz
     def test_fuzz_iterations(self, cli_runner, target, port):
         """Test --fuzz --confirm --fuzz-iterations 2 starts fuzzing [Category B]"""
@@ -1057,10 +1049,6 @@ class TestIEC104Integration:
         text = _combined_text(result, result.scan_log)
         assert "fuzzing" in text or "fuzz" in text, f"Expected fuzzing activity, got: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
-    )
     @pytest.mark.fuzz
     def test_fuzz_ioa(self, cli_runner, target, port):
         """Test --fuzz --confirm --fuzz-ioa 100 targets IOA 100 [Category B]"""
@@ -1442,10 +1430,6 @@ class TestIEC104Integration:
             f"Expected the known {MOCK_POINT_COUNT}-point CA=1 station in output: {text[:400]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: --station-scan 100-1 is not rejected; the CLI silently swaps it to 'probing CA 1-100' and is still scanning when the 20s harness budget expires (rc -1).",
-    )
     def test_station_scan_inverted_range_rejected(self, cli_runner, target, port):
         """Test --station-scan with an inverted range (start > end) fails
         cleanly instead of silently scanning nothing or crashing [Category C]
@@ -2628,10 +2612,6 @@ class TestIEC104Fuzz:
         """Skip all tests if the IEC 104 mock is not reachable."""
         require_port(target, port, "IEC 104 mock not reachable on {target}:{port}")
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
-    )
     @pytest.mark.slow
     def test_fuzz_full_cycle(self, cli_runner, target, port):
         """Test --fuzz --confirm --fuzz-iterations 5 full fuzz cycle [Category B]"""
@@ -2653,10 +2633,6 @@ class TestIEC104Fuzz:
         text = _combined_text(result, result.scan_log)
         assert "fuzz" in text, f"Expected fuzzing activity, got: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
-    )
     def test_fuzz_ioa_specific(self, cli_runner, target, port):
         """Test --fuzz --fuzz-ioa 500 targets normalized IOAs [Category B]"""
         result = cli_runner.run(
@@ -2702,10 +2678,6 @@ class TestIEC104Fuzz:
             f"Expected confirmation requirement message, got: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
-    )
     def test_fuzz_json_structure(self, cli_runner, target, port):
         """Test fuzz results produce valid JSON output [Category B]"""
         result = cli_runner.run(
@@ -2749,10 +2721,6 @@ class TestIEC104Fuzz:
             f"Expected fuzz or interrogation activity, got: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
-    )
     def test_fuzz_single_iteration(self, cli_runner, target, port):
         """Test --fuzz --fuzz-iterations 1 minimal fuzz [Category B]"""
         result = cli_runner.run(
@@ -2771,10 +2739,6 @@ class TestIEC104Fuzz:
         assert result.returncode == 1, result.combined_output[-2000:]
         assert "--fuzz is not supported" in result.combined_output
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
-    )
     def test_fuzz_high_ioa(self, cli_runner, target, port):
         """Test --fuzz --fuzz-ioa 800 targets integrated totals range [Category B]"""
         result = cli_runner.run(
@@ -2795,10 +2759,6 @@ class TestIEC104Fuzz:
         assert result.returncode == 1, result.combined_output[-2000:]
         assert "--fuzz is not supported" in result.combined_output
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: iec104 --fuzz is unimplemented ('the c104 library exposes no raw-send interface ... No commands were sent') yet exits 0; an unsupported mode must stamp success=False.",
-    )
     def test_fuzz_nonexistent_ioa(self, cli_runner, target, port):
         """Test --fuzz --fuzz-ioa 99999 with nonexistent IOA [Category C]"""
         result = cli_runner.run(

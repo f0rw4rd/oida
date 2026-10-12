@@ -600,6 +600,10 @@ class CommandMixin:
             "crashes": [],
             "commands_fuzzed": [],
         }
+        unsupported = (
+            "iec104 --fuzz is not supported: the c104 library exposes no "
+            "raw-send interface for arbitrary ASDU bytes. No commands were sent."
+        )
 
         # Check confirmation
         if not self.confirm_dangerous:
@@ -607,8 +611,7 @@ class CommandMixin:
             self.logger.record_refusal("--fuzz requires --confirm flag (sends commands to device)")
             return results
 
-        self.logger.fail(
-            "iec104 --fuzz is not supported: the c104 library exposes no "
-            "raw-send interface for arbitrary ASDU bytes. No commands were sent."
-        )
+        self.logger.fail(unsupported)
+        results["success"] = False
+        results["error"] = unsupported
         return results

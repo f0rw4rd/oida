@@ -88,13 +88,19 @@ class IEC104Scanner(ListenMixin, CommandMixin, IEC101Mixin, NetworkScanner):
         # Station scan (--station-scan / -S)
         station_scan_raw = args.get("station-scan")
         self.station_scan = station_scan_raw is not None
+        self.station_scan_error: Optional[str] = None
         if self.station_scan and station_scan_raw is not None:
             try:
                 parts = station_scan_raw.split("-")
                 if len(parts) == 2:
                     s, e = int(parts[0]), int(parts[1])
                     if s > e:
-                        s, e = e, s
+                        # Reject up front: silently swapping probes a range the
+                        # operator did not ask for.
+                        self.station_scan_error = (
+                            f"Invalid --station-scan range '{station_scan_raw}': "
+                            "start must not exceed end"
+                        )
                     self.ca_scan_start = max(1, min(s, 65534))
                     self.ca_scan_end = max(1, min(e, 65534))
                 else:
