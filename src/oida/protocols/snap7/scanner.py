@@ -7,6 +7,7 @@ Siemens S7 Protocol Scanner
 Scanner implementation for Siemens S7 PLCs using the Snap7 library.
 """
 
+import socket
 from typing import Dict, List, Optional, Any
 from oida.utils import NetworkScanner, safe_int_conversion
 from oida.utils.protocol_helpers import ConnectionHelper
@@ -263,6 +264,20 @@ class Snap7Scanner(
         self.logger.debug(
             "Connecting to S7: host=%s port=%s rack=%s slot=%s", host, port, self.rack, slot_or_auto
         )
+
+        # Fail fast on an unreachable host. The snap7 C library blocks in
+        # connect() well past --timeout, and the slot scan would repeat that
+        # for every rack/slot combination. One bounded raw TCP probe
+        # decides reachability first; the runner records the canonical cause.
+        timeout = float(self.args.get("timeout") or 2)
+        try:
+            with socket.create_connection(
+                (ConnectionHelper.resolve_hostname(host), port), timeout=timeout
+            ):
+                pass
+        except OSError as e:
+            self.logger.debug("TCP preflight to %s:%s failed: %s", host, port, e)
+            return None
 
         # If slot is specified, connect directly
         if self.slot is not None:

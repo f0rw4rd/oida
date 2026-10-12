@@ -187,10 +187,6 @@ def _combined_text(result, log=None) -> str:
 class TestSnap7Integration(BaseProtocolIntegrationTest):
     """Integration tests for Siemens S7 protocol scanner"""
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: s7 --timeout 3 against the 10.255.255.1 blackhole is still running when the 15s harness budget expires (rc -1).",
-    )
     def test_timeout_handling(self, cli_runner):
         super().test_timeout_handling(cli_runner)
 
