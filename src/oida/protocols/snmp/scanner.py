@@ -142,7 +142,19 @@ class SNMPScanner(
 
         # Fine-grained -u/-a/-x override the unified -C value
         if args.get("snmp_user"):
-            self.username = args["snmp_user"]
+            raw_user = args["snmp_user"]
+            # -u may point at a file. For a direct v3 scan the file holds ONE
+            # username (first line); SnmpAdminString is 1..32 octets, so a raw
+            # file PATH as the username crashes pysnmp (ValueConstraintError).
+            # The enum paths (--enum-users / -E) expand the file into a user
+            # LIST themselves, so leave the raw value for them.
+            if not args.get("enum_users") and args.get("enum_v3") is None:
+                from oida.utils.default_credentials import parse_credential_input
+
+                _users, _is_file = parse_credential_input(raw_user)
+                if _is_file and _users:
+                    raw_user = _users[0]
+            self.username = raw_user
             self._version_auto = False
             self.version = "3"
             # Infer security level from provided credentials
@@ -361,13 +373,16 @@ class SNMPScanner(
                             f"(supported: {', '.join('v' + v for v in supported)})"
                         )
 
-                    # V3 auto-selected but no credentials provided
+                    # V3 auto-selected but no credentials provided: nothing can
+                    # be read, so stamp a top-level error (run() maps a missing
+                    # error to success=True -> false rc 0 otherwise).
                     if best == "3" and not self.username:
                         self.logger.fail(
                             "SNMPv3 detected but no credentials provided -- "
                             "use -C user:authpass:privpass"
                         )
                         results["version_detection"] = detection
+                        results["error"] = "v3_no_credentials"
                         return results
                 else:
                     self.logger.fail("No response (no SNMP version detected)")
@@ -577,6 +592,11 @@ class SNMPScanner(
                 oid, type_char, value = self.set_oid
                 set_result = self._raw_set(connection, oid, type_char, value)
                 results["set"] = set_result
+                # A denied/failed SET (notWritable, noAccess, ...) is a failed
+                # operation, not a silent success -- surface it top-level so
+                # run() stamps success=False (rc 1).
+                if not set_result.get("success"):
+                    results.setdefault("error", f"set failed: {set_result.get('error')}")
 
             # Phase 2c: Host enumeration (if requested)
             if self.enum_categories:
@@ -602,6 +622,10 @@ class SNMPScanner(
 
                 raw = asyncio.run(_raw())
                 results["raw_queries"] = raw
+                # A failed raw query (e.g. unknown --walk list:<name>) surfaces
+                # an error here; lift it top-level so run() stamps success=False.
+                if isinstance(raw, dict) and raw.get("error"):
+                    results.setdefault("error", raw["error"])
 
             # Phase 3b: Walk-write (if requested)
             if self.walk_write:

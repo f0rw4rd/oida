@@ -108,6 +108,9 @@ class RawQueryMixin(_ScannerBase):
                 oid_list = WALK_LISTS.get(list_name.lower())
                 if not oid_list:
                     self.logger.fail(f"Unknown walk list '{list_name}' (use --walk-list)")
+                    # Surface the failure so the runner stamps success=False (rc 1)
+                    # instead of a false "exit 0" on an operation that did nothing.
+                    results["error"] = f"unknown walk list '{list_name}'"
                     return results
                 walk_label = f"list:{list_name}"
             else:

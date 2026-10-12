@@ -833,10 +833,6 @@ class TestSNMPIntegration:
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: snmp exits 0 although the requested operation failed: 'Unknown walk list' for --walk list:<unknown>.",
-    )
     def test_walk_list_invalid_vendor(self, cli_runner, target, port):
         """Test --walk list:<invalid> vendor name [Category C]"""
         result = cli_runner.run(
@@ -1582,10 +1578,6 @@ class TestSNMPIntegration:
         )
         cli_runner.assert_confirm_refused(result, "--enum-v3")
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: -u <file> is documented to load the v3 username from a file, but the path is used as the username and pysnmp raises ValueConstraintError (SnmpAdminString is 1..32 octets); the run ends in a traceback with rc 1.",
-    )
     @pytest.mark.auth
     @pytest.mark.security
     def test_v3_user_from_file(self, cli_runner, target, port, tmp_path):
@@ -1800,10 +1792,6 @@ class TestSNMPIntegration:
     # Error Handling Tests
     # ========================================================================
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: snmp exits 0 when nothing could be read: with a wrong community or unknown v3 user (or no v3 credentials on the v3-only mock) the scan ends in 'SNMPv3 detected but no credentials provided' yet success stays True.",
-    )
     def test_wrong_community(self, cli_runner, target, port):
         """Test scan with wrong community string [Category C]"""
         result = cli_runner.run(
@@ -1896,10 +1884,6 @@ class TestSNMPIntegration:
         )
         assert "SNMP scan failed: connection_failed" in result.combined_output
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: snmp exits 0 when nothing could be read: with a wrong community or unknown v3 user (or no v3 credentials on the v3-only mock) the scan ends in 'SNMPv3 detected but no credentials provided' yet success stays True.",
-    )
     def test_v3_nonexistent_user(self, cli_runner, target, port):
         """Test SNMPv3 with nonexistent user [Category C]"""
         result = cli_runner.run(
@@ -2135,10 +2119,6 @@ class TestSNMPIntegration:
             format="json",
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: snmp exits 0 although the requested operation failed: --set on read-only sysDescr logs 'SET ...: notWritable'.",
-    )
     @pytest.mark.security
     def test_set_read_only_oid(self, cli_runner, target, port):
         """Test --set on read-only OID (sysDescr) reports failure [Category A]"""
@@ -2420,10 +2400,6 @@ class TestSNMPv3Only:
         messages = _all_messages(result.scan_log)
         assert "sel-3620" in messages or "schweitzer" in messages
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: snmp exits 0 when nothing could be read: with a wrong community or unknown v3 user (or no v3 credentials on the v3-only mock) the scan ends in 'SNMPv3 detected but no credentials provided' yet success stays True.",
-    )
     def test_version_autodetect_v3only(self, cli_runner, target, port):
         """Test version detection on v3-only device detects only v3 [Category B]
 
@@ -2457,10 +2433,6 @@ class TestSNMPv3Only:
             ]
         ), f"Expected version detection evidence, got: {messages[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: snmp exits 0 when nothing could be read: with a wrong community or unknown v3 user (or no v3 credentials on the v3-only mock) the scan ends in 'SNMPv3 detected but no credentials provided' yet success stays True.",
-    )
     def test_v3only_no_creds_shows_hint(self, cli_runner, target, port):
         """Test v3-only auto-detect without creds shows -C hint [Category B]
 
