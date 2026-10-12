@@ -2102,10 +2102,6 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
         text = _combined_text(result, result.scan_log)
         assert "confirm" in text.lower()
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: mqtt exits 0 although the requested publish was refused: 'Publish requires -t TOPIC (not wildcard)'.",
-    )
     def test_publish_without_topics_refused(self, cli_runner, mock_host, mock_ports):
         """[Category C] P4/P2: publishing with --confirm but no --topics (wildcard-only) must be
         refused rather than silently publishing to '#'."""

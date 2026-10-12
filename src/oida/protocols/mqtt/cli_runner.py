@@ -297,13 +297,18 @@ class mqtt(NetworkConnection):
         # Get and parse topics (comma-separated)
         topics_arg = getattr(self.args, "topics", None)
         if not topics_arg or topics_arg == "#":
-            self.logger.fail("Publish requires -t TOPIC (not wildcard only)")
+            # Refused publish must fail the run (success=None -> false positive).
+            msg = "Publish requires -t TOPIC (not wildcard only)"
+            self.logger.fail(msg)
+            self._stamp_refusal(msg)
             return
 
         # Parse comma-separated topics
         topics = [t.strip() for t in topics_arg.split(",") if t.strip()]
         if not topics:
-            self.logger.fail("No valid topics specified")
+            msg = "No valid topics specified"
+            self.logger.fail(msg)
+            self._stamp_refusal(msg)
             return
 
         # First topic is for publishing, all topics for subscribing
@@ -317,17 +322,22 @@ class mqtt(NetworkConnection):
             self.logger.debug(f"Auto-subscribed to response topic: {response_topic}")
 
         if publish_topic == "#":
-            self.logger.fail("Cannot publish to wildcard (#)")
+            msg = "Cannot publish to wildcard (#)"
+            self.logger.fail(msg)
+            self._stamp_refusal(msg)
             return
 
         if not self.conn:
-            self.logger.fail("Cannot publish without connection")
+            msg = "Cannot publish without connection"
+            self.logger.fail(msg)
+            self._stamp_refusal(msg)
             return
 
         # Build payload
         payload, error = self._build_payload()
         if error:
             self.logger.fail(error)
+            self._stamp_refusal(error)
             return
 
         # Build MQTT 5.0 properties if specified
@@ -366,17 +376,24 @@ class mqtt(NetworkConnection):
         # Get topic
         topic = getattr(self.args, "topics", None)
         if not topic or topic == "#":
-            self.logger.fail("Publish requires -t TOPIC (not wildcard)")
+            # Refused publish must fail the run: logger.fail alone left
+            # success=None -> run() reported the refused publish as success (exit 0).
+            msg = "Publish requires -t TOPIC (not wildcard)"
+            self.logger.fail(msg)
+            self._stamp_refusal(msg)
             return True
 
         if not self.conn:
-            self.logger.fail("Cannot publish without connection")
+            msg = "Cannot publish without connection"
+            self.logger.fail(msg)
+            self._stamp_refusal(msg)
             return True
 
         # Build payload
         payload, error = self._build_payload()
         if error:
             self.logger.fail(error)
+            self._stamp_refusal(error)
             return True
 
         # Build MQTT 5.0 properties if specified
