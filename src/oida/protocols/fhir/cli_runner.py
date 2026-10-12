@@ -256,7 +256,10 @@ class fhir(SearchMixin, SecurityMixin, CRUDMixin, NetworkConnection):
                 super().__init__(*args, **kwargs)
 
             def send(self, request, **kwargs):
-                kwargs.setdefault("timeout", self.timeout)
+                # requests passes timeout=None explicitly, which setdefault
+                # would keep: the request then blocks forever on a blackhole.
+                if kwargs.get("timeout") is None:
+                    kwargs["timeout"] = self.timeout
                 return super().send(request, **kwargs)
 
         if timeout is None:
@@ -470,6 +473,18 @@ class fhir(SearchMixin, SecurityMixin, CRUDMixin, NetworkConnection):
                 from oida.utils.protocol_helpers import classify_connection_failure
 
                 self.results["data"]["server_info"] = {"error": "Connection refused"}
+                self.record_connect_failure(classify_connection_failure(e), exc=e)
+                return False
+
+            # Transport-level failures (no HTTP response at all) mean the
+            # server is unreachable: a failed scan, not a partial one.
+            from oida.utils.protocol_helpers import (
+                classify_connection_failure,
+                is_connection_error,
+            )
+
+            if is_connection_error(e):
+                self.results["data"]["server_info"] = {"error": error_str}
                 self.record_connect_failure(classify_connection_failure(e), exc=e)
                 return False
 

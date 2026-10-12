@@ -94,17 +94,9 @@ def _assert_log_event_structure(log):
 class TestFhirIntegration(BaseProtocolIntegrationTest):
     """Integration tests for FHIR R4 protocol scanner"""
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: fhir --timeout 3 against http://10.255.255.1 is still running when the 15s harness budget expires (rc -1).",
-    )
     def test_timeout_handling(self, cli_runner):
         super().test_timeout_handling(cli_runner)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: fhir against the unresolvable target 'not-a-valid-host-12345!!!' only warns 'Server info incomplete' and exits 0.",
-    )
     def test_invalid_target(self, cli_runner):
         super().test_invalid_target(cli_runner)
 
@@ -1564,7 +1556,7 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=20,
         )
-        assert result.returncode == 0, "TLS mismatch must fail fast, not hang"
+        assert result.returncode == 1, "TLS mismatch must fail fast (rc 1), not hang"
         text = _combined_text(result, result.scan_log)
         assert "Traceback" not in result.combined_output
         assert any(
@@ -1630,10 +1622,6 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
         error_text = " ".join(str(e) for e in errors).lower() + result.combined_output.lower()
         assert "confirm" in error_text, f"Expected confirm-gate refusal: {error_text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: fhir exits 0 when the requested write fails (mock is GET-only: 501 Unsupported method / invalid --patient-data JSON); success is never stamped False.",
-    )
     def test_create_patient_with_confirm_fails_cleanly_against_get_only_mock(
         self, cli_runner, target, port, mock_service
     ):
@@ -1664,10 +1652,6 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             f"Expected a clean failure against the GET-only mock: {text[:800]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: fhir exits 0 when the requested write fails (mock is GET-only: 501 Unsupported method / invalid --patient-data JSON); success is never stamped False.",
-    )
     def test_create_patient_malformed_patient_data_json_no_crash(
         self, cli_runner, target, port, mock_service
     ):
@@ -1711,10 +1695,6 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
         text = _combined_text(result, result.scan_log)
         assert "confirm" in text.lower(), f"Expected confirm-gate refusal: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: fhir exits 0 when the requested write fails (mock is GET-only: 501 Unsupported method / invalid --patient-data JSON); success is never stamped False.",
-    )
     def test_update_patient_with_confirm_fails_cleanly(
         self, cli_runner, target, port, mock_service
     ):
@@ -1755,10 +1735,6 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
         text = _combined_text(result, result.scan_log)
         assert "confirm" in text.lower(), f"Expected confirm-gate refusal: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: fhir exits 0 when the requested write fails (mock is GET-only: 501 Unsupported method / invalid --patient-data JSON); success is never stamped False.",
-    )
     def test_delete_patient_with_confirm_fails_cleanly(
         self, cli_runner, target, port, mock_service
     ):
@@ -1955,13 +1931,10 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
     # ========================================================================
     # Hostile-server catalogue
     # ========================================================================
-    def test_wrong_protocol_on_port_hangs_ignoring_timeout_bug(self, cli_runner, mock_ports):
-        """BUG (P1/timeout): pointing fhir at a live but non-HTTP TCP service
-        (the modbus mock) causes the scanner to hang indefinitely during the
-        initial CapabilityStatement fetch -- --timeout is NOT honoured for this
-        phase. Verified manually: the process had to be killed externally after
-        20s despite --timeout 5. This harness kills the subprocess after
-        `timeout=` seconds and reports returncode == -1 in that case."""
+    def test_wrong_protocol_on_port_honours_timeout(self, cli_runner, mock_ports):
+        """Pointing fhir at a live but non-HTTP TCP service (the modbus mock)
+        must fail within --timeout (rc 1), not hang during the initial
+        CapabilityStatement fetch."""
         modbus_port = mock_ports.get("modbus")
         if not modbus_port or not check_port_open(MOCK_HOST, modbus_port, timeout=2):
             pytest.skip("modbus mock not available for impostor-protocol test")
@@ -1978,16 +1951,14 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
         assert "Traceback" not in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert "4.0.1" not in text, "Must never claim a FHIR CapabilityStatement from a modbus port"
-        assert result.returncode == -1, (
-            "Documented bug: fhir's --timeout is not honoured against a "
-            "wrong-protocol live port; the scan hangs until the harness kills "
-            f"it. If this now fails, the hang may be fixed: {text[:500]}"
+        assert result.returncode == 1, (
+            "fhir's --timeout must be honoured against a wrong-protocol live "
+            f"port: a failed scan (rc 1), not a hang killed by the harness: {text[:500]}"
         )
 
-    def test_unreachable_host_hangs_ignoring_timeout_bug(self, cli_runner):
-        """BUG (P1/timeout): a blackhole address also hangs past --timeout,
-        confirming the hang is not specific to impostor protocols but affects
-        any connection that never completes an HTTP response."""
+    def test_unreachable_host_honours_timeout(self, cli_runner):
+        """A blackhole address must fail within --timeout (rc 1), like any
+        connection that never completes an HTTP response."""
         bad_target = "http://10.255.255.1:8081/fhir"
         result = cli_runner.run(
             self.protocol_name,
@@ -1999,10 +1970,9 @@ class TestFhirIntegration(BaseProtocolIntegrationTest):
             timeout=12,
         )
         assert "Traceback" not in result.combined_output
-        assert result.returncode == -1, (
-            "Documented bug: fhir's --timeout is not honoured against an "
-            "unreachable host; the scan hangs until the harness kills it "
-            f"(expected to end within ~3s): {result.combined_output[:500]}"
+        assert result.returncode == 1, (
+            "fhir's --timeout must be honoured against an unreachable host: a "
+            f"failed scan (rc 1) within ~3s, not a hang: {result.combined_output[:500]}"
         )
 
     def test_silent_socket_no_false_positive(self, cli_runner):

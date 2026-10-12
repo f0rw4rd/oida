@@ -13,6 +13,11 @@ from oida.protocols.fhir.resources import FHIRResourceBuilder
 class CRUDMixin:
     """Mixin providing FHIR create/update/delete operations."""
 
+    def _stamp_write_failure(self):
+        """A requested write that failed makes the scan a failure (exit 1)."""
+        self.results["success"] = False
+        self.results.setdefault("error", "write operation failed")
+
     def _create_patient(self):
         """Create a test Patient resource"""
         if not self.require_confirm("--confirm", detail="Write operations require --confirm flag"):
@@ -43,10 +48,12 @@ class CRUDMixin:
                 }
             else:
                 self.logger.fail("Failed to create Patient")
+                self._stamp_write_failure()
 
         except Exception as e:
             self.logger.debug("create patient failed: %s", e)
             self.logger.fail(f"Create Patient failed: {e}")
+            self._stamp_write_failure()
             self.results["data"]["created_patient"] = {"error": str(e)}
 
     def _update_patient(self):
@@ -56,6 +63,7 @@ class CRUDMixin:
         patient_id = getattr(self.args, "update_patient", None)
         if not patient_id:
             self.logger.fail("No patient ID specified for update")
+            self._stamp_write_failure()
             return
 
         self.logger.display(f"Updating Patient/{patient_id}...")
@@ -65,6 +73,7 @@ class CRUDMixin:
 
             if not existing:
                 self.logger.fail(f"Patient/{patient_id} not found")
+                self._stamp_write_failure()
                 return
 
             patient_json = getattr(self.args, "patient_data", None)
@@ -130,10 +139,12 @@ class CRUDMixin:
                 }
             else:
                 self.logger.fail(f"Failed to update Patient/{patient_id}")
+                self._stamp_write_failure()
 
         except Exception as e:
             self.logger.debug("update patient failed: %s", e)
             self.logger.fail(f"Update Patient failed: {e}")
+            self._stamp_write_failure()
             self.results["data"]["updated_patient"] = {"error": str(e)}
 
     def _delete_patient(self):
@@ -143,6 +154,7 @@ class CRUDMixin:
         patient_id = getattr(self.args, "delete_patient", None)
         if not patient_id:
             self.logger.fail("No patient ID specified for delete")
+            self._stamp_write_failure()
             return
 
         self.logger.display(f"Deleting Patient/{patient_id}...")
@@ -152,6 +164,7 @@ class CRUDMixin:
 
             if not existing:
                 self.logger.fail(f"Patient/{patient_id} not found")
+                self._stamp_write_failure()
                 return
 
             existing.delete(self.smart_client.server)
@@ -165,6 +178,7 @@ class CRUDMixin:
         except Exception as e:
             self.logger.debug("delete patient failed: %s", e)
             self.logger.fail(f"Delete Patient failed: {e}")
+            self._stamp_write_failure()
             self.results["data"]["deleted_patient"] = {"error": str(e)}
 
     def _create_observation(self):
@@ -182,6 +196,7 @@ class CRUDMixin:
                 patient_id = getattr(self.args, "patient_id", None)
                 if not patient_id:
                     self.logger.fail("--patient-id required for observation creation")
+                    self._stamp_write_failure()
                     return
 
                 obs_code = getattr(self.args, "observation_code", None) or "8867-4"
@@ -215,8 +230,10 @@ class CRUDMixin:
                 }
             else:
                 self.logger.fail("Failed to create Observation")
+                self._stamp_write_failure()
 
         except Exception as e:
             self.logger.debug("create observation failed: %s", e)
             self.logger.fail(f"Create Observation failed: {e}")
+            self._stamp_write_failure()
             self.results["data"]["created_observation"] = {"error": str(e)}
