@@ -12,7 +12,13 @@ Handles device identification and process variable reading:
 
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING, Any, Dict, List, Tuple
+
+# Command 0 is the identity probe every HART device must answer. HART-IP runs
+# over UDP, which drops packets under load or on a lossy link, so a single
+# timeout is not proof the device is absent - retry a few times before giving up.
+_CMD0_ATTEMPTS = 3
 
 if TYPE_CHECKING:
     from oida.utils.mixin_protocol import ScannerMixin as _ScannerBase
@@ -37,8 +43,19 @@ class DeviceInfoMixin(_ScannerBase):
             return None
 
         try:
-            response = client.read_unique_id(self.poll_address)
-            if response.response_code != 0:
+            response = None
+            for attempt in range(_CMD0_ATTEMPTS):
+                try:
+                    response = client.read_unique_id(self.poll_address)
+                    break
+                except Exception as e:  # noqa: BLE001 - retry any transport error
+                    if attempt == _CMD0_ATTEMPTS - 1:
+                        raise
+                    self.logger.debug(
+                        f"Command 0 attempt {attempt + 1}/{_CMD0_ATTEMPTS} failed ({e}); retrying"
+                    )
+                    time.sleep(0.2)
+            if response is None or response.response_code != 0:
                 return None
 
             # Use resp.parsed auto-dispatch (v0.3.0)
