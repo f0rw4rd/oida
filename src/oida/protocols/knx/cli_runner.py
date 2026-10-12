@@ -65,6 +65,14 @@ class knx(NetworkConnection):
         if not self._validate_required_individual_address():
             return
 
+        # Validate serial-number arguments before opening any connection. A
+        # malformed --domain-serial/--serial-scan (not 12 hex chars) is bad
+        # operator input; reject it cleanly up front rather than opening a
+        # pointless tunnel and letting the scanner's per-op error be masked by
+        # run()'s success=None -> True default.
+        if not self._validate_serial_args():
+            return
+
         # Check if any action requires tunnel connection
         needs_connection = self._needs_tunnel_connection()
         self.logger.debug(f"proto_flow: needs_tunnel_connection={needs_connection}")
@@ -154,6 +162,33 @@ class knx(NetworkConnection):
             if start is None:
                 self.results["success"] = False
                 self.results["error"] = f"Invalid memory range format '{arg}'"
+                return False
+        return True
+
+    def _validate_serial_args(self) -> bool:
+        """Reject malformed --domain-serial/--serial-scan before connecting.
+
+        Both take a 6-byte (12 hex char) serial number. Validate up front so a
+        bad serial fails with the operator-facing "must be 12 hex chars" error
+        instead of opening a tunnel first. Returns False (result marked
+        unsuccessful) when a supplied serial is not 12 hex chars.
+        """
+        for flag in ("domain_serial", "serial_scan"):
+            arg = getattr(self.args, flag, None)
+            if not arg:
+                continue
+            serial = str(arg).strip().upper()
+            valid_hex = len(serial) == 12
+            if valid_hex:
+                try:
+                    bytes.fromhex(serial)
+                except ValueError:
+                    valid_hex = False
+            if not valid_hex:
+                msg = f"Serial must be 12 hex chars (6 bytes), got {len(serial)}"
+                self.logger.fail(msg)
+                self.results["success"] = False
+                self.results["error"] = msg
                 return False
         return True
 
@@ -249,7 +284,18 @@ class knx(NetworkConnection):
                     f"Discovering KNX gateway at {self.host}:{self.port} "
                     "(DescriptionRequest, timeout 3s)..."
                 )
-                gw_info = await self._unicast_search(self.host, self.port, local_ip=local_ip)
+                try:
+                    gw_info = await self._unicast_search(self.host, self.port, local_ip=local_ip)
+                except ValueError as e:
+                    # An unresolvable / malformed target (e.g. a bare hostname
+                    # that did not resolve) reaches xknx as a bad IP literal and
+                    # raises ipaddress.AddressValueError (a ValueError). Convert
+                    # it to a clean connect failure instead of letting it escape
+                    # to the generic crash reporter.
+                    self.record_connect_failure(
+                        "unreachable", exc=e, detail="invalid target address"
+                    )
+                    return
                 if gw_info:
                     self._display_gateway_info_dict(gw_info)
                     self.results["data"]["gateway"] = gw_info
@@ -475,6 +521,20 @@ class knx(NetworkConnection):
                 self.record_connect_failure(cause, exc=None, detail=tunnel_error[:80], probed=True)
             else:
                 self.record_connect_failure("timeout", detail=tunnel_error[:80])
+            return
+
+        # The tunnel came up, but a device operation can still fail on its own:
+        # the memory mixins stamp a per-op "error" when the management
+        # connection drops mid-operation. tunnel_ok only covers the connect
+        # stage, so surface those nested failures here -- otherwise run() maps
+        # success=None -> True and reports a false "exit 0" for an operation
+        # that plainly failed. (A tolerated no-data read leaves error=None.)
+        for op in ("memory_dump", "memory_ext", "memory_user", "memory_write"):
+            op_result = scan_results.get(op)
+            if isinstance(op_result, dict) and op_result.get("error"):
+                self.results["success"] = False
+                self.results["error"] = op_result["error"]
+                break
 
     def cleanup(self):
         """Cleanup KNX connection."""
@@ -502,7 +562,13 @@ class knx(NetworkConnection):
 
         # Check file exists
         if not Path(file_path).exists():
-            self.logger.fail(f"File not found: {file_path}")
+            # A requested knxproj operation that cannot find its file is a
+            # failed scan: stamp it so run() does not map success=None -> True
+            # and report a false "exit 0".
+            msg = f"File not found: {file_path}"
+            self.logger.fail(msg)
+            self.results["success"] = False
+            self.results["error"] = msg
             return True
 
         # Get project info

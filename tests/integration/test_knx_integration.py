@@ -227,10 +227,6 @@ def _combined_text(result, log=None) -> str:
 class TestKNXIntegration(BaseProtocolIntegrationTest):
     """Integration tests for KNX/EIB protocol scanner"""
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: knx against 'not-a-valid-host-12345!!!' raises ipaddress.AddressValueError out of the runner (crash report) instead of a clean connect failure.",
-    )
     def test_invalid_target(self, cli_runner):
         super().test_invalid_target(cli_runner)
 
@@ -709,10 +705,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: knx exits 0 although the requested operation failed: the mock drops the management connection on --memory-user.",
-    )
     @pytest.mark.containers("knx-calimero")
     def test_memory_user(self, cli_runner, target, port):
         """Test user memory dump [Category B]"""
@@ -735,10 +727,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         assert result.scan_log, "expected JSON log events"
         _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: knx exits 0 although the requested operation failed: the mock drops the management connection on --memory-write.",
-    )
     @pytest.mark.containers("knx-calimero")
     @pytest.mark.security
     def test_memory_write_with_confirm(self, cli_runner, target, port):
@@ -1278,10 +1266,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
     # ETS Project File Tests (no network, tests arg parsing and file handling)
     # ========================================================================
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: knx exits 0 although the requested operation failed: --knxproj with a missing file logs 'File not found'.",
-    )
     def test_knxproj_nonexistent_file(self, cli_runner):
         """Test --knxproj with nonexistent file [Category C]"""
         result = cli_runner.run(
@@ -1308,10 +1292,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             f"Expected the missing knxproj path in output, got: {text[:300]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: knx exits 0 although the requested operation failed: --knxproj with a missing file logs 'File not found'.",
-    )
     def test_knxproj_info_nonexistent(self, cli_runner):
         """Test --knxproj-info with nonexistent file [Category C]"""
         result = cli_runner.run(
@@ -1328,10 +1308,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
         assert result.returncode == 1, result.combined_output[-2000:]
         assert "File not found" in result.combined_output
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: knx exits 0 although the requested operation failed: --knxproj with a missing file logs 'File not found'.",
-    )
     def test_knxproj_hash_nonexistent(self, cli_runner):
         """Test --knxproj-hash with nonexistent file [Category C]"""
         result = cli_runner.run(
@@ -1647,10 +1623,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             f"text excerpt: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: knx exits 0 although the requested operation failed: --knxproj with a missing file logs 'File not found'.",
-    )
     @pytest.mark.security
     def test_security_finding_weak_password_knxproj(self, cli_runner):
         """Test that scanner reports 'Weak password' when KNX project password is cracked [Category C]
@@ -2008,10 +1980,6 @@ class TestKNXIntegration(BaseProtocolIntegrationTest):
             f"Expected a real domain-address-by-serial read attempt in output: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: knx exits 0 although the requested operation failed: --domain-serial ABCD is rejected ('must be 12 hex chars').",
-    )
     @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_domain_serial_invalid_length_rejected(self, cli_runner, target, port):
         """--domain-serial rejects a serial that isn't 12 hex chars, no crash [Category C]"""
