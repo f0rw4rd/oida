@@ -2395,14 +2395,6 @@ class TestOCPPFlagCoverageDiscovery:
         )
         assert "traceback" not in result.combined_output.lower()
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "Bug: for a bare host:port target the runner appends the port twice "
-            "(ws://127.0.0.1:P:P/<cp-id>); websockets rejects it ('Port could not be "
-            "cast to integer value') and the scan ends in 'Connect failed: unknown'."
-        ),
-    )
     def test_cli_charge_point_id_and_cp_id_flags(self, cli_runner, ocpp_server):
         """Test --charge-point-id and its --cp-id alias against a bare target. [Category B]
 

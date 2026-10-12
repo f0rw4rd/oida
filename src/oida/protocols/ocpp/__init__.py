@@ -216,6 +216,14 @@ class ocpp(DiscoveryMixin, SecurityMixin, ChargingMixin, MessagesMixin, NetworkC
     def proto_flow(self):
         """Execute OCPP scanning workflow (modeled after OPC UA _async_proto_flow)."""
         args_dict = self._convert_args_to_dict()
+        # The runner (Layer 2) is the single source of truth for the endpoint
+        # URL: __init__ already folded host, port, scheme (ws/wss), --ws-path
+        # and --charge-point-id into self._target_url. Hand that fully-resolved
+        # ws:// URL to the scanner so it does not re-derive one from the raw
+        # "<host>:<port>" target (args.target keeps the unsplit shorthand),
+        # which appended the port twice -> ws://host:P:P/<cp-id>, rejected by
+        # websockets ("Port could not be cast to integer value").
+        args_dict["target-url"] = self._target_url
         self.scanner = OCPPScanner(args_dict)
 
         # Store target URL in results for mixins to access
