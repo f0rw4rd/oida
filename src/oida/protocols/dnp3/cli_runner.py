@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """DNP3 NXC-style callable class."""
 
+import socket
 import time
 from typing import Dict, Any
 
@@ -96,48 +97,69 @@ class dnp3(NetworkConnection):
         # handshake can fail spuriously even against a healthy outstation; a
         # short backoff removes that flakiness without masking a genuine
         # no-device result (the final failure is still raised as before).
+        transport = getattr(self.args, "transport", "tcp") or "tcp"
+        tcp_like = transport not in ("serial", "udp")
+        if tcp_like and not self._resolve_or_fail(port):
+            return
+        from oida.utils.protocol_helpers import (
+            classify_connection_failure,
+            probe_connect_failure_cause,
+        )
+
         max_attempts = 3
         for attempt in range(1, max_attempts + 1):
             try:
                 self.conn = self.scanner.connect()
                 break
             except ICSConnectionError as e:
-                if attempt >= max_attempts:
-                    # Canonical failure path (GH issue #59): one line, cause
-                    # vocabulary, results["error"] always stamped. The
-                    # opendnp3 stack folds every failure into its own
-                    # "within Ns" message, so when the text carries no cause
-                    # marker, probe the socket once for the real errno.
-                    from oida.utils.protocol_helpers import (
-                        classify_connection_failure,
-                        probe_connect_failure_cause,
+                # Canonical failure path (GH issue #59): one line, cause
+                # vocabulary, results["error"] always stamped. The opendnp3
+                # stack folds every failure into its own "within Ns"
+                # message, so probe the socket once for the real errno.
+                cause = classify_connection_failure(e)
+                probed = False
+                if tcp_like:
+                    probed_cause = probe_connect_failure_cause(
+                        self.ip or self.host,
+                        port,
+                        timeout=float(getattr(self.args, "timeout", 2) or 2),
                     )
-
-                    cause = classify_connection_failure(e)
-                    transport = getattr(self.args, "transport", "tcp") or "tcp"
-                    probed = False
-                    if cause == "unknown" and transport not in ("serial", "udp"):
-                        cause = (
-                            probe_connect_failure_cause(
-                                self.ip or self.host,
-                                port,
-                                timeout=float(getattr(self.args, "timeout", 2) or 2),
-                            )
-                            or cause
+                    probed = True
+                    # The probe reaching a listener means the failure was
+                    # transient: retry. Any transport cause is final; retrying
+                    # a dead host only multiplies the connect timeout.
+                    if probed_cause is None and attempt < max_attempts:
+                        self.logger.debug(
+                            f"DNP3 connect attempt {attempt}/{max_attempts} failed ({e}); retrying"
                         )
-                        probed = True
-                    self.record_connect_failure(cause, exc=e, probed=probed)
-                    return
-                self.logger.debug(
-                    f"DNP3 connect attempt {attempt}/{max_attempts} failed ({e}); retrying"
-                )
-                time.sleep(1.0 * attempt)
+                        time.sleep(1.0 * attempt)
+                        continue
+                    if cause == "unknown" and probed_cause:
+                        cause = probed_cause
+                elif attempt < max_attempts:
+                    time.sleep(1.0 * attempt)
+                    continue
+                self.record_connect_failure(cause, exc=e, probed=probed)
+                return
         if self.conn:
             self.logger.success(f"Connected to DNP3 outstation at {self.host}:{port}")
         else:
             # connect() normally raises rather than returning None; if it
             # ever does return None, still honor the error contract.
             self.record_connect_failure("unknown")
+
+    def _resolve_or_fail(self, port) -> bool:
+        """Resolve the target up front; stamp a clean failure if it cannot be.
+
+        Without this an unresolvable name is handed to opendnp3, which burns
+        the full connect/retry budget before reporting a generic failure.
+        """
+        try:
+            socket.getaddrinfo(self.ip or self.host, port, type=socket.SOCK_STREAM)
+        except (OSError, UnicodeError) as e:
+            self.record_connect_failure("unreachable", exc=e, detail="name resolution failed")
+            return False
+        return True
 
     def enum_host_info(self):
         """Enumerate DNP3 device information"""

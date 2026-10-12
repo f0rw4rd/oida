@@ -611,6 +611,22 @@ def validate_args(args) -> None:
             protocol="DNP3",
         )
 
+    # Point indices are 16-bit unsigned in the DNP3 object headers; a negative
+    # or oversized index would otherwise reach the native binding and raise a
+    # raw pybind11 TypeError.
+    for attr, flag in (
+        ("bo_direct", "--bo-direct"),
+        ("bo_sbo", "--bo-sbo"),
+        ("ao_direct", "--ao-direct"),
+        ("ao_sbo", "--ao-sbo"),
+    ):
+        idx = getattr(args, attr, None)
+        if idx is not None and not (0 <= idx <= 65535):
+            raise ConfigurationError(
+                f"{flag} index must be between 0 and 65535, got: {idx}",
+                protocol="DNP3",
+            )
+
     # Validate analog output operations require --ao-value
     ao_direct = getattr(args, "ao_direct", None)
     ao_sbo = getattr(args, "ao_sbo", None)

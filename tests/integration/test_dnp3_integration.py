@@ -119,10 +119,6 @@ FT_MASTER_ADDR = 2
 class TestDnp3Integration(BaseProtocolIntegrationTest):
     """Integration tests for DNP3 scanner"""
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: dnp3 against the unresolvable target 'not-a-valid-host-12345!!!' hangs past the 10s harness budget (rc -1) instead of failing fast.",
-    )
     def test_invalid_target(self, cli_runner):
         super().test_invalid_target(cli_runner)
 
@@ -1598,10 +1594,6 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: dnp3 --timeout 3 against the 10.255.255.1 blackhole is still running when the 20s harness budget expires (rc -1).",
-    )
     def test_timeout_handling(self, cli_runner):
         """Test timeout is properly enforced [Category C]"""
         result = cli_runner.run(
@@ -2315,10 +2307,6 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
     # validated up front. Documented here as a known quality gap, not fixed.
     # ========================================================================
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: --bo-direct -1 is not validated; the opendnp3 binding raises a TypeError ('Invoked with ... -1') that is swallowed and the run exits 0.",
-    )
     @pytest.mark.containers("dnp3-enhanced")
     def test_bo_direct_negative_index_no_crash(self, cli_runner, target, docker_services):
         """Test --bo-direct with a negative index fails cleanly instead of crashing [Category C]"""
