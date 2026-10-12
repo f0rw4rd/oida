@@ -266,13 +266,14 @@ class LLDPScanner(SerialScanner):
             # Set up packet filter for LLDP
             filter_str = f"ether dst {LLDP_MULTICAST_MAC} and ether proto 0x88cc"
 
-            # Create sniffer
+            # Create sniffer. Capture is bounded below by the sleep loop and the
+            # finally-block stop(); scapy 2.8.0 rejects a `timeout=` on the
+            # AsyncSniffer constructor ("use join(timeout=)"), so do not pass it.
             sniffer = _scapy_classes["AsyncSniffer"](
                 iface=interface,
                 filter=filter_str,
                 prn=self._process_lldp_packet,
                 store=0,  # Don't store packets in memory
-                timeout=self.capture_time,
             )
 
             # Start capture

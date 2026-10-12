@@ -44,7 +44,7 @@ protocols/discovery/active/services/slp.py:109
 protocols/discovery/active/sma_speedwire.py:100
 protocols/discovery/active/ssdp.py:69
 protocols/discovery/active/wsdiscovery.py:85
-protocols/discovery/passive/lldp.py:304
+protocols/discovery/passive/lldp.py:305
 protocols/dnp3/scanner.py:617
 protocols/knx/ets.py:140
 protocols/ocpp/mixins/discovery.py:1044
