@@ -2158,8 +2158,8 @@ requires-dist = [
     { name = "oida-pyshark", marker = "extra == 'pcap'", specifier = "==0.6.1.post1" },
     { name = "paho-mqtt", marker = "extra == 'mqtt'", specifier = "==2.1.0" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.5.1" },
-    { name = "profinet-py", marker = "extra == 'discovery'", specifier = "==0.6.5" },
-    { name = "profinet-py", marker = "extra == 'profinet'", specifier = "==0.6.5" },
+    { name = "profinet-py", marker = "extra == 'discovery'", specifier = "==0.6.6" },
+    { name = "profinet-py", marker = "extra == 'profinet'", specifier = "==0.6.6" },
     { name = "psutil", marker = "extra == 'discovery'", specifier = "==7.2.2" },
     { name = "pyads", marker = "extra == 'ads'", specifier = "==3.6.0" },
     { name = "pyasn1", marker = "extra == 'fuzz'", specifier = "==0.6.4" },
@@ -2303,14 +2303,14 @@ wheels = [
 
 [[package]]
 name = "profinet-py"
-version = "0.6.5"
+version = "0.6.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "construct" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/09/4c/7ee5bc2c85c02f2f1cc2b7b7556d873bea16b8b89f4b7b2fc3cf1dc91c1b/profinet_py-0.6.5.tar.gz", hash = "sha256:009a437a9ecc3ed313e89e6fd5520b1ead5cfdc533e8d05007631e2ac2ce4b37", size = 240064, upload-time = "2026-09-15T12:25:49.874Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/97/85/1b94fbf98fe02dc16e5503e3414764996d3027413d3c9afebc8de05d66b1/profinet_py-0.6.6.tar.gz", hash = "sha256:e67cb83d36cb8257b68a2c8bf3b9cdf5b4f1415b25d5a6df5de95069a36974c4", size = 242393, upload-time = "2026-10-07T20:36:18.536Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1c/32/86b46acba67845a4d5ec5a25e94d46b939bdcca25996c7f1b11fb6c218c1/profinet_py-0.6.5-py3-none-any.whl", hash = "sha256:6d98dd4037b2de6e1b21252600488fe80bc842a361d0c3b78140e60a331de055", size = 175363, upload-time = "2026-09-15T12:25:48.218Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/87/aa6925d286fbf4f92475ab7c7dc7dbaa983e88eed5dbcddc8a6212dc53fa/profinet_py-0.6.6-py3-none-any.whl", hash = "sha256:08b732395280d753f6b82450fd9cb034f096e0373c26d9f5da69e3d17263970f", size = 175873, upload-time = "2026-10-07T20:36:16.973Z" },
 ]
 
 [[package]]
