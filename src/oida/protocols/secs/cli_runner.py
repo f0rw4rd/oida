@@ -126,6 +126,10 @@ class secs(NetworkConnection):
             # Connection refused surfaces as a link error whose cause is the
             # OSError; classify from the chain.
             cause = e.__cause__ or e
+            if isinstance(cause, _socket.gaierror):
+                # Unresolvable host: fail fast, nothing to retry.
+                self.record_connect_failure("unreachable", exc=cause)
+                return
             if isinstance(cause, OSError):
                 self.record_connect_failure(classify_connection_failure(cause), exc=cause)
                 return

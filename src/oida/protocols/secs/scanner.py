@@ -15,6 +15,7 @@ Every HSMS timer is bounded at construction: the secsgem defaults
 better part of a minute per message.
 """
 
+import socket
 from typing import Any, Dict, List, Optional
 
 from oida.utils.base_scanner import BaseScanner
@@ -98,6 +99,8 @@ class SecsScanner(BaseScanner):
         self.timeout = 10.0
         self.device_id = 0
         self._handler: Any = None
+        self._timeout_applied = False
+        self._prev_default_timeout: Optional[float] = None
 
     def configure(
         self,
@@ -126,6 +129,18 @@ class SecsScanner(BaseScanner):
         if self._handler is not None:
             return self._handler
 
+        self._preflight_resolve()
+
+        # secsgem's active connector calls socket.connect() with no timeout
+        # in a non-daemon thread (OS default: minutes on a blackhole), and
+        # disable() waits for that thread, so the process would outlive
+        # --timeout. Give its sockets a deadline for the scanner's lifetime;
+        # disconnect() restores the previous default.
+        if not self._timeout_applied:
+            self._prev_default_timeout = socket.getdefaulttimeout()
+            socket.setdefaulttimeout(self.timeout)
+            self._timeout_applied = True
+
         # Scale the HSMS timers to the user timeout, but cap every one so a
         # dead port cannot stretch a scan to minutes (defaults: t2=100,
         # t3=45, t5=10, t6=5, t7=8, establish=10). t2 included: secsgem's
@@ -152,6 +167,19 @@ class SecsScanner(BaseScanner):
             raise SecsError(f"HSMS enable failed: {e}") from e
         self._handler = handler
         return handler
+
+    def _preflight_resolve(self) -> None:
+        """Resolve the target up front so a bad name fails fast.
+
+        secsgem retries a failed connect forever in a background thread, so
+        an unresolvable host would otherwise burn the whole --timeout.
+        (A TCP probe is deliberately not used: single-session equipment
+        treats the probe as the HSMS session and refuses the real one.)
+        """
+        try:
+            socket.getaddrinfo(self.host, self.port, socket.AF_INET, socket.SOCK_STREAM)
+        except OSError as e:
+            raise SecsLinkError(f"cannot resolve {self.host}: {e}") from e
 
     def _wait_communicating(self) -> None:
         handler = self._require_handler()
@@ -183,6 +211,9 @@ class SecsScanner(BaseScanner):
                 # the scan's actual result.
                 self.logger.debug(f"HSMS disable failed: {e}")
             self._handler = None
+        if self._timeout_applied:
+            socket.setdefaulttimeout(self._prev_default_timeout)
+            self._timeout_applied = False
 
     def discover(self, _connection: Any) -> Dict[str, Any]:
         return self.equipment_status()

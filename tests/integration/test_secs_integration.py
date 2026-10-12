@@ -93,17 +93,9 @@ def _clear_mock_ledger() -> None:
 class TestSecsIntegration(BaseProtocolIntegrationTest):
     """Integration tests for the SECS/GEM scanner"""
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: secs --timeout 3 against the 10.255.255.1 blackhole prints 'Connect failed: timeout' but outlives the 15s harness budget (rc -1).",
-    )
     def test_timeout_handling(self, cli_runner):
         super().test_timeout_handling(cli_runner)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: secs against the unresolvable target 'not-a-valid-host-12345!!!' hangs past the 10s harness budget (rc -1) instead of failing fast.",
-    )
     def test_invalid_target(self, cli_runner):
         super().test_invalid_target(cli_runner)
 
