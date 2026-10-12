@@ -1012,10 +1012,6 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             f"C-MOVE should run with --confirm, not bail on the gate: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: dicom exits 0 although the requested operation failed: C-STORE of a missing file reports '0 success, 1 failed'.",
-    )
     def test_c_store_missing_file(self, cli_runner, target, port):
         """Test --store --store-file with nonexistent file handles gracefully [Category B]"""
         result = cli_runner.run(
@@ -1179,10 +1175,6 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
     # Category C: Error handling (assert doesn't crash)
     # ========================================================================
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: dicom exits 0 although the requested operation failed: IMAGE-level C-FIND without --series-uid is refused.",
-    )
     def test_c_find_image_level(self, cli_runner, target, port):
         """Test C-FIND at IMAGE level without --series-uid [Category C]"""
         result = cli_runner.run(
@@ -1205,10 +1197,6 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             f"Expected error about missing --series-uid for IMAGE level: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: the dicom mock (11112) does not accept the MWL Find context; the CLI logs 'Worklist query failed' but exits 0.",
-    )
     def test_worklist_query(self, cli_runner, target, port):
         """Test --worklist queries MWL [Category C]"""
         result = cli_runner.run(
@@ -1229,10 +1217,6 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             x in text for x in ["worklist", "scheduled", "procedure", "fail", "error", "no", "0"]
         ), f"Expected worklist query attempt output: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: the dicom mock (11112) does not accept the MWL Find context; the CLI logs 'Worklist query failed' but exits 0.",
-    )
     def test_worklist_modality_filter(self, cli_runner, target, port):
         """Test --worklist with --worklist-modality filter [Category C]"""
         result = cli_runner.run(
@@ -1255,10 +1239,6 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             x in text for x in ["worklist", "mwl", "fail", "error", "scheduled", "not supported"]
         ), f"Expected worklist attempt or error output: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: the dicom mock (11112) does not accept the MWL Find context; the CLI logs 'Worklist query failed' but exits 0.",
-    )
     def test_worklist_date_filter(self, cli_runner, target, port):
         """Test --worklist with --worklist-date filter [Category C]"""
         result = cli_runner.run(
@@ -1281,10 +1261,6 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
             x in text for x in ["worklist", "mwl", "fail", "error", "scheduled", "not supported"]
         ), f"Expected worklist attempt or error output: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: the dicom mock (11112) does not accept the MWL Find context; the CLI logs 'Worklist query failed' but exits 0.",
-    )
     def test_worklist_station_filter(self, cli_runner, target, port):
         """Test --worklist with --worklist-station filter [Category C]"""
         result = cli_runner.run(
@@ -1964,10 +1940,6 @@ class TestDicomIntegration(BaseProtocolIntegrationTest):
                     f"'Mass data exfiltration' detail should mention images/patients, got: {detail!r}"
                 )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: the dicom mock (11112) does not accept the MWL Find context; the CLI logs 'Worklist query failed' but exits 0.",
-    )
     @pytest.mark.security
     def test_finding_unrestricted_worklist_access(self, cli_runner, target, port):
         """Test 'Unrestricted worklist access' behavior on worklist query [Category C]

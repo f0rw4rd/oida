@@ -371,6 +371,13 @@ class OperationsMixin(_ScannerBase):
             "files_failed": fail_count,
         }
 
+        # A C-STORE run that uploaded nothing while files were attempted is a
+        # failed op (missing file, rejected object): stamp it so run() does not
+        # map success=None -> True and the CLI exits 1.
+        if fail_count and not success_count:
+            self.results["success"] = False
+            self.results["error"] = f"C-STORE failed: 0 uploaded, {fail_count} failed"
+
         # Security issue - unrestricted upload
         if success_count > 0:
             self.logger.security_finding(

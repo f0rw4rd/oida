@@ -87,6 +87,10 @@ class CFindMixin(_ScannerBase):
             elif query_level == "IMAGE":
                 if not series_uid:
                     self.logger.fail("IMAGE level query requires --series-uid")
+                    # Refused query is a failed op: stamp so run() does not
+                    # map success=None -> True and the CLI exits 1.
+                    self.results["success"] = False
+                    self.results["error"] = "IMAGE level query requires --series-uid"
                     return
                 ds.SeriesInstanceUID = series_uid
                 if study_uid:

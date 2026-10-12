@@ -125,10 +125,20 @@ class WorklistMixin(_ScannerBase):
 
         except Exception as e:
             error_msg = str(e)
-            if "No accepted presentation context" in error_msg:
-                self.logger.warning("Worklist (MWL) not supported by this server")
+            # The requested --worklist operation did not run: stamp the failure
+            # so run() does not map success=None -> True and the CLI exits 1.
+            if (
+                "No accepted presentation context" in error_msg
+                or "No presentation context" in error_msg
+            ):
+                self.logger.fail(
+                    "Worklist query failed: MWL (Modality Worklist) not supported by this server"
+                )
+                self.results["error"] = "Worklist query failed: MWL not supported"
             else:
                 self.logger.fail(f"Worklist query failed: {e}")
+                self.results["error"] = f"Worklist query failed: {e}"
+            self.results["success"] = False
 
     def _extract_worklist_result(self, identifier) -> dict:
         """Extract scheduled procedure information from Worklist response"""
