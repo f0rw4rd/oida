@@ -7,6 +7,7 @@ Handles object and service enumeration.
 import asyncio
 import struct
 from oida.protocols.bacnet.constants import _load_bacpypes3, OBJECT_TYPES
+from oida.protocols.bacnet.mixins.monitoring import _UnraisableSentinel
 from oida.protocols.bacnet.service_catalog import SERVICE_NAMES, by_name
 
 
@@ -682,6 +683,7 @@ class ObjectsMixin:
         ErrorPDU = types["ErrorPDU"]
         RejectPDU = types["RejectPDU"]
         Error = types["Error"]
+        ErrorRejectAbortNack = types.get("ErrorRejectAbortNack", _UnraisableSentinel)
 
         self.logger.display("\n[Program Object Enumeration - Device {}]".format(device_id))
 
@@ -702,7 +704,7 @@ class ObjectsMixin:
                     return response
             except (asyncio.TimeoutError, TimeoutError) as e:
                 self.logger.debug(f"read prop failed: {e}")
-            except error_types as e:
+            except ErrorRejectAbortNack as e:
                 # bacpypes3 RAISES Error/Reject/Abort PDUs (ErrorRejectAbortNack,
                 # a BaseException - NOT Exception) from app.request(), e.g.
                 # unknown-property for an optional program property. The bare
