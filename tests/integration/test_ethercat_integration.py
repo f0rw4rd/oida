@@ -1063,10 +1063,6 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected interface error in output: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
-    )
     def test_sdo_write_without_confirm(self, cli_runner):
         """Test SDO write is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1097,10 +1093,6 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
-    )
     def test_eeprom_write_without_confirm(self, cli_runner):
         """Test EEPROM write is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1129,10 +1121,6 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
-    )
     def test_set_alias_without_confirm(self, cli_runner):
         """Test --set-alias is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1161,10 +1149,6 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
-    )
     def test_fuzz_without_confirm(self, cli_runner):
         """Test fuzzing is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1193,10 +1177,6 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
-    )
     def test_foe_write_without_confirm(self, cli_runner, tmp_path):
         """Test FoE write is rejected without --confirm [Category C]"""
         test_file = tmp_path / "dummy.bin"
@@ -1228,10 +1208,6 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
-    )
     def test_set_coe_without_confirm(self, cli_runner):
         """Test --set-coe is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1260,10 +1236,6 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: ethercat write/fuzz flags lack the '(requires --confirm)' help promise, so the central confirm preflight does not refuse them; the run connects first ('Connect failed: unreachable') instead of refusing before any traffic.",
-    )
     def test_set_mailbox_without_confirm(self, cli_runner):
         """Test --set-mailbox is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1313,10 +1285,6 @@ class TestEtherCATIntegration:
             f"Expected argparse error message: {text[:500]}"
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Bug: unhandled exception (crash report) instead of a clean error: ethercat --scan-range 'not-a-range!!!' raises ValueError from parse_address_range.",
-    )
     def test_invalid_scan_range_format(self, cli_runner):
         """Test handling of invalid scan range value [Category C]"""
         result = cli_runner.run(

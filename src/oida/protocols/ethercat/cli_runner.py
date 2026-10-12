@@ -26,6 +26,22 @@ class ethercat(SerialConnection):
 
     def proto_flow(self) -> None:
         """Main Ethercat scanning workflow"""
+        # Validate --scan-range up front: a malformed value makes the scanner
+        # constructor raise ValueError (ProtocolParser.parse_address_range),
+        # which would otherwise bubble to the generic crash reporter. Convert
+        # it to a clean stamped failure before any connection work.
+        if not self._validate_scan_range():
+            return
+
+        # Refuse write/fuzz operations lacking --confirm. EtherCAT is layer-2:
+        # the scanner only gates these inside discover(), which never runs when
+        # the interface cannot be opened, so the operator would never see the
+        # refusal on an unreachable interface. Emit it up front (the scanner's
+        # own confirm gate stays the write-prevention net). This does not abort
+        # the run: the read-only discovery still proceeds so a reachable device
+        # is enumerated and an unreachable one still reports its connect failure.
+        self._refuse_unconfirmed_dangerous()
+
         # Connect banner first, so every failure path (capability denied,
         # interface dead) reads like the rest of the fleet (GH issue #59).
         self.logger.info(f"Connecting to {self.host}")
@@ -72,6 +88,50 @@ class ethercat(SerialConnection):
         if not self.results["data"].get("device_info", {}).get("slave_count", 0):
             self.results["success"] = False
             self.results["error"] = f"no EtherCAT slave answered on {self.interface}"
+
+    def _validate_scan_range(self) -> bool:
+        """Reject a malformed --scan-range before the scanner constructor runs.
+
+        Returns True when the run may proceed, False after stamping a clean
+        failure (so run() reports success=False and the CLI exits 1 instead of
+        emitting a crash report for the ValueError).
+        """
+        scan_range = getattr(self.args, "scan_range", None)
+        if not scan_range:
+            return True
+        from oida.utils import ProtocolParser
+
+        try:
+            ProtocolParser.parse_address_range(scan_range)
+        except ValueError as e:
+            self.logger.fail(f"Invalid --scan-range '{scan_range}': {e}")
+            self.results["success"] = False
+            self.results["error"] = f"invalid --scan-range: {e}"
+            return False
+        return True
+
+    def _refuse_unconfirmed_dangerous(self) -> None:
+        """Refuse write/fuzz flags supplied without --confirm.
+
+        Logs the canonical "(requires --confirm)" refusal and stamps the
+        result as refused. Intentionally does not return/abort: the read-only
+        discovery still runs (see proto_flow). The EtherCATScanner also gates
+        each of these inside discover(), so no write is actuated regardless.
+        """
+        if self._confirm_flag():
+            return
+        gated = [
+            ("sdo_write", "--sdo-write"),
+            ("eeprom_write", "--eeprom-write"),
+            ("set_alias", "--set-alias"),
+            ("set_coe", "--set-coe"),
+            ("set_mailbox", "--set-mailbox"),
+            ("foe_write", "--foe-write"),
+            ("fuzz", "--fuzz"),
+        ]
+        for dest, flag in gated:
+            if getattr(self.args, dest, None):
+                self.require_confirm(flag)
 
     def create_conn_obj(self) -> None:
         """Create Ethercat connection"""
