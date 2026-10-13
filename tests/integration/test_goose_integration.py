@@ -99,7 +99,20 @@ import json
 
 import pytest
 
-from tests.integration.conftest import MOCK_HOST, MOCK_PORTS, skip_unless_l2_docker
+from tests.integration.conftest import (
+    MOCK_HOST,
+    MOCK_PORTS,
+    check_raw_socket_capability,
+    skip_unless_l2_docker,
+)
+
+# These tests drive a scan through the plain cli_runner and expect the process to have DIRECT
+# raw-socket access (scan reaches the interface). Unprivileged they report "Connect failed:
+# permission" instead, so they skip; --help / arg-parse tests are not marked and always run.
+requires_raw_access = pytest.mark.skipif(
+    not check_raw_socket_capability()[0],
+    reason="needs direct AF_PACKET raw-socket access (CAP_NET_RAW or root)",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -214,6 +227,7 @@ class TestGOOSEIntegration:
     # Capture Options Tests (Category B - will fail without raw sockets + deps)
     # ========================================================================
 
+    @requires_raw_access
     def test_basic_interface_scan(self, cli_runner):
         """Test basic GOOSE capture with interface target [Category B]"""
         result = cli_runner.run(
@@ -228,6 +242,7 @@ class TestGOOSEIntegration:
         assert "gocb-ref required for GOOSE capture. Use --gocb-ref" in result.combined_output
         _assert_goose_attempted(result)
 
+    @requires_raw_access
     def test_timeout_flag(self, cli_runner):
         """Test --timeout flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -243,6 +258,7 @@ class TestGOOSEIntegration:
         assert "gocb-ref required for GOOSE capture. Use --gocb-ref" in result.combined_output
         _assert_goose_attempted(result)
 
+    @requires_raw_access
     def test_appid_filter_flag(self, cli_runner):
         """Test --appid flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -369,6 +385,7 @@ class TestGOOSEIntegration:
     # Verbose / Debug Output Tests
     # ========================================================================
 
+    @requires_raw_access
     def test_verbose_output(self, cli_runner):
         """Test verbose flag produces additional output [Category B]"""
         result = cli_runner.run(
@@ -387,6 +404,7 @@ class TestGOOSEIntegration:
             term in text for term in ["goose", "usage", "error", "interface", "failed", "capture"]
         ), f"Expected goose-related output: {text[:500]}"
 
+    @requires_raw_access
     def test_debug_output(self, cli_runner):
         """Test debug flag produces additional output [Category B]"""
         result = cli_runner.run(
@@ -406,6 +424,7 @@ class TestGOOSEIntegration:
     # Error Handling Tests (Category C)
     # ========================================================================
 
+    @requires_raw_access
     def test_nonexistent_interface(self, cli_runner):
         """Test graceful handling of nonexistent interface [Category C]"""
         result = cli_runner.run(
@@ -986,6 +1005,7 @@ class TestGOOSEP1FalsePositiveRegression:
 
     protocol_name = "goose"
 
+    @requires_raw_access
     def test_p1_nonexistent_interface_reports_success_true(self, cli_runner, tmp_path):
         """A nonexistent interface (no raw socket / connect ever happens)
         still yields success: true in the JSON result -- a false positive."""
@@ -1069,6 +1089,7 @@ class TestGOOSEArgValidationAndHygiene:
         assert result.returncode != 0
         assert "Traceback" not in result.combined_output
 
+    @requires_raw_access
     def test_appid_negative_value_does_not_crash(self, cli_runner):
         """A negative --appid is accepted by argparse but must not crash the
         scanner downstream [Category C, P2 unvalidated range]."""

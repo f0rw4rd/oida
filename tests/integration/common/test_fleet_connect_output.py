@@ -75,6 +75,10 @@ _PROTOCOL_OVERRIDES: dict[str, tuple[str, list[str], str]] = {
     "coap": (TARGET, [], "timeout"),
     "hart": (TARGET, [], "timeout"),
     "knx": (TARGET, ["--device-info"], "timeout"),
+    # FINS is UDP request/response: no answer on the dead port = timeout
+    "fins": (TARGET, [], "timeout"),
+    # SECS/GEM HSMS: TCP connects, but the link never reaches COMMUNICATING = timeout
+    "secs": (TARGET, [], "timeout"),
     # Portless layer-2 bus: capability check gates the connect (container
     # runs unprivileged, so raw socket is denied -> permission)
     "ethercat": (TARGET, [], "permission"),

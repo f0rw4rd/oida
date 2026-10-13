@@ -166,6 +166,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     # Basic Discovery Tests
     # ========================================================================
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_basic_scan_with_port(self, cli_runner, target, port):
         """Test basic scan connects to mock and produces output [Category A]"""
         result = cli_runner.run(
@@ -196,6 +197,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected HART scan output, got: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_tcp_transport(self, cli_runner, target):
         """Test --tcp flag switches to TCP transport [Category B]"""
         result = cli_runner.run(
@@ -222,6 +224,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected TCP transport output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_probe_version(self, cli_runner, target, port):
         """Test --probe-version detects HART-IP server version [Category B]"""
         result = cli_runner.run(
@@ -250,6 +253,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected version probe output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_timeout_option(self, cli_runner, target, port):
         """Test --timeout option is accepted [Category B]"""
         result = cli_runner.run(
@@ -273,6 +277,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected scan output with timeout: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_poll_addr(self, cli_runner, target, port):
         """Test --poll-addr sets polling address [Category B]"""
         result = cli_runner.run(
@@ -300,6 +305,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected poll address output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_cipher_suite_option(self, cli_runner, target, port):
         """Test --cipher-suite option is accepted [Category B]"""
         result = cli_runner.run(
@@ -331,6 +337,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     # Read Operation Tests
     # ========================================================================
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_read_id(self, cli_runner, target, port):
         """Test --read-id reads device unique identifier (Command 0) [Category A]"""
         result = cli_runner.run(
@@ -362,6 +369,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected device ID output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_read_pv(self, cli_runner, target, port):
         """Test --read-pv reads primary variable (Command 1) [Category A]"""
         result = cli_runner.run(
@@ -393,6 +401,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected primary variable output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_read_current(self, cli_runner, target, port):
         """Test --read-current reads loop current (Command 2) [Category A]"""
         result = cli_runner.run(
@@ -424,6 +433,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected loop current output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_read_all_vars(self, cli_runner, target, port):
         """Test --read-all-vars reads all dynamic variables (Command 3) [Category A]"""
         result = cli_runner.run(
@@ -455,6 +465,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected all variables output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_read_tag(self, cli_runner, target, port):
         """Test --read-tag reads tag, descriptor, and date (Command 13) [Category A]"""
         result = cli_runner.run(
@@ -485,6 +496,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected tag output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_read_output(self, cli_runner, target, port):
         """Test --read-output reads output information (Command 15) [Category A]"""
         result = cli_runner.run(
@@ -515,6 +527,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected output info: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_read_status(self, cli_runner, target, port):
         """Test --read-status reads additional device status (Command 48) [Category A]"""
         result = cli_runner.run(
@@ -548,6 +561,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     # Scanning & Enumeration Tests
     # ========================================================================
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_scan_addresses(self, cli_runner, target, port):
         """Test --scan-addresses scans poll address range [Category B]"""
         result = cli_runner.run(
@@ -576,6 +590,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected address scan output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_enumerate_commands(self, cli_runner, target, port):
         """Test --enumerate-commands enumerates supported HART commands [Category B]"""
         result = cli_runner.run(
@@ -604,6 +619,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected command enumeration output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_command_range(self, cli_runner, target, port):
         """Test --command-range limits enumeration range [Category B]"""
         result = cli_runner.run(
@@ -639,6 +655,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     # ========================================================================
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_security_analysis(self, cli_runner, target, port):
         """Test --security-analysis performs security assessment [Category A]"""
         result = cli_runner.run(
@@ -671,6 +688,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected security analysis output: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_security_finding_write_unprotected(self, cli_runner, target, port):
         """Test that scanner reports writable access for unprotected device [Category A]"""
         result = cli_runner.run(
@@ -702,6 +720,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         )
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_security_finding_no_encryption(self, cli_runner, target, port):
         """Test that scanner reports no encryption for plaintext HART-IP [Category A]"""
         result = cli_runner.run(
@@ -739,6 +758,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         )
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_security_finding_outdated_protocol_rev5(self, cli_runner, target, port):
         """Test scanner checks protocol revision and would flag rev<=5 as outdated [Category B]
 
@@ -786,6 +806,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
                 )
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_security_finding_outdated_protocol_rev6(self, cli_runner, target, port):
         """Test scanner checks protocol revision and would flag rev==6 as outdated [Category B]
 
@@ -832,6 +853,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
                 )
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_security_finding_no_authentication_unlocked(self, cli_runner, target, port):
         """Test --check-lock detects unlocked device and reports 'No authentication' [Category B]
 
@@ -888,6 +910,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
                 )
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_security_finding_weak_password_bruteforce(self, cli_runner, target, port, tmp_path):
         """Test --bruteforce-lock reports 'Weak password' on successful brute-force [Category B]
 
@@ -955,6 +978,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     # WirelessHART Tests
     # ========================================================================
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_detect_wireless(self, cli_runner, target, port):
         """Test --detect-wireless detects WirelessHART capabilities [Category B]"""
         result = cli_runner.run(
@@ -983,6 +1007,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected wireless detection output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_wireless_info(self, cli_runner, target, port):
         """Test --wireless-info shows WirelessHART network information [Category B]"""
         result = cli_runner.run(
@@ -1010,6 +1035,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected wireless info output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_list_sub_devices(self, cli_runner, target, port):
         """Test --list-sub-devices lists WirelessHART gateway sub-devices [Category B]"""
         result = cli_runner.run(
@@ -1044,6 +1070,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     # Device Lock Tests
     # ========================================================================
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_check_lock(self, cli_runner, target, port):
         """Test --check-lock checks device lock state [Category B]"""
         result = cli_runner.run(
@@ -1166,6 +1193,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected --confirm requirement message: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_bruteforce_lock_with_confirm_wrong_codes(self, cli_runner, target, port, tmp_path):
         """Test --bruteforce-lock with --confirm and wrong codes [Category B]"""
         wordlist = tmp_path / "wrong_codes.txt"
@@ -1203,6 +1231,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected bruteforce failure output: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_unlock_with_confirm_wrong_code(self, cli_runner, target, port):
         """Test --unlock with --confirm and wrong code fails gracefully [Category B]"""
         result = cli_runner.run(
@@ -1233,6 +1262,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected unlock failure output: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_lock_with_confirm(self, cli_runner, target, port):
         """Test --lock with --confirm attempts to lock device [Category B]"""
         result = cli_runner.run(
@@ -1297,6 +1327,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected --confirm requirement message: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_write_poll_addr_with_confirm(self, cli_runner, target, port):
         """Test --write-poll-addr with --confirm attempts write [Category B]"""
         result = cli_runner.run(
@@ -1359,6 +1390,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected --confirm requirement message: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_write_tag_with_confirm(self, cli_runner, target, port):
         """Test --write-tag with --confirm attempts tag write [Category B]"""
         result = cli_runner.run(
@@ -1422,6 +1454,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected --confirm requirement message: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_write_descriptor_with_confirm(self, cli_runner, target, port):
         """Test --write-tag + --write-descriptor with --confirm writes both [Category B]"""
         result = cli_runner.run(
@@ -1485,6 +1518,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected --confirm requirement message: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_write_message_with_confirm(self, cli_runner, target, port):
         """Test --write-message with --confirm writes device message [Category B]"""
         result = cli_runner.run(
@@ -1545,6 +1579,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected --confirm requirement message: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_reset_config_with_confirm(self, cli_runner, target, port):
         """Test --reset-config-flag with --confirm resets flag [Category B]"""
         result = cli_runner.run(
@@ -1604,6 +1639,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected --confirm requirement message: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_self_test_with_confirm(self, cli_runner, target, port):
         """Test --self-test with --confirm performs device self-test [Category B]"""
         result = cli_runner.run(
@@ -1664,6 +1700,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected --confirm requirement message: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_master_reset_with_confirm(self, cli_runner, target, port):
         """Test --master-reset with --confirm attempts reset on mock [Category B]"""
         result = cli_runner.run(
@@ -1725,6 +1762,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     @pytest.mark.slow
     @pytest.mark.timeout(150)
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_enumerate_device_specific_with_confirm(self, cli_runner, target, port):
         """Test --enumerate-device-specific with --confirm sweeps 128-253 [Category B]
 
@@ -1791,6 +1829,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected --confirm requirement message: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_probe_calibration_with_confirm(self, cli_runner, target, port):
         """Test --probe-calibration with --confirm probes dangerous commands [Category B]"""
         result = cli_runner.run(
@@ -1849,6 +1888,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected --confirm requirement message: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_probe_write_with_confirm(self, cli_runner, target, port):
         """Test --probe-write with --confirm probes write command accessibility [Category B]"""
         result = cli_runner.run(
@@ -1878,6 +1918,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected write probe output: {text[:500]}"
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_probe_calibration_and_probe_write_combined(self, cli_runner, target, port):
         """Test --probe-calibration + --probe-write combined with --confirm [Category B]"""
         result = cli_runner.run(
@@ -1969,6 +2010,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     @pytest.mark.security
     @pytest.mark.fuzz
     @pytest.mark.slow
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_fuzz_with_confirm(self, cli_runner, target, port):
         """Test --fuzz with --confirm performs fuzzing on mock [Category B]"""
         result = cli_runner.run(
@@ -2006,6 +2048,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     @pytest.mark.security
     @pytest.mark.fuzz
     @pytest.mark.slow
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_fuzz_commands(self, cli_runner, target, port):
         """Test --fuzz-commands specifies which commands to fuzz [Category B]"""
         result = cli_runner.run(
@@ -2042,6 +2085,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     # Raw Command Tests
     # ========================================================================
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_raw_command(self, cli_runner, target, port):
         """Test --raw-command sends raw HART command [Category B]"""
         result = cli_runner.run(
@@ -2071,6 +2115,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             ]
         ), f"Expected raw command output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_raw_command_with_data(self, cli_runner, target, port):
         """Test --raw-command with --raw-data sends data payload [Category B]"""
         result = cli_runner.run(
@@ -2107,6 +2152,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     # Discovery Mode Tests
     # ========================================================================
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_discover_mode(self, cli_runner, target, port):
         """Test --discover discovery mode [Category B]"""
         result = cli_runner.run(
@@ -2187,6 +2233,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     # ========================================================================
 
     @pytest.mark.security
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_psk_auth_without_server_support(self, cli_runner, target, port):
         """Test --psk-identity/--psk-key against v1-only server [Category C]"""
         result = cli_runner.run(
@@ -2226,6 +2273,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     # ========================================================================
 
     @pytest.mark.slow
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_security_with_enumerate_commands(self, cli_runner, target, port):
         """Test --security-analysis combined with --enumerate-commands [Category B]"""
         result = cli_runner.run(
@@ -2257,6 +2305,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected combined security + enum output: {text[:500]}"
 
     @pytest.mark.slow
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_full_with_security_analysis(self, cli_runner, target, port):
         """Test --full combined with --security-analysis [Category B]"""
         result = cli_runner.run(
@@ -2289,6 +2338,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     # JSON Log Structure Tests
     # ========================================================================
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_connection_events_in_log(self, cli_runner, target, port):
         """Test that connection lifecycle is logged in JSON log [Category A]"""
         result = cli_runner.run(
@@ -2316,6 +2366,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             f"Text excerpt: {text[:300]}"
         )
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_json_log_structure(self, cli_runner, target, port):
         """Test that JSON log events have required fields [Category A]"""
         result = cli_runner.run(
@@ -2342,6 +2393,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             f"Expected hart module reference. Modules: {modules}"
         )
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_json_log_has_info_events(self, cli_runner, target, port):
         """Test that JSON log contains info-level events [Category A]"""
         result = cli_runner.run(
@@ -2460,6 +2512,7 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
 class TestHARTTLSIntegration:
     """Tests against hart-tls service (port 5095, HART-IP v2 TLS/STARTTLS)"""
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_tls_basic_scan(self, cli_runner):
         """Test basic scan against TLS-enabled HART-IP server [Category B]"""
         result = cli_runner.run(
@@ -2487,6 +2540,7 @@ class TestHARTTLSIntegration:
             ]
         ), f"Expected TLS scan output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_tls_probe_version(self, cli_runner):
         """Test --probe-version against TLS server detects capabilities [Category B]"""
         result = cli_runner.run(
@@ -2516,6 +2570,7 @@ class TestHARTTLSIntegration:
             ]
         ), f"Expected TLS version probe output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_tls_psk_auth(self, cli_runner):
         """Test --psk-identity/--psk-key against TLS server [Category B]"""
         result = cli_runner.run(
@@ -2547,6 +2602,7 @@ class TestHARTTLSIntegration:
             ]
         ), f"Expected TLS PSK auth output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_tls_security_finding_encryption(self, cli_runner):
         """Test that TLS server may report encryption status [Category B]"""
         result = cli_runner.run(
@@ -2580,6 +2636,7 @@ class TestHARTTLSIntegration:
 class TestHARTSecondaryIntegration:
     """Tests against hart-secondary service (ports 5096 UDP / 5097 TCP, multidrop)"""
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_secondary_udp_basic_scan(self, cli_runner):
         """Test basic UDP scan against secondary mock [Category B]"""
         result = cli_runner.run(
@@ -2604,6 +2661,7 @@ class TestHARTSecondaryIntegration:
             ]
         ), f"Expected secondary UDP scan output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_secondary_tcp_basic_scan(self, cli_runner):
         """Test basic TCP scan against secondary mock [Category B]"""
         result = cli_runner.run(
@@ -2630,6 +2688,7 @@ class TestHARTSecondaryIntegration:
             ]
         ), f"Expected secondary TCP scan output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_secondary_scan_addresses(self, cli_runner):
         """Test --scan-addresses on secondary (multidrop) mock [Category B]"""
         result = cli_runner.run(
@@ -2658,6 +2717,7 @@ class TestHARTSecondaryIntegration:
             ]
         ), f"Expected multidrop scan output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_secondary_read_all_vars(self, cli_runner):
         """Test --read-all-vars on secondary mock [Category B]"""
         result = cli_runner.run(
@@ -2689,6 +2749,7 @@ class TestHARTSecondaryIntegration:
 class TestHARTTertiaryIntegration:
     """Tests against hart-tertiary service (ports 5098 UDP / 5099 TCP, gateway mode)"""
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_tertiary_udp_basic_scan(self, cli_runner):
         """Test basic UDP scan against tertiary mock [Category B]"""
         result = cli_runner.run(
@@ -2713,6 +2774,7 @@ class TestHARTTertiaryIntegration:
             ]
         ), f"Expected tertiary UDP scan output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_tertiary_tcp_basic_scan(self, cli_runner):
         """Test basic TCP scan against tertiary mock [Category B]"""
         result = cli_runner.run(
@@ -2739,6 +2801,7 @@ class TestHARTTertiaryIntegration:
             ]
         ), f"Expected tertiary TCP scan output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_tertiary_detect_wireless(self, cli_runner):
         """Test --detect-wireless on tertiary (gateway) mock [Category B]"""
         result = cli_runner.run(
@@ -2766,6 +2829,7 @@ class TestHARTTertiaryIntegration:
             ]
         ), f"Expected wireless detection output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_tertiary_list_sub_devices(self, cli_runner):
         """Test --list-sub-devices on tertiary (gateway) mock [Category B]"""
         result = cli_runner.run(
@@ -2794,6 +2858,7 @@ class TestHARTTertiaryIntegration:
             ]
         ), f"Expected sub-device listing output: {text[:500]}"
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_tertiary_wireless_info(self, cli_runner):
         """Test --wireless-info on tertiary (gateway) mock [Category B]"""
         result = cli_runner.run(

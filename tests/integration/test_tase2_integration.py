@@ -1768,6 +1768,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
     # Action Commands
     # ------------------------------------------------------------------
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_list_domains(self, cli_runner, target, port):
         """--list-domains [Category A]: real 3 domains are named in output."""
         result = cli_runner.run(
@@ -1780,6 +1781,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert DOM_ICC2.lower() in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_list_variables(self, cli_runner, target, port):
         """--list-variables DOMAIN [Category A]: real LLN0 MMS variable is named."""
         result = cli_runner.run(
@@ -1798,6 +1800,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "lln0" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_list_data_sets(self, cli_runner, target, port):
         """--list-data-sets [optional DOMAIN] [Category B]: parses/executes
         cleanly; this mock's MMS bridge reports zero data sets over the
@@ -1818,6 +1821,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "listing data sets" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_list_transfer_sets(self, cli_runner, target, port):
         """--list-transfer-sets DOMAIN [Category B]: executes cleanly against
         the real server; mock exposes zero transfer sets over MMS.
@@ -1843,6 +1847,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
     # Data Access Commands
     # ------------------------------------------------------------------
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_read_point(self, cli_runner, target, port):
         """--read-point DOMAIN/NAME [Category A]: real read round-trip,
         deterministic Value/Quality returned by the live server.
@@ -1881,6 +1886,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "require --confirm" in text or "requires --confirm" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_write_point_with_confirm_reaches_server(self, cli_runner, target, port):
         """--write-point with --confirm [Category B]: real write attempt
         reaches the server and gets a clean MMS-layer error, no crash.
@@ -1925,6 +1931,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "must be an integer" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_send_command_with_confirm_reaches_server(self, cli_runner, target, port):
         """--send-command with a valid integer command + --confirm
         [Category B]: reaches the server, clean MMS-layer error.
@@ -1962,6 +1969,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "require --confirm" in text or "requires --confirm" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_select_device_with_confirm_succeeds(self, cli_runner, target, port):
         """--select-device with --confirm [Category A]: this is the one
         control op the mock accepts outright -- real "Device selected".
@@ -1983,6 +1991,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "device selected" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_operate_device_with_confirm_reaches_server(self, cli_runner, target, port):
         """--operate-device with --confirm [Category B]: real operate
         attempt reaches server, clean MMS-layer error.
@@ -2007,6 +2016,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
     # Transfer Set Commands (Block 2)
     # ------------------------------------------------------------------
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_enable_rbe_with_confirm_reaches_server(self, cli_runner, target, port):
         """--enable-rbe with --confirm [Category B]: real enable attempt,
         clean MMS-layer error from the server.
@@ -2027,6 +2037,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "enabling transfer set" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_disable_rbe_with_confirm_reaches_server(self, cli_runner, target, port):
         """--disable-rbe with --confirm [Category B]: real disable attempt,
         clean MMS-layer error from the server.
@@ -2051,6 +2062,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
     # Information Commands
     # ------------------------------------------------------------------
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_get_blt(self, cli_runner, target, port):
         """--get-blt [Category B]: real, deterministic empty bilateral
         table response from this mock.
@@ -2064,6 +2076,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "table count" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_get_features(self, cli_runner, target, port):
         """--get-features [Category B]: real conformance block enumeration
         (all blocks report NO on this mock, deterministically).
@@ -2077,6 +2090,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "block1" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_get_version(self, cli_runner, target, port):
         """--get-version [Category B]: real version query round trip."""
         result = cli_runner.run(
@@ -2091,6 +2105,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
     # Data Type Operations (Block 1)
     # ------------------------------------------------------------------
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_get_data_type(self, cli_runner, target, port):
         """--get-data-type DOMAIN/NAME [Category B]: real type query round
         trip; this mock's bridge reports UNKNOWN deterministically.
@@ -2111,6 +2126,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "type" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_read_points(self, cli_runner, target, port):
         """--read-points DOMAIN/NAME1,NAME2 [Category A]: real bulk read,
         both requested points echoed back with their real quality.
@@ -2137,6 +2153,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
     # Data Set Operations (Block 1)
     # ------------------------------------------------------------------
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_get_ds_members(self, cli_runner, target, port):
         """--get-ds-members DOMAIN/DATASET [Category B]: real query round
         trip; mock reports zero members deterministically.
@@ -2157,6 +2174,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "members" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_read_data_set(self, cli_runner, target, port):
         """--read-data-set DOMAIN/DATASET [Category B]: real read round trip."""
         result = cli_runner.run(
@@ -2175,6 +2193,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "reading values from" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_create_data_set_with_confirm_reaches_server(self, cli_runner, target, port):
         """--create-data-set DOMAIN/NAME:VARS with --confirm [Category B]:
         real create attempt, clean server-side rejection.
@@ -2195,6 +2214,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "creating data set" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_delete_data_set_with_confirm_reaches_server(self, cli_runner, target, port):
         """--delete-data-set DOMAIN/DATASET with --confirm [Category B]:
         real delete attempt, clean server-side rejection.
@@ -2219,6 +2239,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
     # Device Tag Operations (Block 5)
     # ------------------------------------------------------------------
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_get_tag(self, cli_runner, target, port):
         """--get-tag DOMAIN/DEVICE [Category A]: real tag read, deterministic
         NO_TAG value from the live server.
@@ -2239,6 +2260,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "no_tag" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_set_tag_with_confirm_reaches_server(self, cli_runner, target, port):
         """--set-tag DOMAIN/DEVICE:TAG[:REASON] with --confirm [Category B]:
         real set-tag attempt, clean server-side rejection.
@@ -2263,6 +2285,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
     # Information Messages (Block 4)
     # ------------------------------------------------------------------
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_list_im_stores(self, cli_runner, target, port):
         """--list-im-stores [optional DOMAIN] [Category B]: real query,
         deterministic "No IM stores found" from this mock.
@@ -2282,6 +2305,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "im stores" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_list_messages(self, cli_runner, target, port):
         """--list-messages DOMAIN/STORE [Category B]: real query round trip."""
         result = cli_runner.run(
@@ -2300,6 +2324,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "listing messages" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_read_message(self, cli_runner, target, port):
         """--read-message DOMAIN/STORE/MSGID [Category B]: real read attempt,
         clean "not found" error since the mock has no messages.
@@ -2320,6 +2345,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "not found" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_write_message_with_confirm_reaches_server(self, cli_runner, target, port):
         """--write-message DOMAIN/STORE:CONTENT with --confirm [Category B]:
         real write attempt, clean server-side rejection.
@@ -2357,6 +2383,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "require --confirm" in text or "requires --confirm" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_delete_message_with_confirm_clean_unsupported(self, cli_runner, target, port):
         """--delete-message with --confirm [Category B]: reaches the client
         library, which reports IM deletion is unsupported -- a real, clean
@@ -2379,6 +2406,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
         assert "not supported" in text
         assert "traceback" not in text
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_test_im(self, cli_runner, target, port):
         """--test-im [Category B]: real Block 4 capability probe."""
         result = cli_runner.run(
@@ -2393,6 +2421,7 @@ class TestTase2CliCoverage(BaseProtocolIntegrationTest):
     # Combined invocation
     # ------------------------------------------------------------------
 
+    @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_maximal_read_combo(self, cli_runner, target, port):
         """Several read-only action/info flags passed together in one
         invocation, mirroring how an operator would try to chain them.

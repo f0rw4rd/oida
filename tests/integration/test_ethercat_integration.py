@@ -128,6 +128,14 @@ from tests.integration.conftest import (
 )
 from tests.service_gate import require_service
 
+# These tests drive a scan through the plain cli_runner and expect the process to have DIRECT
+# raw-socket access (scan reaches the interface). Unprivileged they report "Connect failed:
+# permission" instead, so they skip; --help / arg-parse tests are not marked and always run.
+requires_raw_access = pytest.mark.skipif(
+    not check_raw_socket_capability()[0],
+    reason="needs direct AF_PACKET raw-socket access (CAP_NET_RAW or root)",
+)
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -272,6 +280,7 @@ class TestEtherCATIntegration:
     # Basic Discovery Tests (Category B - connection will fail without raw sockets)
     # ========================================================================
 
+    @requires_raw_access
     def test_basic_interface_scan(self, cli_runner):
         """Test basic scan with interface target [Category B]"""
         result = cli_runner.run(
@@ -299,6 +308,7 @@ class TestEtherCATIntegration:
                     term in error_messages for term in ["interface", "connect", "open", "failed"]
                 ), f"Expected interface error in log errors: {error_messages[:300]}"
 
+    @requires_raw_access
     def test_basic_scan_json_log_structure(self, cli_runner):
         """Test that JSON log events have correct module field [Category B]"""
         result = cli_runner.run(
@@ -323,6 +333,7 @@ class TestEtherCATIntegration:
     # EtherCAT Options Tests
     # ========================================================================
 
+    @requires_raw_access
     def test_interface_override_flag(self, cli_runner):
         """Test --interface flag overrides target interface [Category B]"""
         result = cli_runner.run(
@@ -342,6 +353,7 @@ class TestEtherCATIntegration:
             f"Expected interface override reference in output: {text[:500]}"
         )
 
+    @requires_raw_access
     def test_scan_range_flag(self, cli_runner):
         """Test --scan-range flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -357,6 +369,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_slave_select_flag(self, cli_runner):
         """Test -S / --slave flag selects single slave [Category B]"""
         result = cli_runner.run(
@@ -372,6 +385,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_device_info_flag(self, cli_runner):
         """Test -i / --device-info flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -386,6 +400,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_dump_flag(self, cli_runner, tmp_path):
         """Test --dump flag with directory path [Category B]"""
         dump_dir = str(tmp_path / "ethercat_dump")
@@ -406,6 +421,7 @@ class TestEtherCATIntegration:
     # Advanced Options Tests
     # ========================================================================
 
+    @requires_raw_access
     def test_foe_read_flag(self, cli_runner):
         """Test --foe-read flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -421,6 +437,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_foe_write_flag(self, cli_runner, tmp_path):
         """Test --foe-write flag with --confirm [Category B]"""
         # Create a dummy file to write
@@ -441,6 +458,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_dc_analysis_flag(self, cli_runner):
         """Test --dc-analysis flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -455,6 +473,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_eeprom_dump_flag(self, cli_runner):
         """Test -e / --eeprom-dump flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -469,6 +488,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_no_emergency_monitor_flag(self, cli_runner):
         """Test --no-emergency-monitor flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -483,6 +503,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_op_state_flag(self, cli_runner):
         """Test --op-state flag is accepted (dangerous, requires --confirm) [Category B]"""
         result = cli_runner.run(
@@ -497,6 +518,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_boot_state_flag(self, cli_runner):
         """Test --boot-state flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -511,6 +533,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_fsoe_scan_flag(self, cli_runner):
         """Test --fsoe / --scan-fsoe flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -525,6 +548,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_esc_registers_flag(self, cli_runner):
         """Test --esc-registers flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -543,6 +567,7 @@ class TestEtherCATIntegration:
     # CoE Options Tests
     # ========================================================================
 
+    @requires_raw_access
     def test_scan_coe_flag(self, cli_runner):
         """Test -C / --scan-coe flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -557,6 +582,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_coe_range_flag(self, cli_runner):
         """Test --coe-range flag with custom ranges [Category B]"""
         result = cli_runner.run(
@@ -573,6 +599,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_sdo_read_flag(self, cli_runner):
         """Test -r / --read-coe flag with SDO address [Category B]"""
         result = cli_runner.run(
@@ -588,6 +615,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_sdo_read_with_slave_prefix(self, cli_runner):
         """Test --read-coe with slave:index:subindex format [Category B]"""
         result = cli_runner.run(
@@ -603,6 +631,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_sdo_write_with_confirm_flag(self, cli_runner):
         """Test -w / --write-coe with --confirm [Category B]"""
         result = cli_runner.run(
@@ -619,6 +648,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_eeprom_parse_flag(self, cli_runner):
         """Test --eeprom-parse flag is accepted [Category B]
 
@@ -637,6 +667,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_set_coe_flag(self, cli_runner):
         """Test --set-coe flag with --confirm [Category B]"""
         result = cli_runner.run(
@@ -653,6 +684,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_set_mailbox_flag(self, cli_runner):
         """Test --set-mailbox flag with --confirm [Category B]"""
         result = cli_runner.run(
@@ -673,6 +705,7 @@ class TestEtherCATIntegration:
     # Security Testing / Fuzz Flags
     # ========================================================================
 
+    @requires_raw_access
     def test_fuzz_sdo_flag(self, cli_runner):
         """Test -F sdo fuzzing mode with --confirm [Category B]"""
         result = cli_runner.run(
@@ -689,6 +722,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_fuzz_pdo_flag(self, cli_runner):
         """Test -F pdo fuzzing mode with --confirm [Category B]"""
         result = cli_runner.run(
@@ -705,6 +739,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_fuzz_all_flag(self, cli_runner):
         """Test -F all (SDO + PDO) fuzzing with --confirm [Category B]"""
         result = cli_runner.run(
@@ -721,6 +756,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_fuzz_iterations_flag(self, cli_runner):
         """Test --fuzz-iterations flag is accepted [Category B]"""
         result = cli_runner.run(
@@ -739,6 +775,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_confirm_with_write(self, cli_runner):
         """Test --confirm flag enables write operations [Category B]"""
         result = cli_runner.run(
@@ -759,6 +796,7 @@ class TestEtherCATIntegration:
     # Combined Flag Tests
     # ========================================================================
 
+    @requires_raw_access
     def test_multiple_advanced_flags(self, cli_runner):
         """Test multiple advanced flags combined [Category B]"""
         result = cli_runner.run(
@@ -777,6 +815,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_scan_with_slave_and_coe(self, cli_runner):
         """Test slave selection combined with CoE scan [Category B]"""
         result = cli_runner.run(
@@ -803,6 +842,7 @@ class TestEtherCATIntegration:
     # is proven to be recognized by argparse and forwarded to the scanner.
     # ========================================================================
 
+    @requires_raw_access
     def test_slave_long_flag(self, cli_runner):
         """Test --slave (long form of -S) selects a single slave [Category B]"""
         result = cli_runner.run(
@@ -818,6 +858,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_eeprom_dump_long_flag(self, cli_runner):
         """Test --eeprom-dump (long form of -e) [Category B]"""
         result = cli_runner.run(
@@ -832,6 +873,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_esc_debug_alias_flag(self, cli_runner):
         """Test --esc-debug (alias of --esc-registers) [Category B]"""
         result = cli_runner.run(
@@ -846,6 +888,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_scan_fsoe_alias_flag(self, cli_runner):
         """Test --scan-fsoe (alias of --fsoe) [Category B]"""
         result = cli_runner.run(
@@ -860,6 +903,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_scan_coe_alias_flag(self, cli_runner):
         """Test --scan-coe (long-form alias of -C) [Category B]"""
         result = cli_runner.run(
@@ -874,6 +918,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_sdo_scan_alias_flag(self, cli_runner):
         """Test --sdo-scan (alias of -C / --scan-coe) [Category B]"""
         result = cli_runner.run(
@@ -888,6 +933,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_read_coe_alias_flag(self, cli_runner):
         """Test --read-coe (long-form alias of -r) [Category B]"""
         result = cli_runner.run(
@@ -903,6 +949,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_sdo_read_alias_flag(self, cli_runner):
         """Test --sdo-read (alias of -r / --read-coe) [Category B]"""
         result = cli_runner.run(
@@ -918,6 +965,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_write_coe_alias_flag(self, cli_runner):
         """Test --write-coe (long-form alias of -w) requires --confirm [Category B]"""
         result = cli_runner.run(
@@ -934,6 +982,7 @@ class TestEtherCATIntegration:
         assert "Connect failed: unreachable" in result.combined_output
         _assert_ethercat_attempted(result)
 
+    @requires_raw_access
     def test_sdo_write_alias_flag(self, cli_runner):
         """Test --sdo-write (alias of -w / --write-coe) requires --confirm [Category B]"""
         result = cli_runner.run(
@@ -970,6 +1019,7 @@ class TestEtherCATIntegration:
     # Verbose / Debug Output Tests
     # ========================================================================
 
+    @requires_raw_access
     def test_verbose_output(self, cli_runner):
         """Test verbose flag produces additional output [Category B]"""
         result = cli_runner.run(
@@ -991,6 +1041,7 @@ class TestEtherCATIntegration:
             term in text for term in ["ethercat", "usage", "error", "interface", "failed"]
         ), f"Expected ethercat-related output: {text[:500]}"
 
+    @requires_raw_access
     def test_debug_output(self, cli_runner):
         """Test debug flag produces additional output [Category B]"""
         result = cli_runner.run(
@@ -1063,6 +1114,7 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected interface error in output: {text[:500]}"
 
+    @requires_raw_access
     def test_sdo_write_without_confirm(self, cli_runner):
         """Test SDO write is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1093,6 +1145,7 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
+    @requires_raw_access
     def test_eeprom_write_without_confirm(self, cli_runner):
         """Test EEPROM write is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1121,6 +1174,7 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
+    @requires_raw_access
     def test_set_alias_without_confirm(self, cli_runner):
         """Test --set-alias is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1149,6 +1203,7 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
+    @requires_raw_access
     def test_fuzz_without_confirm(self, cli_runner):
         """Test fuzzing is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1177,6 +1232,7 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
+    @requires_raw_access
     def test_foe_write_without_confirm(self, cli_runner, tmp_path):
         """Test FoE write is rejected without --confirm [Category C]"""
         test_file = tmp_path / "dummy.bin"
@@ -1208,6 +1264,7 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
+    @requires_raw_access
     def test_set_coe_without_confirm(self, cli_runner):
         """Test --set-coe is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1236,6 +1293,7 @@ class TestEtherCATIntegration:
             ]
         ), f"Expected error or confirm warning in output: {text[:500]}"
 
+    @requires_raw_access
     def test_set_mailbox_without_confirm(self, cli_runner):
         """Test --set-mailbox is rejected without --confirm [Category C]"""
         result = cli_runner.run(
@@ -1793,6 +1851,7 @@ class TestEtherCATArgValidationAndHygiene:
             f"Expected argparse type error: {text[:500]}"
         )
 
+    @requires_raw_access
     def test_negative_fuzz_iterations_no_crash(self, cli_runner):
         """A negative --fuzz-iterations count must not crash the scanner
         [P2 unvalidated numeric bound]."""
@@ -1814,6 +1873,7 @@ class TestEtherCATArgValidationAndHygiene:
         assert result.returncode == 1, result.combined_output[-2000:]
         assert "Connect failed: unreachable" in result.combined_output
 
+    @requires_raw_access
     def test_malformed_coe_index_no_crash(self, cli_runner):
         """A malformed SLAVE:INDEX:SUBINDEX string for -r must fail cleanly,
         not crash while parsing [P3 hostile input]."""
