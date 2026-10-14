@@ -11,6 +11,8 @@ from boofuzz.monitors import BaseMonitor
 
 import logging
 
+from oida.fuzz.monitors.layer2 import MonitorSetupError
+
 logger = logging.getLogger(__name__)
 
 
@@ -116,6 +118,10 @@ def create_monitor(
                 return None  # Socket monitor requires port
             return info.cls(host=host, port=actual_port)
 
+        # Layer-2 probe monitors: need the NIC, not a port
+        if name.lower() == "arp":
+            return info.cls(host=host, interface=interface, check_interval=actual_interval)
+
         # Protocol-specific monitors with check_interval
         if name.lower() in (
             "modbus",
@@ -143,6 +149,11 @@ def create_monitor(
             monitor_kwargs["port"] = actual_port
         return info.cls(**monitor_kwargs)
 
+    except MonitorSetupError as e:
+        # The monitor cannot probe (no AF_PACKET, no privileges, bad interface):
+        # say why at warning level rather than running without a crash oracle.
+        logger.warning(f"Monitor '{name}' cannot be set up: {e}")
+        return None
     except Exception as e:
         # registry.py is a module-level factory with no self context, so
         # the stdlib logger stays here - but with a descriptive message
@@ -172,6 +183,7 @@ def _init_registry() -> None:
     )
     from oida.fuzz.monitors.infrastructure import DHCPDiscoverMonitor, TFTPReadMonitor
     from oida.fuzz.monitors.medical import HL7Monitor
+    from oida.fuzz.monitors.layer2 import ARPProbeMonitor
 
     # Network monitors
     register_monitor("ping", PingMonitor, 100)
@@ -206,6 +218,9 @@ def _init_registry() -> None:
     register_monitor("ftp", FTPCommandMonitor, 50, default_port=21)
     register_monitor("smtp", SMTPCommandMonitor, 50, default_port=25)
     register_monitor("dns", DNSQueryMonitor, 50, default_port=53)
+
+    # Layer-2 probe monitors (Linux, root/CAP_NET_RAW; need --monitor-interface)
+    register_monitor("arp", ARPProbeMonitor, 50)
 
     # Infrastructure protocol monitors
     register_monitor("dhcp", DHCPDiscoverMonitor, 50, default_port=67)
