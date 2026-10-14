@@ -15,7 +15,10 @@ from oida.fuzz.core.config import FuzzerConfig, ProtocolType
 from oida.fuzz.core.connections import MockConnectionFactory
 from oida.fuzz.core.connections.raw_socket import RawSocketConnection
 from oida.fuzz.core.connections.tcp import RealConnectionFactory
+from oida.fuzz.protocols.ethercat import EtherCATFuzzer
 from oida.fuzz.protocols.goose import GOOSEFuzzer
+from oida.fuzz.protocols.ipv4 import IPv4Fuzzer
+from oida.fuzz.protocols.pppoe import PPPoEFuzzer
 from oida.fuzz.protocols.profinet import ProfinetDCPFuzzer
 
 pytestmark = pytest.mark.core
@@ -156,3 +159,27 @@ def test_goose_uses_l2_transport_and_no_default_monitor():
 def test_profinet_uses_l2_transport():
     fuzzer = ProfinetDCPFuzzer(config=_cfg(), connection_factory=MockConnectionFactory())
     assert fuzzer.config.protocol_type == ProtocolType.RAW_L2
+
+
+def test_ethercat_uses_l2_transport_and_no_default_monitor():
+    fuzzer = EtherCATFuzzer(config=_cfg(), connection_factory=MockConnectionFactory())
+    assert fuzzer.config.protocol_type == ProtocolType.RAW_L2
+    assert EtherCATFuzzer.get_default_monitors() == "none"
+
+
+def test_pppoe_uses_l2_transport_and_no_default_monitor():
+    fuzzer = PPPoEFuzzer(config=_cfg(), connection_factory=MockConnectionFactory())
+    assert fuzzer.config.protocol_type == ProtocolType.RAW_L2
+    assert PPPoEFuzzer.get_default_monitors() == "none"
+
+
+@pytest.mark.parametrize(
+    ("include_ethernet", "expected"),
+    [(True, ProtocolType.RAW_L2), (False, ProtocolType.RAW)],
+)
+def test_ipv4_transport_follows_include_ethernet(include_ethernet, expected):
+    config = _cfg()
+    config.protocol_options["include_ethernet"] = include_ethernet
+    fuzzer = IPv4Fuzzer(config=config, connection_factory=MockConnectionFactory())
+    assert fuzzer.config.protocol_type == expected
+    assert IPv4Fuzzer.get_default_monitors() == "none"
