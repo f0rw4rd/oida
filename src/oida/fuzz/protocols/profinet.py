@@ -149,8 +149,9 @@ class ProfinetDCPFuzzer(BaseFuzzer):
         ]
 
     def __init__(self, config: FuzzerConfig, connection_factory=None):
-        # PN-DCP has no IP layer - build the Ethernet frame ourselves over a raw socket.
-        config.protocol_type = ProtocolType.RAW
+        # PN-DCP has no IP layer - we build the Ethernet frame ourselves and send it
+        # over an AF_PACKET (L2) socket.
+        config.protocol_type = ProtocolType.RAW_L2
         super().__init__(config, connection_factory)
 
         self.interface = config.get_option("interface", "eth0")
