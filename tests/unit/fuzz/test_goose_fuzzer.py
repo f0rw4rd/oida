@@ -93,10 +93,10 @@ def test_default_run_advertised_equals_connected():
     assert connected == ALL_REQUESTS
 
 
-def test_protocol_type_is_raw():
-    """GOOSE is a raw Layer-2 fuzzer (ProtocolType.RAW)."""
+def test_protocol_type_is_raw_l2():
+    """GOOSE is a raw Layer-2 fuzzer (ProtocolType.RAW_L2, AF_PACKET transport)."""
     fuzzer = _build(_make_config())
-    assert fuzzer.config.protocol_type == ProtocolType.RAW
+    assert fuzzer.config.protocol_type == ProtocolType.RAW_L2
 
 
 @pytest.mark.parametrize("name", sorted(ALL_REQUESTS))

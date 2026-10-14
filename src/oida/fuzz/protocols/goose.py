@@ -62,6 +62,11 @@ class GOOSEFuzzer(BaseFuzzer):
 
     GOOSE_ETHERTYPE = 0x88B8
 
+    # Raw L2 multicast has no meaningful socket/ping oracle; monitors are opt-in via -M.
+    # Must be "none": the default TCP socket monitor against a portless raw-L2
+    # target fails every liveness check -> false "target down" / restart churn.
+    DEFAULT_MONITORS = "none"
+
     PROTOCOL_OPTIONS = {
         "interface": {
             "type": str,
@@ -144,7 +149,7 @@ class GOOSEFuzzer(BaseFuzzer):
 
     def __init__(self, config: FuzzerConfig = None, connection_factory=None):
         if config:
-            config.protocol_type = ProtocolType.RAW
+            config.protocol_type = ProtocolType.RAW_L2
         super().__init__(config, connection_factory)
 
         self.interface = config.get_option("interface", "eth0") if config else "eth0"
