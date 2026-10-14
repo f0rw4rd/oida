@@ -48,7 +48,7 @@ class PPPoEFuzzer(BaseFuzzer):
 
     Raw Ethernet frames carrying PPPoE session / discovery packets and the
     PPP control protocols (LCP, IPCP, CHAP, EAP). Mirrors the Ethernet
-    fuzzer's raw L2 connection model (ProtocolType.RAW, no traditional
+    fuzzer's raw L2 connection model (ProtocolType.RAW_L2, no traditional
     monitors).
     """
 
@@ -74,6 +74,11 @@ class PPPoEFuzzer(BaseFuzzer):
     EAP_CODE_REQUEST = 1
     EAP_TYPE_MD5 = 4
     EAP_TYPE_TLS = 13
+
+    # Raw L2 has no meaningful socket/ping oracle; monitors are opt-in via -M.
+    # Must be "none": a default TCP socket monitor against a portless raw-L2
+    # target fails every liveness check -> false "target down" / restart churn.
+    DEFAULT_MONITORS = "none"
 
     PROTOCOL_OPTIONS = {
         "interface": {
@@ -145,7 +150,7 @@ class PPPoEFuzzer(BaseFuzzer):
 
     def __init__(self, config: FuzzerConfig = None, connection_factory=None):
         if config:
-            config.protocol_type = ProtocolType.RAW
+            config.protocol_type = ProtocolType.RAW_L2
         super().__init__(config, connection_factory)
 
         self.interface = config.get_option("interface", "eth0") if config else "eth0"

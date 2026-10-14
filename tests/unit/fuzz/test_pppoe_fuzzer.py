@@ -73,10 +73,10 @@ def _render(fuzzer, name):
     raise AssertionError(f"request {name!r} not connected in session")
 
 
-def test_uses_raw_protocol_type():
-    """The fuzzer forces ProtocolType.RAW like the Ethernet L2 fuzzer."""
+def test_uses_raw_l2_protocol_type():
+    """The fuzzer forces ProtocolType.RAW_L2 (AF_PACKET), not the IP raw socket."""
     fuzzer = _build(_make_config())
-    assert fuzzer.config.protocol_type == ProtocolType.RAW
+    assert fuzzer.config.protocol_type == ProtocolType.RAW_L2
 
 
 def test_all_seven_requests_advertised():
