@@ -2,7 +2,7 @@
 
 Raw-L2 fuzzer for the EtherCAT wire protocol. EtherCAT rides directly on top
 of an Ethernet II frame (EtherType 0x88A4); it is NOT IP/UDP based on a real
-segment, so it uses the raw-L2 socket approach (ProtocolType.RAW, MAC
+segment, so it uses the raw-L2 socket approach (ProtocolType.RAW_L2, MAC
 helpers, gated connects).
 
 Wire framing (EtherCAT is LITTLE-ENDIAN for its own fields; the Ethernet
@@ -66,6 +66,11 @@ class EtherCATFuzzer(BaseFuzzer):
 
     # EtherCAT header type nibble (1 = command datagrams)
     ECAT_TYPE_CMD = 0x1
+
+    # Raw L2 has no meaningful socket/ping oracle; monitors are opt-in via -M.
+    # Must be "none": a default TCP socket monitor against a portless raw-L2
+    # target fails every liveness check -> false "target down" / restart churn.
+    DEFAULT_MONITORS = "none"
 
     PROTOCOL_OPTIONS = {
         "interface": {
@@ -135,7 +140,7 @@ class EtherCATFuzzer(BaseFuzzer):
 
     def __init__(self, config: FuzzerConfig = None, connection_factory=None):
         if config:
-            config.protocol_type = ProtocolType.RAW
+            config.protocol_type = ProtocolType.RAW_L2
         super().__init__(config, connection_factory)
 
         self.interface = config.get_option("interface", "eth0") if config else "eth0"
