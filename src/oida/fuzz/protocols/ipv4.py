@@ -33,6 +33,11 @@ class IPv4Fuzzer(BaseFuzzer):
     tests prioritized early. Critical CVEs are tested within first 3 minutes.
     """
 
+    # Raw L2 has no meaningful socket/ping oracle; monitors are opt-in via -M.
+    # Must be "none": a default TCP socket monitor against a portless raw-L2
+    # target fails every liveness check -> false "target down" / restart churn.
+    DEFAULT_MONITORS = "none"
+
     PROTOCOL_OPTIONS = {
         "ttl": {"type": int, "default": 64, "description": "Time to Live", "example": "128"},
         "protocol": {
@@ -182,7 +187,10 @@ class IPv4Fuzzer(BaseFuzzer):
         ]
 
     def __init__(self, config: FuzzerConfig, connection_factory=None):
-        config.protocol_type = ProtocolType.RAW
+        # The Ethernet header is optional: with it the buffer is a full L2 frame
+        # (AF_PACKET); without it, it is a bare IP packet (IPPROTO_RAW socket).
+        include_ethernet = config.get_option("include_ethernet", True)
+        config.protocol_type = ProtocolType.RAW_L2 if include_ethernet else ProtocolType.RAW
         super().__init__(config, connection_factory)
 
     def _ip_to_bytes(self, ip_string):
