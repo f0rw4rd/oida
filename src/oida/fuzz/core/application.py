@@ -121,6 +121,9 @@ class FuzzerApplication:
                 agent_monitor_host=agent_monitor_host,
                 agent_monitor_port=agent_monitor_port,
                 agent_monitor_token=getattr(args, "agent_token", None),
+                monitor_host=getattr(args, "monitor_host", None),
+                monitor_mac=getattr(args, "monitor_mac", None),
+                monitor_interface=getattr(args, "monitor_interface", None),
             )
 
             # Depth controls must be >= 1 (depth 1 = single fields).

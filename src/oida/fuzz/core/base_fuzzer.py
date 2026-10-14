@@ -548,12 +548,21 @@ class BaseFuzzer(ABC):
         """
         monitors = []
 
+        host = self.config.monitor_host or self.config.target_ip
+        interface = (
+            self.config.monitor_interface
+            or (self.config.protocol_options or {}).get("interface")
+            or "eth0"
+        )
+
         for spec in monitor_config.monitors:
             monitor = create_monitor(
                 name=spec.name,
-                host=self.config.target_ip,
+                host=host,
                 port=self.config.target_port,
                 interval=spec.interval,
+                interface=interface,
+                target_mac=self.config.monitor_mac,
             )
 
             if monitor is not None:

@@ -418,6 +418,28 @@ For protocol-specific options: oida fuzz <protocol> --show-options
         "crash/exit/hang detection (e.g. --agent-monitor 10.0.0.5:5555)",
     )
     fuzz_parser.add_argument(
+        "--monitor-host",
+        type=str,
+        metavar="IP",
+        dest="monitor_host",
+        help="Management-plane IP for IP monitors when it differs from the fuzz "
+        "target (e.g. L2 fuzzers whose target is a MAC)",
+    )
+    fuzz_parser.add_argument(
+        "--monitor-mac",
+        type=str,
+        metavar="MAC",
+        dest="monitor_mac",
+        help="DUT MAC for Layer-2 probe monitors (e.g. profinet-identify)",
+    )
+    fuzz_parser.add_argument(
+        "--monitor-interface",
+        type=str,
+        metavar="IFACE",
+        dest="monitor_interface",
+        help="NIC for Layer-2 probe monitors (default: the fuzzer's interface option, else eth0)",
+    )
+    fuzz_parser.add_argument(
         "--agent-token",
         type=str,
         metavar="SECRET",
@@ -1728,6 +1750,9 @@ def run_fuzzing(args, protocol, target):
     wrapped.restart_delay = getattr(args, "restart_delay", 2.0)
     wrapped.agent_monitor = getattr(args, "agent_monitor", None)
     wrapped.agent_token = getattr(args, "agent_token", None)
+    wrapped.monitor_host = getattr(args, "monitor_host", None)
+    wrapped.monitor_mac = getattr(args, "monitor_mac", None)
+    wrapped.monitor_interface = getattr(args, "monitor_interface", None)
 
     # Run application (enumeration happens during fuzzer creation)
     print()

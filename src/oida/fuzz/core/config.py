@@ -190,6 +190,11 @@ class FuzzerConfig:
     agent_monitor_host: Optional[str] = None
     agent_monitor_port: int = 5555
     agent_monitor_token: Optional[str] = None
+    # Monitor-target decoupling: monitors may probe a different plane than the
+    # fuzz target (L2 fuzzers have a MAC/placeholder as target_ip).
+    monitor_host: Optional[str] = None  # management-plane IP for IP monitors
+    monitor_mac: Optional[str] = None  # DUT MAC for L2 probe monitors
+    monitor_interface: Optional[str] = None  # NIC for L2 probe monitors
 
     def __post_init__(self):
         """Initialize protocol_options if not provided"""

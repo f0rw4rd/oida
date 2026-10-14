@@ -72,7 +72,12 @@ def get_available_monitors() -> Dict[str, MonitorInfo]:
 
 
 def create_monitor(
-    name: str, host: str, port: Optional[int] = None, interval: Optional[int] = None
+    name: str,
+    host: str,
+    port: Optional[int] = None,
+    interval: Optional[int] = None,
+    interface: Optional[str] = None,
+    target_mac: Optional[str] = None,
 ) -> Optional[BaseMonitor]:
     """Create a monitor instance by name.
 
@@ -81,6 +86,9 @@ def create_monitor(
         host: Target host
         port: Target port (uses default if not specified)
         interval: Check interval (uses default if not specified)
+        interface: NIC for Layer-2 probe monitors; forwarded only to the
+            monitors whose constructor takes it
+        target_mac: DUT MAC for Layer-2 probe monitors; forwarded likewise
 
     Returns:
         Monitor instance if found and created, None otherwise
