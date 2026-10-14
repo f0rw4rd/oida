@@ -21,7 +21,7 @@ class RawSocketConnection:
     Supports:
     - Raw IP sockets (IPPROTO_RAW) - requires IP header in payload
     - ICMP sockets (IPPROTO_ICMP) - kernel handles IP header
-    - Raw Ethernet sockets (ETH_P_ALL)
+    - Raw Ethernet sockets (AF_PACKET, protocol="l2"; Linux only)
     - Custom protocol injection
     - MAC address specification
     """
@@ -41,7 +41,9 @@ class RawSocketConnection:
             host: Target IP address
             port: Target port (optional, used for higher-level protocols)
             interface: Network interface to bind to (e.g., 'eth0')
-            protocol: Socket protocol type ('raw', 'icmp', 'icmpv6')
+            protocol: Socket protocol type ('raw', 'icmp', 'igmp', 'icmpv6', 'l2').
+                'l2' sends complete Ethernet frames over AF_PACKET and needs
+                ``interface``.
             timeout: Socket recv/send timeout in seconds. Required so that
                 recv() can actually time out instead of blocking forever --
                 for protocol="raw" (IPPROTO_RAW) the socket is send-only and
@@ -61,7 +63,25 @@ class RawSocketConnection:
     def open(self):
         """Open the raw socket connection"""
         try:
-            if self.protocol == "icmp":
+            if self.protocol == "l2":
+                # Layer-2 socket: the payload is a complete Ethernet frame
+                # (dst MAC + src MAC + EtherType + PDU), so there is no IP
+                # layer at all. AF_PACKET exists on Linux only.
+                if not hasattr(socket, "AF_PACKET"):
+                    raise OSError(
+                        "L2 (raw Ethernet) fuzzing requires Linux AF_PACKET sockets; "
+                        "this platform does not provide them"
+                    )
+                if not self.interface:
+                    raise ValueError("L2 raw socket requires a network interface (e.g. 'eth0')")
+                self._sock = socket.socket(
+                    socket.AF_PACKET,
+                    socket.SOCK_RAW,
+                    socket.htons(0x0003),  # ETH_P_ALL
+                )
+                self._sock.bind((self.interface, 0))
+                self._sock_type = "l2"
+            elif self.protocol == "icmp":
                 # ICMP socket - kernel handles IP header and checksum
                 # We only provide ICMP header + payload
                 self._sock = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
@@ -94,6 +114,11 @@ class RawSocketConnection:
 
         except PermissionError:
             raise Exception("Raw sockets require root/administrator privileges")
+        except (OSError, ValueError) as e:
+            if self._sock is not None:
+                self._sock.close()
+                self._sock = None
+            raise Exception(f"Failed to create raw socket: {e}")
         except Exception as e:
             raise Exception(f"Failed to create raw socket: {e}")
 
@@ -119,9 +144,11 @@ class RawSocketConnection:
             )
 
         try:
-            # Raw IP socket: send to destination. (There is no AF_PACKET/
-            # ethernet path here -- the L2 ethernet fuzzer that would have
-            # needed one was removed as non-functional.)
+            if self._sock_type == "l2":
+                # Frame is already complete and the socket is bound to the
+                # interface: no destination address, no IP layer.
+                return self._sock.send(data)
+            # Raw IP socket: send to destination.
             return self._sock.sendto(data, (self.host, 0))
         except OSError as e:
             # boofuzz's session only catches its own BoofuzzTargetConnection*

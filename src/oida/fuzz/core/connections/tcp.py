@@ -886,6 +886,15 @@ class RealConnectionFactory(ConnectionFactory):
                     protocol="raw",
                     timeout=raw_recv_timeout,
                 )
+            elif config.protocol_type == ProtocolType.RAW_L2:
+                # Complete Ethernet frames over AF_PACKET (GOOSE, PN-DCP, ...)
+                return RawSocketConnection(
+                    config.target_ip,
+                    0,  # no IP/port layer
+                    interface=config.get_option("interface", "eth0"),
+                    protocol="l2",
+                    timeout=raw_recv_timeout,
+                )
             elif config.protocol_type == ProtocolType.ICMP:
                 # ICMP sockets - kernel handles IP header and checksum
                 return RawSocketConnection(

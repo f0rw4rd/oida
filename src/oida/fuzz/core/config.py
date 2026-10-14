@@ -110,6 +110,7 @@ class ProtocolType(Enum):
     ICMP = "icmp"  # ICMP raw sockets (kernel handles IP header and checksum)
     ICMPV6 = "icmpv6"  # ICMPv6 raw sockets (kernel handles IPv6 header and checksum)
     IGMP = "igmp"  # IGMP raw sockets (kernel builds IP header; app supplies IGMP msg)
+    RAW_L2 = "raw_l2"  # Raw Ethernet frames over AF_PACKET (Linux; app supplies the full L2 frame)
 
 
 @dataclass
