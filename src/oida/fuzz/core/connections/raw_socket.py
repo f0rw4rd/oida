@@ -152,8 +152,10 @@ class RawSocketConnection:
             return self._sock.sendto(data, (self.host, 0))
         except OSError as e:
             # boofuzz's session only catches its own BoofuzzTargetConnection*
-            # types; a builtin ConnectionError aborted the whole campaign
-            # instead of recording the failed case (same mapping as udp.py).
+            # types; a builtin OSError/ConnectionError propagates and aborts
+            # the whole campaign instead of recording the failed case. A
+            # fuzzed L2 frame that the kernel rejects (bad length, MTU, ...)
+            # must be recorded and skipped, not fatal (same mapping as udp.py).
             raise boofuzz_exception.BoofuzzTargetConnectionAborted(
                 socket_errno=e.errno, socket_errmsg=f"Failed to send data: {e}"
             ) from e

@@ -101,6 +101,29 @@ def test_l2_permission_error_reports_root_required(fake_sock):
         conn.open()
 
 
+def test_l2_send_oserror_maps_to_boofuzz_aborted(fake_sock):
+    """A kernel-rejected fuzzed frame must be a recordable BoofuzzTargetConnection*
+    failure, not a raw OSError/ConnectionError that escapes boofuzz's session
+    catch (sessions/session.py) and aborts the whole campaign."""
+    from boofuzz import exception as bz
+
+    _, sock = fake_sock
+    sock.send.side_effect = OSError(22, "Invalid argument")
+    conn = RawSocketConnection("h", 0, interface="eth0", protocol="l2")
+    conn.open()
+    with pytest.raises(bz.BoofuzzTargetConnectionAborted) as exc:
+        conn.send(FRAME)
+    assert exc.value.socket_errno == 22
+
+
+def test_send_on_closed_socket_maps_to_boofuzz_aborted():
+    from boofuzz import exception as bz
+
+    conn = RawSocketConnection("h", 0, interface="eth0", protocol="l2")
+    with pytest.raises(bz.BoofuzzTargetConnectionAborted):
+        conn.send(FRAME)
+
+
 def test_factory_routes_raw_l2_to_l2_transport():
     config = FuzzerConfig(target_ip="00:00:00:00:00:00", target_port=0)
     config.protocol_type = ProtocolType.RAW_L2
