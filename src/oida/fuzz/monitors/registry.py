@@ -122,6 +122,11 @@ def create_monitor(
         if name.lower() == "arp":
             return info.cls(host=host, interface=interface, check_interval=actual_interval)
 
+        if name.lower() == "profinet-identify":
+            return info.cls(
+                interface=interface, target_mac=target_mac, check_interval=actual_interval
+            )
+
         # Protocol-specific monitors with check_interval
         if name.lower() in (
             "modbus",
@@ -183,7 +188,7 @@ def _init_registry() -> None:
     )
     from oida.fuzz.monitors.infrastructure import DHCPDiscoverMonitor, TFTPReadMonitor
     from oida.fuzz.monitors.medical import HL7Monitor
-    from oida.fuzz.monitors.layer2 import ARPProbeMonitor
+    from oida.fuzz.monitors.layer2 import ARPProbeMonitor, ProfinetDCPIdentifyMonitor
 
     # Network monitors
     register_monitor("ping", PingMonitor, 100)
@@ -221,6 +226,7 @@ def _init_registry() -> None:
 
     # Layer-2 probe monitors (Linux, root/CAP_NET_RAW; need --monitor-interface)
     register_monitor("arp", ARPProbeMonitor, 50)
+    register_monitor("profinet-identify", ProfinetDCPIdentifyMonitor, 50)
 
     # Infrastructure protocol monitors
     register_monitor("dhcp", DHCPDiscoverMonitor, 50, default_port=67)

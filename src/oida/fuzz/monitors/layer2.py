@@ -19,9 +19,19 @@ from typing import Optional, Tuple
 from oida.fuzz.monitors.base import ProtocolMonitor
 
 ETH_P_ARP = 0x0806
+ETH_P_PROFINET = 0x8892
 
 BROADCAST_MAC = "ff:ff:ff:ff:ff:ff"
 ETH_MIN_FRAME = 60  # minimum Ethernet frame without FCS
+
+# PN-DCP constants (see oida.fuzz.protocols.profinet / oida.pcap.profinet).
+PN_MCAST_IDENTIFY = "01:0e:cf:00:00:00"
+DCP_FRAMEID_IDENTIFY_REQ = 0xFEFE
+DCP_FRAMEID_IDENTIFY_RES = 0xFEFF  # authoritative: oida.pcap.profinet._RT_DCP_IDENTIFY_RES
+DCP_SERVICE_IDENTIFY = 0x05
+DCP_SERVICE_TYPE_REQUEST = 0x00
+DCP_OPTION_ALL = 0xFF
+DCP_SUBOPTION_ALL = 0xFF
 
 _SIOCGIFHWADDR = 0x8927
 _SIOCGIFADDR = 0x8915
@@ -185,3 +195,41 @@ class ARPProbeMonitor(_L2ProbeMonitor):
             return False
         opcode = struct.unpack(">H", frame[20:22])[0]
         return opcode == 2 and frame[28:32] == self._target_ip
+
+
+class ProfinetDCPIdentifyMonitor(_L2ProbeMonitor):
+    """PROFINET stack liveness: DCP Identify-All multicast, expect an Identify response.
+
+    No IP needed. If ``target_mac`` is given, only replies from that MAC count;
+    otherwise any PN device on the segment satisfies the probe.
+    """
+
+    ETHERTYPE = ETH_P_PROFINET
+
+    def __init__(
+        self, interface: Optional[str], target_mac: Optional[str] = None, host: str = "", **kwargs
+    ):
+        super().__init__(interface=interface, host=host or PN_MCAST_IDENTIFY, **kwargs)
+        self.target_mac = mac_to_bytes(target_mac) if target_mac else None
+
+    def _build_request(self) -> bytes:
+        """Eth(01:0e:cf:00:00:00, src, 0x8892) + FrameID FEFE + DCP Identify-All."""
+        eth = mac_to_bytes(PN_MCAST_IDENTIFY) + self.src_mac + struct.pack(">H", ETH_P_PROFINET)
+        dcp = struct.pack(
+            ">HBBIHH",
+            DCP_FRAMEID_IDENTIFY_REQ,
+            DCP_SERVICE_IDENTIFY,
+            DCP_SERVICE_TYPE_REQUEST,
+            0x12345678,  # Xid
+            0x0001,  # ResponseDelay
+            4,  # DCPDataLength: one All-selector block
+        )
+        dcp += struct.pack(">BBH", DCP_OPTION_ALL, DCP_SUBOPTION_ALL, 0)
+        return _pad(eth + dcp)
+
+    def _is_reply(self, frame: bytes) -> bool:
+        if len(frame) < 16 or struct.unpack(">H", frame[12:14])[0] != ETH_P_PROFINET:
+            return False
+        if struct.unpack(">H", frame[14:16])[0] != DCP_FRAMEID_IDENTIFY_RES:
+            return False
+        return self.target_mac is None or frame[6:12] == self.target_mac
