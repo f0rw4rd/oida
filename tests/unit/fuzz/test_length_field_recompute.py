@@ -405,3 +405,37 @@ def test_mdns_rdlengths_match_rdata(name, rtype):
     rrs = _dns_walk(node_of(fz, name).render())
     rdata = [r for t, r in rrs if t == rtype][0]
     assert len(rdata) == {33: 22, 47: 20}[rtype]
+
+
+# --------------------------------------------------------------------------
+# Modbus
+# --------------------------------------------------------------------------
+def test_modbus_write_multiple_variants_are_self_consistent():
+    fz = build("modbus", 502)
+    node = node_of(fz, "Write_Multiple")
+
+    default = node.render()
+    pdu = default[7:]
+    assert pdu[0] == 0x0F and struct.unpack(">H", pdu[3:5])[0] == 2
+    assert pdu[5] == 1 and len(pdu[6:]) == 1, "2 coils -> byte count 1, 1 data byte"
+    assert struct.unpack(">H", default[4:6])[0] == len(default) - 6, "MBAP length"
+
+    seen_fcs = set()
+    n = 0
+    for label, data in renders(node, 200):
+        pdu = data[7:]
+        assert struct.unpack(">H", data[4:6])[0] == len(data) - 6, f"MBAP length [{label}]"
+        if "Byte_Count" in label or "Register_Values" in label:
+            continue  # the mutated count/data is the attack, not asserted
+        qty = struct.unpack(">H", pdu[3:5])[0]
+        if pdu[0] == 0x0F:
+            want = min((qty + 7) // 8, 255)
+        elif pdu[0] == 0x10:
+            want = 2 * qty
+        else:
+            continue
+        seen_fcs.add(pdu[0])
+        assert pdu[5] == want & 0xFF and len(pdu[6:]) == want, f"[{label}] qty={qty}"
+        n += 1
+    assert n >= 5
+    assert seen_fcs == {0x0F, 0x10}

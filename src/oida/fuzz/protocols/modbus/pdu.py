@@ -98,10 +98,28 @@ def create_write_single_pdu() -> Block:
     )
 
 
+def _coil_consistent_write_multiple(pdu: bytes) -> bytes:
+    """Make the FC 0x0F (write coils) variant carry a coil-shaped body.
+
+    The body below is register-shaped (Byte_Count 4 + 4 data bytes), which is
+    right for FC 0x10 but not for FC 0x0F, where Byte_Count must be
+    ceil(Quantity / 8) and exactly that many data bytes follow.  Only a body of
+    the register shape is rewritten; any other (already mutated) body is passed
+    through untouched.  Layout: FC(1) | addr(2) | qty(2) | byte_count(1) | data.
+    """
+    if pdu[:1] == b"\x0f" and len(pdu) == 10 and pdu[5] == 4:
+        quantity = int.from_bytes(pdu[3:5], "big")
+        nbytes = min((quantity + 7) // 8, 255)
+        data = (pdu[6:10] + b"\x00" * nbytes)[:nbytes]
+        return pdu[:5] + bytes([nbytes]) + data
+    return pdu
+
+
 def create_write_multiple_pdu() -> Block:
     """Create multiple write operations PDU (FC 0F, 10)."""
     return Block(
         "PDU",
+        encoder=_coil_consistent_write_multiple,
         children=(
             Group("Function_Code", values=WRITE_MULTIPLE_FUNCTION_CODES),
             Block(
