@@ -1205,8 +1205,11 @@ class DHCPv6Fuzzer(BaseFuzzer):
     DHCPv6 uses UDP port 547 (server) / port 546 (client) by default.
     """
 
-    # Protocol-specific monitor: DHCPv6 solicit check every 50 tests
-    DEFAULT_MONITORS = "dhcp:50"
+    # DHCPv6 has no dedicated crash oracle. The "dhcp" monitor is DHCPv4
+    # (AF_INET, BOOTREQUEST, expects BOOTREPLY) and a UDP/547 server never
+    # answers it, so it would report the target dead from the first check.
+    # Operators can pass -M for a generic monitor (e.g. socket/ping).
+    DEFAULT_MONITORS = "none"
 
     PROTOCOL_OPTIONS = {
         "timeout": {
@@ -1276,20 +1279,6 @@ class DHCPv6Fuzzer(BaseFuzzer):
             bind=("0.0.0.0", 0),
             **self._timeout_overrides(recv_default=5.0),
         )
-
-    def setup_custom_monitors(self) -> list:
-        """Setup DHCPv6-specific monitoring with SOLICIT validation"""
-        from oida.fuzz.monitors import DHCPDiscoverMonitor
-
-        # Reuse DHCP discover monitor -- DHCPv6 servers often coexist with DHCPv4
-        dhcp_monitor = DHCPDiscoverMonitor(
-            host=self.config.target_ip,
-            port=self.config.target_port,
-            timeout=2,
-            check_interval=3,
-        )
-
-        return [dhcp_monitor]
 
     def _create_dhcpv6_header(self, name_suffix="", msg_type=1, txid=(0x12, 0x34, 0x56)):
         """Create common DHCPv6 header block to reduce code duplication.

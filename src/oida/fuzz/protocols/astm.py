@@ -87,8 +87,10 @@ class ASTMFuzzer(BaseFuzzer):
     ASTM-over-TCP instruments typically listen on port 12000.
     """
 
-    # Mirror the HL7 framing fuzzer's monitor cadence (healthcare TCP framing).
-    DEFAULT_MONITORS = "hl7:20"
+    # ASTM E1381 is not HL7 MLLP (its ACK is a single 0x06), so HL7Monitor would
+    # fail every reply. ASTM is TCP: a connect probe is a correct basic liveness
+    # oracle until a dedicated ASTM monitor exists.
+    DEFAULT_MONITORS = "socket"
 
     # A representative valid E1394 header record. Second field declares the
     # delimiters: repeat=\  component=^  escape=&  (field separator is '|').

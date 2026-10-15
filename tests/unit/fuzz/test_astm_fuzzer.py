@@ -102,11 +102,10 @@ def test_request_categories():
     assert set(categories.values()) == {"baseline", "overflow", "boundary", "malformed"}
 
 
-def test_default_monitors_mirror_hl7():
-    """DEFAULT_MONITORS mirrors the HL7 framing fuzzer's monitor cadence."""
-    from oida.fuzz.protocols.hl7 import HL7Fuzzer
-
-    assert ASTMFuzzer.DEFAULT_MONITORS == HL7Fuzzer.DEFAULT_MONITORS
+def test_default_monitor_is_socket_not_hl7():
+    """ASTM E1381 is not HL7 MLLP (ACK is a single 0x06): HL7Monitor would fail
+    every reply, so the default oracle is a plain TCP connect probe."""
+    assert ASTMFuzzer.DEFAULT_MONITORS == "socket"
 
 
 def test_default_tcp_port():
