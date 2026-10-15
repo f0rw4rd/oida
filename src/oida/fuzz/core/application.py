@@ -4,6 +4,10 @@ from oida.fuzz.core.config import FuzzerConfig
 from oida.fuzz.core.base_fuzzer import BaseFuzzer
 from oida.utils.ics_logger import get_logger
 
+# Exit status for a campaign aborted by a monitor-confirmed dead target: the
+# remaining cases never ran, so it must not read as a complete (0) run.
+EXIT_TARGET_UNRESPONSIVE = 3
+
 # Module-level logger for application startup/shutdown
 _log = get_logger("FUZZ", "app", 0)
 
@@ -154,8 +158,8 @@ class FuzzerApplication:
 
             if isinstance(e, BoofuzzFailure):
                 # Clean exit - crash was already logged by monitor
-                _log.display("Fuzzing stopped: target unresponsive")
-                return 0
+                _log.warning("Fuzzing aborted: target unresponsive (campaign incomplete)")
+                return EXIT_TARGET_UNRESPONSIVE
             _log.fail(f"Error: {e}")
             traceback.print_exc()
             return 1

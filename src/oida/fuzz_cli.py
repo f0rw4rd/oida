@@ -1507,6 +1507,7 @@ def run_fuzzing(args, protocol, target):
     try:
         from oida.fuzz.protocols import PROTOCOL_FUZZERS, PROTOCOL_IMPORT_ERRORS, install_hint
         from oida.fuzz import FuzzerApplication
+        from oida.fuzz.core.application import EXIT_TARGET_UNRESPONSIVE
     except ImportError as e:
         # The fuzzer core is built on boofuzz (the optional 'fuzz' extra). This
         # only fires if the fuzz subsystem itself cannot import (e.g. boofuzz is
@@ -1827,6 +1828,8 @@ def run_fuzzing(args, protocol, target):
 
     if result == 0:
         fuzz_logger.success("Fuzzing completed")
+    elif result == EXIT_TARGET_UNRESPONSIVE:
+        fuzz_logger.warning("Fuzzing aborted: target unresponsive (campaign incomplete)")
     else:
         fuzz_logger.fail("Fuzzing terminated with errors")
 
