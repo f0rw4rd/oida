@@ -1664,6 +1664,8 @@ class ADSFuzzer(BaseFuzzer):
                                 Group(
                                     "SumCommand.SubCommandCount",
                                     values=[
+                                        # Baseline matches the two sub-requests carried
+                                        struct.pack("<I", 2),
                                         struct.pack("<I", 0),
                                         struct.pack("<I", 1),
                                         struct.pack("<I", 100),
@@ -1672,7 +1674,8 @@ class ADSFuzzer(BaseFuzzer):
                                     ],
                                 ),
                                 DWord("ReadLength", 16, endian="<", fuzzable=False),
-                                DWord("WriteLength", 16, endian="<", fuzzable=False),
+                                # Write data = the two 12-byte sub-requests below
+                                DWord("WriteLength", 24, endian="<", fuzzable=False),
                                 # Two sub-requests: each (IndexGroup, IndexOffset, Length) = 12B
                                 DWord(
                                     "Sub1_IndexGroup",

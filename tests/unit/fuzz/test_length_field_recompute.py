@@ -309,3 +309,22 @@ def test_http2_padded_data_frame_length_matches_payload():
         check(data)
         n += 1
     assert n >= 5
+
+
+# --------------------------------------------------------------------------
+# ADS
+# --------------------------------------------------------------------------
+def test_ads_sum_read_write_baseline_is_self_consistent():
+    fz = build("ads", 48898)
+    data = node_of(fz, "ADS_SumReadWrite").render()
+    # AMS/TCP header (6) + AMS header (32) then IndexGroup, IndexOffset, Read/WriteLength
+    assert struct.unpack("<I", data[2:6])[0] == len(data) - 6, "AMS/TCP length"
+    assert struct.unpack("<I", data[6 + 20 : 6 + 24])[0] == len(data) - 38, "AMS data length"
+    body = data[38:]
+    _, count, read_len, write_len = struct.unpack("<IIII", body[:16])
+    write_data = body[16:]
+    assert write_len == len(write_data), f"WriteLength {write_len} != {len(write_data)} bytes"
+    assert count * 12 == len(write_data), (
+        f"declared {count} sub-commands, carries {len(write_data) // 12}"
+    )
+    assert read_len == 4 * count + 8  # error codes + two 4-byte reads
