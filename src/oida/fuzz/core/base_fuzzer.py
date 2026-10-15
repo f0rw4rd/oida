@@ -179,8 +179,12 @@ class BaseFuzzer(ABC):
         # code draws from `random`, and concurrent fuzzers would fight over the
         # same stream. Route all fuzzer-owned draws through self.rng instead.
         self.rng = random.Random(config.seed)
+        # The mutation seed is process-global state read lazily by the radamsa
+        # primitives. Always (re)assert this instance's seed -- including None --
+        # so a seedless fuzzer never inherits an earlier fuzzer's seed, and
+        # re-assert it again right before the fuzz loop (_apply_mutation_seed).
+        self._apply_mutation_seed()
         if config.seed is not None:
-            set_mutation_seed(config.seed)
             self.log.debug(f"Set random seed to {config.seed}")
 
         # Configure console output FIRST (before any boofuzz operations)
@@ -227,6 +231,9 @@ class BaseFuzzer(ABC):
                     m for m in self._extra_monitors if id(m) not in seen
                 ]
                 self.monitor.set_monitors(custom_monitors)
+                # set_monitors() swapped the set AFTER _setup_monitor() armed
+                # --restart-command on the defaults: arm the final set too.
+                self._apply_restart_config(custom_monitors, announce=False)
 
         # Log monitor configuration
         self._log_monitor_config()
@@ -621,7 +628,11 @@ class BaseFuzzer(ABC):
 
         return extra
 
-    def _apply_restart_config(self, monitors: List[BaseMonitor]) -> None:
+    def _apply_mutation_seed(self) -> None:
+        """Make the global mutation seed this fuzzer's own (None clears it)."""
+        set_mutation_seed(self.config.seed)
+
+    def _apply_restart_config(self, monitors: List[BaseMonitor], announce: bool = True) -> None:
         """Arm auto-restart-and-resume on every monitor that supports it.
 
         The restart command is deduped at run time via the shared CrashTracker, so
@@ -637,10 +648,11 @@ class BaseFuzzer(ABC):
                     from oida.fuzz.core.session.commands import RealCommandRunner
 
                     m.command_runner = RealCommandRunner()
-        self.log.display(
-            f"Auto-restart armed: {' '.join(self.config.restart_command)} "
-            f"(delay {self.config.restart_delay}s)"
-        )
+        if announce:
+            self.log.display(
+                f"Auto-restart armed: {' '.join(self.config.restart_command)} "
+                f"(delay {self.config.restart_delay}s)"
+            )
 
     def _log_monitor_config(self) -> None:
         """Log monitor configuration for debugging and visibility."""
@@ -1220,6 +1232,7 @@ class BaseFuzzer(ABC):
         fuzz_log.success("Preflight check passed")
 
         try:
+            self._apply_mutation_seed()
             self.session.fuzz(node_path)
         except FuzzRunAborted:
             # The empty-session guard fires on first session access; it is
@@ -1524,6 +1537,7 @@ class BaseFuzzer(ABC):
             # before the fuzz loop, so the lazily-built data socket captures the
             # calibrated recv_timeout (not the pre-calibration default).
             self._pre_fuzz_hook()
+            self._apply_mutation_seed()
             only_d = getattr(self.config, "only_depth", None)
             max_d = getattr(self.config, "max_depth", None)
             if only_d is not None:
