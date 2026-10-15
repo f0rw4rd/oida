@@ -2,7 +2,7 @@
 
 from typing import Any, Dict, List, Optional
 
-from boofuzz import Block, Byte, DWord, Group, Request, Size, Static
+from boofuzz import Block, Byte, DWord, Group, Request, Static
 
 from oida.fuzz.core.codecs.asn1 import ASN1Builder, ber_content
 from oida.fuzz.primitives.asn1 import encode_ber_object_identifier
@@ -221,12 +221,9 @@ def build_get_request(
                             Static("Version_Tag", version_byte),
                             # Community String (OCTET STRING)
                             Static("Community_Tag", b"\x04"),
-                            Size(
+                            BERSize(
                                 "Community_Length",
                                 "Community_String",
-                                endian=">",
-                                output_format="binary",
-                                length=1,
                                 fuzzable=False,
                             ),
                             SmartString(
@@ -237,12 +234,9 @@ def build_get_request(
                             ),
                             # PDU (GetRequest = 0xA0)
                             Static("PDU_Tag", b"\xa0"),
-                            Size(
+                            BERSize(
                                 "PDU_Length",
                                 "PDU_Content",
-                                endian=">",
-                                output_format="binary",
-                                length=1,
                                 fuzzable=False,
                             ),
                             Block(
@@ -258,12 +252,9 @@ def build_get_request(
                                     Static("ErrorIndex", b"\x02\x01\x00"),
                                     # Variable Bindings (SEQUENCE)
                                     Static("VarBindings_Tag", b"\x30"),
-                                    Size(
+                                    BERSize(
                                         "VarBindings_Length",
                                         "VarBindings_Content",
-                                        endian=">",
-                                        output_format="binary",
-                                        length=1,
                                         fuzzable=False,
                                     ),
                                     Block(
@@ -271,12 +262,9 @@ def build_get_request(
                                         children=(
                                             # Variable Binding 1
                                             Static("VarBind1_Tag", b"\x30"),
-                                            Size(
+                                            BERSize(
                                                 "VarBind1_Length",
                                                 "VarBind1_Content",
-                                                endian=">",
-                                                output_format="binary",
-                                                length=1,
                                                 fuzzable=False,
                                             ),
                                             Block(
@@ -284,12 +272,9 @@ def build_get_request(
                                                 children=(
                                                     # OID
                                                     Static("OID1_Tag", b"\x06"),
-                                                    Size(
+                                                    BERSize(
                                                         "OID1_Length",
                                                         "OID1_Value",
-                                                        endian=">",
-                                                        output_format="binary",
-                                                        length=1,
                                                         fuzzable=False,
                                                     ),
                                                     SmartBytes(
@@ -345,12 +330,9 @@ def build_get_next_request(
                         children=(
                             Static("Version_Tag", version_byte),
                             Static("Community_Tag", b"\x04"),
-                            Size(
+                            BERSize(
                                 "Community_Length",
                                 "Community_String",
-                                endian=">",
-                                output_format="binary",
-                                length=1,
                                 fuzzable=False,
                             ),
                             SmartString(
@@ -361,12 +343,9 @@ def build_get_next_request(
                             ),
                             # PDU (GetNextRequest = 0xA1)
                             Static("PDU_Tag", b"\xa1"),
-                            Size(
+                            BERSize(
                                 "PDU_Length",
                                 "PDU_Content",
-                                endian=">",
-                                output_format="binary",
-                                length=1,
                                 fuzzable=False,
                             ),
                             Block(
@@ -378,36 +357,27 @@ def build_get_next_request(
                                     Static("ErrorStatus", b"\x02\x01\x00"),
                                     Static("ErrorIndex", b"\x02\x01\x00"),
                                     Static("VarBindings_Tag", b"\x30"),
-                                    Size(
+                                    BERSize(
                                         "VarBindings_Length",
                                         "VarBindings_Content",
-                                        endian=">",
-                                        output_format="binary",
-                                        length=1,
                                         fuzzable=False,
                                     ),
                                     Block(
                                         "VarBindings_Content",
                                         children=(
                                             Static("VarBind1_Tag", b"\x30"),
-                                            Size(
+                                            BERSize(
                                                 "VarBind1_Length",
                                                 "VarBind1_Content",
-                                                endian=">",
-                                                output_format="binary",
-                                                length=1,
                                                 fuzzable=False,
                                             ),
                                             Block(
                                                 "VarBind1_Content",
                                                 children=(
                                                     Static("OID1_Tag", b"\x06"),
-                                                    Size(
+                                                    BERSize(
                                                         "OID1_Length",
                                                         "OID1_Value",
-                                                        endian=">",
-                                                        output_format="binary",
-                                                        length=1,
                                                         fuzzable=False,
                                                     ),
                                                     SmartBytes(
@@ -462,12 +432,9 @@ def build_set_request(
                         children=(
                             Static("Version_Tag", version_byte),
                             Static("Community_Tag", b"\x04"),
-                            Size(
+                            BERSize(
                                 "Community_Length",
                                 "Community_String",
-                                endian=">",
-                                output_format="binary",
-                                length=1,
                                 fuzzable=False,
                             ),
                             SmartString(
@@ -478,12 +445,9 @@ def build_set_request(
                             ),
                             # PDU (SetRequest = 0xA3)
                             Static("PDU_Tag", b"\xa3"),
-                            Size(
+                            BERSize(
                                 "PDU_Length",
                                 "PDU_Content",
-                                endian=">",
-                                output_format="binary",
-                                length=1,
                                 fuzzable=False,
                             ),
                             Block(
@@ -500,36 +464,27 @@ def build_set_request(
                                     Static("ErrorStatus", b"\x02\x01\x00"),
                                     Static("ErrorIndex", b"\x02\x01\x00"),
                                     Static("VarBindings_Tag", b"\x30"),
-                                    Size(
+                                    BERSize(
                                         "VarBindings_Length",
                                         "VarBindings_Content",
-                                        endian=">",
-                                        output_format="binary",
-                                        length=1,
                                         fuzzable=False,
                                     ),
                                     Block(
                                         "VarBindings_Content",
                                         children=(
                                             Static("VarBind1_Tag", b"\x30"),
-                                            Size(
+                                            BERSize(
                                                 "VarBind1_Length",
                                                 "VarBind1_Content",
-                                                endian=">",
-                                                output_format="binary",
-                                                length=1,
                                                 fuzzable=False,
                                             ),
                                             Block(
                                                 "VarBind1_Content",
                                                 children=(
                                                     Static("OID1_Tag", b"\x06"),
-                                                    Size(
+                                                    BERSize(
                                                         "OID1_Length",
                                                         "OID1_Value",
-                                                        endian=">",
-                                                        output_format="binary",
-                                                        length=1,
                                                         fuzzable=False,
                                                     ),
                                                     SmartBytes(
@@ -539,12 +494,9 @@ def build_set_request(
                                                     ),
                                                     # Value (OCTET STRING)
                                                     Static("Value_Tag", b"\x04"),
-                                                    Size(
+                                                    BERSize(
                                                         "Value_Length",
                                                         "Value_String",
-                                                        endian=">",
-                                                        output_format="binary",
-                                                        length=1,
                                                         fuzzable=False,
                                                     ),
                                                     SmartString(
@@ -609,22 +561,16 @@ def build_boundary_values(
                         children=(
                             Static("Version_Tag", version_byte),
                             Static("Community_Tag", b"\x04"),
-                            Size(
+                            BERSize(
                                 "Community_Length",
                                 "Community_Boundary",
-                                endian=">",
-                                output_format="binary",
-                                length=1,
                                 fuzzable=False,
                             ),
                             SmartString("Community_Boundary", community, **community_kwargs),
                             Static("PDU_Tag", b"\xa0"),
-                            Size(
+                            BERSize(
                                 "PDU_Length",
                                 "PDU_Content",
-                                endian=">",
-                                output_format="binary",
-                                length=1,
                                 fuzzable=False,
                             ),
                             Block(
@@ -692,12 +638,9 @@ def build_ber_length_of_length(
                                 context=StringContext.CREDENTIAL,
                             ),
                             Static("PDU_Tag", b"\xa0"),
-                            Size(
+                            BERSize(
                                 "PDU_Length",
                                 "PDU_Content",
-                                endian=">",
-                                output_format="binary",
-                                length=1,
                                 fuzzable=False,
                             ),
                             Block(
@@ -709,24 +652,18 @@ def build_ber_length_of_length(
                                     Static("ErrorStatus", b"\x02\x01\x00"),
                                     Static("ErrorIndex", b"\x02\x01\x00"),
                                     Static("VarBindings_Tag", b"\x30"),
-                                    Size(
+                                    BERSize(
                                         "VarBindings_Length",
                                         "VarBindings_Content",
-                                        endian=">",
-                                        output_format="binary",
-                                        length=1,
                                         fuzzable=False,
                                     ),
                                     Block(
                                         "VarBindings_Content",
                                         children=(
                                             Static("VarBind1_Tag", b"\x30"),
-                                            Size(
+                                            BERSize(
                                                 "VarBind1_Length",
                                                 "VarBind1_Content",
-                                                endian=">",
-                                                output_format="binary",
-                                                length=1,
                                                 fuzzable=False,
                                             ),
                                             Block(
@@ -808,12 +745,9 @@ def build_ber_truncated_length(
                             Static("Community_TruncLen", b"\x02"),
                             SmartBytes("Community_String", b"public-overflow", fuzzable=True),
                             Static("PDU_Tag", b"\xa0"),
-                            Size(
+                            BERSize(
                                 "PDU_Length",
                                 "PDU_Content",
-                                endian=">",
-                                output_format="binary",
-                                length=1,
                                 fuzzable=False,
                             ),
                             Block(
@@ -825,24 +759,18 @@ def build_ber_truncated_length(
                                     Static("ErrorStatus", b"\x02\x01\x00"),
                                     Static("ErrorIndex", b"\x02\x01\x00"),
                                     Static("VarBindings_Tag", b"\x30"),
-                                    Size(
+                                    BERSize(
                                         "VarBindings_Length",
                                         "VarBindings_Content",
-                                        endian=">",
-                                        output_format="binary",
-                                        length=1,
                                         fuzzable=False,
                                     ),
                                     Block(
                                         "VarBindings_Content",
                                         children=(
                                             Static("VarBind1_Tag", b"\x30"),
-                                            Size(
+                                            BERSize(
                                                 "VarBind1_Length",
                                                 "VarBind1_Content",
-                                                endian=">",
-                                                output_format="binary",
-                                                length=1,
                                                 fuzzable=False,
                                             ),
                                             Block(
@@ -912,12 +840,9 @@ def build_ber_structured(
                         children=(
                             Static("Version_Tag", version_byte),
                             Static("Community_Tag", b"\x04"),
-                            Size(
+                            BERSize(
                                 "Community_Length",
                                 "Community_String",
-                                endian=">",
-                                output_format="binary",
-                                length=1,
                                 fuzzable=False,
                             ),
                             SmartString("Community_String", community, fuzzable=False),

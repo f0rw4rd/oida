@@ -1,6 +1,6 @@
 """SNMP v1 Protocol Fuzzer"""
 
-from boofuzz import Block, Byte, DWord, Request, Size, Static
+from boofuzz import Block, Byte, DWord, Request, Static
 
 from typing import List
 
@@ -250,12 +250,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                             children=(
                                 Static("Version_Tag", b"\x02\x01\x00"),
                                 Static("Community_Tag", b"\x04"),
-                                Size(
+                                BERSize(
                                     "Community_Length",
                                     "Community_String",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 SmartString(
@@ -266,12 +263,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                 ),
                                 # PDU (GetResponse = 0xA2)
                                 Static("PDU_Tag", b"\xa2"),
-                                Size(
+                                BERSize(
                                     "PDU_Length",
                                     "PDU_Content",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 Block(
@@ -286,36 +280,27 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                         Static("ErrorStatus", b"\x02\x01\x00"),
                                         Static("ErrorIndex", b"\x02\x01\x00"),
                                         Static("VarBindings_Tag", b"\x30"),
-                                        Size(
+                                        BERSize(
                                             "VarBindings_Length",
                                             "VarBindings_Content",
-                                            endian=">",
-                                            output_format="binary",
-                                            length=1,
                                             fuzzable=False,
                                         ),
                                         Block(
                                             "VarBindings_Content",
                                             children=(
                                                 Static("VarBind1_Tag", b"\x30"),
-                                                Size(
+                                                BERSize(
                                                     "VarBind1_Length",
                                                     "VarBind1_Content",
-                                                    endian=">",
-                                                    output_format="binary",
-                                                    length=1,
                                                     fuzzable=False,
                                                 ),
                                                 Block(
                                                     "VarBind1_Content",
                                                     children=(
                                                         Static("OID1_Tag", b"\x06"),
-                                                        Size(
+                                                        BERSize(
                                                             "OID1_Length",
                                                             "OID1_Value",
-                                                            endian=">",
-                                                            output_format="binary",
-                                                            length=1,
                                                             fuzzable=False,
                                                         ),
                                                         SmartBytes(
@@ -325,12 +310,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                                         ),
                                                         # Value (OCTET STRING with response data)
                                                         Static("Value_Tag", b"\x04"),
-                                                        Size(
+                                                        BERSize(
                                                             "Value_Length",
                                                             "Value_String",
-                                                            endian=">",
-                                                            output_format="binary",
-                                                            length=1,
                                                             fuzzable=False,
                                                         ),
                                                         SmartString(
@@ -369,12 +351,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                             children=(
                                 Static("Version_Tag", b"\x02\x01\x00"),
                                 Static("Community_Tag", b"\x04"),
-                                Size(
+                                BERSize(
                                     "Community_Length",
                                     "Community_String",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 SmartString(
@@ -384,12 +363,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                     context=StringContext.CREDENTIAL,
                                 ),
                                 Static("PDU_Tag", b"\xa2"),
-                                Size(
+                                BERSize(
                                     "PDU_Length",
                                     "PDU_Content",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 Block(
@@ -432,12 +408,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                             children=(
                                 Static("Version_Tag", b"\x02\x01\x00"),
                                 Static("Community_Tag", b"\x04"),
-                                Size(
+                                BERSize(
                                     "Community_Length",
                                     "Community_String",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 SmartString(
@@ -447,12 +420,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                     context=StringContext.CREDENTIAL,
                                 ),
                                 Static("PDU_Tag", b"\xa2"),
-                                Size(
+                                BERSize(
                                     "PDU_Length",
                                     "PDU_Content",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 Block(
@@ -493,12 +463,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                             children=(
                                 Static("Version_Tag", b"\x02\x01\x00"),
                                 Static("Community_Tag", b"\x04"),
-                                Size(
+                                BERSize(
                                     "Community_Length",
                                     "Community_String",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 SmartString(
@@ -508,12 +475,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                     context=StringContext.CREDENTIAL,
                                 ),
                                 Static("PDU_Tag", b"\xa2"),
-                                Size(
+                                BERSize(
                                     "PDU_Length",
                                     "PDU_Content",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 Block(
@@ -554,12 +518,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                             children=(
                                 Static("Version_Tag", b"\x02\x01\x00"),
                                 Static("Community_Tag", b"\x04"),
-                                Size(
+                                BERSize(
                                     "Community_Length",
                                     "Community_String",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 SmartString(
@@ -569,12 +530,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                     context=StringContext.CREDENTIAL,
                                 ),
                                 Static("PDU_Tag", b"\xa2"),
-                                Size(
+                                BERSize(
                                     "PDU_Length",
                                     "PDU_Content",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 Block(
@@ -615,12 +573,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                             children=(
                                 Static("Version_Tag", b"\x02\x01\x00"),
                                 Static("Community_Tag", b"\x04"),
-                                Size(
+                                BERSize(
                                     "Community_Length",
                                     "Community_String",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 SmartString(
@@ -630,12 +585,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                     context=StringContext.CREDENTIAL,
                                 ),
                                 Static("PDU_Tag", b"\xa2"),
-                                Size(
+                                BERSize(
                                     "PDU_Length",
                                     "PDU_Content",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 Block(
@@ -676,12 +628,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                             children=(
                                 Static("Version_Tag", b"\x02\x01\x00"),
                                 Static("Community_Tag", b"\x04"),
-                                Size(
+                                BERSize(
                                     "Community_Length",
                                     "Community_String",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 SmartString(
@@ -692,12 +641,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                 ),
                                 # PDU (Trap = 0xA4)
                                 Static("PDU_Tag", b"\xa4"),
-                                Size(
+                                BERSize(
                                     "PDU_Length",
                                     "PDU_Content",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 Block(
@@ -705,12 +651,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                     children=(
                                         # Enterprise OID
                                         Static("Enterprise_Tag", b"\x06"),
-                                        Size(
+                                        BERSize(
                                             "Enterprise_Length",
                                             "Enterprise_OID",
-                                            endian=">",
-                                            output_format="binary",
-                                            length=1,
                                             fuzzable=False,
                                         ),
                                         SmartBytes(
@@ -737,36 +680,27 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                         DWord("Timestamp", 0, endian=">", fuzzable=True),
                                         # Variable Bindings
                                         Static("VarBindings_Tag", b"\x30"),
-                                        Size(
+                                        BERSize(
                                             "VarBindings_Length",
                                             "VarBindings_Content",
-                                            endian=">",
-                                            output_format="binary",
-                                            length=1,
                                             fuzzable=False,
                                         ),
                                         Block(
                                             "VarBindings_Content",
                                             children=(
                                                 Static("VarBind1_Tag", b"\x30"),
-                                                Size(
+                                                BERSize(
                                                     "VarBind1_Length",
                                                     "VarBind1_Content",
-                                                    endian=">",
-                                                    output_format="binary",
-                                                    length=1,
                                                     fuzzable=False,
                                                 ),
                                                 Block(
                                                     "VarBind1_Content",
                                                     children=(
                                                         Static("OID1_Tag", b"\x06"),
-                                                        Size(
+                                                        BERSize(
                                                             "OID1_Length",
                                                             "OID1_Value",
-                                                            endian=">",
-                                                            output_format="binary",
-                                                            length=1,
                                                             fuzzable=False,
                                                         ),
                                                         SmartBytes(
@@ -776,12 +710,9 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                                         ),
                                                         # Value (OCTET STRING)
                                                         Static("Value_Tag", b"\x04"),
-                                                        Size(
+                                                        BERSize(
                                                             "Value_Length",
                                                             "Value_String",
-                                                            endian=">",
-                                                            output_format="binary",
-                                                            length=1,
                                                             fuzzable=False,
                                                         ),
                                                         SmartString(
@@ -820,15 +751,13 @@ class SNMPv1Fuzzer(BaseFuzzer):
                             children=(
                                 Static("Version_Tag", b"\x02\x01\x00"),
                                 Static("Community_Tag", b"\x04"),
-                                Byte("Community_Length", 256, fuzzable=False),
+                                # 256 > 255: a single Byte wraps to 0x00; BER needs 82 01 00
+                                BERSize("Community_Length", "Community_256", fuzzable=False),
                                 Static("Community_256", b"A" * 256),
                                 Static("PDU_Tag", b"\xa0"),
-                                Size(
+                                BERSize(
                                     "PDU_Length",
                                     "PDU_Content",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 Block(
@@ -842,36 +771,27 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                         Static("ErrorStatus", b"\x02\x01\x00"),
                                         Static("ErrorIndex", b"\x02\x01\x00"),
                                         Static("VarBindings_Tag", b"\x30"),
-                                        Size(
+                                        BERSize(
                                             "VarBindings_Length",
                                             "VarBindings_Content",
-                                            endian=">",
-                                            output_format="binary",
-                                            length=1,
                                             fuzzable=False,
                                         ),
                                         Block(
                                             "VarBindings_Content",
                                             children=(
                                                 Static("VarBind1_Tag", b"\x30"),
-                                                Size(
+                                                BERSize(
                                                     "VarBind1_Length",
                                                     "VarBind1_Content",
-                                                    endian=">",
-                                                    output_format="binary",
-                                                    length=1,
                                                     fuzzable=False,
                                                 ),
                                                 Block(
                                                     "VarBind1_Content",
                                                     children=(
                                                         Static("OID1_Tag", b"\x06"),
-                                                        Size(
+                                                        BERSize(
                                                             "OID1_Length",
                                                             "OID1_Value",
-                                                            endian=">",
-                                                            output_format="binary",
-                                                            length=1,
                                                             fuzzable=False,
                                                         ),
                                                         SmartBytes(
@@ -911,24 +831,18 @@ class SNMPv1Fuzzer(BaseFuzzer):
                             children=(
                                 Static("Version_Tag", b"\x02\x01\x00"),
                                 Static("Community_Tag", b"\x04"),
-                                Size(
+                                BERSize(
                                     "Community_Length",
                                     "Community_FormatStr",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 SmartString(
                                     "Community_FormatStr", "%s%s%n%x%p" * 10, fuzzable=True
                                 ),
                                 Static("PDU_Tag", b"\xa0"),
-                                Size(
+                                BERSize(
                                     "PDU_Length",
                                     "PDU_Content",
-                                    endian=">",
-                                    output_format="binary",
-                                    length=1,
                                     fuzzable=False,
                                 ),
                                 Block(
@@ -942,36 +856,27 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                         Static("ErrorStatus", b"\x02\x01\x00"),
                                         Static("ErrorIndex", b"\x02\x01\x00"),
                                         Static("VarBindings_Tag", b"\x30"),
-                                        Size(
+                                        BERSize(
                                             "VarBindings_Length",
                                             "VarBindings_Content",
-                                            endian=">",
-                                            output_format="binary",
-                                            length=1,
                                             fuzzable=False,
                                         ),
                                         Block(
                                             "VarBindings_Content",
                                             children=(
                                                 Static("VarBind1_Tag", b"\x30"),
-                                                Size(
+                                                BERSize(
                                                     "VarBind1_Length",
                                                     "VarBind1_Content",
-                                                    endian=">",
-                                                    output_format="binary",
-                                                    length=1,
                                                     fuzzable=False,
                                                 ),
                                                 Block(
                                                     "VarBind1_Content",
                                                     children=(
                                                         Static("OID1_Tag", b"\x06"),
-                                                        Size(
+                                                        BERSize(
                                                             "OID1_Length",
                                                             "OID1_Value",
-                                                            endian=">",
-                                                            output_format="binary",
-                                                            length=1,
                                                             fuzzable=False,
                                                         ),
                                                         SmartBytes(
