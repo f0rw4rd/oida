@@ -29,6 +29,7 @@ from oida.fuzz.primitives.asn1 import (
 )
 from oida.fuzz.primitives.dynamic import SmartBytes, SmartString, StringContext
 from oida.fuzz.primitives.osi import MMSStackBuilder, TPKTCOTPBuilder, wrap_in_tpkt_cotp
+from oida.fuzz.primitives.osi_blocks import osi_data_children, tpkt_wrapped
 
 import logging
 
@@ -846,7 +847,9 @@ class MMSFuzzer(BaseFuzzer):
         max_pdu = self.config.get_option("max_pdu_size", 65000)
 
         # BER-encode max PDU as positive integer (leading zero if high bit set)
-        pdu_bytes = max_pdu.to_bytes((max_pdu.bit_length() + 7) // 8, "big")
+        # max(1, ...) keeps a zero (or negative-clamped) size encodable: 0 -> b"\x00".
+        max_pdu = max(0, max_pdu)
+        pdu_bytes = max_pdu.to_bytes(max(1, (max_pdu.bit_length() + 7) // 8), "big")
         if pdu_bytes[0] & 0x80:
             pdu_bytes = b"\x00" + pdu_bytes
 
@@ -974,6 +977,17 @@ class MMSFuzzer(BaseFuzzer):
             # Data transfer: use simplified stack (TPKT + COTP only)
             return self.osi_stack.build_data_transfer(mms_pdu)
 
+    def _mms_frame(self, prefix: str, children) -> tuple:
+        """Wrap raw MMS-layer fuzz content in a TPKT/COTP/session/presentation frame.
+
+        The enclosing lengths are recomputed over the body (see ``osi_blocks``), so
+        the attack bytes inside ``children`` reach the MMS decoder. In legacy
+        (no OSI stack) mode the content is sent raw.
+        """
+        if not isinstance(children, tuple):
+            children = (children,)
+        return osi_data_children(prefix, children) if self.use_osi_stack else children
+
     def _create_wrapped_request(self, name: str, mms_pdu: bytes) -> Request:
         """
         Create a boofuzz Request with MMS PDU wrapped in OSI stack.
@@ -1014,16 +1028,19 @@ class MMSFuzzer(BaseFuzzer):
         cotp_invalid_req = Request(
             name="cotp_invalid_tpdu",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x07"),  # TPKT
-                Group(
-                    name="cotp_invalid_type",
-                    values=[
-                        b"\x02\xaa",  # Invalid TPDU type 0xAA
-                        b"\x02\xee",  # Invalid TPDU type 0xEE
-                        b"\x02\xff",  # Invalid TPDU type 0xFF
-                        b"\x7f\xe0\x00",  # Oversized length with CR
-                        b"\x00\xf0",  # Zero length with DT
-                    ],
+                *tpkt_wrapped(
+                    (
+                        Group(
+                            name="cotp_invalid_type",
+                            values=[
+                                b"\x02\xaa",  # Invalid TPDU type 0xAA
+                                b"\x02\xee",  # Invalid TPDU type 0xEE
+                                b"\x02\xff",  # Invalid TPDU type 0xFF
+                                b"\x7f\xe0\x00",  # Oversized length with CR
+                                b"\x00\xf0",  # Zero length with DT
+                            ],
+                        ),
+                    )
                 ),
             ),
         )
@@ -1033,14 +1050,17 @@ class MMSFuzzer(BaseFuzzer):
         cotp_cr_req = Request(
             name="cotp_connection_attacks",
             children=(
-                Static(name="tpkt_cr_header", default_value=b"\x03\x00\x00\x16"),  # TPKT
-                Byte(name="cotp_cr_length", default_value=0x11, fuzzable=True),
-                Static(name="cotp_cr_type", default_value=b"\xe0"),  # CR TPDU
-                Word(name="cotp_dst_ref", default_value=0, endian=">"),
-                Word(name="cotp_src_ref", default_value=1, endian=">"),
-                Byte(name="cotp_class", default_value=0, fuzzable=True),
-                # Variable part
-                SmartBytes(name="cotp_cr_params", size=10, fuzzable=True),
+                *tpkt_wrapped(
+                    (
+                        Byte(name="cotp_cr_length", default_value=0x11, fuzzable=True),
+                        Static(name="cotp_cr_type", default_value=b"\xe0"),  # CR TPDU
+                        Word(name="cotp_dst_ref", default_value=0, endian=">"),
+                        Word(name="cotp_src_ref", default_value=1, endian=">"),
+                        Byte(name="cotp_class", default_value=0, fuzzable=True),
+                        # Variable part
+                        SmartBytes(name="cotp_cr_params", size=10, fuzzable=True),
+                    )
+                ),
             ),
         )
         self.session.connect(cotp_cr_req)
@@ -1050,17 +1070,20 @@ class MMSFuzzer(BaseFuzzer):
         session_invalid_req = Request(
             name="session_invalid_spdu",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x08"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),  # COTP DT
-                Group(
-                    name="session_invalid_type",
-                    values=[
-                        b"\xff",  # Invalid SPDU type
-                        b"\x00",  # Null SPDU
-                        b"\x20",  # Reserved SPDU
-                        b"\x0d\x00",  # CONNECT with zero length
-                        b"\x09\xff" + b"\x00" * 255,  # FINISH with max length
-                    ],
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),  # COTP DT
+                        Group(
+                            name="session_invalid_type",
+                            values=[
+                                b"\xff",  # Invalid SPDU type
+                                b"\x00",  # Null SPDU
+                                b"\x20",  # Reserved SPDU
+                                b"\x0d\x00",  # CONNECT with zero length
+                                b"\x09\xff" + b"\x00" * 255,  # FINISH with max length
+                            ],
+                        ),
+                    )
                 ),
             ),
         )
@@ -1071,17 +1094,20 @@ class MMSFuzzer(BaseFuzzer):
         pres_invalid_req = Request(
             name="presentation_attacks",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="session_give_tokens", default_value=b"\x01\x00"),
-                Group(
-                    name="presentation_invalid",
-                    values=[
-                        b"\x30\xff",  # Invalid length encoding
-                        b"\x31\x05\xa0\x03\x80\x01\x01",  # CP-type with wrong tag
-                        b"\x30\x00",  # Empty CP-type
-                        b"\x30\x7f" + b"\x00" * 127,  # Max short form length
-                    ],
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+                        Static(name="session_give_tokens", default_value=b"\x01\x00"),
+                        Group(
+                            name="presentation_invalid",
+                            values=[
+                                b"\x30\xff",  # Invalid length encoding
+                                b"\x31\x05\xa0\x03\x80\x01\x01",  # CP-type with wrong tag
+                                b"\x30\x00",  # Empty CP-type
+                                b"\x30\x7f" + b"\x00" * 127,  # Max short form length
+                            ],
+                        ),
+                    )
                 ),
             ),
         )
@@ -1092,19 +1118,22 @@ class MMSFuzzer(BaseFuzzer):
         acse_aarq_req = Request(
             name="acse_aarq_attacks",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x12"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="session_give_tokens", default_value=b"\x01\x00"),
-                Static(name="pres_cp_header", default_value=b"\x30\x05"),
-                Group(
-                    name="acse_aarq_invalid",
-                    values=[
-                        b"\x60\xff",  # AARQ with invalid length
-                        b"\x61\x03\xa0\x01\x00",  # AARE instead of AARQ
-                        b"\x60\x00",  # Empty AARQ
-                        b"\x60\x0a\xa1\x08\x06\x06\x2a\x86\x48\xce\x3d\x00",  # Invalid OID
-                        b"\x60\x10" + b"\xa0" * 16,  # Nested context tags
-                    ],
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+                        Static(name="session_give_tokens", default_value=b"\x01\x00"),
+                        Static(name="pres_cp_header", default_value=b"\x30\x05"),
+                        Group(
+                            name="acse_aarq_invalid",
+                            values=[
+                                b"\x60\xff",  # AARQ with invalid length
+                                b"\x61\x03\xa0\x01\x00",  # AARE instead of AARQ
+                                b"\x60\x00",  # Empty AARQ
+                                b"\x60\x0a\xa1\x08\x06\x06\x2a\x86\x48\xce\x3d\x00",  # Invalid OID
+                                b"\x60\x10" + b"\xa0" * 16,  # Nested context tags
+                            ],
+                        ),
+                    )
                 ),
             ),
         )
@@ -1114,16 +1143,19 @@ class MMSFuzzer(BaseFuzzer):
         acse_rlrq_req = Request(
             name="acse_release_attacks",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x0c"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Group(
-                    name="acse_rlrq_data",
-                    values=[
-                        b"\x62\x00",  # Empty RLRQ
-                        b"\x62\x03\x80\x01\x00",  # RLRQ with reason=0 (normal)
-                        b"\x62\x03\x80\x01\xff",  # RLRQ with invalid reason
-                        b"\x63\x03\x80\x01\x00",  # RLRE (response) instead of request
-                    ],
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+                        Group(
+                            name="acse_rlrq_data",
+                            values=[
+                                b"\x62\x00",  # Empty RLRQ
+                                b"\x62\x03\x80\x01\x00",  # RLRQ with reason=0 (normal)
+                                b"\x62\x03\x80\x01\xff",  # RLRQ with invalid reason
+                                b"\x63\x03\x80\x01\x00",  # RLRE (response) instead of request
+                            ],
+                        ),
+                    )
                 ),
             ),
         )
@@ -1163,26 +1195,32 @@ class MMSFuzzer(BaseFuzzer):
         quick_service_coverage = Request(
             name="Quick_Service_Coverage",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Group(
-                    name="mms_service_type",
-                    values=[
-                        # All 9 MMS confirmed service types in one sweep
-                        self.SERVICE_READ,  # [4] Read
-                        self.SERVICE_WRITE,  # [5] Write
-                        self.SERVICE_GET_VARIABLE_ACCESS_ATTRIBUTES,  # [7] GetVarAccessAttr
-                        self.SERVICE_GET_NAME_LIST,  # [1] GetNameList
-                        self.SERVICE_IDENTIFY,  # [2] Identify
-                        self.SERVICE_FILE_OPEN,  # [72] FileOpen
-                        self.SERVICE_FILE_READ,  # [73] FileRead
-                        self.SERVICE_FILE_CLOSE,  # [74] FileClose
-                        self.SERVICE_FILE_DIRECTORY,  # [77] FileDirectory
-                    ],
-                ),
-                # Minimal valid params for most services
-                Bytes(
-                    name="minimal_params", default_value=b"\x00\x00\x00\x01", size=4, fuzzable=False
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+                        Group(
+                            name="mms_service_type",
+                            values=[
+                                # All 9 MMS confirmed service types in one sweep
+                                self.SERVICE_READ,  # [4] Read
+                                self.SERVICE_WRITE,  # [5] Write
+                                self.SERVICE_GET_VARIABLE_ACCESS_ATTRIBUTES,  # [7] GetVarAccessAttr
+                                self.SERVICE_GET_NAME_LIST,  # [1] GetNameList
+                                self.SERVICE_IDENTIFY,  # [2] Identify
+                                self.SERVICE_FILE_OPEN,  # [72] FileOpen
+                                self.SERVICE_FILE_READ,  # [73] FileRead
+                                self.SERVICE_FILE_CLOSE,  # [74] FileClose
+                                self.SERVICE_FILE_DIRECTORY,  # [77] FileDirectory
+                            ],
+                        ),
+                        # Minimal valid params for most services
+                        Bytes(
+                            name="minimal_params",
+                            default_value=b"\x00\x00\x00\x01",
+                            size=4,
+                            fuzzable=False,
+                        ),
+                    )
                 ),
             ),
         )
@@ -1196,12 +1234,19 @@ class MMSFuzzer(BaseFuzzer):
         overflow_req = Request(
             name="buffer_overflow",
             children=(
-                Static(
-                    name="overflow_pdu_header",
-                    default_value=bytes([self.PDU_CONFIRMED_REQUEST, 0x82, 0xFF, 0xFF]),
-                ),
-                SmartString(
-                    name="overflow_string", default_value="mms-overflow-string", max_len=65535
+                *self._mms_frame(
+                    "buffer_overf",
+                    (
+                        Static(
+                            name="overflow_pdu_header",
+                            default_value=bytes([self.PDU_CONFIRMED_REQUEST, 0x82, 0xFF, 0xFF]),
+                        ),
+                        SmartString(
+                            name="overflow_string",
+                            default_value="mms-overflow-string",
+                            max_len=65535,
+                        ),
+                    ),
                 ),
             ),
         )
@@ -1210,18 +1255,23 @@ class MMSFuzzer(BaseFuzzer):
         large_pdu_overflow = Request(
             name="large_pdu_overflow",
             children=(
-                Static(name="pdu_type", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
-                Group(
-                    name="length_overflow",
-                    values=[
-                        b"\x82\x10\x00",  # 4096 bytes
-                        b"\x82\x40\x00",  # 16384 bytes
-                        b"\x82\xff\xff",  # 65535 bytes
-                        b"\x83\x01\x00\x00",  # 65536 bytes (long form)
-                        b"\x84\xff\xff\xff\xff",  # Maximum 32-bit length
-                    ],
+                *self._mms_frame(
+                    "large_pdu_ov",
+                    (
+                        Static(name="pdu_type", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
+                        Group(
+                            name="length_overflow",
+                            values=[
+                                b"\x82\x10\x00",  # 4096 bytes
+                                b"\x82\x40\x00",  # 16384 bytes
+                                b"\x82\xff\xff",  # 65535 bytes
+                                b"\x83\x01\x00\x00",  # 65536 bytes (long form)
+                                b"\x84\xff\xff\xff\xff",  # Maximum 32-bit length
+                            ],
+                        ),
+                        SmartBytes(name="large_payload", size=1000, max_len=65535, fuzzable=True),
+                    ),
                 ),
-                SmartBytes(name="large_payload", size=1000, max_len=65535, fuzzable=True),
             ),
         )
 
@@ -1229,18 +1279,23 @@ class MMSFuzzer(BaseFuzzer):
         asn1_req = Request(
             name="asn1_attacks",
             children=(
-                Group(
-                    name="length_attacks",
-                    values=[
-                        b"\xa0\x84\xff\xff\xff\xff",  # Indefinite length (4-byte form)
-                        b"\xa0\x83\x00\x00\x00",  # Invalid long form (3-byte)
-                        b"\xa0\x82\xff\xff",  # Length overflow (2-byte)
-                        b"\xa0\x81\xff",  # Length at boundary (1-byte)
-                        b"\xa0\x80",  # Indefinite length marker
-                        b"\xa0\x00",  # Zero length
-                    ],
+                *self._mms_frame(
+                    "asn1_attacks",
+                    (
+                        Group(
+                            name="length_attacks",
+                            values=[
+                                b"\xa0\x84\xff\xff\xff\xff",  # Indefinite length (4-byte form)
+                                b"\xa0\x83\x00\x00\x00",  # Invalid long form (3-byte)
+                                b"\xa0\x82\xff\xff",  # Length overflow (2-byte)
+                                b"\xa0\x81\xff",  # Length at boundary (1-byte)
+                                b"\xa0\x80",  # Indefinite length marker
+                                b"\xa0\x00",  # Zero length
+                            ],
+                        ),
+                        Static(name="nested_sequences", default_value=b"\x30\x02\x30\x00" * 10),
+                    ),
                 ),
-                Static(name="nested_sequences", default_value=b"\x30\x02\x30\x00" * 10),
             ),
         )
 
@@ -1248,8 +1303,15 @@ class MMSFuzzer(BaseFuzzer):
         nested_depth_attack = Request(
             name="nested_depth_attack",
             children=(
-                # Deeply nested SEQUENCE structures (100 levels)
-                Static(name="deep_nest", default_value=b"\x30\x80" * 100 + b"\x00\x00" * 100)
+                *self._mms_frame(
+                    "nested_depth",
+                    (
+                        # Deeply nested SEQUENCE structures (100 levels)
+                        Static(
+                            name="deep_nest", default_value=b"\x30\x80" * 100 + b"\x00\x00" * 100
+                        )
+                    ),
+                ),
             ),
         )
 
@@ -1265,21 +1327,24 @@ class MMSFuzzer(BaseFuzzer):
         ber_tag_confusion_req = Request(
             name="ber_tag_confusion",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Group(
-                    name="outer_sequence_tag",
-                    values=[
-                        b"\x30",  # SEQUENCE (baseline, valid)
-                        b"\x31",  # SET (constructed)
-                        b"\x80",  # [0] primitive context-specific
-                        b"\xa0",  # [0] constructed context-specific
-                        b"\xa1",  # [1] constructed context-specific
-                        b"\xc0",  # [0] primitive private
-                        b"\xe0",  # [0] constructed private
-                    ],
+                *osi_data_children(
+                    "ber_tag_conf",
+                    (
+                        Group(
+                            name="outer_sequence_tag",
+                            values=[
+                                b"\x30",  # SEQUENCE (baseline, valid)
+                                b"\x31",  # SET (constructed)
+                                b"\x80",  # [0] primitive context-specific
+                                b"\xa0",  # [0] constructed context-specific
+                                b"\xa1",  # [1] constructed context-specific
+                                b"\xc0",  # [0] primitive private
+                                b"\xe0",  # [0] constructed private
+                            ],
+                        ),
+                        Static(name="ber_tag_confusion_body", default_value=ber_tag_confusion_body),
+                    ),
                 ),
-                Static(name="ber_tag_confusion_body", default_value=ber_tag_confusion_body),
             ),
         )
 
@@ -1295,17 +1360,20 @@ class MMSFuzzer(BaseFuzzer):
         write_overflow = Request(
             name="write_overflow",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="write_service", default_value=self.SERVICE_WRITE),
-                Group(
-                    name="write_overflow_data",
-                    values=[
-                        b"\x00" * 256,  # 256 byte write value
-                        b"\x00" * 1024,  # 1KB write value
-                        b"\x00" * 4096,  # 4KB write value
-                        b"\xff" * 8192,  # 8KB write value (max pattern)
-                    ],
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+                        Static(name="write_service", default_value=self.SERVICE_WRITE),
+                        Group(
+                            name="write_overflow_data",
+                            values=[
+                                b"\x00" * 256,  # 256 byte write value
+                                b"\x00" * 1024,  # 1KB write value
+                                b"\x00" * 4096,  # 4KB write value
+                                b"\xff" * 8192,  # 8KB write value (max pattern)
+                            ],
+                        ),
+                    )
                 ),
             ),
         )
@@ -1324,19 +1392,22 @@ class MMSFuzzer(BaseFuzzer):
         control_addcause_attack = Request(
             name="control_addcause_attack",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x14"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="control_header", default_value=self.SERVICE_WRITE),
-                Group(
-                    name="addcause_values",
-                    values=[
-                        struct.pack(">B", 0),  # UNKNOWN
-                        struct.pack(">B", 255),  # Invalid
-                        struct.pack(">B", 128),  # Reserved range
-                        struct.pack(">H", 65535),  # Multi-byte (invalid encoding)
-                    ],
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+                        Static(name="control_header", default_value=self.SERVICE_WRITE),
+                        Group(
+                            name="addcause_values",
+                            values=[
+                                struct.pack(">B", 0),  # UNKNOWN
+                                struct.pack(">B", 255),  # Invalid
+                                struct.pack(">B", 128),  # Reserved range
+                                struct.pack(">H", 65535),  # Multi-byte (invalid encoding)
+                            ],
+                        ),
+                        SmartBytes(name="control_data", size=20, fuzzable=True),
+                    )
                 ),
-                SmartBytes(name="control_data", size=20, fuzzable=True),
             ),
         )
 
@@ -1347,20 +1418,23 @@ class MMSFuzzer(BaseFuzzer):
         file_traversal = Request(
             name="file_traversal_attack",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x20"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="file_service", default_value=self.SERVICE_FILE_OPEN),
-                Group(
-                    name="traversal_paths",
-                    values=[
-                        b"../../../etc/passwd",
-                        b"..\\..\\..\\windows\\system32\\config\\sam",
-                        b"/etc/shadow",
-                        b"C:\\Windows\\System32\\drivers\\etc\\hosts",
-                        b"....//....//....//etc/passwd",  # Bypass filter
-                        b"%2e%2e%2f%2e%2e%2f%2e%2e%2fetc%2fpasswd",  # URL encoded
-                        b"\x00/etc/passwd",  # Null byte injection
-                    ],
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+                        Static(name="file_service", default_value=self.SERVICE_FILE_OPEN),
+                        Group(
+                            name="traversal_paths",
+                            values=[
+                                b"../../../etc/passwd",
+                                b"..\\..\\..\\windows\\system32\\config\\sam",
+                                b"/etc/shadow",
+                                b"C:\\Windows\\System32\\drivers\\etc\\hosts",
+                                b"....//....//....//etc/passwd",  # Bypass filter
+                                b"%2e%2e%2f%2e%2e%2f%2e%2e%2fetc%2fpasswd",  # URL encoded
+                                b"\x00/etc/passwd",  # Null byte injection
+                            ],
+                        ),
+                    )
                 ),
             ),
         )
@@ -1370,27 +1444,35 @@ class MMSFuzzer(BaseFuzzer):
         invoke_id_req = Request(
             name="invoke_id_attacks",
             children=(
-                Static(name="invoke_pdu_type", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
-                Size(
-                    name="size_of_invoke_attacks",
-                    block_name="invoke_id_data",
-                    length=1,
-                    fuzzable=True,
-                ),
-                Block(
-                    name="invoke_id_data",
-                    children=(
-                        Group(
-                            name="invoke_values",
-                            values=[
-                                encode_ber_integer(0),
-                                encode_ber_integer(-1),
-                                encode_ber_integer(2147483647),  # Max int32
-                                encode_ber_integer(-2147483648),  # Min int32
-                                b"\x02\x00",  # Empty integer
-                                b"\x02\x09\x00\xff\xff\xff\xff\xff\xff\xff\xff",  # 9-byte integer
-                                encode_ber_integer(4294967295),  # Max uint32
-                            ],
+                *self._mms_frame(
+                    "invoke_id_at",
+                    (
+                        Static(
+                            name="invoke_pdu_type",
+                            default_value=bytes([self.PDU_CONFIRMED_REQUEST]),
+                        ),
+                        Size(
+                            name="size_of_invoke_attacks",
+                            block_name="invoke_id_data",
+                            length=1,
+                            fuzzable=True,
+                        ),
+                        Block(
+                            name="invoke_id_data",
+                            children=(
+                                Group(
+                                    name="invoke_values",
+                                    values=[
+                                        encode_ber_integer(0),
+                                        encode_ber_integer(-1),
+                                        encode_ber_integer(2147483647),  # Max int32
+                                        encode_ber_integer(-2147483648),  # Min int32
+                                        b"\x02\x00",  # Empty integer
+                                        b"\x02\x09\x00\xff\xff\xff\xff\xff\xff\xff\xff",  # 9-byte integer
+                                        encode_ber_integer(4294967295),  # Max uint32
+                                    ],
+                                ),
+                            ),
                         ),
                     ),
                 ),
@@ -1401,15 +1483,20 @@ class MMSFuzzer(BaseFuzzer):
         iec61850_req = Request(
             name="iec61850_attacks",
             children=(
-                SmartString(name="bad_fc", default_value="$XX$", size=4, fuzzable=True),
-                Delim(name="object_ref", default_value="$", fuzzable=True),
-                Group(
-                    name="add_cause",
-                    values=[
-                        struct.pack(">B", self.ADD_CAUSE_LOCKED_BY_OTHER_CLIENT),
-                        struct.pack(">B", 255),
-                        struct.pack(">H", 65535),
-                    ],
+                *self._mms_frame(
+                    "iec61850_att",
+                    (
+                        SmartString(name="bad_fc", default_value="$XX$", size=4, fuzzable=True),
+                        Delim(name="object_ref", default_value="$", fuzzable=True),
+                        Group(
+                            name="add_cause",
+                            values=[
+                                struct.pack(">B", self.ADD_CAUSE_LOCKED_BY_OTHER_CLIENT),
+                                struct.pack(">B", 255),
+                                struct.pack(">H", 65535),
+                            ],
+                        ),
+                    ),
                 ),
             ),
         )
@@ -1418,18 +1505,23 @@ class MMSFuzzer(BaseFuzzer):
         malformed_req = Request(
             name="malformed_pdu",
             children=(
-                Group(
-                    name="bad_pdu_type",
-                    values=[
-                        b"\xaf\x10",  # Invalid PDU type 0xAF
-                        b"\xa0\xff",  # Confirmed request with invalid length
-                        b"\xa1\x00",  # Empty confirmed response
-                        b"\xa4\x7f" + b"\x00" * 127,  # Reject with max short length
-                        b"\xae\x10",  # Invalid PDU type 0xAE
-                        b"\xb0\x10",  # Invalid PDU type 0xB0
-                    ],
+                *self._mms_frame(
+                    "malformed_pd",
+                    (
+                        Group(
+                            name="bad_pdu_type",
+                            values=[
+                                b"\xaf\x10",  # Invalid PDU type 0xAF
+                                b"\xa0\xff",  # Confirmed request with invalid length
+                                b"\xa1\x00",  # Empty confirmed response
+                                b"\xa4\x7f" + b"\x00" * 127,  # Reject with max short length
+                                b"\xae\x10",  # Invalid PDU type 0xAE
+                                b"\xb0\x10",  # Invalid PDU type 0xB0
+                            ],
+                        ),
+                        SmartBytes(name="garbage_data", size=100, max_len=1000, fuzzable=True),
+                    ),
                 ),
-                SmartBytes(name="garbage_data", size=100, max_len=1000, fuzzable=True),
             ),
         )
 
@@ -1437,15 +1529,20 @@ class MMSFuzzer(BaseFuzzer):
         pdu_type_boundary = Request(
             name="pdu_type_boundary",
             children=(
-                Group(
-                    name="pdu_boundary_types",
-                    values=[
-                        bytes([x])
-                        for x in range(0xA0, 0xB0)  # All context tags 0-15
-                    ],
+                *self._mms_frame(
+                    "pdu_type_bou",
+                    (
+                        Group(
+                            name="pdu_boundary_types",
+                            values=[
+                                bytes([x])
+                                for x in range(0xA0, 0xB0)  # All context tags 0-15
+                            ],
+                        ),
+                        Byte(name="pdu_length", default_value=0x10),
+                        SmartBytes(name="pdu_content", size=14, fuzzable=True),
+                    ),
                 ),
-                Byte(name="pdu_length", default_value=0x10),
-                SmartBytes(name="pdu_content", size=14, fuzzable=True),
             ),
         )
 
@@ -1467,9 +1564,14 @@ class MMSFuzzer(BaseFuzzer):
         session_req = Request(
             name="session_mgmt",
             children=(
-                Group(name="session_pdu", values=[bytes([x]) for x in range(0xA8, 0xAE)]),
-                Size(name="session_size", block_name="session_data", length=2, endian=">"),
-                SmartBytes(name="session_data", size=50, fuzzable=True),
+                *self._mms_frame(
+                    "session_mgmt",
+                    (
+                        Group(name="session_pdu", values=[bytes([x]) for x in range(0xA8, 0xAE)]),
+                        Size(name="session_size", block_name="session_data", length=2, endian=">"),
+                        SmartBytes(name="session_data", size=50, fuzzable=True),
+                    ),
+                ),
             ),
         )
 
@@ -1488,41 +1590,46 @@ class MMSFuzzer(BaseFuzzer):
         acse_auth_aarq = Request(
             name="acse_auth_aarq",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x40"),  # TPKT
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),  # COTP DT
-                Static(name="session_connect", default_value=b"\x0d\x00"),  # Session CONNECT SPDU
-                Static(name="pres_cp", default_value=b"\x30\x30"),  # Presentation CP-type
-                # ACSE AARQ with authentication
-                Static(name="aarq_tag", default_value=b"\x60"),  # AARQ tag
-                Byte(name="aarq_length", default_value=0x2C),
-                # Application Context Name (context[1])
-                Static(
-                    name="app_context",
-                    default_value=b"\xa1\x09\x06\x07\x28\xca\x22\x02\x03\x00\x01",
-                ),
-                # Authentication mechanism name (context[6]) - OID 2.5.4.3 (commonName)
-                Static(name="auth_mech_tag", default_value=b"\xa6\x09\x06\x07"),
-                Static(
-                    name="auth_mech_oid", default_value=b"\x55\x04\x03\x00\x00\x00\x00"
-                ),  # OID for password
-                # Authentication value (context[7]) - EXTERNAL type with username/password
-                Static(name="auth_value_tag", default_value=b"\xa7"),
-                Byte(name="auth_value_len", default_value=0x18),
-                # Username - use SmartString CREDENTIAL
-                Static(name="username_tag", default_value=b"\x80"),
-                SmartString(
-                    name="acse_username",
-                    default_value=mms_username,
-                    max_len=32,
-                    context=StringContext.CREDENTIAL,
-                ),
-                # Password - use SmartString CREDENTIAL
-                Static(name="password_tag", default_value=b"\x81"),
-                SmartString(
-                    name="acse_password",
-                    default_value=mms_password,
-                    max_len=32,
-                    context=StringContext.CREDENTIAL,
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),  # COTP DT
+                        Static(
+                            name="session_connect", default_value=b"\x0d\x00"
+                        ),  # Session CONNECT SPDU
+                        Static(name="pres_cp", default_value=b"\x30\x30"),  # Presentation CP-type
+                        # ACSE AARQ with authentication
+                        Static(name="aarq_tag", default_value=b"\x60"),  # AARQ tag
+                        Byte(name="aarq_length", default_value=0x2C),
+                        # Application Context Name (context[1])
+                        Static(
+                            name="app_context",
+                            default_value=b"\xa1\x09\x06\x07\x28\xca\x22\x02\x03\x00\x01",
+                        ),
+                        # Authentication mechanism name (context[6]) - OID 2.5.4.3 (commonName)
+                        Static(name="auth_mech_tag", default_value=b"\xa6\x09\x06\x07"),
+                        Static(
+                            name="auth_mech_oid", default_value=b"\x55\x04\x03\x00\x00\x00\x00"
+                        ),  # OID for password
+                        # Authentication value (context[7]) - EXTERNAL type with username/password
+                        Static(name="auth_value_tag", default_value=b"\xa7"),
+                        Byte(name="auth_value_len", default_value=0x18),
+                        # Username - use SmartString CREDENTIAL
+                        Static(name="username_tag", default_value=b"\x80"),
+                        SmartString(
+                            name="acse_username",
+                            default_value=mms_username,
+                            max_len=32,
+                            context=StringContext.CREDENTIAL,
+                        ),
+                        # Password - use SmartString CREDENTIAL
+                        Static(name="password_tag", default_value=b"\x81"),
+                        SmartString(
+                            name="acse_password",
+                            default_value=mms_password,
+                            max_len=32,
+                            context=StringContext.CREDENTIAL,
+                        ),
+                    )
                 ),
             ),
         )
@@ -1531,33 +1638,36 @@ class MMSFuzzer(BaseFuzzer):
         acse_auth_mechanisms = Request(
             name="acse_auth_mechanisms",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x30"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="aarq_header", default_value=b"\x60\x20"),
-                Static(
-                    name="app_context",
-                    default_value=b"\xa1\x09\x06\x07\x28\xca\x22\x02\x03\x00\x01",
-                ),
-                # Try different authentication mechanism OIDs
-                Static(name="auth_mech_tag", default_value=b"\xa6"),
-                Group(
-                    name="auth_mechanism_oid",
-                    values=[
-                        b"\x09\x06\x07\x55\x04\x03\x00\x00\x00\x00",  # X.500 DN
-                        b"\x09\x06\x07\x2a\x86\x48\x86\xf7\x0d\x01",  # RSA PKCS#1
-                        b"\x09\x06\x07\x2a\x86\x48\xce\x3d\x02\x01",  # ECDSA
-                        b"\x09\x06\x07\x55\x08\x02\x01\x00\x00\x00",  # X.509 PKI
-                        b"\x03\x06\x01\x00",  # Short/invalid OID
-                        b"\x0a\x06\x08" + b"\xff" * 8,  # Long invalid OID
-                    ],
-                ),
-                # Authentication value with credentials
-                Static(name="auth_value_tag", default_value=b"\xa7\x10"),
-                SmartString(
-                    name="auth_credential",
-                    default_value=mms_password,
-                    max_len=16,
-                    context=StringContext.CREDENTIAL,
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+                        Static(name="aarq_header", default_value=b"\x60\x20"),
+                        Static(
+                            name="app_context",
+                            default_value=b"\xa1\x09\x06\x07\x28\xca\x22\x02\x03\x00\x01",
+                        ),
+                        # Try different authentication mechanism OIDs
+                        Static(name="auth_mech_tag", default_value=b"\xa6"),
+                        Group(
+                            name="auth_mechanism_oid",
+                            values=[
+                                b"\x09\x06\x07\x55\x04\x03\x00\x00\x00\x00",  # X.500 DN
+                                b"\x09\x06\x07\x2a\x86\x48\x86\xf7\x0d\x01",  # RSA PKCS#1
+                                b"\x09\x06\x07\x2a\x86\x48\xce\x3d\x02\x01",  # ECDSA
+                                b"\x09\x06\x07\x55\x08\x02\x01\x00\x00\x00",  # X.509 PKI
+                                b"\x03\x06\x01\x00",  # Short/invalid OID
+                                b"\x0a\x06\x08" + b"\xff" * 8,  # Long invalid OID
+                            ],
+                        ),
+                        # Authentication value with credentials
+                        Static(name="auth_value_tag", default_value=b"\xa7\x10"),
+                        SmartString(
+                            name="auth_credential",
+                            default_value=mms_password,
+                            max_len=16,
+                            context=StringContext.CREDENTIAL,
+                        ),
+                    )
                 ),
             ),
         )
@@ -1566,34 +1676,37 @@ class MMSFuzzer(BaseFuzzer):
         acse_cert_auth = Request(
             name="acse_certificate_auth",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x50"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="aarq_header", default_value=b"\x60\x40"),
-                Static(
-                    name="app_context",
-                    default_value=b"\xa1\x09\x06\x07\x28\xca\x22\x02\x03\x00\x01",
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+                        Static(name="aarq_header", default_value=b"\x60\x40"),
+                        Static(
+                            name="app_context",
+                            default_value=b"\xa1\x09\x06\x07\x28\xca\x22\x02\x03\x00\x01",
+                        ),
+                        # Certificate authentication mechanism
+                        Static(
+                            name="cert_auth_mech",
+                            default_value=b"\xa6\x09\x06\x07\x2a\x86\x48\xce\x3d\x02\x01",
+                        ),
+                        # Certificate value (EXTERNAL with embedded certificate data)
+                        Static(name="cert_value_tag", default_value=b"\xa7\x30\x30\x2e"),
+                        # Subject name - use SmartString CREDENTIAL
+                        Static(
+                            name="subject_tag",
+                            default_value=b"\x30\x10\x31\x0e\x30\x0c\x06\x03\x55\x04\x03\x14",
+                        ),
+                        SmartString(
+                            name="cert_subject",
+                            default_value=mms_username,
+                            max_len=16,
+                            context=StringContext.CREDENTIAL,
+                        ),
+                        # Signature value (fuzzing target)
+                        Static(name="sig_tag", default_value=b"\x03\x1a\x00"),
+                        SmartBytes(name="cert_signature", size=24, max_len=256, fuzzable=True),
+                    )
                 ),
-                # Certificate authentication mechanism
-                Static(
-                    name="cert_auth_mech",
-                    default_value=b"\xa6\x09\x06\x07\x2a\x86\x48\xce\x3d\x02\x01",
-                ),
-                # Certificate value (EXTERNAL with embedded certificate data)
-                Static(name="cert_value_tag", default_value=b"\xa7\x30\x30\x2e"),
-                # Subject name - use SmartString CREDENTIAL
-                Static(
-                    name="subject_tag",
-                    default_value=b"\x30\x10\x31\x0e\x30\x0c\x06\x03\x55\x04\x03\x14",
-                ),
-                SmartString(
-                    name="cert_subject",
-                    default_value=mms_username,
-                    max_len=16,
-                    context=StringContext.CREDENTIAL,
-                ),
-                # Signature value (fuzzing target)
-                Static(name="sig_tag", default_value=b"\x03\x1a\x00"),
-                SmartBytes(name="cert_signature", size=24, max_len=256, fuzzable=True),
             ),
         )
 
@@ -1601,31 +1714,34 @@ class MMSFuzzer(BaseFuzzer):
         acse_auth_malformed = Request(
             name="acse_auth_malformed",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x20"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="aarq_header", default_value=b"\x60\x10"),
-                Group(
-                    name="malformed_auth",
-                    values=[
-                        # Empty authentication value
-                        b"\xa6\x00\xa7\x00",
-                        # Authentication mechanism without value
-                        b"\xa6\x09\x06\x07\x55\x04\x03\x00\x00\x00\x00",
-                        # Authentication value without mechanism
-                        b"\xa7\x08password",
-                        # Oversized authentication value length
-                        b"\xa6\x03\x06\x01\x00\xa7\xff" + b"A" * 10,
-                        # Nested authentication structures
-                        b"\xa6\x0a\xa6\x08\x06\x06\x55\x04\x03\x00\x00\x00",
-                        # Invalid context tag for auth
-                        b"\xa8\x08\x06\x06\x55\x04\x03\x00\x00\x00",  # Wrong context tag
-                    ],
-                ),
-                SmartString(
-                    name="auth_fuzz_data",
-                    default_value=mms_password,
-                    max_len=32,
-                    context=StringContext.CREDENTIAL,
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+                        Static(name="aarq_header", default_value=b"\x60\x10"),
+                        Group(
+                            name="malformed_auth",
+                            values=[
+                                # Empty authentication value
+                                b"\xa6\x00\xa7\x00",
+                                # Authentication mechanism without value
+                                b"\xa6\x09\x06\x07\x55\x04\x03\x00\x00\x00\x00",
+                                # Authentication value without mechanism
+                                b"\xa7\x08password",
+                                # Oversized authentication value length
+                                b"\xa6\x03\x06\x01\x00\xa7\xff" + b"A" * 10,
+                                # Nested authentication structures
+                                b"\xa6\x0a\xa6\x08\x06\x06\x55\x04\x03\x00\x00\x00",
+                                # Invalid context tag for auth
+                                b"\xa8\x08\x06\x06\x55\x04\x03\x00\x00\x00",  # Wrong context tag
+                            ],
+                        ),
+                        SmartString(
+                            name="auth_fuzz_data",
+                            default_value=mms_password,
+                            max_len=32,
+                            context=StringContext.CREDENTIAL,
+                        ),
+                    )
                 ),
             ),
         )
@@ -1645,34 +1761,40 @@ class MMSFuzzer(BaseFuzzer):
         delete_nvl_req = Request(
             name="MMS_DeleteNamedVariableList",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="pdu_tag", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
-                Static(name="pdu_len", default_value=b"\x81\xff"),  # length lie
-                Static(name="invoke_id", default_value=encode_ber_integer(1)),
-                # deleteNamedVariableList [14] IMPLICIT SEQUENCE
-                Static(name="service_tag", default_value=self.SERVICE_DELETE_NAMED_VARIABLE_LIST),
-                Static(name="service_len", default_value=b"\x0a"),
-                # scopeOfDelete [0] IMPLICIT INTEGER
-                Static(name="scope_tag", default_value=b"\x80\x01"),
-                Group(
-                    name="scope_of_delete",
-                    values=[
-                        b"\x00",  # specific
-                        b"\x01",  # aa-specific
-                        b"\x02",  # domain
-                        b"\xff",  # invalid (out of enum range)
-                    ],
-                ),
-                # listOfVariableListName [1] - malformed / absent
-                Group(
-                    name="variable_list_name",
-                    values=[
-                        b"",  # absent VariableListName (null-deref path)
-                        b"\xa1\x00",  # empty SEQUENCE OF
-                        b"\xa1\x02\xa0\x00",  # ObjectName with empty body
-                        b"\xa1\x81\xff",  # length lie, no content (over-read)
-                    ],
+                *osi_data_children(
+                    "MMS_DeleteNa",
+                    (
+                        Static(name="pdu_tag", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
+                        Static(name="pdu_len", default_value=b"\x81\xff"),  # length lie
+                        Static(name="invoke_id", default_value=encode_ber_integer(1)),
+                        # deleteNamedVariableList [14] IMPLICIT SEQUENCE
+                        Static(
+                            name="service_tag",
+                            default_value=self.SERVICE_DELETE_NAMED_VARIABLE_LIST,
+                        ),
+                        Static(name="service_len", default_value=b"\x0a"),
+                        # scopeOfDelete [0] IMPLICIT INTEGER
+                        Static(name="scope_tag", default_value=b"\x80\x01"),
+                        Group(
+                            name="scope_of_delete",
+                            values=[
+                                b"\x00",  # specific
+                                b"\x01",  # aa-specific
+                                b"\x02",  # domain
+                                b"\xff",  # invalid (out of enum range)
+                            ],
+                        ),
+                        # listOfVariableListName [1] - malformed / absent
+                        Group(
+                            name="variable_list_name",
+                            values=[
+                                b"",  # absent VariableListName (null-deref path)
+                                b"\xa1\x00",  # empty SEQUENCE OF
+                                b"\xa1\x02\xa0\x00",  # ObjectName with empty body
+                                b"\xa1\x81\xff",  # length lie, no content (over-read)
+                            ],
+                        ),
+                    ),
                 ),
             ),
         )
@@ -1681,23 +1803,29 @@ class MMSFuzzer(BaseFuzzer):
         define_nvl_req = Request(
             name="MMS_DefineNamedVariableList",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="pdu_tag", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
-                Static(name="pdu_len", default_value=b"\x82\xff\xff"),  # length lie
-                Static(name="invoke_id", default_value=encode_ber_integer(1)),
-                # defineNamedVariableList [12] IMPLICIT SEQUENCE
-                Static(name="service_tag", default_value=self.SERVICE_DEFINE_NAMED_VARIABLE_LIST),
-                Static(name="service_len", default_value=b"\x82\xff\xff"),  # length lie
-                # variableListName ObjectName [0]
-                Static(
-                    name="var_list_name",
-                    default_value=encode_ber_context_tag(0, b"FUZZLIST", False),
-                ),
-                # listOfVariable [1] SEQUENCE OF - claims 65535 bytes
-                Static(name="list_of_variable_tag", default_value=b"\xa1\x82\xff\xff"),
-                SmartBytes(
-                    name="oversized_list_of_variable", size=512, max_len=8192, fuzzable=True
+                *osi_data_children(
+                    "MMS_DefineNa",
+                    (
+                        Static(name="pdu_tag", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
+                        Static(name="pdu_len", default_value=b"\x82\xff\xff"),  # length lie
+                        Static(name="invoke_id", default_value=encode_ber_integer(1)),
+                        # defineNamedVariableList [12] IMPLICIT SEQUENCE
+                        Static(
+                            name="service_tag",
+                            default_value=self.SERVICE_DEFINE_NAMED_VARIABLE_LIST,
+                        ),
+                        Static(name="service_len", default_value=b"\x82\xff\xff"),  # length lie
+                        # variableListName ObjectName [0]
+                        Static(
+                            name="var_list_name",
+                            default_value=encode_ber_context_tag(0, b"FUZZLIST", False),
+                        ),
+                        # listOfVariable [1] SEQUENCE OF - claims 65535 bytes
+                        Static(name="list_of_variable_tag", default_value=b"\xa1\x82\xff\xff"),
+                        SmartBytes(
+                            name="oversized_list_of_variable", size=512, max_len=8192, fuzzable=True
+                        ),
+                    ),
                 ),
             ),
         )
@@ -1709,43 +1837,46 @@ class MMSFuzzer(BaseFuzzer):
         bitstring_req = Request(
             name="MMS_BitString_UnusedBits",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="pdu_tag", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
-                Static(name="pdu_len", default_value=b"\x81\xa0"),
-                Static(name="invoke_id", default_value=encode_ber_integer(1)),
-                Static(name="service_tag", default_value=self.SERVICE_WRITE),
-                Static(name="service_len", default_value=b"\x81\x90"),
-                # variableAccessSpecification [0]
-                Static(name="var_spec", default_value=bitstr_var_spec),
-                # listOfData [0]
-                Static(name="list_of_data_tag", default_value=b"\xa0"),
-                Static(name="list_of_data_len", default_value=b"\x0a"),
-                # MMS_BIT_STRING [4] primitive
-                Static(name="bitstring_tag", default_value=b"\x84"),
-                # BER length larger than the bytes actually present (over-read)
-                Group(
-                    name="bitstring_ber_len",
-                    values=[
-                        b"\x81\xff",  # claims 255 bytes, payload is 1
-                        b"\x20",  # claims 32 bytes
-                        b"\x7f",  # claims 127 bytes
-                        b"\x82\x0f\xff",  # claims 4095 bytes (long form)
-                    ],
+                *osi_data_children(
+                    "MMS_BitStrin",
+                    (
+                        Static(name="pdu_tag", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
+                        Static(name="pdu_len", default_value=b"\x81\xa0"),
+                        Static(name="invoke_id", default_value=encode_ber_integer(1)),
+                        Static(name="service_tag", default_value=self.SERVICE_WRITE),
+                        Static(name="service_len", default_value=b"\x81\x90"),
+                        # variableAccessSpecification [0]
+                        Static(name="var_spec", default_value=bitstr_var_spec),
+                        # listOfData [0]
+                        Static(name="list_of_data_tag", default_value=b"\xa0"),
+                        Static(name="list_of_data_len", default_value=b"\x0a"),
+                        # MMS_BIT_STRING [4] primitive
+                        Static(name="bitstring_tag", default_value=b"\x84"),
+                        # BER length larger than the bytes actually present (over-read)
+                        Group(
+                            name="bitstring_ber_len",
+                            values=[
+                                b"\x81\xff",  # claims 255 bytes, payload is 1
+                                b"\x20",  # claims 32 bytes
+                                b"\x7f",  # claims 127 bytes
+                                b"\x82\x0f\xff",  # claims 4095 bytes (long form)
+                            ],
+                        ),
+                        # unused-bits leading octet: legal range is 0..7, so >7 is illegal
+                        Group(
+                            name="unused_bits_octet",
+                            values=[
+                                b"\x08",  # illegal (>7)
+                                b"\x09",  # illegal (>7)
+                                b"\x40",  # illegal (>7)
+                                b"\xff",  # illegal (>7, max)
+                                b"\x00",  # legal boundary
+                            ],
+                        ),
+                        # single payload octet (fewer than the length claims)
+                        Static(name="bitstring_payload", default_value=b"\xc0"),
+                    ),
                 ),
-                # unused-bits leading octet: legal range is 0..7, so >7 is illegal
-                Group(
-                    name="unused_bits_octet",
-                    values=[
-                        b"\x08",  # illegal (>7)
-                        b"\x09",  # illegal (>7)
-                        b"\x40",  # illegal (>7)
-                        b"\xff",  # illegal (>7, max)
-                        b"\x00",  # legal boundary
-                    ],
-                ),
-                # single payload octet (fewer than the length claims)
-                Static(name="bitstring_payload", default_value=b"\xc0"),
             ),
         )
 
@@ -1755,30 +1886,33 @@ class MMSFuzzer(BaseFuzzer):
         octetstring_req = Request(
             name="MMS_OctetString_Length_Lie",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="pdu_tag", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
-                Static(name="pdu_len", default_value=b"\x81\xa0"),
-                Static(name="invoke_id", default_value=encode_ber_integer(1)),
-                Static(name="service_tag", default_value=self.SERVICE_WRITE),
-                Static(name="service_len", default_value=b"\x81\x90"),
-                Static(name="var_spec", default_value=octstr_var_spec),
-                Static(name="list_of_data_tag", default_value=b"\xa0"),
-                Static(name="list_of_data_len", default_value=b"\x0a"),
-                # MMS_OCTET_STRING [9] primitive
-                Static(name="octetstring_tag", default_value=b"\x89"),
-                # BER length larger than the octets that follow
-                Group(
-                    name="octetstring_len_lie",
-                    values=[
-                        b"\x40",  # claims 64, only 4 present
-                        b"\x81\xff",  # claims 255
-                        b"\x82\x0f\xff",  # claims 4095
-                        b"\x84\x7f\xff\xff\xff",  # claims ~2GB (32-bit)
-                    ],
+                *osi_data_children(
+                    "MMS_OctetStr",
+                    (
+                        Static(name="pdu_tag", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
+                        Static(name="pdu_len", default_value=b"\x81\xa0"),
+                        Static(name="invoke_id", default_value=encode_ber_integer(1)),
+                        Static(name="service_tag", default_value=self.SERVICE_WRITE),
+                        Static(name="service_len", default_value=b"\x81\x90"),
+                        Static(name="var_spec", default_value=octstr_var_spec),
+                        Static(name="list_of_data_tag", default_value=b"\xa0"),
+                        Static(name="list_of_data_len", default_value=b"\x0a"),
+                        # MMS_OCTET_STRING [9] primitive
+                        Static(name="octetstring_tag", default_value=b"\x89"),
+                        # BER length larger than the octets that follow
+                        Group(
+                            name="octetstring_len_lie",
+                            values=[
+                                b"\x40",  # claims 64, only 4 present
+                                b"\x81\xff",  # claims 255
+                                b"\x82\x0f\xff",  # claims 4095
+                                b"\x84\x7f\xff\xff\xff",  # claims ~2GB (32-bit)
+                            ],
+                        ),
+                        # truncated tail: far fewer octets than declared
+                        Static(name="octetstring_truncated", default_value=b"\x01\x02\x03\x04"),
+                    ),
                 ),
-                # truncated tail: far fewer octets than declared
-                Static(name="octetstring_truncated", default_value=b"\x01\x02\x03\x04"),
             ),
         )
 
@@ -1788,26 +1922,29 @@ class MMSFuzzer(BaseFuzzer):
         structured_nesting_req = Request(
             name="MMS_Structured_Nesting",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="pdu_tag", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
-                Static(name="pdu_len", default_value=b"\x82\xff\xff"),
-                Static(name="invoke_id", default_value=encode_ber_integer(1)),
-                Static(name="service_tag", default_value=self.SERVICE_WRITE),
-                Static(name="service_len", default_value=b"\x82\xff\xff"),
-                Static(name="var_spec", default_value=nesting_var_spec),
-                Static(name="list_of_data_tag", default_value=b"\xa0\x82\xff\xff"),
-                # nested SEQUENCE / structure / array tags (indefinite length)
-                Group(
-                    name="nesting_pattern",
-                    values=[
-                        b"\xa2\x80" * 64,  # 64 nested MMS structures (indefinite)
-                        b"\xa1\x80" * 64,  # 64 nested MMS arrays (indefinite)
-                        b"\x30\x80" * 64,  # 64 nested SEQUENCEs (indefinite)
-                        (b"\xa2\x02") * 64,  # 64 nested definite-length structures
-                    ],
+                *osi_data_children(
+                    "MMS_Structur",
+                    (
+                        Static(name="pdu_tag", default_value=bytes([self.PDU_CONFIRMED_REQUEST])),
+                        Static(name="pdu_len", default_value=b"\x82\xff\xff"),
+                        Static(name="invoke_id", default_value=encode_ber_integer(1)),
+                        Static(name="service_tag", default_value=self.SERVICE_WRITE),
+                        Static(name="service_len", default_value=b"\x82\xff\xff"),
+                        Static(name="var_spec", default_value=nesting_var_spec),
+                        Static(name="list_of_data_tag", default_value=b"\xa0\x82\xff\xff"),
+                        # nested SEQUENCE / structure / array tags (indefinite length)
+                        Group(
+                            name="nesting_pattern",
+                            values=[
+                                b"\xa2\x80" * 64,  # 64 nested MMS structures (indefinite)
+                                b"\xa1\x80" * 64,  # 64 nested MMS arrays (indefinite)
+                                b"\x30\x80" * 64,  # 64 nested SEQUENCEs (indefinite)
+                                (b"\xa2\x02") * 64,  # 64 nested definite-length structures
+                            ],
+                        ),
+                        Static(name="nesting_terminators", default_value=b"\x00\x00" * 64),
+                    ),
                 ),
-                Static(name="nesting_terminators", default_value=b"\x00\x00" * 64),
             ),
         )
 
@@ -1840,25 +1977,34 @@ class MMSFuzzer(BaseFuzzer):
         pres_normalmode_req = Request(
             name="MMS_Presentation_NormalMode",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x14"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Static(name="session_connect", default_value=b"\x0d\x00"),  # Session CONNECT SPDU
-                # CP-type SET (0x31) { mode-selector [0], normal-mode-parameters [2] }
-                Static(name="cp_type_set_tag", default_value=b"\x31"),
-                Static(name="cp_type_len", default_value=b"\x80"),  # indefinite -> streaming parse
-                Static(name="mode_selector", default_value=b"\xa0\x03\x80\x01\x01"),
-                Static(name="normal_mode_tag", default_value=b"\xa2"),  # [2] normal-mode-parameters
-                Group(
-                    name="normal_mode_body",
-                    values=[
-                        b"\x80",  # indefinite length, never terminated
-                        b"\x00",  # empty normal-mode-parameters
-                        b"\x81\xff",  # length lie: claims 255, no content
-                        b"\x04\xa4\x80\x00\x00",  # context-def-list [4] indefinite, empty
-                        b"\x06\xa4\x03\x30\x80\x00",  # nested SEQUENCE indefinite, unterminated
-                        b"\x05\xa4\x81\xff\x00\x00",  # context-def-list length lie
-                        b"\x03\xa0\x80\x00",  # unterminated sub-field
-                    ],
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+                        Static(
+                            name="session_connect", default_value=b"\x0d\x00"
+                        ),  # Session CONNECT SPDU
+                        # CP-type SET (0x31) { mode-selector [0], normal-mode-parameters [2] }
+                        Static(name="cp_type_set_tag", default_value=b"\x31"),
+                        Static(
+                            name="cp_type_len", default_value=b"\x80"
+                        ),  # indefinite -> streaming parse
+                        Static(name="mode_selector", default_value=b"\xa0\x03\x80\x01\x01"),
+                        Static(
+                            name="normal_mode_tag", default_value=b"\xa2"
+                        ),  # [2] normal-mode-parameters
+                        Group(
+                            name="normal_mode_body",
+                            values=[
+                                b"\x80",  # indefinite length, never terminated
+                                b"\x00",  # empty normal-mode-parameters
+                                b"\x81\xff",  # length lie: claims 255, no content
+                                b"\x04\xa4\x80\x00\x00",  # context-def-list [4] indefinite, empty
+                                b"\x06\xa4\x03\x30\x80\x00",  # nested SEQUENCE indefinite, unterminated
+                                b"\x05\xa4\x81\xff\x00\x00",  # context-def-list length lie
+                                b"\x03\xa0\x80\x00",  # unterminated sub-field
+                            ],
+                        ),
+                    )
                 ),
             ),
         )
@@ -1918,23 +2064,26 @@ class MMSFuzzer(BaseFuzzer):
         ber_length_oob_req = Request(
             name="MMS_BER_Length_OOB",
             children=(
-                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
-                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
-                Group(
-                    name="ber_oob_body",
-                    values=[
-                        # fixed-width BER primitive length lies (INTEGER / BOOLEAN)
-                        b"\xa0\x0a\x02\x7f\x01\xa4\x03\x80\x01\x00",  # invokeID INTEGER len=0x7f, 1 byte
-                        b"\xa0\x08\x02\x01\x01\xa4\x03\x01\x04\xff",  # BOOLEAN len=4, 1 byte present
-                        b"\xa0\x06\x02\x01\x01\xa4\xff\x30",  # Read service [4] length lie 0xff
-                        # extended (multi-byte high-tag-number) BER tags
-                        b"\xa0\x06\x02\x01\x01\x1f\x81\x00\x00",  # high-tag primitive 1f 81 00
-                        b"\xa0\x08\x02\x01\x01\x3f\x81\x7f\x82\xff\xff",  # constructed high-tag + len lie
-                        b"\xa0\x05\x1f\xff\x7f\x01\x00",  # oversized multi-byte tag number
-                        # zero-length ACSE AARQ calling-AP-title (context [6])
-                        b"\x60\x0a\xa1\x02\x06\x00\xa6\x00\xa7\x00",  # AARQ, calling-AP-title a6 00
-                        b"\x60\x08\xa2\x00\xa6\x00\xa7\x00\x00",  # zero-len called + calling AP-title
-                    ],
+                *tpkt_wrapped(
+                    (
+                        Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+                        Group(
+                            name="ber_oob_body",
+                            values=[
+                                # fixed-width BER primitive length lies (INTEGER / BOOLEAN)
+                                b"\xa0\x0a\x02\x7f\x01\xa4\x03\x80\x01\x00",  # invokeID INTEGER len=0x7f, 1 byte
+                                b"\xa0\x08\x02\x01\x01\xa4\x03\x01\x04\xff",  # BOOLEAN len=4, 1 byte present
+                                b"\xa0\x06\x02\x01\x01\xa4\xff\x30",  # Read service [4] length lie 0xff
+                                # extended (multi-byte high-tag-number) BER tags
+                                b"\xa0\x06\x02\x01\x01\x1f\x81\x00\x00",  # high-tag primitive 1f 81 00
+                                b"\xa0\x08\x02\x01\x01\x3f\x81\x7f\x82\xff\xff",  # constructed high-tag + len lie
+                                b"\xa0\x05\x1f\xff\x7f\x01\x00",  # oversized multi-byte tag number
+                                # zero-length ACSE AARQ calling-AP-title (context [6])
+                                b"\x60\x0a\xa1\x02\x06\x00\xa6\x00\xa7\x00",  # AARQ, calling-AP-title a6 00
+                                b"\x60\x08\xa2\x00\xa6\x00\xa7\x00\x00",  # zero-len called + calling AP-title
+                            ],
+                        ),
+                    )
                 ),
             ),
         )

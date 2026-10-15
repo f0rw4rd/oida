@@ -652,6 +652,7 @@ _INTENTIONAL_MALFORMED: set = {
     "dhcp/DHCP_Option_Refcount",  # CVE-2022-2928 option refcount overflow
     "ethernetip/EIP_Get_Attribute_List_OOB",  # CVE-2022-43604 OpENer attr-count OOB read
     "ethernetip/EIP_Set_Attribute_List_OOB",  # CVE-2022-43605 OpENer attr-count OOB write
+    "mms/MMS_Presentation_NormalMode",  # CVE-2022-21159 malformed normal-mode-parameters
     "iec104/IEC104_APDU_Length_Lie",  # APDU length field deliberately lies about frame size
 }
 

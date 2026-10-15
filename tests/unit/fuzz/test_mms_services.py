@@ -148,11 +148,23 @@ def test_bitstring_request_renders_illegal_unused_bits_octet():
     assert unused_bits_octet > 7
 
 
+def _find_named(block, name):
+    """Depth-first search for a named element (the OSI frame wraps children in a Block)."""
+    for child in block.stack:
+        if child.name == name:
+            return child
+        if hasattr(child, "stack"):
+            found = _find_named(child, name)
+            if found is not None:
+                return found
+    return None
+
+
 def test_bitstring_group_values_are_all_illegal_or_boundary():
     """Every non-zero unused-bits Group value is illegal (>7)."""
     fuzzer = _build(_make_config(enabled_requests=["MMS_BitString_UnusedBits"]))
     node = _node(fuzzer, "MMS_BitString_UnusedBits")
-    group = next(c for c in node.stack if c.name == "unused_bits_octet")
+    group = _find_named(node, "unused_bits_octet")
     illegal = [v for v in group.values if v[0] > 7]
     # Multiple illegal unused-bits octets are swept (0x09, 0x40, 0xff, ...);
     # boofuzz's Group.values excludes the default (0x08), which is also illegal.
