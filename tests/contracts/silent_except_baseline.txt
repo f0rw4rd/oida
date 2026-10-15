@@ -14,7 +14,7 @@ fuzz/monitors/agent.py:124
 fuzz/primitives/smart_string.py:550
 fuzz/protocols/ads.py:241
 fuzz/protocols/ftp.py:499
-fuzz_cli.py:1179
+fuzz_cli.py:1204
 # mocks/manager.py:682 - TimeoutError IS the signal there: no ICMP
 # unreachable received = UDP port likely open (see _port_open in that file).
 mocks/manager.py:682

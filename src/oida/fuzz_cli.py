@@ -18,6 +18,7 @@ import argparse
 import logging
 import random
 import re
+from typing import Any
 
 from oida.targets import split_host_port
 from oida.utils.ics_logger import get_logger, get_module_logger
@@ -71,12 +72,36 @@ WELL_KNOWN_PORTS = {
     "vnc": 5900,
     "ads": 48898,
     "hartip": 5094,
+    "hart": 5094,  # HART-IP UDP/TCP 5094 (hart_ip.py docstring)
+    "knx": 3671,  # KNXnet/IP UDP 3671 (knx.py)
+    "netbios": 137,  # NBNS UDP 137 (netbios.py)
+    "6lowpan": 17754,  # ZEP UDP 17754 (sixlowpan.ZEP_PORT)
+    "dhcpv6": 547,  # DHCPv6 server UDP 547 (dhcp.py)
+    "can": 29536,  # socketcand TCP 29536 (can.py)
+    "daytime": 13,  # RFC 867 (daytime.py)
+    "echo": 7,  # RFC 862 (echo.py)
+    "astm": 12000,  # ASTM-over-TCP (astm.DEFAULT_PORT)
+    "mdns": 5353,  # mDNS UDP 5353 (mdns.py)
+    "s7comm": 102,  # ISO-on-TCP (s7comm.py)
     "hl7": 2575,
     "dicom": 104,
     "tase2": 102,
     "iccp": 102,
     "http2": 443,
 }
+
+
+def resolve_default_port(fuzzer_class: Any, protocol: str) -> int:
+    """Default port for a fuzzer: class attribute, then WELL_KNOWN_PORTS, else 0.
+
+    Honors both ``default_port`` and the upper-case ``DEFAULT_PORT`` convention
+    some fuzzers declare. 0 means the fuzzer is portless (raw/L2 transport).
+    """
+    for attr in ("default_port", "DEFAULT_PORT"):
+        value = getattr(fuzzer_class, attr, None)
+        if value:
+            return int(value)
+    return WELL_KNOWN_PORTS.get(protocol, 0)
 
 
 # The host:port splitter is shared with the scanner CLI (oida.targets); the
@@ -1372,7 +1397,7 @@ def show_protocol_usage(protocol):
         return 1
 
     # Get protocol info - check for default port in config or well-known ports
-    default_port = getattr(fuzzer_class, "default_port", None) or WELL_KNOWN_PORTS.get(protocol, 0)
+    default_port = resolve_default_port(fuzzer_class, protocol)
 
     print()
     print(
@@ -1521,7 +1546,7 @@ def run_fuzzing(args, protocol, target):
     # is the most specific spec, so it wins over --port, which wins over the
     # protocol default.
     user_port = getattr(args, "port", None)
-    default_port = getattr(fuzzer_class, "default_port", None) or WELL_KNOWN_PORTS.get(protocol, 0)
+    default_port = resolve_default_port(fuzzer_class, protocol)
     port = embedded_port or user_port or default_port
 
     # Create ICSLogger and set global context for consistent output
