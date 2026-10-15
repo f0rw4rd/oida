@@ -9,6 +9,7 @@ from boofuzz import TCPSocketConnection, SSLSocketConnection, UDPSocketConnectio
 from boofuzz import exception as boofuzz_exception
 
 from oida.fuzz.core.connections.base import ConnectionFactory
+from oida.fuzz.core.connections.errors import aborted, map_io_error, open_failed
 from oida.utils.ics_logger import get_logger
 from oida.fuzz.core.connections.raw_socket import RawSocketConnection
 from oida.fuzz.core.connections.serial import SerialConnection, parse_serial_target
@@ -174,9 +175,13 @@ class ResilientTCPConnection(TCPSocketConnection):
             self._is_open = True
             self._reconnect_count = 0
             self._log.debug("TCP connection established")
-        except socket.error as e:
-            self._log.fail(f"Failed to open connection: {self._errno_name(e.errno)}")
+        except boofuzz_exception.BoofuzzError:
             raise
+        except OSError as e:
+            # boofuzz maps only ECONNREFUSED/EINPROGRESS/ETIMEDOUT at connect;
+            # EHOSTUNREACH/ENETUNREACH/... would abort the whole campaign.
+            self._log.fail(f"Failed to open connection: {self._errno_name(e.errno)}")
+            raise open_failed(e, "open") from e
 
     def close(self):
         """Close connection."""
@@ -255,6 +260,16 @@ class ResilientTCPConnection(TCPSocketConnection):
         self._is_open = False
         return False
 
+    @staticmethod
+    def _to_boofuzz(exc):
+        """Return ``exc`` if boofuzz already handles it (or it is a timeout),
+        else the mapped BoofuzzTargetConnection* exception."""
+        if isinstance(exc, (boofuzz_exception.BoofuzzError, TimeoutError)):
+            return exc
+        if isinstance(exc, OSError):
+            return map_io_error(exc)
+        return aborted(exc)
+
     def _eagain_retry_send(self, data, data_len, eagain_type="builtin"):
         """Handle EAGAIN/EWOULDBLOCK during send with exponential backoff.
 
@@ -296,10 +311,10 @@ class ResilientTCPConnection(TCPSocketConnection):
                     else f"Send failed after EAGAIN retry: {type(e2).__name__}"
                 )
                 self._log.fail(fail_msg)
-                raise
+                raise self._to_boofuzz(e2) from e2
             except Exception as e2:
                 self._log.fail(f"Send failed after EAGAIN retry: {type(e2).__name__}")
-                raise
+                raise self._to_boofuzz(e2) from e2
         # All retries exhausted - reconnect
         self._log.warning(f"EAGAIN persisted after {max_eagain_retries} retries, reconnecting")
         if self._reconnect(trigger_errno=errno.EAGAIN, operation="send"):
@@ -310,9 +325,9 @@ class ResilientTCPConnection(TCPSocketConnection):
                 return num_sent
             except Exception as e2:
                 self._log.fail(f"Send failed after EAGAIN reconnect: {type(e2).__name__}")
-                raise
+                raise self._to_boofuzz(e2) from e2
         self._log.fail("Send failed: EAGAIN persisted and reconnect failed")
-        raise BlockingIOError("EAGAIN persisted after retries and reconnect")
+        raise aborted(BlockingIOError(errno.EAGAIN, "EAGAIN persisted after retries and reconnect"))
 
     def _eagain_retry_recv(self, max_bytes, eagain_type="builtin"):
         """Handle EAGAIN/EWOULDBLOCK during recv with exponential backoff.
@@ -358,10 +373,10 @@ class ResilientTCPConnection(TCPSocketConnection):
                     else f"Recv failed after EAGAIN retry: {type(e2).__name__}"
                 )
                 self._log.fail(fail_msg)
-                raise
+                raise self._to_boofuzz(e2) from e2
             except Exception as e2:
                 self._log.fail(f"Recv failed after EAGAIN retry: {type(e2).__name__}")
-                raise
+                raise self._to_boofuzz(e2) from e2
         # All retries exhausted - reconnect
         self._log.warning(f"EAGAIN persisted after {max_eagain_retries} retries, reconnecting")
         if self._reconnect(trigger_errno=errno.EAGAIN, operation="recv"):
@@ -369,7 +384,7 @@ class ResilientTCPConnection(TCPSocketConnection):
             self._eff_recv(0)  # scored as silence (timeout-class)
             return b""
         self._log.fail("Recv failed: EAGAIN persisted and reconnect failed")
-        raise BlockingIOError("EAGAIN persisted after retries and reconnect")
+        raise aborted(BlockingIOError(errno.EAGAIN, "EAGAIN persisted after retries and reconnect"))
 
     def _reconnect_and_retry_send(self, data, data_len, trigger_errno, wrap_exception=None):
         """Reconnect after connection loss and retry send.
@@ -397,7 +412,7 @@ class ResilientTCPConnection(TCPSocketConnection):
                 self._log.fail(f"Send failed after reconnect: {type(e2).__name__}")
                 if wrap_exception:
                     raise wrap_exception().with_traceback(sys.exc_info()[2])
-                raise
+                raise self._to_boofuzz(e2) from e2
         self._log.fail("Cannot send: reconnection failed")
         if wrap_exception:
             raise wrap_exception().with_traceback(sys.exc_info()[2])
@@ -585,7 +600,7 @@ class ResilientTCPConnection(TCPSocketConnection):
 
             else:
                 self._log.fail(f"Send error: {self._errno_name(err_no)}")
-                raise
+                raise self._to_boofuzz(e) from e
 
     def recv(self, max_bytes):
         """Receive data with EAGAIN handling and optional reconnection on reset.
@@ -672,7 +687,7 @@ class ResilientTCPConnection(TCPSocketConnection):
                 raise boofuzz_exception.BoofuzzTargetConnectionReset().with_traceback(
                     sys.exc_info()[2]
                 )
-            raise
+            raise self._to_boofuzz(e) from e
 
     def _recv_no_wait(self, max_bytes, poll_seconds: float = 0.05) -> bytes:
         """Receive without the full socket-timeout wait (no-reply fast path).
@@ -741,7 +756,7 @@ class ResilientTCPConnection(TCPSocketConnection):
                     self._eff_recv(0)
                     return b""
                 self._eff_recv_error(reset=False)
-                raise
+                raise self._to_boofuzz(e) from e
         finally:
             try:
                 sock.settimeout(original_timeout)
@@ -801,6 +816,24 @@ def _create_permissive_ssl_context() -> ssl.SSLContext:
     return context
 
 
+class SafeSSLSocketConnection(SSLSocketConnection):
+    """boofuzz's SSLSocketConnection with open() failures mapped for the session.
+
+    boofuzz wraps only ``ssl.SSLError`` during ``wrap_socket``; a handshake
+    reset (ConnectionResetError), EHOSTUNREACH or ssl errors raised while
+    connecting escape open() raw and abort the campaign. send/recv already
+    map ssl.SSLError to BoofuzzSSLError in the parent class.
+    """
+
+    def open(self):
+        try:
+            super().open()
+        except boofuzz_exception.BoofuzzError:
+            raise
+        except (OSError, ssl.SSLError) as e:
+            raise open_failed(e, "TLS open") from e
+
+
 class RealConnectionFactory(ConnectionFactory):
     """Production connection factory that creates real network connections"""
 
@@ -820,7 +853,9 @@ class RealConnectionFactory(ConnectionFactory):
             # Simple mode: host, port, proto
             host = host_or_config
             if proto == "ssl" or proto == "tls":
-                return SSLSocketConnection(host, port, sslcontext=_create_permissive_ssl_context())
+                return SafeSSLSocketConnection(
+                    host, port, sslcontext=_create_permissive_ssl_context()
+                )
             elif proto == "udp":
                 # For UDP, bind to ephemeral port to receive responses
                 return UDPSocketConnection(host, port, bind=("0.0.0.0", 0))
@@ -849,7 +884,7 @@ class RealConnectionFactory(ConnectionFactory):
 
         # Check if TLS is enabled via config flag (takes precedence)
         if getattr(config, "tls_enabled", False):
-            return SSLSocketConnection(
+            return SafeSSLSocketConnection(
                 config.target_ip,
                 config.target_port,
                 sslcontext=_create_permissive_ssl_context(),
@@ -858,7 +893,7 @@ class RealConnectionFactory(ConnectionFactory):
 
         if hasattr(config, "protocol_type"):
             if config.protocol_type == ProtocolType.SSL:
-                return SSLSocketConnection(
+                return SafeSSLSocketConnection(
                     config.target_ip,
                     config.target_port,
                     sslcontext=_create_permissive_ssl_context(),
@@ -1077,8 +1112,11 @@ class IEC104SocketConnection(ResilientTCPConnection):
                         f"STARTDT handshake failed after {self.max_retries + 1} attempts: {e}"
                     )
 
-        # All retries exhausted
-        raise last_error
+        # All retries exhausted. boofuzz's open() handler catches only its own
+        # FailedError; a bare Exception/timeout/reset here aborts the campaign.
+        if isinstance(last_error, boofuzz_exception.BoofuzzError):
+            raise last_error
+        raise open_failed(last_error, "IEC104 STARTDT handshake") from last_error
 
     # Maximum APCI frames to read while waiting for STARTDT_CON before giving
     # up -- lets us skip a few TESTFR/ASDU frames without looping forever on a

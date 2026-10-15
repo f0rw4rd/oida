@@ -10,8 +10,8 @@ dead time per case as its TCP twin.
 
 Kept as a thin subclass: send/recv wrap the boofuzz implementation only to
 evaluate the policy, keep the counters, and (when armed) bound or skip the
-post-send recv wait. Crash semantics are unchanged -- errors propagate
-exactly what boofuzz's UDPSocketConnection raises.
+post-send recv wait. Crash semantics are unchanged -- errors boofuzz maps propagate as-is;
+the rest are mapped to BoofuzzTargetConnection* (see errors.py).
 """
 
 import errno
@@ -21,6 +21,7 @@ import sys
 from boofuzz import UDPSocketConnection
 from boofuzz import exception as boofuzz_exception
 
+from oida.fuzz.core.connections.errors import map_io_error
 from oida.utils.ics_logger import get_logger
 
 
@@ -137,8 +138,14 @@ class CountingUDPConnection(UDPSocketConnection):
         self._last_send_expected_reply = not self._skip_next_recv_wait
         self._eff_send(data_len, not self._skip_next_recv_wait)
 
-        num_sent = super().send(data)
-        return num_sent
+        try:
+            return super().send(data)
+        except boofuzz_exception.BoofuzzError:
+            raise
+        except OSError as e:
+            # boofuzz's UDP send maps only ECONNABORTED/ECONNRESET/ENETRESET/
+            # ETIMEDOUT/EPIPE; EHOSTUNREACH, EPERM, EMSGSIZE... would escape.
+            raise map_io_error(e, "udp send") from e
 
     def recv(self, max_bytes):
         """Receive a datagram with the policy-driven wait discipline.
@@ -175,7 +182,7 @@ class CountingUDPConnection(UDPSocketConnection):
                 self._eff_recv_error(reset=True)
             else:
                 self._eff_recv_error(reset=False)
-            raise
+            raise map_io_error(e, "udp recv") from e
 
     def _recv_no_wait(self, max_bytes, poll_seconds: float = 0.05) -> bytes:
         """Receive without the full socket-timeout wait (no-reply fast path).
@@ -184,12 +191,13 @@ class CountingUDPConnection(UDPSocketConnection):
         UDP: one short-timeout recv; timeout means nothing was queued
         (silence), which is the expected outcome for a no-reply datagram.
 
-        Errors are translated exactly as boofuzz's UDPSocketConnection.recv()
-        would: this path replaces that method (and with reply_wait_cap set it
-        replaces it on *every* case), so raising a raw OSError here would
-        escape boofuzz's session handlers -- which catch only the mapped
-        BoofuzzTargetConnection* types -- and a target reset would be lost as
-        an unclassified error instead of a recorded connection failure.
+        Errors are translated to BoofuzzTargetConnection* types: this path
+        replaces boofuzz's recv() (and with reply_wait_cap set it replaces it
+        on *every* case), so a raw OSError here would escape boofuzz's session
+        handlers and abort the campaign. ECONNRESET/ENETRESET map to Reset;
+        every other errno (including ones boofuzz's own recv() would let
+        escape, e.g. EHOSTUNREACH/EPERM) maps to Aborted via
+        errors.map_io_error. EWOULDBLOCK and timeouts stay silence.
         """
         sock = getattr(self, "_sock", None)
         if sock is None:
@@ -224,7 +232,7 @@ class CountingUDPConnection(UDPSocketConnection):
                     self._eff_recv(0)
                     return b""
                 self._eff_recv_error(reset=False)
-                raise
+                raise map_io_error(e, "udp recv") from e
         finally:
             try:
                 sock.settimeout(original_timeout)

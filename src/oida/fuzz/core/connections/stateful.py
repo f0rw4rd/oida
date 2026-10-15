@@ -8,6 +8,9 @@ import ssl
 from abc import ABC, abstractmethod
 from typing import List, Optional, Tuple
 
+from boofuzz import exception as boofuzz_exception
+
+from oida.fuzz.core.connections.errors import open_failed
 from oida.fuzz.core.connections.tcp import ResilientTCPConnection
 
 from oida.utils.ics_logger import get_logger
@@ -117,8 +120,11 @@ class StatefulConnection(ResilientTCPConnection, ABC):
                 else:
                     self._log.fail(f"Connection failed after {self.max_retries + 1} attempts: {e}")
 
-        # All retries exhausted
-        raise last_error
+        # All retries exhausted. boofuzz's open() handler catches only its own
+        # FailedError; ConnectionError/OSError/timeouts here abort the campaign.
+        if isinstance(last_error, boofuzz_exception.BoofuzzError):
+            raise last_error
+        raise open_failed(last_error, f"{self._protocol_name} handshake") from last_error
 
     def close(self):
         """Close connection and reset handshake state.

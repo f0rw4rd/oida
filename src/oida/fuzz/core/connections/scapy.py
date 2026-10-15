@@ -6,6 +6,7 @@ with boofuzz-generated payloads. Scapy handles all IP layer complexity
 (checksums, fragmentation, routing) while boofuzz handles fuzzing logic.
 """
 
+from oida.fuzz.core.connections.errors import aborted
 from oida.utils.ics_logger import get_logger
 
 
@@ -108,10 +109,12 @@ class ScapyRawConnection:
             Number of bytes sent (payload size)
 
         Raises:
-            ConnectionError: If connection not open
+            BoofuzzTargetConnectionAborted: If connection not open or send fails
+                (the only type boofuzz's session handles; a bare ConnectionError
+                would abort the campaign)
         """
         if not self._sock:
-            raise ConnectionError("Connection not open")
+            raise aborted(ConnectionError("Connection not open"))
 
         if not self._scapy_initialized:
             self._init_scapy()
@@ -148,7 +151,7 @@ class ScapyRawConnection:
             return len(data)
 
         except Exception as e:
-            raise ConnectionError(f"Failed to send via Scapy: {e}") from e
+            raise aborted(e, "Failed to send via Scapy") from e
 
     def _fix_transport_checksum(self, transport):
         """Recompute a zero transport checksum before send.
