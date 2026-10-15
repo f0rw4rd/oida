@@ -39,7 +39,7 @@ def node_of(fz, name):
 def renders(node, limit=MAX_MUTATIONS):
     yield "default", node.render()
     for mutation in itertools.islice(node.get_mutations(), limit):
-        yield repr(mutation)[:80], node.render(MutationContext(mutation))
+        yield repr(mutation)[:300], node.render(MutationContext(mutation))
 
 
 def renders_of(node, field_suffix, limit=MAX_MUTATIONS):
@@ -173,7 +173,7 @@ def _assert_dnp3_link(data: bytes):
 def test_dnp3_link_length_matches_user_data(name):
     node = node_of(build("dnp3", 20000), name)
     n = 0
-    for label, data in renders(node):
+    for label, data in renders(node, 300):
         if ".Length" in label:  # the helper-built Length byte is itself a fuzz target
             continue
         try:
@@ -206,3 +206,106 @@ def test_ipv4_basic_total_length_matches_datagram():
         check(data)
         n += 1
     assert n >= 10, "payload mutations must be exercised (lengths vary)"
+
+
+# --------------------------------------------------------------------------
+# TCP
+# --------------------------------------------------------------------------
+def _walk_tcp_options(opts: bytes):
+    """Yield (kind, length) for each option; assert lengths tile the option area exactly."""
+    pos = 0
+    while pos < len(opts):
+        kind = opts[pos]
+        if kind == 0:  # EOL: the rest must be padding
+            assert set(opts[pos:]) == {0}
+            return
+        if kind == 1:
+            pos += 1
+            yield kind, 1
+            continue
+        assert pos + 1 < len(opts), "option length byte missing"
+        length = opts[pos + 1]
+        assert length >= 2 and pos + length <= len(opts), (
+            f"option kind {kind} length {length} overruns options area"
+        )
+        yield kind, length
+        pos += length
+    assert pos == len(opts)
+
+
+def _assert_tcp_options(data: bytes, expect_kinds, whole_segment=True):
+    doff = (data[12] >> 4) * 4
+    if whole_segment:
+        assert doff == len(data), f"Data_Offset declares {doff}, segment is {len(data)}"
+    opts = data[20:doff]
+    kinds = [k for k, _ in _walk_tcp_options(opts) if k not in (0, 1)]
+    assert kinds == expect_kinds
+
+
+TCP_SYN_KINDS = [2, 3, 4, 8, 28, 34]
+
+
+@pytest.mark.parametrize("name", ["TCP_SYN", "TCP_SYN_ACK", "TCP_ECN_Setup"])
+def test_tcp_handshake_options_padded_and_offset_matches(name):
+    fz = build("tcp", 80, {"enable_advanced": True}, ptype=ProtocolType.TCP)
+    node = node_of(fz, name)
+    seen = 0
+    for label, data in renders(node, 120):
+        if "Data_Offset" in label:  # the offset byte itself is the fuzz target
+            continue
+        try:
+            _assert_tcp_options(data, TCP_SYN_KINDS)
+        except AssertionError as exc:
+            raise AssertionError(f"{name} [{label}]: {exc}") from exc
+        seen += 1
+    assert seen >= 10
+
+
+def test_tcp_tfo_cookie_length_matches_cookie():
+    fz = build("tcp", 80, {"enable_advanced": True})
+    for label, data in renders(node_of(fz, "TCP_SYN"), 120):
+        if "Data_Offset" in label:
+            continue
+        opts = data[20 : (data[12] >> 4) * 4]
+        pos = 0
+        while pos < len(opts) and opts[pos] not in (0,):
+            if opts[pos] == 1:
+                pos += 1
+                continue
+            if opts[pos] == 34:
+                cookie = opts[pos + 2 : pos + opts[pos + 1]]
+                assert 4 <= len(cookie) <= 16, label
+            pos += opts[pos + 1]
+
+
+def test_tcp_mptcp_option_length_is_one_byte_in_second_position():
+    fz = build("tcp", 80, {"enable_advanced": True})
+    for label, data in renders(node_of(fz, "TCP_MPTCP"), 120):
+        if "Data_Offset" in label:
+            continue
+        assert data[20] == 30, label  # MPTCP kind
+        _assert_tcp_options(data, [30], whole_segment=False)
+    default = node_of(fz, "TCP_MPTCP").render()
+    assert default[21] == 16  # kind + length + subtype + key(8) + token(4) + flags(1)
+
+
+# --------------------------------------------------------------------------
+# HTTP/2
+# --------------------------------------------------------------------------
+def test_http2_padded_data_frame_length_matches_payload():
+    fz = build("http2", 80)
+    node = node_of(fz, "http2_padded_data")
+
+    def check(data):
+        assert int.from_bytes(data[:3], "big") == len(data) - 9, (
+            f"frame length {int.from_bytes(data[:3], 'big')} != payload {len(data) - 9}"
+        )
+        assert data[3] == 0  # DATA
+
+    assert len(node.render()) == 9 + 30  # pad_len(1) + 19 + 10
+    check(node.render())
+    n = 0
+    for data in renders_of(node, "payload"):
+        check(data)
+        n += 1
+    assert n >= 5

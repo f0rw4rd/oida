@@ -70,7 +70,7 @@ class TCPDataOffsetByte(Fuzzable):
         self._options_size_cache = None
 
         # Calculate options size
-        options_size = self._get_options_size()
+        options_size = self._get_options_size(mutation_context)
 
         # Base TCP header is always 20 bytes (up to Data_Offset field)
         base_header_size = 20
@@ -92,7 +92,7 @@ class TCPDataOffsetByte(Fuzzable):
 
         return bytes([byte_value])
 
-    def _get_options_size(self):
+    def _get_options_size(self, mutation_context=None):
         """
         Calculate the size of the TCP options block.
 
@@ -107,7 +107,8 @@ class TCPDataOffsetByte(Fuzzable):
         if options_block:
             # Render the options block to get its size
             try:
-                rendered = options_block.render()
+                # Render under the active mutation so a mutated option's size is counted.
+                rendered = options_block.render(mutation_context)
                 self._options_size_cache = len(rendered)
                 return self._options_size_cache
             except Exception:

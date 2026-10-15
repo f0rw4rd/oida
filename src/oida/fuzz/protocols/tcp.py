@@ -30,6 +30,15 @@ from oida.fuzz.primitives.dynamic import SmartString
 from oida.fuzz.protocols.tcp_state_integration import StatefulTCPFuzzerMixin
 
 
+def _pad_options_to_word(options: bytes) -> bytes:
+    """Pad TCP options with End-of-Option-List (0x00) to a 32-bit boundary.
+
+    The Data_Offset field counts 32-bit words, so unpadded options make the
+    declared header longer than the bytes actually sent.
+    """
+    return options + b"\x00" * (-len(options) % 4)
+
+
 class TCPOptions(Enum):
     """Extended TCP header options"""
 
@@ -420,15 +429,22 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
             "MPTCP_Option",
             children=(
                 Static("MPTCP_Kind", bytes([TCPOptions.MULTIPATH_TCP.value])),
-                Byte("MPTCP_Subtype", 0),
-                Size("MPTCP_Length", block_name="MPTCP_Data"),
+                # Option layout is kind | length(1 byte) | subtype | data, where length
+                # counts the whole option (kind + length + body).
+                Size("MPTCP_Length", block_name="MPTCP_Body", length=1, offset=2, fuzzable=False),
                 Block(
-                    "MPTCP_Data",
+                    "MPTCP_Body",
                     children=(
-                        QWord("MPTCP_Key", 0, output_format="binary"),
-                        DWord("MPTCP_Token", 0, output_format="binary"),
-                        Byte("MPTCP_Flags", 0),
-                        RandomData("MPTCP_Address_ID", min_length=0, max_length=4),
+                        Byte("MPTCP_Subtype", 0),
+                        Block(
+                            "MPTCP_Data",
+                            children=(
+                                QWord("MPTCP_Key", 0, output_format="binary"),
+                                DWord("MPTCP_Token", 0, output_format="binary"),
+                                Byte("MPTCP_Flags", 0),
+                                RandomData("MPTCP_Address_ID", min_length=0, max_length=4),
+                            ),
+                        ),
                     ),
                 ),
             ),
@@ -490,8 +506,25 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                     "TCP_FastOpen",
                     children=(
                         Static("TFO_Kind", bytes([TCPOptions.FAST_OPEN.value])),
-                        Byte("TFO_Length", 10, fuzzable=True),
-                        RandomData("TFO_Cookie", min_length=4, max_length=16),
+                        # Length counts kind + length + cookie, recomputed over the cookie.
+                        Size(
+                            "TFO_Length",
+                            block_name="TFO_Cookie_Block",
+                            length=1,
+                            offset=2,
+                            fuzzable=False,
+                        ),
+                        Block(
+                            "TFO_Cookie_Block",
+                            children=(
+                                RandomData(
+                                    "TFO_Cookie",
+                                    default_value=b"\x00" * 8,
+                                    min_length=4,
+                                    max_length=16,
+                                ),
+                            ),
+                        ),
                     ),
                 ),
                 # NOP for padding
@@ -526,7 +559,9 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
         )
 
         # Connection Establishment
-        tcp_options_syn = Block("TCP_Options_SYN", children=(tcp_options,))
+        tcp_options_syn = Block(
+            "TCP_Options_SYN", children=(tcp_options,), encoder=_pad_options_to_word
+        )
         syn_packet = Request(
             "TCP_SYN",
             children=(
@@ -537,7 +572,9 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
             ),
         )
 
-        tcp_options_synack = Block("TCP_Options_SYNACK", children=(tcp_options,))
+        tcp_options_synack = Block(
+            "TCP_Options_SYNACK", children=(tcp_options,), encoder=_pad_options_to_word
+        )
         syn_ack_packet = Request(
             "TCP_SYN_ACK",
             children=(
@@ -552,7 +589,9 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
         )
 
         # ECN Negotiation
-        tcp_options_ecn = Block("TCP_Options_ECN", children=(tcp_options,))
+        tcp_options_ecn = Block(
+            "TCP_Options_ECN", children=(tcp_options,), encoder=_pad_options_to_word
+        )
         ecn_setup = Request(
             "TCP_ECN_Setup",
             children=(
@@ -613,7 +652,11 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 self._create_tcp_header(
                     name="MPTCP_Header", options_block_name="MPTCP_Block_Options"
                 ),
-                Block("MPTCP_Block_Options", children=(self.mptcp_block,)),
+                Block(
+                    "MPTCP_Block_Options",
+                    children=(self.mptcp_block,),
+                    encoder=_pad_options_to_word,
+                ),
                 tcp_payload,
             ),
         )
@@ -642,7 +685,9 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
         )
 
         # Data Transfer
-        tcp_options_data = Block("TCP_Options_DATA", children=(tcp_options,))
+        tcp_options_data = Block(
+            "TCP_Options_DATA", children=(tcp_options,), encoder=_pad_options_to_word
+        )
         data_packet = Request(
             "TCP_Data",
             children=(
