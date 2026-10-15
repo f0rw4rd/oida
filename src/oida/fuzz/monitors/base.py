@@ -586,6 +586,11 @@ class ProtocolMonitor(BaseMonitor):
                     # stays free; chronic intermittency still exhausts).
                     if self._unresponsive_standdowns > 0:
                         self._unresponsive_standdowns -= 1
+                # A successful probe supersedes any earlier failed round: clear the
+                # per-case marker so later rate-limited checks do not keep
+                # reporting a healthy target as failed (callers such as
+                # CombinedMonitor drive _check_alive directly, never pre_send).
+                self._failed_this_case = False
                 self.last_check_time = time.time()
                 self._record_rtt(time.perf_counter() - probe_start)
                 return True
