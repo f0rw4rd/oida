@@ -335,12 +335,8 @@ class GOOSEFuzzer(BaseFuzzer):
 
         # === 3. GOOSE_NumDatSetEntries_Lie (malformed) ===============
         # numDatSetEntries[10] claims many entries but allData is empty/short.
-        nds_prefix = (
-            self._eth_header()
-            + self._goose_header(0x0040)
-            + bytes([0x61])
-            + encode_ber_length(48)  # placeholder pdu length
-            + encode_ber_context_tag(0, self.gocb_ref.encode("ascii"), False)
+        nds_fields = (
+            encode_ber_context_tag(0, self.gocb_ref.encode("ascii"), False)
             + encode_ber_context_tag(1, self._int_bytes(2000), False)
             + encode_ber_context_tag(2, b"ds", False)
             + encode_ber_context_tag(3, b"IED1", False)
@@ -353,19 +349,21 @@ class GOOSEFuzzer(BaseFuzzer):
         )
         goose_nds_lie = Request(
             "GOOSE_NumDatSetEntries_Lie",
-            children=(
-                Static("nds_prefix", nds_prefix),
-                # numDatSetEntries[10] value lies about the entry count
-                Group(
-                    "num_entries_lie",
-                    values=[
-                        b"\x8a\x01\x7f",  # 127 entries claimed
-                        b"\x8a\x02\x00\xff",  # 255 entries claimed
-                        b"\x8a\x02\xff\xff",  # 65535 entries claimed
-                    ],
-                ),
-                # allData[11] carries NO entries (empty SEQUENCE) -> count-trust
-                Static("empty_all_data", encode_ber_context_tag(11, b"", True)),
+            children=self._goose_framed_children(
+                (
+                    Static("nds_fields", nds_fields),
+                    # numDatSetEntries[10] value lies about the entry count
+                    Group(
+                        "num_entries_lie",
+                        values=[
+                            b"\x8a\x01\x7f",  # 127 entries claimed
+                            b"\x8a\x02\x00\xff",  # 255 entries claimed
+                            b"\x8a\x02\xff\xff",  # 65535 entries claimed
+                        ],
+                    ),
+                    # allData[11] carries NO entries (empty SEQUENCE) -> count-trust
+                    Static("empty_all_data", encode_ber_context_tag(11, b"", True)),
+                )
             ),
         )
 
@@ -373,12 +371,8 @@ class GOOSEFuzzer(BaseFuzzer):
         # Data elements with mismatched / oversized tags and lengths. An IED
         # that decodes each Data value by trusting its tag/length reads out of
         # range -> CVE-2023-4518 out-of-range reboot class.
-        tc_prefix = (
-            self._eth_header()
-            + self._goose_header(0x0040)
-            + bytes([0x61])
-            + encode_ber_length(48)
-            + encode_ber_context_tag(0, self.gocb_ref.encode("ascii"), False)
+        tc_fields = (
+            encode_ber_context_tag(0, self.gocb_ref.encode("ascii"), False)
             + encode_ber_context_tag(1, self._int_bytes(2000), False)
             + encode_ber_context_tag(2, b"ds", False)
             + encode_ber_context_tag(3, b"IED1", False)
@@ -392,24 +386,26 @@ class GOOSEFuzzer(BaseFuzzer):
         )
         goose_typeconfusion = Request(
             "GOOSE_AllData_TypeConfusion",
-            children=(
-                Static("tc_prefix", tc_prefix),
-                # allData[11] (constructed) wrapping a broken Data element
-                Group(
-                    "bad_all_data",
-                    values=[
-                        # integer[5] length 0x7F but only 4 bytes present
-                        encode_ber_context_tag(11, b"\x85\x7f\x00\x00\x00\x00", True),
-                        # boolean[3] length 8 but only 2 bytes present
-                        encode_ber_context_tag(11, b"\x83\x08\xff\xff", True),
-                        # unknown Data tag 0x91 with out-of-range value
-                        encode_ber_context_tag(11, b"\x91\x04\xff\xff\xff\xff", True),
-                        # floating-point[7] oversized (NaN/inf pattern) -> reboot
-                        encode_ber_context_tag(
-                            11, b"\x87\x08\x7f\xff\xff\xff\xff\xff\xff\xff", True
-                        ),
-                    ],
-                ),
+            children=self._goose_framed_children(
+                (
+                    Static("tc_fields", tc_fields),
+                    # allData[11] (constructed) wrapping a broken Data element
+                    Group(
+                        "bad_all_data",
+                        values=[
+                            # integer[5] length 0x7F but only 4 bytes present
+                            encode_ber_context_tag(11, b"\x85\x7f\x00\x00\x00\x00", True),
+                            # boolean[3] length 8 but only 2 bytes present
+                            encode_ber_context_tag(11, b"\x83\x08\xff\xff", True),
+                            # unknown Data tag 0x91 with out-of-range value
+                            encode_ber_context_tag(11, b"\x91\x04\xff\xff\xff\xff", True),
+                            # floating-point[7] oversized (NaN/inf pattern) -> reboot
+                            encode_ber_context_tag(
+                                11, b"\x87\x08\x7f\xff\xff\xff\xff\xff\xff\xff", True
+                            ),
+                        ],
+                    ),
+                )
             ),
         )
 
@@ -435,12 +431,8 @@ class GOOSEFuzzer(BaseFuzzer):
         )
 
         # === 6. GOOSE_StNum_SqNum_Boundary (boundary) ================
-        sn_prefix = (
-            self._eth_header()
-            + self._goose_header(0x0040)
-            + bytes([0x61])
-            + encode_ber_length(48)
-            + encode_ber_context_tag(0, self.gocb_ref.encode("ascii"), False)
+        sn_fields = (
+            encode_ber_context_tag(0, self.gocb_ref.encode("ascii"), False)
             + encode_ber_context_tag(1, self._int_bytes(2000), False)
             + encode_ber_context_tag(2, b"ds", False)
             + encode_ber_context_tag(3, b"IED1", False)
@@ -455,27 +447,29 @@ class GOOSEFuzzer(BaseFuzzer):
         )
         goose_stnum_sqnum = Request(
             "GOOSE_StNum_SqNum_Boundary",
-            children=(
-                Static("sn_prefix", sn_prefix),
-                # stNum[5] boundary values
-                Group(
-                    "st_num",
-                    values=[
-                        b"\x85\x01\x00",  # 0
-                        b"\x85\x04\x7f\xff\xff\xff",  # 0x7FFFFFFF
-                        b"\x85\x05\x00\xff\xff\xff\xff",  # 0xFFFFFFFF (positive)
-                    ],
-                ),
-                # sqNum[6] boundary values
-                Group(
-                    "sq_num",
-                    values=[
-                        b"\x86\x01\x00",  # 0
-                        b"\x86\x04\x7f\xff\xff\xff",  # 0x7FFFFFFF
-                        b"\x86\x05\x00\xff\xff\xff\xff",  # 0xFFFFFFFF (positive)
-                    ],
-                ),
-                Static("sn_suffix", sn_suffix),
+            children=self._goose_framed_children(
+                (
+                    Static("sn_fields", sn_fields),
+                    # stNum[5] boundary values
+                    Group(
+                        "st_num",
+                        values=[
+                            b"\x85\x01\x00",  # 0
+                            b"\x85\x04\x7f\xff\xff\xff",  # 0x7FFFFFFF
+                            b"\x85\x05\x00\xff\xff\xff\xff",  # 0xFFFFFFFF (positive)
+                        ],
+                    ),
+                    # sqNum[6] boundary values
+                    Group(
+                        "sq_num",
+                        values=[
+                            b"\x86\x01\x00",  # 0
+                            b"\x86\x04\x7f\xff\xff\xff",  # 0x7FFFFFFF
+                            b"\x86\x05\x00\xff\xff\xff\xff",  # 0xFFFFFFFF (positive)
+                        ],
+                    ),
+                    Static("sn_suffix", sn_suffix),
+                )
             ),
         )
 
@@ -617,6 +611,37 @@ class GOOSEFuzzer(BaseFuzzer):
 
         if self.is_request_enabled("GOOSE_Ref_Identifier_Injection"):
             self.session.connect(goose_ref_identifier)
+
+    def _goose_framed_children(self, pdu_fields: tuple) -> tuple:
+        """Ethernet + GOOSE header + goosePdu with BOTH enclosing lengths recomputed.
+
+        ``pdu_fields`` are the goosePdu body elements (gocbRef .. allData). The GOOSE
+        header Length is a Size over the goosePdu (+8 header octets) and the goosePdu
+        BER length (0x61) is a BERSize over the body, so a fuzzed/lying field inside
+        ``pdu_fields`` never breaks the framing and the targeted field is reached.
+        """
+        return (
+            Static("eth", self._eth_header()),
+            Static("appid", struct.pack(">H", self.appid)),
+            Size(
+                "goose_length",
+                block_name="goose_pdu_block",
+                length=2,
+                endian=">",
+                output_format="binary",
+                math=lambda x: x + 8,
+                fuzzable=False,
+            ),
+            Static("reserved", b"\x00\x00\x00\x00"),  # Reserved1 + Reserved2
+            Block(
+                "goose_pdu_block",
+                children=(
+                    Static("pdu_tag", b"\x61"),
+                    BERSize("pdu_len", "pdu_fields", fuzzable=False),
+                    Block("pdu_fields", children=tuple(pdu_fields)),
+                ),
+            ),
+        )
 
     def _get_monitors(self) -> List[BaseMonitor]:
         """Raw L2 GOOSE has no traditional request/response monitor."""
