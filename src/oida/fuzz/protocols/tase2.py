@@ -30,7 +30,7 @@ boofuzz Request node with the same name):
 import logging
 from typing import List
 
-from boofuzz import Block, Group, Request, Size, Static
+from boofuzz import Group, Request, Static
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.codecs.asn1 import ber_content as _ber_content
@@ -39,33 +39,9 @@ from oida.fuzz.core.config import FuzzerConfig, ProtocolType
 from oida.fuzz.primitives.asn1 import encode_ber_context_tag, encode_ber_integer, encode_ber_length
 from oida.fuzz.primitives.dynamic import SmartBytes, SmartString, StringContext
 from oida.fuzz.primitives.osi import MMSStackBuilder, wrap_in_tpkt_cotp
+from oida.fuzz.primitives.osi_blocks import osi_data_children as _osi_data_children
 
 logger = logging.getLogger(__name__)
-
-
-def _tpkt_header() -> Block:
-    """TPKT header (version/reserved 0x03 0x00 + 2-byte big-endian length).
-
-    RFC 1006: the TPKT length field covers the *entire* TPKT, including its own
-    4-byte header. A Size bound to the payload block with offset=4 recomputes it
-    from the actual rendered payload, so it stays correct under mutation instead
-    of a hardcoded 0x000c.
-    """
-    return Block(
-        name="tpkt_header",
-        children=(
-            Static(name="tpkt_version", default_value=b"\x03\x00"),
-            Size(
-                name="tpkt_length",
-                block_name="rest",
-                endian=">",
-                length=2,
-                output_format="binary",
-                fuzzable=False,
-                offset=4,
-            ),
-        ),
-    )
 
 
 class TASE2Fuzzer(BaseFuzzer):
@@ -200,10 +176,9 @@ class TASE2Fuzzer(BaseFuzzer):
         ber_length_req = Request(
             name="TASE2_BER_Length_Attack",
             children=(
-                _tpkt_header(),
-                Block(
-                    name="rest",
-                    children=(
+                *_osi_data_children(
+                    "ber",
+                    (
                         Group(
                             name="confirmed_req_len",
                             values=[
@@ -228,10 +203,9 @@ class TASE2Fuzzer(BaseFuzzer):
         objname_req = Request(
             name="TASE2_ObjectName_Overflow",
             children=(
-                _tpkt_header(),
-                Block(
-                    name="rest",
-                    children=(
+                *_osi_data_children(
+                    "objname",
+                    (
                         # Read [4] -> variableAccessSpecification -> domainSpecific ItemId [1a]
                         Static(
                             name="read_itemid_prologue",
@@ -273,10 +247,9 @@ class TASE2Fuzzer(BaseFuzzer):
         transferset_req = Request(
             name="TASE2_TransferSet_Malformed",
             children=(
-                _tpkt_header(),
-                Block(
-                    name="rest",
-                    children=(
+                *_osi_data_children(
+                    "tset",
+                    (
                         # Write [5] service, domainSpecific name "DSTransferSet"
                         Static(
                             name="write_dstransferset_prologue",
@@ -325,10 +298,9 @@ class TASE2Fuzzer(BaseFuzzer):
         invokeid_req = Request(
             name="TASE2_InvokeID_Boundary",
             children=(
-                _tpkt_header(),
-                Block(
-                    name="rest",
-                    children=(
+                *_osi_data_children(
+                    "invid",
+                    (
                         Static(name="confirmed_req_tag", default_value=b"\xa0\x30"),
                         Group(
                             name="invoke_id",
@@ -348,10 +320,9 @@ class TASE2Fuzzer(BaseFuzzer):
         biltable_req = Request(
             name="TASE2_BilateralTable_Malformed",
             children=(
-                _tpkt_header(),
-                Block(
-                    name="rest",
-                    children=(
+                *_osi_data_children(
+                    "blt",
+                    (
                         Static(name="read_service_tag", default_value=b"\xa0\x20\x02\x01\x03\xa4"),
                         Group(
                             name="bad_object_name",
@@ -378,10 +349,9 @@ class TASE2Fuzzer(BaseFuzzer):
         service_boundary_req = Request(
             name="TASE2_MMS_Service_Boundary",
             children=(
-                _tpkt_header(),
-                Block(
-                    name="rest",
-                    children=(
+                *_osi_data_children(
+                    "svc",
+                    (
                         Static(name="cr_invoke", default_value=b"\xa0\x10\x02\x01\x01"),
                         Group(
                             name="service_tag",
