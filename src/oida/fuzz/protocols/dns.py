@@ -462,13 +462,21 @@ class DNSFuzzer(BaseFuzzer):
                         Word("type", 0x0002, endian=">"),  # NS record
                         Word("class", 0x0001, endian=">"),
                         DWord("ttl", 0x00000001, endian=">"),
-                        Word("rdlength", 0x0008, endian=">"),
+                        # RDLENGTH recomputed over the encoded nameserver name
+                        Size(
+                            "rdlength", block_name="ns_rdata", length=2, endian=">", fuzzable=False
+                        ),
                         # Malicious nameserver
-                        Byte("ns_label_length", 4),
-                        SmartString("ns_label", "evil", max_len=63),
-                        Byte("ns_domain_length", 5),  # auto: len("local")
-                        SmartString("ns_domain", "local", max_len=63),
-                        Byte("ns_terminator", 0),
+                        Block(
+                            "ns_rdata",
+                            children=(
+                                Byte("ns_label_length", 4),
+                                SmartString("ns_label", "evil", max_len=63),
+                                Byte("ns_domain_length", 5),  # auto: len("local")
+                                SmartString("ns_domain", "local", max_len=63),
+                                Byte("ns_terminator", 0),
+                            ),
+                        ),
                     ),
                 ),
             ),
@@ -1649,16 +1657,43 @@ class DNSFuzzer(BaseFuzzer):
                         Byte("extended_rcode", 0),
                         Byte("edns_version", 0),
                         Word("edns_flags", 0x8000, endian=">"),  # DNSSEC OK
-                        Word("edns_data_length", 0x000E, endian=">"),
-                        # CHAIN option (code 13) - closest trust point
-                        Word("chain_option_code", 0x000D, endian=">"),
-                        Word("chain_option_length", 0x000A, endian=">"),
-                        # Closest Trust Point: "oida.local."
-                        Byte("ctp_label1_length", 4),  # auto: len("oida")
-                        SmartString("ctp_label1", "oida", max_len=63, fuzzable=True),
-                        Byte("ctp_label2_length", 5),  # auto: len("local")
-                        SmartString("ctp_label2", "local", max_len=63, fuzzable=True),
-                        Byte("ctp_terminator", 0),
+                        # RDLEN covers the whole CHAIN option (4-byte option header + name)
+                        Size(
+                            "edns_data_length",
+                            block_name="edns_rdata",
+                            length=2,
+                            endian=">",
+                            fuzzable=False,
+                        ),
+                        Block(
+                            "edns_rdata",
+                            children=(
+                                # CHAIN option (code 13) - closest trust point
+                                Word("chain_option_code", 0x000D, endian=">"),
+                                Size(
+                                    "chain_option_length",
+                                    block_name="chain_ctp",
+                                    length=2,
+                                    endian=">",
+                                    fuzzable=False,
+                                ),
+                                # Closest Trust Point: "oida.local."
+                                Block(
+                                    "chain_ctp",
+                                    children=(
+                                        Byte("ctp_label1_length", 4),  # auto: len("oida")
+                                        SmartString(
+                                            "ctp_label1", "oida", max_len=63, fuzzable=True
+                                        ),
+                                        Byte("ctp_label2_length", 5),  # auto: len("local")
+                                        SmartString(
+                                            "ctp_label2", "local", max_len=63, fuzzable=True
+                                        ),
+                                        Byte("ctp_terminator", 0),
+                                    ),
+                                ),
+                            ),
+                        ),
                     ),
                 ),
             ),

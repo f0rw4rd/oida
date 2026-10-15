@@ -328,3 +328,80 @@ def test_ads_sum_read_write_baseline_is_self_consistent():
         f"declared {count} sub-commands, carries {len(write_data) // 12}"
     )
     assert read_len == 4 * count + 8  # error codes + two 4-byte reads
+
+
+# --------------------------------------------------------------------------
+# DNS / mDNS
+# --------------------------------------------------------------------------
+def _dns_skip_name(msg: bytes, pos: int) -> int:
+    """Return the offset after the (possibly compressed) name at pos."""
+    while True:
+        assert pos < len(msg), "name overruns message"
+        n = msg[pos]
+        if n == 0:
+            return pos + 1
+        if n & 0xC0 == 0xC0:
+            return pos + 2
+        pos += 1 + n
+
+
+def _dns_walk(msg: bytes):
+    """Walk every question/RR; assert each RDLENGTH fits and the message ends exactly.
+
+    Returns the list of (type, rdata) for all resource records.
+    """
+    qd, an, ns, ar = struct.unpack(">4H", msg[4:12])
+    pos = 12
+    for _ in range(qd):
+        pos = _dns_skip_name(msg, pos) + 4
+    rrs = []
+    for _ in range(an + ns + ar):
+        pos = _dns_skip_name(msg, pos)
+        rtype, _cls, _ttl, rdlen = struct.unpack(">HHIH", msg[pos : pos + 10])
+        pos += 10
+        assert pos + rdlen <= len(msg), f"RDLENGTH {rdlen} overruns message"
+        rrs.append((rtype, msg[pos : pos + rdlen]))
+        pos += rdlen
+    assert pos == len(msg), f"{len(msg) - pos} trailing bytes after last RR"
+    return rrs
+
+
+def test_dns_cache_poisoning_ns_rdlength():
+    fz = build("dns", 53, ptype=ProtocolType.UDP)
+    node = node_of(fz, "DNS_CACHE_POISONING")
+    default = node.render()
+    rrs = _dns_walk(default)
+    ns_rdata = [r for t, r in rrs if t == 2][0]
+    assert ns_rdata == b"\x04evil\x05local\x00"
+    assert len(ns_rdata) == 12
+    # rdata is the message tail: the NS RDLENGTH must equal the bytes that follow it
+    pos = len(default) - 12 - 2
+    n = 0
+    for data in list(renders_of(node, "ns_label")) + list(renders_of(node, "ns_domain")):
+        assert struct.unpack(">H", data[pos : pos + 2])[0] == len(data) - pos - 2
+        n += 1
+    assert n >= 5
+
+
+def test_dns_chain_query_option_lengths():
+    fz = build("dns", 53, ptype=ProtocolType.UDP)
+    node = node_of(fz, "DNS_CHAIN_QUERY")
+    default = node.render()
+    pos = len(default) - 16 - 2  # edns RDLEN position
+    assert struct.unpack(">H", default[pos : pos + 2])[0] == 16
+    rdata = default[pos + 2 :]
+    assert struct.unpack(">HH", rdata[:4]) == (13, 12)
+    n = 0
+    for data in list(renders_of(node, "ctp_label1")) + list(renders_of(node, "ctp_label2")):
+        assert struct.unpack(">H", data[pos : pos + 2])[0] == len(data) - pos - 2
+        assert struct.unpack(">H", data[pos + 4 : pos + 6])[0] == len(data) - pos - 6
+        n += 1
+    assert n >= 5
+
+
+@pytest.mark.parametrize("name,rtype", [("Variable_Records", 33), ("Negative_Response", 47)])
+def test_mdns_rdlengths_match_rdata(name, rtype):
+    fz = build("mdns", 5353, ptype=ProtocolType.UDP)
+    rrs = _dns_walk(node_of(fz, name).render())
+    rdata = [r for t, r in rrs if t == rtype][0]
+    assert len(rdata) == {33: 22, 47: 20}[rtype]

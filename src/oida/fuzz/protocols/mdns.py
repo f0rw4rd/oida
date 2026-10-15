@@ -824,7 +824,7 @@ class MDNSFuzzer(BaseFuzzer):
                         Static("VR_A3_Type", b"\x00\x21"),  # SRV
                         Static("VR_A3_Class", b"\x00\x01"),  # IN
                         Static("VR_A3_TTL", b"\x00\x00\x00\x78"),  # TTL 120s
-                        Static("VR_A3_RDLength", b"\x00\x12"),  # Length 18
+                        Static("VR_A3_RDLength", b"\x00\x16"),  # 6 + len(target)=16 -> 22
                         Static("VR_A3_Priority", b"\x00\x00"),  # Priority 0
                         Static("VR_A3_Weight", b"\x00\x00"),  # Weight 0
                         Static("VR_A3_Port", b"\x00\x50"),  # Port 80
@@ -1335,7 +1335,7 @@ class MDNSFuzzer(BaseFuzzer):
                         Static("NR_Auth_Type", b"\x00\x2f"),  # NSEC
                         Static("NR_Auth_Class", b"\x00\x01"),  # IN
                         Static("NR_Auth_TTL", b"\x00\x00\x00\x78"),  # TTL 120s
-                        Static("NR_Auth_RDLength", b"\x00\x0d"),  # Length 13
+                        Static("NR_Auth_RDLength", b"\x00\x14"),  # next domain 16 + bitmap 4 -> 20
                         Static(
                             "NR_Auth_RData",
                             # Next Domain
