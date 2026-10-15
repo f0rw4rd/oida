@@ -1605,24 +1605,25 @@ class BaseFuzzer(ABC):
 
     @staticmethod
     def _monitor_observed_crash(monitor) -> bool:
-        """Binary: did the monitor see the target crash at least once this run?
+        """Binary: did the monitor CONFIRM a crash episode this run?
 
-        Deliberately NOT a count. A ``CombinedMonitor`` exposes ``total_failures``
-        (incremented once per failed check, i.e. once per ``check_interval`` for the
-        whole span of a single outage) and per-child ``crashed`` flags. Any of those
-        being set is evidence of >=1 crash; how many EPISODES occurred is the
-        manager's de-bounced ``_crash_count``, which this only floors, never replaces.
+        Evidence is a confirmed episode only: the shared CrashTracker holding a
+        recorded crash (written when ``failure_threshold`` is crossed), or a
+        monitor / child still flagged ``crashed`` (same threshold crossing).
+        Raw ``total_failures`` / ``consecutive_failures`` are deliberately NOT
+        evidence: they advance on every failed check, so a single sub-threshold
+        blip on a healthy target would otherwise be reported as a crash. How many
+        EPISODES occurred is the manager's de-bounced ``_crash_count``, which this
+        only floors, never replaces.
         """
         if getattr(monitor, "crashed", False):
             return True
-        if getattr(monitor, "total_failures", 0):
+        tracker = getattr(monitor, "crash_tracker", None)
+        if tracker is not None and getattr(tracker, "crash_count", 0):
             return True
-        if getattr(monitor, "consecutive_failures", 0):
-            return True
-        for child in getattr(monitor, "monitors", None) or []:
-            if getattr(child, "crashed", False) or getattr(child, "total_failures", 0):
-                return True
-        return False
+        return any(
+            getattr(child, "crashed", False) for child in getattr(monitor, "monitors", None) or []
+        )
 
     def _fuzz_only_depth(self, depth: int) -> None:
         """Fuzz ONLY combinatorial depth ``depth``, skipping all lower depths.

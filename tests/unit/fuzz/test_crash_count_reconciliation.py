@@ -58,7 +58,7 @@ def test_multiple_episodes_preserved():
 def test_monitor_crash_floors_a_missed_count():
     """If the manager missed a crash the monitor saw, floor it to 1."""
     mgr = SimpleNamespace(_crash_count=0)
-    BaseFuzzer._reconcile_crash_count(mgr, _monitor(total_failures=5))
+    BaseFuzzer._reconcile_crash_count(mgr, _monitor(crashed=True, total_failures=5))
     assert mgr._crash_count == 1
 
 
@@ -77,8 +77,9 @@ def test_no_crash_leaves_count_untouched():
 def test_observed_crash_is_binary_across_signals():
     assert BaseFuzzer._monitor_observed_crash(_monitor()) is False
     assert BaseFuzzer._monitor_observed_crash(_monitor(crashed=True)) is True
-    assert BaseFuzzer._monitor_observed_crash(_monitor(total_failures=1)) is True
-    assert BaseFuzzer._monitor_observed_crash(_monitor(consecutive_failures=1)) is True
+    # Raw failed-check counters are NOT crash evidence (sub-threshold blips).
+    assert BaseFuzzer._monitor_observed_crash(_monitor(total_failures=1)) is False
+    assert BaseFuzzer._monitor_observed_crash(_monitor(consecutive_failures=1)) is False
 
 
 def test_observed_crash_checks_children():
