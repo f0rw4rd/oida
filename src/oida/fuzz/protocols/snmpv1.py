@@ -931,35 +931,31 @@ class SNMPv1Fuzzer(BaseFuzzer):
             "SNMP_BER_Structured", b"\x02\x01\x00", request_id + 300, community, oid_prefix
         )
 
-        # Connect requests to session
-        self.session.connect(get_request)
-        self.session.connect(get_next_request)
-        if enable_set:
+        # Connect requests to session, gated 1:1 on the RequestInfo names so
+        # --enable / --disable and --list-requests agree with what is sent.
+        gated = [
+            ("SNMP_GetRequest", get_request),
+            ("SNMP_GetNextRequest", get_next_request),
+            # GetResponse PDU and error codes
+            ("SNMP_GetResponse_NoError", get_response_noerror),
+            ("SNMP_GetResponse_TooBig", get_response_toobig),
+            ("SNMP_GetResponse_NoSuchName", get_response_nosuchname),
+            ("SNMP_GetResponse_BadValue", get_response_badvalue),
+            ("SNMP_GetResponse_ReadOnly", get_response_readonly),
+            ("SNMP_GetResponse_GenErr", get_response_generr),
+            ("SNMP_Community_256Bytes", community_256),
+            ("SNMP_Community_FormatString", community_format),
+            ("SNMP_Boundary_Values", boundary_values),
+            ("SNMP_BER_LengthOfLength", ber_length_of_length),
+            ("SNMP_BER_Truncated_Length", ber_truncated_length),
+            ("SNMP_BER_Structured", ber_structured),
+            ("SNMP_Trap", trap_request),
+        ]
+        for name, req in gated:
+            if self.is_request_enabled(name):
+                self.session.connect(req)
+        if enable_set and self.is_request_enabled("SNMP_SetRequest"):
             self.session.connect(set_request)
-
-        # GetResponse PDU and error codes
-        self.session.connect(get_response_noerror)
-        self.session.connect(get_response_toobig)
-        self.session.connect(get_response_nosuchname)
-        self.session.connect(get_response_badvalue)
-        self.session.connect(get_response_readonly)
-        self.session.connect(get_response_generr)
-
-        # Phase 1 SNMP Improvements
-        self.session.connect(community_256)
-        self.session.connect(community_format)
-
-        # Boundary value testing
-        self.session.connect(boundary_values)
-
-        # BER length-of-length mutation
-        self.session.connect(ber_length_of_length)
-        self.session.connect(ber_truncated_length)
-
-        # Structured BER codec attacks (tag / length-lie / overflow / nesting)
-        self.session.connect(ber_structured)
-
-        self.session.connect(trap_request)
 
 
 __all__ = ["SNMPv1Fuzzer"]
