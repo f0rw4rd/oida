@@ -498,14 +498,18 @@ class DNSQueryMonitor(ProtocolMonitor):
             sock.settimeout(self.timeout)
 
             query = self._create_dns_query()
-            sock.sendto(query, (self.host, self.port))
+            # connect() (not sendto) so an ICMP port-unreachable surfaces as
+            # ConnectionRefusedError instead of being silently dropped.
+            sock.connect((self.host, self.port))
+            sock.send(query)
 
-            response, _ = sock.recvfrom(512)
+            response = sock.recv(512)
 
             return response
 
         except Exception as e:
             self.logger.debug(f"DNS query probe socket send/recv failed: {e}")
+            self._set_probe_evidence_from_error(e)
             return None
         finally:
             if sock:
@@ -550,10 +554,22 @@ class DNSQueryMonitor(ProtocolMonitor):
         """Single attempt to check if DNS service is responding correctly"""
         response = self._send_query()
 
-        if response is None or len(response) < 12:
+        if response is None:
+            # _send_query recorded why (refused/reset/timeout/unknown).
             if fuzz_data_logger:
                 fuzz_data_logger.log_info("DNSQueryMonitor: Failed to get valid DNS response")
             return False
+
+        # Validate the reply is a DNS response to OUR query: >=12-byte header,
+        # matching transaction ID, QR bit set. Any RCODE still proves the
+        # resolver answered; anything else is a wrong service or garbage.
+        query_id = self._create_dns_query()[:2]
+        if len(response) < 12 or response[:2] != query_id or not response[2] & 0x80:
+            self._set_probe_evidence("bad-reply")
+            if fuzz_data_logger:
+                fuzz_data_logger.log_info("DNSQueryMonitor: reply is not a matching DNS response")
+            return False
+        self._set_probe_evidence("ok")
 
         # Store baseline on first successful request
         if not self.baseline_established:

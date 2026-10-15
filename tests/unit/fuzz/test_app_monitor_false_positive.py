@@ -66,7 +66,8 @@ def test_ftp_response_code_drift_is_alive():
 def test_dns_size_drift_is_alive():
     mon = DNSQueryMonitor("127.0.0.1")
     # >=12 bytes = well-framed; second reply is >20% larger (drift).
-    replies = [b"\x00" * 30, b"\x00" * 60]
+    hdr = b"\x12\x34\x81\x80" + b"\x00" * 8  # our txid, QR set
+    replies = [hdr + b"\x00" * 18, hdr + b"\x00" * 48]
     mon._send_query = lambda: replies.pop(0)  # type: ignore[method-assign]
 
     assert mon._check_alive_once(None) is True  # baseline

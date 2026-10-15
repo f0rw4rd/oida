@@ -334,6 +334,47 @@ class SNMPHealthMonitor(ProtocolMonitor):
             + pdu,
         )
 
+    # request-id carried by _build_get(); a valid reply echoes it.
+    _REQUEST_ID = 1
+
+    @staticmethod
+    def _read_tlv(data: bytes, pos: int):
+        """Read one definite-length BER TLV; return (tag, value, next_pos) or None."""
+        if pos + 2 > len(data):
+            return None
+        tag = data[pos]
+        length = data[pos + 1]
+        pos += 2
+        if length & 0x80:
+            n = length & 0x7F
+            if n == 0 or n > 4 or pos + n > len(data):
+                return None
+            length = int.from_bytes(data[pos : pos + n], "big")
+            pos += n
+        if pos + length > len(data):
+            return None
+        return tag, data[pos : pos + length], pos + length
+
+    def _is_valid_response(self, data: bytes) -> bool:
+        """True if data is an SNMP v1/v2c GetResponse echoing our request-id."""
+        outer = self._read_tlv(data, 0)
+        if outer is None or outer[0] != 0x30:
+            return False
+        body = outer[1]
+        version = self._read_tlv(body, 0)
+        if version is None or version[0] != 0x02:
+            return False
+        community = self._read_tlv(body, version[2])
+        if community is None or community[0] != 0x04:
+            return False
+        pdu = self._read_tlv(body, community[2])
+        if pdu is None or pdu[0] != 0xA2:  # GetResponse-PDU
+            return False
+        req_id = self._read_tlv(pdu[1], 0)
+        if req_id is None or req_id[0] != 0x02:
+            return False
+        return int.from_bytes(req_id[1], "big", signed=True) == self._REQUEST_ID
+
     def _check_alive_once(self, fuzz_data_logger=None) -> bool:
         """Probe the SNMP agent over UDP."""
         sock = None
@@ -350,6 +391,13 @@ class SNMPHealthMonitor(ProtocolMonitor):
             try:
                 response = sock.recv(2048)
                 self.logger.debug(f"SNMP agent replied ({len(response)} bytes)")
+                if not self._is_valid_response(response):
+                    # A datagram arrived but it is not an SNMP GetResponse for our
+                    # request-id: a wrong service or garbage is no evidence of life.
+                    self.logger.warning("SNMP probe got a non-SNMP/mismatched reply")
+                    self._set_probe_evidence("bad-reply")
+                    return False
+                self._set_probe_evidence("ok")
                 return True
             except TimeoutError:
                 # No datagram and no ICMP error: nothing came back, so there is
@@ -358,6 +406,7 @@ class SNMPHealthMonitor(ProtocolMonitor):
                 # consecutive failed rounds before this becomes a crash, so a
                 # single quiet round does not manufacture one.
                 self.logger.warning("SNMP probe timed out - no reply (no evidence of life)")
+                self._set_probe_evidence("timeout")
                 if fuzz_data_logger:
                     fuzz_data_logger.log_info(
                         "SNMPHealthMonitor: no reply within timeout - no evidence of life"
@@ -366,11 +415,13 @@ class SNMPHealthMonitor(ProtocolMonitor):
         except ConnectionRefusedError as e:
             # ICMP port unreachable: the agent socket is gone -> real crash.
             self.logger.warning(f"SNMP UDP port unreachable: {e}")
+            self._set_probe_evidence("refused")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"SNMP UDP port unreachable - {e}")
             return False
         except OSError as e:
             self.logger.warning(f"SNMP probe socket error: {e}")
+            self._set_probe_evidence_from_error(e)
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"SNMP probe socket error - {e}")
             return False

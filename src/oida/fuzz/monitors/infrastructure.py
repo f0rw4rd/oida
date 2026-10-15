@@ -43,6 +43,9 @@ class DHCPDiscoverMonitor(ProtocolMonitor):
             failure_threshold=failure_threshold,
         )
 
+    _XID = 0x12345678
+    _CLIENT_PORT = 68
+
     def _create_dhcp_discover(self) -> bytes:
         """Create a DHCP DISCOVER packet"""
         # DHCP DISCOVER message (simplified)
@@ -57,11 +60,13 @@ class DHCPDiscoverMonitor(ProtocolMonitor):
         # Hops
         message.append(0x00)
         # Transaction ID (random)
-        message.extend(struct.pack(">I", 0x12345678))
+        message.extend(struct.pack(">I", self._XID))
         # Seconds elapsed
         message.extend(struct.pack(">H", 0))
         # Flags
-        message.extend(struct.pack(">H", 0x8000))  # Broadcast flag
+        # Broadcast flag CLEARED: with it set the server answers to
+        # 255.255.255.255:68, which a probe on an ephemeral port never sees.
+        message.extend(struct.pack(">H", 0x0000))
         # Client IP (0.0.0.0)
         message.extend(b"\x00" * 4)
         # Your IP (0.0.0.0)
@@ -95,22 +100,27 @@ class DHCPDiscoverMonitor(ProtocolMonitor):
         try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             sock.settimeout(self.timeout)
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
-            # Bind to a local port to receive responses
-            # Use port 0 to let OS assign an ephemeral port, or port 68 for standard DHCP client
-            sock.bind(("0.0.0.0", 0))
+            # Replies go to the client port (68). Prefer it; fall back to an
+            # ephemeral port when unprivileged/in use (reply may then be missed).
+            try:
+                sock.bind(("0.0.0.0", self._CLIENT_PORT))
+            except OSError:
+                sock.bind(("0.0.0.0", 0))
 
             discover = self._create_dhcp_discover()
-            sock.sendto(discover, (self.host, self.port))
+            # connect() so an ICMP port-unreachable surfaces as ConnectionRefusedError
+            # and only the probed server's datagrams are accepted.
+            sock.connect((self.host, self.port))
+            sock.send(discover)
 
             # Wait for DHCP OFFER response
-            response, _ = sock.recvfrom(1024)
-
-            return response
+            return sock.recv(1024)
 
         except Exception as e:
             self.logger.debug(f"DHCP probe socket send/recv failed: {e}")
+            self._set_probe_evidence_from_error(e)
             return None
         finally:
             if sock:
@@ -119,20 +129,46 @@ class DHCPDiscoverMonitor(ProtocolMonitor):
                 except Exception as e:
                     self.logger.debug(f"sock.close(): {e}")
 
+    def _is_valid_offer(self, response: bytes) -> bool:
+        """BOOTREPLY with our xid, the DHCP magic cookie and option 53 == OFFER (2)."""
+        if len(response) < 241 or response[0] != 0x02:
+            return False
+        if struct.unpack(">I", response[4:8])[0] != self._XID:
+            return False
+        if response[236:240] != b"\x63\x82\x53\x63":
+            return False
+        pos = 240
+        while pos < len(response):
+            code = response[pos]
+            if code == 255:
+                break
+            if code == 0:
+                pos += 1
+                continue
+            if pos + 1 >= len(response):
+                break
+            length = response[pos + 1]
+            if code == 53:
+                return length == 1 and pos + 2 < len(response) and response[pos + 2] == 2
+            pos += 2 + length
+        return False
+
     def _check_alive_once(self, fuzz_data_logger=None) -> bool:
         """Single attempt to check if DHCP service is responding correctly"""
         response = self._send_discover()
 
-        if response is None or len(response) < 240:
+        if response is None:
+            # _send_discover recorded why (refused/reset/timeout/unknown).
             if fuzz_data_logger:
                 fuzz_data_logger.log_info("DHCPDiscoverMonitor: Failed to get DHCP OFFER")
             return False
 
-        # Validate DHCP response (should be BOOTREPLY)
-        if response[0] != 0x02:
+        if not self._is_valid_offer(response):
+            self._set_probe_evidence("bad-reply")
             if fuzz_data_logger:
-                fuzz_data_logger.log_info("DHCPDiscoverMonitor: Invalid DHCP response type")
+                fuzz_data_logger.log_info("DHCPDiscoverMonitor: reply is not a matching DHCP OFFER")
             return False
+        self._set_probe_evidence("ok")
 
         # Store baseline on first successful request
         if not self.baseline_established:

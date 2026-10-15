@@ -1358,53 +1358,56 @@ class BACnetMonitor(ProtocolMonitor):
                 # health; base's streak logic still needs failure_threshold
                 # consecutive failed rounds before this becomes a crash.
                 self.logger.warning("BACnet Who-Is timed out - no reply (no evidence of life)")
+                self._set_probe_evidence("timeout")
                 if fuzz_data_logger:
                     fuzz_data_logger.log_info(
                         "BACnetMonitor: no reply within timeout - no evidence of life"
                     )
                 return False
 
-            if not response:
-                # Zero-length datagram: something answered. Alive.
-                self.logger.debug("BACnet empty datagram reply - treating as alive")
-                return True
-
-            is_bvlc = response[0] == self.BVLC_TYPE_BACNET_IP
-            if is_bvlc:
-                self.logger.debug(
-                    f"BACnet BVLC reply ({len(response)} bytes): {response[:8].hex()}"
+            if not self._is_valid_bvlc(response):
+                # Some datagram came back, but it is not BACnet/IP: a wrong
+                # service (or garbage) on the port is no evidence the device lives.
+                self.logger.warning(
+                    f"BACnet non-BVLC/malformed reply ({len(response)} bytes): {response[:8].hex()}"
                 )
-                if not self.baseline_established:
-                    self.baseline = ProtocolBaseline(
-                        raw_response=response,
-                        parsed_fields={
-                            "bvlc_type": response[0],
-                            "bvlc_function": response[1] if len(response) > 1 else None,
-                            "is_i_am": self._looks_like_i_am(response),
-                        },
-                    )
-                    self.baseline_response = response
-                    self.baseline_established = True
-                    self.logger.display(f"BACnet baseline established: {response[:8].hex()}")
                 if fuzz_data_logger:
                     fuzz_data_logger.log_info(
-                        f"BACnetMonitor: BVLC reply received ({len(response)} bytes)"
+                        f"BACnetMonitor: invalid BVLC reply ({len(response)} bytes)"
                     )
-            else:
-                # Non-BVLC datagram, but a packet came back -> port is serviced.
-                self.logger.debug(
-                    f"BACnet non-BVLC reply ({len(response)} bytes) - treating as alive"
+                self._set_probe_evidence("bad-reply")
+                return False
+
+            self.logger.debug(f"BACnet BVLC reply ({len(response)} bytes): {response[:8].hex()}")
+            if not self.baseline_established:
+                self.baseline = ProtocolBaseline(
+                    raw_response=response,
+                    parsed_fields={
+                        "bvlc_type": response[0],
+                        "bvlc_function": response[1],
+                        "is_i_am": self._looks_like_i_am(response),
+                    },
                 )
+                self.baseline_response = response
+                self.baseline_established = True
+                self.logger.display(f"BACnet baseline established: {response[:8].hex()}")
+            if fuzz_data_logger:
+                fuzz_data_logger.log_info(
+                    f"BACnetMonitor: BVLC reply received ({len(response)} bytes)"
+                )
+            self._set_probe_evidence("ok")
             return True
 
         except ConnectionRefusedError as e:
             # ICMP port unreachable: the BACnet socket is gone -> real down signal.
             self.logger.warning(f"BACnet UDP port unreachable: {e}")
+            self._set_probe_evidence("refused")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"BACnet UDP port unreachable - {e}")
             return False
         except OSError as e:
             self.logger.warning(f"BACnet probe socket error: {e}")
+            self._set_probe_evidence_from_error(e)
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"BACnet probe socket error - {e}")
             return False
@@ -1414,6 +1417,28 @@ class BACnetMonitor(ProtocolMonitor):
                     sock.close()
                 except (OSError, AttributeError) as e:
                     self.logger.debug(f"Socket close error: {e}")
+
+    # BVLC functions whose payload is an NPDU (and so an APDU): Original-Unicast,
+    # Original-Broadcast, Forwarded-NPDU (10-byte B/IP address prefix).
+    _NPDU_FUNCTIONS = (0x0A, 0x0B)
+    _FORWARDED_NPDU = 0x04
+
+    @classmethod
+    def _is_valid_bvlc(cls, response: bytes) -> bool:
+        """Validate BVLC framing: type 0x81, length field == datagram size, and an
+        NPDU (version 0x01) for NPDU-carrying functions."""
+        if len(response) < 4 or response[0] != cls.BVLC_TYPE_BACNET_IP:
+            return False
+        if int.from_bytes(response[2:4], "big") != len(response):
+            return False
+        function = response[1]
+        if function in cls._NPDU_FUNCTIONS:
+            npdu = 4
+        elif function == cls._FORWARDED_NPDU:
+            npdu = 10
+        else:
+            return True  # BVLC-Result, register-FDT etc.: no APDU expected
+        return len(response) > npdu + 1 and response[npdu] == 0x01
 
     @staticmethod
     def _looks_like_i_am(response: bytes) -> bool:

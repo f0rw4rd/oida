@@ -72,7 +72,8 @@ def test_snmp_datagram_reply_still_alive():
     from oida.fuzz.monitors.network import SNMPHealthMonitor
 
     sock = MagicMock()
-    sock.recv.return_value = b"\x30\x26\x02\x01\x01"
+    # GetResponse echoing request-id 1.
+    sock.recv.return_value = bytes.fromhex("301802010104067075626c6963a20b0201010201000201003000")
     with patch("socket.socket", return_value=sock):
         monitor = SNMPHealthMonitor("192.168.1.1", timeout=0.01)
         assert monitor._check_alive_once(Mock()) is True
@@ -105,7 +106,7 @@ def test_bacnet_bvlc_reply_still_alive():
     from oida.fuzz.monitors.industrial import BACnetMonitor
 
     sock = MagicMock()
-    sock.recv.return_value = bytes([0x81, 0x0B, 0x00, 0x0C, 0x01, 0x20, 0x10, 0x00])
+    sock.recv.return_value = bytes([0x81, 0x0B, 0x00, 0x08, 0x01, 0x20, 0x10, 0x00])
     with patch("socket.socket", return_value=sock):
         monitor = BACnetMonitor("192.168.1.1", timeout=0.01)
         assert monitor._check_alive_once(Mock()) is True
