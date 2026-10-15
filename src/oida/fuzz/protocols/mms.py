@@ -9,7 +9,6 @@ Test ordering follows the 5-phase optimization strategy:
 - Phase 5: Everything Else - Reads, diagnostics, discovery
 """
 
-import random
 import struct
 from typing import Any, List
 
@@ -346,6 +345,25 @@ class MMSFuzzer(BaseFuzzer):
                 "auth",
                 requires_state="CONNECTED",
             ),
+            # IED mode (-O ied_mode=true) only
+            RequestInfo(
+                "MMS_IED_GOOSE",
+                "IED mode: GOOSE subscription manipulation (needs -O ied_mode=true)",
+                "ied",
+                requires_state="MMS_ASSOCIATED",
+            ),
+            RequestInfo(
+                "MMS_IED_Setting_Groups",
+                "IED mode: setting group change attacks (needs -O ied_mode=true)",
+                "ied",
+                requires_state="MMS_ASSOCIATED",
+            ),
+            RequestInfo(
+                "MMS_IED_Disturbance_Records",
+                "IED mode: COMTRADE disturbance record requests (needs -O ied_mode=true)",
+                "ied",
+                requires_state="MMS_ASSOCIATED",
+            ),
         ]
 
     # Valid IEC 61850 references that exist in the Python MMS server data model
@@ -612,11 +630,11 @@ class MMSFuzzer(BaseFuzzer):
     def _create_mms_data_value(self, value_type: str = "integer", value: Any = None) -> bytes:
         """Create MMS Data type encoding"""
         if value_type == "integer":
-            val = value if value is not None else random.randint(0, 65535)
+            val = value if value is not None else self.rng.randint(0, 65535)
             # Context tag 5 for integer in MMS Data
             return encode_ber_context_tag(5, struct.pack(">H", val), False)
         elif value_type == "boolean":
-            val = value if value is not None else (random.randint(0, 1) == 1)
+            val = value if value is not None else (self.rng.randint(0, 1) == 1)
             # Context tag 3 for boolean
             return bytes([0x83, 0x01, 0xFF if val else 0x00])
         elif value_type == "bitstring":
@@ -642,14 +660,12 @@ class MMSFuzzer(BaseFuzzer):
 
     def _create_variable_specification(self, domain: str = None, item: str = None) -> bytes:
         """Create variable access specification"""
-        import random
-
         domain = domain or self.config.get_option("domain_name", "AA11")
 
         # Use valid references from the server's data model
         if item is None and self.config.get_option("use_valid_references", True):
             # Randomly select from valid IEC 61850 references
-            item = random.choice(self.VALID_REFERENCES)
+            item = self.rng.choice(self.VALID_REFERENCES)
         elif item is None:
             # Fallback to generic reference (old behavior)
             fc = self.config.get_option("functional_constraint", "MX")
@@ -2257,7 +2273,8 @@ class MMSFuzzer(BaseFuzzer):
                 SmartBytes(name="goose_params", size=30, fuzzable=True),
             ),
         )
-        self.session.connect(goose_req)
+        if self.is_request_enabled("MMS_IED_GOOSE"):
+            self.session.connect(goose_req)
 
         # Setting group attacks
         sg_req = Request(
@@ -2276,7 +2293,8 @@ class MMSFuzzer(BaseFuzzer):
                 ),
             ),
         )
-        self.session.connect(sg_req)
+        if self.is_request_enabled("MMS_IED_Setting_Groups"):
+            self.session.connect(sg_req)
 
         # Disturbance recording requests
         dr_req = Request(
@@ -2287,4 +2305,5 @@ class MMSFuzzer(BaseFuzzer):
                 ),
             ),
         )
-        self.session.connect(dr_req)
+        if self.is_request_enabled("MMS_IED_Disturbance_Records"):
+            self.session.connect(dr_req)
