@@ -120,18 +120,26 @@ class HTTP2Monitor(ProtocolMonitor):
                 for event in events:
                     if isinstance(event, h2.events.ConnectionTerminated):
                         self.logger.fail(f"Connection terminated: {event.error_code}")
+                        self._disconnect()
                         return False
 
             return True
 
+        # Every failure path must close and clear self._sock: a leftover truthy
+        # socket makes the next probe skip the reconnect (reporting a recovered
+        # target dead) and leaks the fd.
         except (socket.error, ssl.SSLError, OSError) as e:
             self.logger.debug(f"Connection failed: {e}")
+            self._set_probe_evidence_from_error(e)
+            self._disconnect()
             return False
         except h2.exceptions.ProtocolError as e:
             self.logger.warning(f"H2 protocol error during connect: {e}")
+            self._disconnect()
             return False
         except Exception as e:
             self.logger.debug(f"Unexpected error during connect: {e}")
+            self._disconnect()
             return False
 
     def _disconnect(self):

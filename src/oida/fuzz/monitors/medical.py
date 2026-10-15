@@ -154,13 +154,15 @@ class HL7Monitor(ProtocolMonitor):
 
         # Check if ACK code changed significantly
         if self.baseline_ack_code and current_ack != self.baseline_ack_code:
-            # AA->AE or AA->AR could indicate issues
+            # AA->AE/AR/CR is drift, not a crash: a live server answering AE is
+            # alive, and a fuzzed message legitimately flips the code. Log it
+            # (mirrors FTP/SMTP/DNS status drift) but do not report the target dead.
             if self.baseline_ack_code == "AA" and current_ack in ["AE", "AR", "CR"]:
                 if fuzz_data_logger:
-                    fuzz_data_logger.log_fail(
-                        f"HL7Monitor: ACK code changed from {self.baseline_ack_code} to {current_ack}"
+                    fuzz_data_logger.log_info(
+                        f"HL7Monitor: ACK code drifted from {self.baseline_ack_code} to "
+                        f"{current_ack} (server still answering - alive)"
                     )
-                return False
 
         return True
 
@@ -181,8 +183,16 @@ class HL7Monitor(ProtocolMonitor):
                 fuzz_data_logger.log_info("HL7Monitor: Response missing MLLP start marker")
             return False
 
-        # Store baseline on first successful request
+        # Store baseline on first successful request -- but only from a
+        # well-formed ACK (MLLP start + end framing and an MSA segment), so a
+        # junk first reply cannot become the reference.
         if not self.baseline_established:
+            if self.MLLP_END not in response or self._parse_ack_code(response) is None:
+                if fuzz_data_logger:
+                    fuzz_data_logger.log_info(
+                        "HL7Monitor: first reply is not a well-formed ACK; no baseline"
+                    )
+                return False
             self._store_baseline(response, fuzz_data_logger)
             self._set_probe_evidence("ok")
             return True

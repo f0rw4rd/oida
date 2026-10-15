@@ -185,6 +185,18 @@ class OPCUAMonitor(ProtocolMonitor):
             if response:
                 self._set_probe_evidence("bad-reply")
 
+            # An ERRF reply (BadTcpEndpointUrlInvalid, TooBusy, ...) proves the
+            # OPC UA stack answered the Hello: the target is alive. _parse_acknowledge
+            # logs the status code; the verdict is alive without touching the baseline.
+            if response[:3] == self.MSG_ERROR and len(response) >= 8:
+                self._parse_acknowledge(response)
+                if fuzz_data_logger:
+                    fuzz_data_logger.log_info(
+                        "OPCUAMonitor: server answered Hello with ERR - alive"
+                    )
+                self._set_probe_evidence("ok")
+                return True
+
             # Parse and validate response
             if not self._parse_acknowledge(response):
                 if fuzz_data_logger:
