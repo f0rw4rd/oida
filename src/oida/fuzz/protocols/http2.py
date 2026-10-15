@@ -1130,16 +1130,28 @@ class HTTP2Fuzzer(BaseFuzzer):
             self._connect_request(data_frame)
 
             # Padded DATA frame
+            # The 24-bit frame length is recomputed over everything after the 9-byte
+            # frame header's stream id, so a mutated payload keeps a well-formed frame.
             padded_data = Request(
                 "http2_padded_data",
                 children=(
-                    Static(default_value=b"\x00\x00\x20"),  # 32 bytes total
-                    Byte(name="type", default_value=self.DATA),
-                    Byte(name="flags", default_value=self.FLAG_PADDED | self.FLAG_END_STREAM),
-                    DWord(name="stream_id", default_value=13, endian=">"),
-                    Byte(name="pad_length", default_value=10),  # 10 bytes of padding
-                    SmartString(name="payload", default_value="Padded data content", max_len=20),
-                    Static(default_value=b"\x00" * 10),  # Padding
+                    Block(
+                        name="frame",
+                        children=(
+                            Byte(name="type", default_value=self.DATA),
+                            Byte(
+                                name="flags",
+                                default_value=self.FLAG_PADDED | self.FLAG_END_STREAM,
+                            ),
+                            DWord(name="stream_id", default_value=13, endian=">"),
+                            Byte(name="pad_length", default_value=10),  # 10 bytes of padding
+                            SmartString(
+                                name="payload", default_value="Padded data content", max_len=20
+                            ),
+                            Static(default_value=b"\x00" * 10),  # Padding
+                        ),
+                        encoder=lambda b: len(b[6:]).to_bytes(3, "big") + b,
+                    ),
                 ),
             )
             self._connect_request(padded_data)
