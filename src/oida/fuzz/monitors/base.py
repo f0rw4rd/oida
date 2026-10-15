@@ -91,6 +91,12 @@ class CrashTracker:
         # Set once per crash episode by the first monitor that runs the restart
         # command, so monitors sharing a tracker don't each restart the target.
         self._restart_claimed = False
+        # Monitors currently reporting the open crash episode. One outage seen by
+        # N monitors sharing this tracker is ONE crash, not N; the episode closes
+        # when the last reporter recovers.
+        self._open_reporters: set = set()
+        # Names of monitors that merged into an already-open episode.
+        self._merged_monitors: set = set()
 
     @property
     def is_crashed(self) -> bool:
@@ -120,8 +126,15 @@ class CrashTracker:
             reason: Description of why crash was detected
 
         Returns:
-            The created CrashEvent
+            The created CrashEvent, or the open episode's event when a
+            *different* monitor reports the same still-open outage (not counted again).
         """
+        with self._lock:
+            if self._is_crashed and self._last_crash is not None:
+                if monitor_name not in self._open_reporters:
+                    self._open_reporters.add(monitor_name)
+                    self._merged_monitors.add(monitor_name)
+                    return self._last_crash
         event = CrashEvent(
             timestamp=time.time(),
             test_case_id=test_case_id,
@@ -134,13 +147,18 @@ class CrashTracker:
             self._crashes.append(event)
             self._is_crashed = True
             self._last_crash = event
+            self._open_reporters.add(monitor_name)
         return event
 
-    def record_recovery(self, test_case_id: Optional[int] = None) -> bool:
+    def record_recovery(
+        self, test_case_id: Optional[int] = None, monitor_name: Optional[str] = None
+    ) -> bool:
         """Record recovery from crashed state.
 
         Args:
             test_case_id: Optional test case ID when recovery was detected
+            monitor_name: Reporter that recovered. The episode closes only when
+                every reporter has recovered; omitted = close it unconditionally.
 
         Returns:
             True if there was a crash to recover from, False otherwise
@@ -149,9 +167,14 @@ class CrashTracker:
             if not self._is_crashed or not self._last_crash:
                 return False
 
-            self._last_crash.recovered = True
-            self._is_crashed = False
+            # A recovered reporter frees the restart claim so a still-crashed
+            # sibling monitor can claim a restart of its own.
             self._restart_claimed = False
+            self._open_reporters.discard(monitor_name)
+            if monitor_name is None or not self._open_reporters:
+                self._open_reporters.clear()
+                self._last_crash.recovered = True
+                self._is_crashed = False
             return True
 
     def claim_restart(self) -> bool:
@@ -179,7 +202,9 @@ class CrashTracker:
                 "last_crash_test_case": (
                     self._last_crash.test_case_id if self._last_crash else None
                 ),
-                "monitors_with_crashes": list(set(c.monitor_name for c in self._crashes)),
+                "monitors_with_crashes": list(
+                    {c.monitor_name for c in self._crashes} | self._merged_monitors
+                ),
             }
 
 
@@ -826,7 +851,9 @@ class ProtocolMonitor(BaseMonitor):
 
             # Report recovery to unified crash tracker
             if self.crash_tracker:
-                self.crash_tracker.record_recovery(test_case_id=self.test_case_count)
+                self.crash_tracker.record_recovery(
+                    test_case_id=self.test_case_count, monitor_name=self.__class__.__name__
+                )
 
             # Reset crash state
             self.crashed = False
