@@ -95,11 +95,11 @@ class TestFastPathExceptionMapping:
         assert conn.effectiveness["resets"] == 0
         assert conn.effectiveness["protocol_errors"] == 0
 
-    def test_unmapped_errno_still_propagates_and_is_counted(self, make_conn):
-        """Anything boofuzz would re-raise, we re-raise -- but counted."""
+    def test_unmapped_errno_becomes_aborted_and_is_counted(self, make_conn):
+        """Errnos boofuzz would let escape raw are mapped to Aborted -- counted."""
         conn = make_conn()
         conn._sock = _RaisingSock(errno.EACCES)
-        with pytest.raises(OSError):
+        with pytest.raises(bz.BoofuzzTargetConnectionAborted):
             conn._recv_no_wait(1024, poll_seconds=0.01)
         assert conn.effectiveness["protocol_errors"] == 1
 
