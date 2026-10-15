@@ -18,7 +18,7 @@ CVE Patterns Targeted:
 
 from typing import List
 
-from boofuzz import Block, Byte, Bytes, Checksum, DWord, Group, Request, Static, Word
+from boofuzz import Block, Byte, Bytes, Checksum, DWord, Group, Request, Size, Static, Word
 from crc import Calculator, Crc16
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
@@ -475,7 +475,15 @@ class DNP3Fuzzer(BaseFuzzer):
                     "Link_Header_QFC",
                     children=(
                         Bytes("Start_Bytes_QFC", b"\x05\x64", fuzzable=False),
-                        Byte("Length_QFC", 10),  # 5 + 5 user data bytes
+                        # Link LEN = 5 (ctrl+dest+src) + user-data bytes, recomputed so the
+                        # Group variants below keep a self-consistent frame.
+                        Size(
+                            "Length_QFC",
+                            block_name="User_Data_QFC",
+                            offset=5,
+                            length=1,
+                            fuzzable=False,
+                        ),
                         Byte("Control_QFC", 0x44),
                         Word("Dest_Addr_QFC", dest_addr, endian="<"),
                         Word("Src_Addr_QFC", src_addr, endian="<"),
@@ -679,7 +687,15 @@ class DNP3Fuzzer(BaseFuzzer):
                     "Link_Header_OCO",
                     children=(
                         Bytes("Start_Bytes_OCO", b"\x05\x64", fuzzable=False),
-                        Byte("Length_OCO", 12),
+                        # Link LEN = 5 (ctrl+dest+src) + user-data bytes, recomputed so the
+                        # Group variants below keep a self-consistent frame.
+                        Size(
+                            "Length_OCO",
+                            block_name="User_Data_OCO",
+                            offset=5,
+                            length=1,
+                            fuzzable=False,
+                        ),
                         Byte("Control_OCO", 0x44),
                         Word("Dest_Addr_OCO", dest_addr, endian="<"),
                         Word("Src_Addr_OCO", src_addr, endian="<"),
@@ -1258,7 +1274,15 @@ class DNP3Fuzzer(BaseFuzzer):
                     "Link_Header_QB",
                     children=(
                         Bytes("Start_Bytes_QB", b"\x05\x64", fuzzable=False),
-                        Byte("Length_QB", 14),
+                        # Link LEN = 5 (ctrl+dest+src) + user-data bytes, recomputed so the
+                        # Group variants below keep a self-consistent frame.
+                        Size(
+                            "Length_QB",
+                            block_name="User_Data_QB",
+                            offset=5,
+                            length=1,
+                            fuzzable=False,
+                        ),
                         Byte("Control_QB", 0x44),
                         Word("Dest_Addr_QB", dest_addr, endian="<"),
                         Word("Src_Addr_QB", src_addr, endian="<"),
@@ -1321,7 +1345,15 @@ class DNP3Fuzzer(BaseFuzzer):
                     "Link_Header_OGB",
                     children=(
                         Bytes("Start_Bytes_OGB", b"\x05\x64", fuzzable=False),
-                        Byte("Length_OGB", 10),
+                        # Link LEN = 5 (ctrl+dest+src) + user-data bytes, recomputed so the
+                        # Group variants below keep a self-consistent frame.
+                        Size(
+                            "Length_OGB",
+                            block_name="User_Data_OGB",
+                            offset=5,
+                            length=1,
+                            fuzzable=False,
+                        ),
                         Byte("Control_OGB", 0x44),
                         Word("Dest_Addr_OGB", dest_addr, endian="<"),
                         Word("Src_Addr_OGB", src_addr, endian="<"),
@@ -1759,6 +1791,7 @@ class DNP3Fuzzer(BaseFuzzer):
                 # 16-bit IIN field (IIN1 + IIN2) -- default boofuzz mutations on a Word
                 Word("IIN_Flags", 0x0000, endian="<", fuzzable=True),
             ),
+            user_data_len=5,  # transport(1) + app ctl(1) + FC(1) + IIN Word(2)
             # Master emulation flips DIR/PRM: 0x44 (master->outstation) becomes
             # 0x05 (outstation primary->master). Keep frame symmetrical with a
             # standard outstation control byte so the link layer parses cleanly.

@@ -133,3 +133,40 @@ def test_dicom_traversal_payload_reaches_wire_whole(dicom_fuzzer):
     """The UID element carries the full traversal string (not truncated by a stale length)."""
     data = node_of(dicom_fuzzer, "DICOM_CStore_UID_Traversal").render()
     assert data.endswith(b"../../../../etc/passwd")
+
+
+# --------------------------------------------------------------------------
+# DNP3 (link-layer LEN = 5 + user-data bytes; CRC after header and each 16-byte block)
+# --------------------------------------------------------------------------
+DNP3_REQUESTS = [
+    "DNP3_Quick_FC_Coverage",
+    "DNP3_Object_Count_Overflow",
+    "DNP3_Qualifier_Boundary",
+    "DNP3_Object_Group_Boundary",
+    "DNP3_IIN_Master",
+]
+
+
+def _assert_dnp3_link(data: bytes):
+    assert data[:2] == b"\x05\x64"
+    user = data[2] - 5
+    assert user > 0
+    blocks = (user + 15) // 16
+    assert len(data) == 10 + user + 2 * blocks, (
+        f"link LEN {data[2]} implies {10 + user + 2 * blocks} bytes, rendered {len(data)}"
+    )
+
+
+@pytest.mark.parametrize("name", DNP3_REQUESTS)
+def test_dnp3_link_length_matches_user_data(name):
+    node = node_of(build("dnp3", 20000), name)
+    n = 0
+    for label, data in renders(node):
+        if ".Length" in label:  # the helper-built Length byte is itself a fuzz target
+            continue
+        try:
+            _assert_dnp3_link(data)
+        except AssertionError as exc:
+            raise AssertionError(f"{name} [{label}]: {exc}") from exc
+        n += 1
+    assert n >= 3
