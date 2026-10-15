@@ -439,3 +439,27 @@ def test_modbus_write_multiple_variants_are_self_consistent():
         n += 1
     assert n >= 5
     assert seen_fcs == {0x0F, 0x10}
+
+
+# --------------------------------------------------------------------------
+# ASN.1 codec
+# --------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "oid,expected",
+    [
+        ("2.999.1", "883701"),  # 40*2+999 = 1079 -> 88 37
+        ("2.100.3", "813403"),  # 180 -> 81 34 (was b4 03)
+        ("1.3.6.1.2.1", "2b06010201"),
+        ("1.0.9506.2.3", "28ca220203"),
+        ("0.0.128", "0081" + "00"),
+    ],
+)
+def test_encode_oid_content_matches_x690(oid, expected):
+    from oida.fuzz.core.codecs.asn1 import ASN1Builder
+    from oida.fuzz.primitives.asn1_blocks import encode_oid_content
+
+    content = encode_oid_content(oid)
+    assert content.hex() == expected
+    # Agrees with the reference builder used elsewhere (TLV = 06 len content)
+    ref = ASN1Builder().build_object_identifier([int(x) for x in oid.split(".")])
+    assert ref == b"\x06" + bytes([len(content)]) + content

@@ -97,27 +97,29 @@ def encode_integer_content(value: int) -> bytes:
         return bytes(octets)
 
 
+def _encode_base128(value: int) -> bytes:
+    """Base-128 big-endian with the continuation bit on all but the last octet."""
+    octets = [value & 0x7F]
+    value >>= 7
+    while value:
+        octets.insert(0, (value & 0x7F) | 0x80)
+        value >>= 7
+    return bytes(octets)
+
+
 def encode_oid_content(oid_string: str) -> bytes:
-    """Encode OID value (without tag/length)."""
+    """Encode OID value (without tag/length), X.690 8.19.
+
+    The first two arcs combine into ``40*c0 + c1``, which is itself base-128
+    encoded (it exceeds one octet for e.g. ``2.999.1`` or ``2.100.3``).
+    """
     components = [int(x) for x in oid_string.split(".")]
     if len(components) < 2:
         raise ValueError("OID must have at least 2 components")
 
-    encoded = bytearray([40 * components[0] + components[1]])
-
+    encoded = bytearray(_encode_base128(40 * components[0] + components[1]))
     for comp in components[2:]:
-        if comp == 0:
-            encoded.append(0)
-        else:
-            comp_octets = []
-            n = comp
-            while n > 0:
-                comp_octets.insert(0, n & 0x7F)
-                n >>= 7
-            for i in range(len(comp_octets) - 1):
-                comp_octets[i] |= 0x80
-            encoded.extend(comp_octets)
-
+        encoded.extend(_encode_base128(comp))
     return bytes(encoded)
 
 
