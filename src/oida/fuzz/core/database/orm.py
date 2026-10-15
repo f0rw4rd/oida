@@ -599,8 +599,12 @@ class SQLAlchemyDatabase(DatabaseInterface):
             # Mutations covered by earlier sessions and fast-forwarded on resume
             # (index_start-1). Lets callers exclude resumed cases from "skipped".
             resume_base = int(resume_base_meta.value) if resume_base_meta else 0
-            total_crashes = (
-                int(crash_count_meta.value) if crash_count_meta else crashes_with_payloads
+            # Never let a stale/low checkpoint value hide crashes that are
+            # already recorded as rows (resume, --node path with no final save,
+            # kill -9 between checkpoints): report the larger of the two.
+            total_crashes = max(
+                int(crash_count_meta.value) if crash_count_meta else 0,
+                crashes_with_payloads or 0,
             )
 
             # Get database file size

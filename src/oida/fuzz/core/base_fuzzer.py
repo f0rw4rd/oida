@@ -1240,6 +1240,12 @@ class BaseFuzzer(ABC):
             raise
         except Exception as e:
             raise ValueError(f"Failed to fuzz node {node_path}: {str(e)}")
+        finally:
+            # Flush a final checkpoint (as fuzz_all does) so the stored
+            # crash_count cannot lag behind crashes recorded after the last
+            # periodic save.
+            if self._test_case_manager:
+                self._test_case_manager.save_session_progress(final=True)
 
     def _preflight_check(self) -> tuple:
         """Run pre-flight connectivity check using the configured monitor.
