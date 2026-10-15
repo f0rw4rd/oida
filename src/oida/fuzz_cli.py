@@ -1761,6 +1761,9 @@ def run_fuzzing(args, protocol, target):
     wrapped.command = "fuzz"
     # Resume from last test case if session exists
     wrapped.index_start = resume_from
+    # Combinatorial-depth limits (--max-depth / --only-depth)
+    wrapped.max_depth = getattr(args, "max_depth", None)
+    wrapped.only_depth = getattr(args, "only_depth", None)
     # TLS configuration
     wrapped.tls_enabled = getattr(args, "tls_enabled", False)
     # Capability enumeration
