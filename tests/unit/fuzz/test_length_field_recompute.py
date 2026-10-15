@@ -42,6 +42,18 @@ def renders(node, limit=MAX_MUTATIONS):
         yield repr(mutation)[:80], node.render(MutationContext(mutation))
 
 
+def renders_of(node, field_suffix, limit=MAX_MUTATIONS):
+    """Renders of mutations that target a field whose qualified name ends in ``field_suffix``."""
+    n = 0
+    for mutation in node.get_mutations():
+        if not any(m.qualified_name.endswith(field_suffix) for m in mutation):
+            continue
+        yield node.render(MutationContext(mutation))
+        n += 1
+        if n >= limit:
+            return
+
+
 def check_all(fz, name, check, limit=MAX_MUTATIONS, minimum=3):
     node = node_of(fz, name)
     n = 0
@@ -170,3 +182,27 @@ def test_dnp3_link_length_matches_user_data(name):
             raise AssertionError(f"{name} [{label}]: {exc}") from exc
         n += 1
     assert n >= 3
+
+
+# --------------------------------------------------------------------------
+# IPv4
+# --------------------------------------------------------------------------
+def test_ipv4_basic_total_length_matches_datagram():
+    fz = build("ipv4", 0, {"include_ethernet": False}, ptype=ProtocolType.RAW)
+
+    def check(data):
+        assert data[0] == 0x45
+        total = struct.unpack(">H", data[2:4])[0]
+        assert total == len(data), f"Total_Length {total} != datagram {len(data)}"
+        acc = sum(struct.unpack(">10H", data[:20]))
+        while acc >> 16:
+            acc = (acc & 0xFFFF) + (acc >> 16)
+        assert acc == 0xFFFF, "IPv4 header checksum invalid"
+
+    node = node_of(fz, "IPv4_Basic")
+    check(node.render())
+    n = 0
+    for data in renders_of(node, "Payload.Data"):
+        check(data)
+        n += 1
+    assert n >= 10, "payload mutations must be exercised (lengths vary)"

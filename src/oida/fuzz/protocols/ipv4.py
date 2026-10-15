@@ -353,14 +353,13 @@ class IPv4Fuzzer(BaseFuzzer):
                         Byte("Version_IHL", 0x45, fuzzable=True),
                         # Type of Service / DSCP + ECN
                         Byte("TOS", tos, fuzzable=True),
-                        # Total Length (dynamically calculated: IP header + payload)
+                        # Total Length = 20-byte IP header + actual Payload bytes
                         Size(
                             "Total_Length",
                             block_name="Payload",
                             length=2,
                             endian=">",
-                            inclusive=True,
-                            offset=20,
+                            offset=20,  # 20-byte header; Size alone counts only the Payload
                             fuzzable=False,
                         ),
                         # Identification
