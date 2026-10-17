@@ -282,3 +282,27 @@ class TestDocumentRootDetection:
         assert conn.results["data"]["device_info"]["device_name"] == "M"
         dev = conn.results["data"]["probe"]["devices"][0]
         assert [d["type"] for d in dev["data_items"]] == ["AVAILABILITY"]
+
+
+class TestDocumentFetchFailureStamps:
+    """/probe ok but /current|/sample|/assets fetch fails -> success=False + error."""
+
+    @pytest.mark.parametrize(
+        "flag,method",
+        [("current", "current"), ("sample", "sample"), ("assets", "assets")],
+    )
+    def test_fetch_failure_fails_scan(self, flag, method):
+        import oida.protocols.mtconnect.cli_runner as runner_mod
+
+        scanner = MagicMock()
+        scanner.probe.return_value = PROBE_DOC
+        getattr(scanner, method).side_effect = RuntimeError("HTTP 500")
+        conn = _make_conn(**{flag: True})
+        real = runner_mod.MTConnectScanner
+        runner_mod.MTConnectScanner = lambda args_dict: scanner
+        try:
+            conn.proto_flow()
+        finally:
+            runner_mod.MTConnectScanner = real
+        assert conn.results["success"] is False
+        assert f"/{flag} fetch failed" in conn.results["error"]

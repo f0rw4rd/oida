@@ -191,6 +191,8 @@ class mtconnect(NetworkConnection):
                 self.logger.display(f"  Production:    {key} = {value}")
         except Exception as e:
             self.logger.fail(f"/current fetch failed: {e}")
+            self.results["success"] = False
+            self.results["error"] = f"/current fetch failed: {e}"
 
     def _fetch_sample(self, count: int):
         assert self.scanner is not None
@@ -208,6 +210,8 @@ class mtconnect(NetworkConnection):
                 )
         except Exception as e:
             self.logger.fail(f"/sample fetch failed: {e}")
+            self.results["success"] = False
+            self.results["error"] = f"/sample fetch failed: {e}"
 
     def _fetch_assets(self):
         assert self.scanner is not None
@@ -219,6 +223,8 @@ class mtconnect(NetworkConnection):
                 self.logger.display(f"  Asset:         {a['asset_type']} {a['asset_id']}")
         except Exception as e:
             self.logger.fail(f"/assets fetch failed: {e}")
+            self.results["success"] = False
+            self.results["error"] = f"/assets fetch failed: {e}"
 
     def _display_header(self, header: dict):
         if not header:
