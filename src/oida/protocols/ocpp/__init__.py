@@ -172,7 +172,7 @@ class ocpp(DiscoveryMixin, SecurityMixin, ChargingMixin, MessagesMixin, NetworkC
                 return host
         return host
 
-    def __init__(self, args, db, host):
+    def __init__(self, args, db, host, *, autostart: bool = True):
         self.protocol_name = "OCPP"
         self.default_port = DEFAULT_WS_PORT
         self.conn = None
@@ -182,16 +182,17 @@ class ocpp(DiscoveryMixin, SecurityMixin, ChargingMixin, MessagesMixin, NetworkC
         target = getattr(args, "target", host)
         if target and (target.startswith("ws://") or target.startswith("wss://")):
             self._target_url = target
-            if target.startswith("wss://"):
-                # Honor an explicit port in the URL (e.g. wss://host:8443/...) so
-                # downstream checks like _check_tls_certificate probe the right
-                # port; only fall back to 443 when the URL omits the port.
-                from urllib.parse import urlparse
+            # Honor an explicit port in the URL (ws:// or wss://) so the
+            # banner, json-log and downstream checks like
+            # _check_tls_certificate report/probe the port actually dialed;
+            # the URL port is what the scanner connects to.
+            from urllib.parse import urlparse
 
-                url_port = urlparse(target).port
-                if url_port:
-                    args.port = url_port
-                elif not getattr(args, "_port_explicit", False):
+            url_port = urlparse(target).port
+            if url_port:
+                args.port = url_port
+            if target.startswith("wss://") and not url_port:
+                if not getattr(args, "_port_explicit", False):
                     # No port in the URL and the user did not pass one via -p
                     # or a <host>:<port> target -> use the wss default (443)
                     # rather than the ws default (9000).
@@ -210,7 +211,7 @@ class ocpp(DiscoveryMixin, SecurityMixin, ChargingMixin, MessagesMixin, NetworkC
                 path = f"/{cp_id}"
             self._target_url = f"{scheme}://{self._bracket_ipv6(host)}:{port}{path}"
 
-        super().__init__(args, db, host)
+        super().__init__(args, db, host, autostart=autostart)
         self.logger.debug(f"OCPP target URL resolved: {self._target_url}")
 
     def proto_flow(self):

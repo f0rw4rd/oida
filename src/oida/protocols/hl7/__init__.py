@@ -304,7 +304,7 @@ class hl7(
     # raising AttributeError.
     _hl7_response_seen: bool = False
 
-    def __init__(self, args: Any, db: Optional[Any], host: str):
+    def __init__(self, args: Any, db: Optional[Any], host: str, *, autostart: bool = True):
         self.protocol_name = "hl7"
         self.default_port = 2575
         self.segment_builder = None
@@ -315,7 +315,34 @@ class hl7(
         # never sends an HL7 ACK, so this is the discriminator that prevents a
         # false-positive HL7 identification (connection-1).
         self._hl7_response_seen = False
-        super().__init__(args, db, host)
+        # Capture the user-supplied port (None when -p is omitted) BEFORE
+        # super().__init__(): the base stamps args.port = default_port when
+        # unset, erasing the sentinel the TLS default keys on.
+        self._user_port = getattr(args, "port", None)
+        super().__init__(args, db, host, autostart=autostart)
+        self._resolve_default_port()
+
+    def _resolve_default_port(self) -> None:
+        """Resolve the effective port: explicit -p wins, else TLS -> 2576, else 2575.
+
+        Runs after the base stamped args.port = default_port over the None
+        sentinel; keeps args.port, results["port"] and the logger prefix in
+        sync. Idempotent.
+        """
+        if not hasattr(self, "args"):
+            return
+        if getattr(self, "_user_port", None) is not None:
+            port = self._user_port
+        elif getattr(self.args, "tls", False):
+            port = 2576
+        else:
+            port = self.default_port
+        self.args.port = port
+        if hasattr(self, "results") and self.results.get("port") != port:
+            self.results["port"] = port
+            extra = getattr(getattr(self, "logger", None), "extra", None)
+            if isinstance(extra, dict):
+                extra["port"] = port
 
     def _get_version(self) -> str:
         """Get HL7 version - explicit user override wins, then auto-detected, then default"""
@@ -331,6 +358,10 @@ class hl7(
 
     def proto_flow(self):
         """Main HL7 scanning workflow"""
+
+        # The base autostarts this flow inside super().__init__, before the
+        # post-init resolve runs.
+        self._resolve_default_port()
 
         if not HL7APY_AVAILABLE:
             self.logger.fail(

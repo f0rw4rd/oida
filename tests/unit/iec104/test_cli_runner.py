@@ -529,7 +529,7 @@ class TestProtoFlowViaInit(unittest.TestCase):
 
         self.assertEqual(instance.protocol_name, "IEC 104")
         self.assertEqual(instance.default_port, 2404)
-        mock_super_init.assert_called_once_with(args, db, host)
+        mock_super_init.assert_called_once_with(args, db, host, autostart=True)
 
 
 class TestConvertArgsToDict(unittest.TestCase):

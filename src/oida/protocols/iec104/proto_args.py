@@ -39,7 +39,11 @@ Examples:
     add_target_argument(iec104_parser)
 
     # Network Options (--port, --timeout)
-    add_network_options(iec104_parser, default_port=2404)
+    add_network_options(
+        iec104_parser,
+        default_port=None,
+        port_help="Target port (default: 2404, or 19998 with --tls; a port in the target wins)",
+    )
 
     # TLS Options (--tls, --tls-cert, --tls-key)
     tls_group = add_tls_options(

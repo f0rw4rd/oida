@@ -14,15 +14,45 @@ _REQUESTED_OPERATIONS = ("write_operation", "reset_process", "param_operation", 
 class iec104(NetworkConnection):
     """NXC-style Iec104 scanner (callable)"""
 
-    def __init__(self, args, db, host):
+    def __init__(self, args, db, host, *, autostart: bool = True):
         self.protocol_name = "IEC 104"
         self.default_port = 2404
-        super().__init__(args, db, host)
+        # Capture the user-supplied port (None when -p is omitted) BEFORE
+        # super().__init__(): the base stamps args.port = default_port when
+        # unset, erasing the sentinel the TLS default keys on.
+        self._user_port = getattr(args, "port", None)
+        super().__init__(args, db, host, autostart=autostart)
+        self._resolve_default_port()
+
+    def _resolve_default_port(self) -> None:
+        """Resolve the effective port: explicit -p wins, else TLS -> 19998, else 2404.
+
+        Runs after the base stamped args.port = default_port over the None
+        sentinel; keeps args.port, results["port"] and the logger prefix in
+        sync. Idempotent.
+        """
+        if not hasattr(self, "args"):
+            return
+        if getattr(self, "_user_port", None) is not None:
+            port = self._user_port
+        elif getattr(self.args, "tls", False):
+            port = 19998
+        else:
+            port = self.default_port
+        self.args.port = port
+        if hasattr(self, "results") and self.results.get("port") != port:
+            self.results["port"] = port
+            extra = getattr(getattr(self, "logger", None), "extra", None)
+            if isinstance(extra, dict):
+                extra["port"] = port
 
     # Note: proto_logger() inherited from NetworkConnection base class
 
     def proto_flow(self):
         """Main Iec104 scanning workflow"""
+        # The base autostarts this flow inside super().__init__, before the
+        # post-init resolve runs.
+        self._resolve_default_port()
         args_dict = self._convert_args_to_dict()
         self.scanner = IEC104Scanner(args_dict)
 

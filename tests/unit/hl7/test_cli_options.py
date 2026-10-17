@@ -994,7 +994,7 @@ class TestHL7PortTimeoutValidation(unittest.TestCase):
         self.assertEqual(args.timeout, 30)
 
     def test_port_default_value(self):
-        """Test default port is 2575 for HL7"""
+        """Parser leaves port unset; the runner resolves 2575 (see test_port_sentinel)"""
         from oida.protocols.hl7.proto_args import proto_args
         from argparse import ArgumentParser
 
@@ -1005,7 +1005,9 @@ class TestHL7PortTimeoutValidation(unittest.TestCase):
         hl7_parser = proto_args(subparsers, [parent_parser])
         args = hl7_parser.parse_args(["127.0.0.1"])
 
-        self.assertEqual(args.port, 2575)
+        # None sentinel: the runner resolves 2575 (2576 under --tls) after the
+        # base class would otherwise erase the "no -p given" signal.
+        self.assertIsNone(args.port)
 
 
 class TestHL7FileOptions(unittest.TestCase):

@@ -61,7 +61,11 @@ Examples:
     add_target_argument(hl7_parser)
 
     # Network Options (--port, --timeout)
-    add_network_options(hl7_parser, default_port=2575)
+    add_network_options(
+        hl7_parser,
+        default_port=None,
+        port_help="Target port (default: 2575, or 2576 with --tls; a port in the target wins)",
+    )
 
     # TLS Options (--tls, --tls-cert, --tls-key, --tls-ca, --tls-insecure)
     add_tls_options(hl7_parser, default_tls_port=2576, include_cert=True, include_insecure=True)

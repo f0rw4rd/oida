@@ -70,7 +70,8 @@ class TestNetworkOptions:
     def test_port_default(self, parser_setup):
         parser, _ = parser_setup
         args = parser.parse_args(["iec104", T])
-        assert args.port == 2404
+        # None sentinel; the runner resolves 2404 (19998 under --tls)
+        assert args.port is None
 
     def test_port_custom(self, parser_setup):
         parser, _ = parser_setup
@@ -603,7 +604,8 @@ class TestComplexUsageScenarios:
         parser, _ = parser_setup
         args = parser.parse_args(["iec104", "192.168.1.100"])
         assert args.target == "192.168.1.100"
-        assert args.port == 2404
+        # None sentinel; the runner resolves 2404 (19998 under --tls)
+        assert args.port is None
 
     def test_full_interrogation_scan(self, parser_setup):
         parser, _ = parser_setup
