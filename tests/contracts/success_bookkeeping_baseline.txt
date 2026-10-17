@@ -1,0 +1,111 @@
+# OIDA success-bookkeeping baseline - 99 sites locked.
+#
+# Each line is a runner path (cli_runner.py / mixins/*.py under
+# src/oida/protocols/) that calls `logger.fail(...)` and immediately
+# `return`s without stamping `results["success"] = False`. run() maps
+# success=None -> True, so each is a potential false-positive success (or a
+# helper whose caller stamps, or an informational display). This baseline
+# may only shrink. When you fix one, delete its line AND stamp
+# success=False via the runner's helper (e.g. modbus stamp_failure) - do not
+# just delete the line - then confirm no SUCCESS path now reports False.
+#
+# Format: <path-under-protocols>:<function>#<n>   (n = nth finding in function)
+bacnet/mixins/call.py:_bacpypes3_call_service#1
+bacnet/mixins/call.py:_bacpypes3_call_service#2
+bacnet/mixins/call.py:_bacpypes3_call_service#3
+bacnet/mixins/properties.py:_bacpypes3_read_single_property#1
+bacnet/mixins/properties.py:_parse_read_spec#1
+bacnet/mixins/properties.py:_parse_write_spec#1
+bacnet/mixins/state.py:_handle_diff#1
+bacnet/mixins/state.py:_handle_diff#2
+can/cli_runner.py:_send_frame#1
+can/mixins/traffic.py:send_message#1
+can/mixins/uds.py:uds_ecu_reset#1
+can/mixins/uds.py:uds_ecu_reset#2
+can/mixins/xcp.py:xcp_memory_read#1
+coap/cli_runner.py:_bruteforce_dtls_psk#1
+coap/cli_runner.py:_resolve_content_format#1
+coap/cli_runner.py:_try_dtls_cert#1
+coap/cli_runner.py:_try_dtls_rpk#1
+dicom/mixins/cfind.py:_cfind_query#1
+dicom/mixins/cfind.py:_cfind_query#2
+dicom/mixins/enumeration.py:_aet_brute_force#1
+dicom/mixins/enumeration.py:_enum_devices#1
+dicom/mixins/enumeration.py:_enum_operators#1
+dicom/mixins/enumeration.py:_time_analysis#1
+dicom/mixins/fuzz.py:_handle_fuzz#1
+dicom/mixins/operations.py:_recursive_bulk_export#1
+dicom/mixins/reporting.py:enum_host_info#1
+dicom/mixins/worklist.py:_worklist_query#1
+discovery/cli_runner.py:connect#1
+discovery/cli_runner.py:connect#2
+ethernetip/mixins/attacks.py:_send_attack_command#1
+ethernetip/mixins/class_explorer.py:_explore_classes#1
+ethernetip/mixins/discovery.py:_broadcast_discovery#1
+fhir/mixins/security.py:_brute_force_credentials#1
+hart/cli_runner.py:_handle_enumerate_device_specific#1
+hart/cli_runner.py:_handle_fuzz#1
+hl7/mixins/device.py:_send_pcd01_message#1
+hl7/mixins/device.py:_send_pcd03_message#1
+hl7/mixins/device.py:_send_pcd_alarm_message#1
+hl7/mixins/message.py:_send_adt_message#1
+hl7/mixins/message.py:_send_orm_message#1
+hl7/mixins/message.py:_send_oru_message#1
+hl7/mixins/message.py:_send_siu_message#1
+hl7/mixins/pharmacy.py:_send_pharmacy_confirmed#1
+hl7/mixins/special_query.py:_send_qbp_z34_message#1
+hl7/mixins/special_query.py:_send_qbp_z44_message#1
+knx/cli_runner.py:_discover_gateway#1
+knx/cli_runner.py:do_discovery#1
+knx/mixins/memory.py:_master_reset#1
+knx/mixins/memory.py:_master_reset#2
+knx/mixins/memory.py:_parse_group_write#1
+knx/mixins/memory.py:_parse_memory_range#1
+knx/mixins/memory.py:_parse_memory_write#1
+knx/mixins/memory.py:_write_group_value#1
+knx/mixins/properties.py:_parse_property_arg#1
+knx/mixins/security.py:_write_bcu_key#1
+knx/mixins/security.py:_write_bcu_key#2
+knx/mixins/security.py:_write_bcu_key#3
+mqtt/cli_runner.py:_handle_fuzz#1
+ocpp/mixins/security.py:_brute_force_id_tags#1
+opcua/cli_runner.py:_async_proto_flow#1
+opcua/mixins/browse.py:_read_node#1
+opcua/mixins/files.py:_read_file#1
+opcua/mixins/files.py:_write_file#1
+opcua/mixins/files.py:_write_file#2
+opcua/mixins/files.py:_write_file#3
+opcua/mixins/fuzz.py:_fuzz_node#1
+opcua/mixins/methods.py:_invoke_method#1
+opcua/mixins/writes.py:_convert_value#1
+opcua/mixins/writes.py:_convert_value#2
+opcua/mixins/writes.py:_write_value#1
+opcua/mixins/writes.py:_write_value#2
+profinet/mixins/cyclic.py:_build_io_slots_from_specs#1
+profinet/mixins/cyclic.py:_cyclic_io_test#1
+profinet/mixins/cyclic.py:_cyclic_io_test#2
+profinet/mixins/cyclic.py:_cyclic_io_test#3
+profinet/mixins/cyclic.py:_cyclic_io_test#4
+profinet/mixins/cyclic.py:_cyclic_io_test#5
+profinet/mixins/cyclic.py:_cyclic_io_test#6
+profinet/mixins/cyclic.py:_cyclic_io_test#7
+profinet/mixins/enumeration.py:_build_probe_list#1
+profinet/mixins/enumeration.py:_build_probe_list#2
+profinet/mixins/enumeration.py:_enumerate_indices#1
+profinet/mixins/enumeration.py:_enumerate_indices#2
+profinet/mixins/fuzz.py:_parse_fuzz_indices#1
+profinet/mixins/rpc.py:_read_single_index#1
+profinet/mixins/rpc.py:_write_im1#1
+profinet/mixins/rpc.py:_write_single_index#1
+profinet/mixins/rpc.py:_write_single_index#2
+profinet/mixins/rpc.py:_write_single_index#3
+secs/cli_runner.py:_survey_read#1
+snap7/cli_runner.py:_fuzz_db#1
+snap7/cli_runner.py:_fuzz_db#2
+snap7/cli_runner.py:create_conn_obj#1
+snap7/mixins/device_info.py:_get_cpu_info#1
+snap7/mixins/device_info.py:_get_plc_status#1
+snap7/mixins/security.py:bruteforce_password#1
+tase2/mixins/control.py:set_tag#1
+tase2/mixins/enumeration.py:create_data_set#1
+tase2/mixins/enumeration.py:delete_data_set#1
