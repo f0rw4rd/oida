@@ -50,6 +50,20 @@ protocol_options = {
 }
 
 
+def _stamp_v3_unreachable(results: Dict, enum_result: Dict) -> None:
+    """Stamp results["error"] when a v3 enumeration never got a usable reply.
+
+    The runner derives success from results["error"]; without it an aborted
+    or silent enumeration is reported as a successful scan.
+    """
+    if enum_result.get("valid_users"):
+        return
+    if enum_result.get("probe_errors"):
+        results["error"] = "v3_enum_probe_errors"
+    elif not enum_result.get("host_responded", True):
+        results["error"] = "v3_enum_no_response"
+
+
 def _validate_snmp_key(key: str, key_label: str, min_len: int = 8) -> str:
     """Validate an SNMPv3 auth/priv key meets the RFC 3414 minimum length.
 
@@ -397,6 +411,7 @@ class SNMPScanner(
                     self.version = "3"
                 if self.version in ("1", "2c"):
                     self.logger.fail("--enum-users requires SNMPv3 (use -V 3 or -V auto)")
+                    results["error"] = "enum_users_requires_snmpv3"
                     return results
                 if not self.confirm_brute:
                     self.logger.fail("--enum-users requires --confirm (active probing)")
@@ -410,6 +425,7 @@ class SNMPScanner(
                 else:
                     usernames = list(SNMP_V3_USERNAMES)
                 results["v3_user_enum"] = self._enum_v3_users(usernames)
+                _stamp_v3_unreachable(results, results["v3_user_enum"])
 
                 # Summary table
                 valid = results["v3_user_enum"].get("valid_users", [])
@@ -435,6 +451,7 @@ class SNMPScanner(
                     self.version = "3"
                 if self.version in ("1", "2c"):
                     self.logger.fail("-E/--enum-v3 requires SNMPv3 (use -V 3 or -V auto)")
+                    results["error"] = "enum_v3_requires_snmpv3"
                     return results
                 # A single known auth password (-A pass, not a wordlist file) is a
                 # targeted credential test, not a brute-force -- mirrors the
@@ -466,6 +483,8 @@ class SNMPScanner(
                     return results
                 v3_results = self._enum_v3()
                 results["v3_enumeration"] = v3_results
+                if not v3_results.get("valid_users") and not v3_results.get("credentials"):
+                    _stamp_v3_unreachable(results, v3_results)
                 # If credentials found, set them for subsequent connect/discover
                 if v3_results.get("credentials"):
                     cred = v3_results["credentials"][0]

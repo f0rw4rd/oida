@@ -67,6 +67,7 @@ class snmp(NetworkConnection):
         error = scan_results.get("error")
         if error:
             self.results["success"] = False
+            self.results["error"] = str(error)
             if error not in ("missing_dependencies",):
                 self.logger.fail(f"SNMP scan failed: {error}")
         else:
