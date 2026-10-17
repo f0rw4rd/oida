@@ -277,9 +277,20 @@ class OperationsMixin(_ScannerBase):
 
             # Drain the response generator (files are written by the bound
             # C-STORE handler); only warn on unexpected non-pending/non-success.
+            failure_status = None
             for status, identifier in responses:
-                if status and status.Status not in (0xFF00, 0x0000):
+                if status and status.Status not in (0xFF00, 0xFF01, 0x0000):
                     self.logger.warning(f"C-GET status: 0x{status.Status:04X}")
+                    # 0xB000-0xBFFF / 0x0001 are warnings; the rest is failure/cancel.
+                    if not (0xB000 <= status.Status <= 0xBFFF or status.Status == 0x0001):
+                        failure_status = status.Status
+
+            if failure_status is not None and not self._cget_received_files:
+                msg = f"C-GET failed: status 0x{failure_status:04X}"
+                self.logger.fail(msg)
+                self.results["success"] = False
+                self.results["error"] = msg
+                return
 
             self.logger.success(
                 f"Retrieved {len(self._cget_received_files)} images to {output_dir}"
@@ -302,6 +313,8 @@ class OperationsMixin(_ScannerBase):
         except Exception as e:
             self.logger.debug("cget retrieve failed: %s", e)
             self.logger.fail(f"C-GET failed: {e}")
+            self.results["success"] = False
+            self.results["error"] = f"C-GET failed: {e}"
 
     def _cstore_send(self):
         """Upload DICOM files using C-STORE"""
@@ -495,3 +508,5 @@ class OperationsMixin(_ScannerBase):
         except Exception as e:
             self.logger.debug("cmove request failed: %s", e)
             self.logger.fail(f"C-MOVE failed: {e}")
+            self.results["success"] = False
+            self.results["error"] = f"C-MOVE failed: {e}"

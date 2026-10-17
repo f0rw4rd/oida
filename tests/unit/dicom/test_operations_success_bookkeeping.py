@@ -80,3 +80,35 @@ def test_no_association(tmp_path, op):
     r = _runner(tmp_path, established=False)
     getattr(r, op)()
     _failed(r)
+
+
+def _responses(*statuses):
+    return iter([(Mock(Status=s), None) for s in statuses])
+
+
+@pytest.mark.parametrize(
+    "op,send",
+    [("_cget_retrieve", "send_c_get"), ("_cmove_request", "send_c_move")],
+)
+def test_retrieve_exception_fails_run(tmp_path, op, send):
+    r = _runner(tmp_path, study_uid="1.2.3")
+    r.args.dest_aet = "DEST"
+    getattr(r.assoc, send).side_effect = RuntimeError("boom")
+    getattr(r, op)()
+    _failed(r)
+
+
+def test_get_failure_status_fails_run(tmp_path):
+    r = _runner(tmp_path, study_uid="1.2.3")
+    r.assoc.send_c_get.return_value = _responses(0xC000)
+    r._cget_retrieve()
+    _failed(r)
+
+
+def test_get_success_stays_success(tmp_path):
+    r = _runner(tmp_path, study_uid="1.2.3")
+    r.assoc.send_c_get.return_value = _responses(0xFF00, 0x0000)
+    r._cget_retrieve()
+    assert r.results.get("success") is not False
+    assert not r.results["error"]
+    assert "cget_results" in r.results["data"]
