@@ -692,6 +692,12 @@ class hart(NetworkConnection):
         if anomalies:
             self.logger.warning(f"Anomalies detected: {len(anomalies)}")
 
+    def _fail_action(self, msg: str) -> None:
+        """Log an action failure AND stamp it; run() maps success=None to True."""
+        self.logger.fail(msg)
+        self.results["success"] = False
+        self.results["error"] = msg
+
     def _handle_raw_command(self):
         """Send raw HART command"""
         if not self.scanner:
@@ -716,7 +722,7 @@ class hart(NetworkConnection):
             try:
                 data = bytes.fromhex(raw_data.replace(" ", "").replace("0x", ""))
             except ValueError:
-                self.logger.fail(f"Invalid hex data: {raw_data}")
+                self._fail_action(f"Invalid hex data: {raw_data}")
                 return
 
         self.logger.display(
@@ -734,7 +740,7 @@ class hart(NetworkConnection):
                 )
         else:
             error = result.get("error", result.get("response_code_name", "Failed"))
-            self.logger.fail(f"Command {command} failed: {error}")
+            self._fail_action(f"Command {command} failed: {error}")
 
     def _handle_check_lock(self):
         """Check device lock state"""
@@ -789,7 +795,7 @@ class hart(NetworkConnection):
                 detail=f"Device lock code found: '{code}'",
             )
         elif result.get("error"):
-            self.logger.fail(f"Bruteforce failed: {result['error']}")
+            self._fail_action(f"Bruteforce failed: {result['error']}")
         else:
             self.logger.display(f"No valid code found after {result.get('tested', 0)} attempts")
 
@@ -805,7 +811,7 @@ class hart(NetworkConnection):
                 if self.scanner.try_unlock(unlock_code):
                     self.logger.success("Device unlocked successfully")
                 else:
-                    self.logger.fail(f"Failed to unlock device with code '{unlock_code}'")
+                    self._fail_action(f"Failed to unlock device with code '{unlock_code}'")
 
         lock_code = getattr(self.args, "lock", None)
         if lock_code is not None:
@@ -814,7 +820,7 @@ class hart(NetworkConnection):
                 if self.scanner.try_lock(lock_code):
                     self.logger.success("Device locked successfully")
                 else:
-                    self.logger.fail("Failed to lock device")
+                    self._fail_action("Failed to lock device")
 
     def _handle_write_operations(self):
         """Handle write operations (require --confirm)"""
@@ -830,7 +836,7 @@ class hart(NetworkConnection):
                 if self.scanner.write_poll_address(new_addr):
                     self.logger.success(f"Poll address changed to {new_addr}")
                 else:
-                    self.logger.fail("Failed to write poll address")
+                    self._fail_action("Failed to write poll address")
 
         new_tag = getattr(self.args, "write_tag", None)
         if new_tag is not None:
@@ -843,7 +849,7 @@ class hart(NetworkConnection):
                 if self.scanner.write_tag(new_tag, descriptor):
                     self.logger.success("Tag written successfully")
                 else:
-                    self.logger.fail("Failed to write tag")
+                    self._fail_action("Failed to write tag")
 
         new_message = getattr(self.args, "write_message", None)
         if new_message is not None:
@@ -854,7 +860,7 @@ class hart(NetworkConnection):
                 if self.scanner.write_message(new_message):
                     self.logger.success("Message written successfully")
                 else:
-                    self.logger.fail("Failed to write message")
+                    self._fail_action("Failed to write message")
 
         if getattr(self.args, "reset_config_flag", False):
             if self.require_confirm(
@@ -864,7 +870,7 @@ class hart(NetworkConnection):
                 if self.scanner.reset_config_flag():
                     self.logger.success("Configuration flag reset successfully")
                 else:
-                    self.logger.fail("Failed to reset configuration flag")
+                    self._fail_action("Failed to reset configuration flag")
 
         if getattr(self.args, "self_test", False):
             if self.require_confirm("--self-test", detail="--self-test requires --confirm flag"):
@@ -872,7 +878,7 @@ class hart(NetworkConnection):
                 if self.scanner.perform_self_test():
                     self.logger.success("Self-test completed successfully")
                 else:
-                    self.logger.fail("Self-test failed")
+                    self._fail_action("Self-test failed")
 
         if getattr(self.args, "master_reset", False):
             if self.require_confirm(
@@ -882,7 +888,7 @@ class hart(NetworkConnection):
                 if self.scanner.perform_master_reset():
                     self.logger.success("Device reset successfully")
                 else:
-                    self.logger.fail("Master reset failed")
+                    self._fail_action("Master reset failed")
 
     def cleanup(self):
         """Cleanup HART connection"""
