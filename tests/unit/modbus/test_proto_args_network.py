@@ -50,9 +50,9 @@ class TestNetworkOptions:
     """Tests for network options (--port, --timeout, --udp)."""
 
     def test_port_default(self, parser):
-        """Test default port is 502."""
+        """-p omitted stays None; the runner resolves 502 (802 with --tls)."""
         args = parser.parse_args(["modbus", "192.168.1.100"])
-        assert args.port == 502
+        assert args.port is None
 
     def test_port_custom(self, parser):
         """Test custom port."""

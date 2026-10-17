@@ -35,6 +35,8 @@ class MapReadWriteMixin(_ScannerBase):
         map_name = getattr(self.args, "register_map", None)
         if not map_name:
             self.logger.fail("--register-map is required for name-based operations")
+            self.results["success"] = False
+            self.results["error"] = "--register-map is required for name-based operations"
             return None
 
         from oida.protocols.modbus.decoder import MapNameResolver
@@ -44,6 +46,8 @@ class MapReadWriteMixin(_ScannerBase):
             return self._map_resolver
         except ValueError as e:
             self.logger.fail(str(e))
+            self.results["success"] = False
+            self.results["error"] = f"register map error: {e}"
             return None
 
     def _handle_list_names(self):

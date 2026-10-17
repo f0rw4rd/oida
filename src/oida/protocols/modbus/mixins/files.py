@@ -35,6 +35,8 @@ class FilesMixin(_ScannerBase):
                 raise ValueError("expected FILE:RECORD or FILE:RECORD:LEN")
         except ValueError:
             self.logger.fail(f"Invalid file spec: {file_spec} (use FILE:RECORD[:LEN])")
+            self.results["success"] = False
+            self.results["error"] = f"invalid file spec: {file_spec} (use FILE:RECORD[:LEN])"
             return
 
         self.logger.display(f"Reading file {file_num} record {record_num}...")
@@ -68,6 +70,8 @@ class FilesMixin(_ScannerBase):
             parts = file_spec.split(":")
             if len(parts) < 3:
                 self.logger.fail(f"Invalid file spec: {file_spec} (use FILE:REC:HEXDATA)")
+                self.results["success"] = False
+                self.results["error"] = f"invalid file spec: {file_spec} (use FILE:REC:HEXDATA)"
                 return
             file_num = int(parts[0])
             record_num = int(parts[1])
@@ -76,6 +80,8 @@ class FilesMixin(_ScannerBase):
             data = bytes.fromhex(hex_data)
         except ValueError as e:
             self.logger.fail(f"Invalid file spec: {file_spec}: {e}")
+            self.results["success"] = False
+            self.results["error"] = f"invalid file spec: {file_spec}: {e}"
             return
 
         # Check for confirmation
@@ -107,6 +113,8 @@ class FilesMixin(_ScannerBase):
             parts = mask_spec.split(":")
             if len(parts) != 3:
                 self.logger.fail(f"Invalid mask spec: {mask_spec} (use ADDR:AND:OR)")
+                self.results["success"] = False
+                self.results["error"] = f"invalid mask spec: {mask_spec} (use ADDR:AND:OR)"
                 return
 
             # Parse values - support both hex (0x...) and decimal
@@ -128,6 +136,8 @@ class FilesMixin(_ScannerBase):
 
         except ValueError as e:
             self.logger.fail(f"Invalid mask spec: {mask_spec}: {e}")
+            self.results["success"] = False
+            self.results["error"] = f"invalid mask spec: {mask_spec}: {e}"
             return
 
         # Check for confirmation (mask write modifies data)

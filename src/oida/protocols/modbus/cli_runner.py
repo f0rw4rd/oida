@@ -68,7 +68,7 @@ class modbus(
         # Scan automatically executes via proto_flow()
     """
 
-    def __init__(self, args: Any, db, host):
+    def __init__(self, args: Any, db, host, *, autostart: bool = True):
         """
         Initialize and trigger Modbus scan
 
@@ -84,8 +84,34 @@ class modbus(
         self.decode_type = getattr(args, "decode", None) or getattr(args, "d", None)
         self.endian = getattr(args, "endian", "big")
 
+        # Capture the user-supplied port (None when -p is omitted) BEFORE
+        # super().__init__(): the base stamps args.port = default_port when
+        # unset, erasing the sentinel the TLS default (802) keys on.
+        self._user_port = getattr(args, "port", None)
+
         # Initialize base class (triggers proto_flow)
-        super().__init__(args, db, host)
+        super().__init__(args, db, host, autostart=autostart)
+        self._resolve_default_port()
+
+    def _resolve_default_port(self) -> None:
+        """Resolve the effective port: explicit -p wins, else TLS -> 802, else 502.
+
+        Runs after super().__init__ (base stamping already replaced the None
+        sentinel with 502). Keeps args.port, results["port"] and the logger
+        prefix in sync; idempotent.
+        """
+        if getattr(self, "_user_port", None) is not None:
+            port = self._user_port
+        elif getattr(self.args, "tls", False) or getattr(self.args, "transport", None) == "tls":
+            port = 802
+        else:
+            port = self.default_port
+        self.args.port = port
+        if hasattr(self, "results") and self.results.get("port") != port:
+            self.results["port"] = port
+            extra = getattr(getattr(self, "logger", None), "extra", None)
+            if isinstance(extra, dict):
+                extra["port"] = port
 
     @property
     def broadcast_mode(self) -> bool:
@@ -136,6 +162,10 @@ class modbus(
         """
         # Import scanner here to avoid circular imports
         from oida.protocols.modbus.scanner import ModbusScanner
+
+        # The base autostarts this flow inside super().__init__, before the
+        # post-super resolve in __init__ runs; resolve here too (idempotent).
+        self._resolve_default_port()
 
         # Setup logging
         self.logger.debug(
@@ -489,6 +519,8 @@ class modbus(
         reg_map = load_register_map(map_name)
         if not reg_map:
             self.logger.fail(f"Register map not found: {map_name}")
+            self.results["success"] = False
+            self.results["error"] = f"register map not found: {map_name}"
             return
 
         vendor = reg_map.get("vendor", "Unknown")

@@ -44,6 +44,8 @@ class WritesMixin(_ScannerBase):
             address = int(addr_str)
         except ValueError:
             self.logger.fail(f"Invalid write spec: {write_spec} (use ADDR=VALUE)")
+            self.results["success"] = False
+            self.results["error"] = f"invalid write spec: {write_spec} (use ADDR=VALUE)"
             return
 
         # Check if typed encoding is requested
@@ -56,6 +58,8 @@ class WritesMixin(_ScannerBase):
                 display_value = f"{value_str} ({self.decode_type})"
             except (ValueError, TypeError) as e:
                 self.logger.fail(f"Failed to encode '{value_str}' as {self.decode_type}: {e}")
+                self.results["success"] = False
+                self.results["error"] = f"failed to encode '{value_str}' as {self.decode_type}: {e}"
                 return
         else:
             # Legacy behavior: raw integer
@@ -67,6 +71,8 @@ class WritesMixin(_ScannerBase):
                 self.logger.fail(
                     f"Invalid integer value: {value_str} (use -d TYPE for typed values)"
                 )
+                self.results["success"] = False
+                self.results["error"] = f"invalid integer value: {value_str}"
                 return
 
         # Check for confirmation
@@ -210,11 +216,13 @@ class WritesMixin(_ScannerBase):
         except ValueError as e:
             self.logger.fail(f"Invalid write-coil spec: {write_spec} (use ADDR=0|1): {e}")
             self.results["success"] = False
+            self.results["error"] = f"invalid write-coil spec: {write_spec} (use ADDR=0|1): {e}"
             return
 
         if not self.require_confirm("--write-coil", detail="Write coil requires --confirm flag"):
             self.logger.display(f"    Would write {value} to coil {address}")
             self.results["success"] = False
+            self.results["error"] = "write-coil requires --confirm"
             self.results["data"]["refused"] = "write-coil requires --confirm"
             return
 

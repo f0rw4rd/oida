@@ -72,7 +72,13 @@ Custom Function Codes:
     )
 
     # Network Options (--port, --timeout)
-    network_group = add_network_options(modbus_parser, default_port=502)
+    # default None keeps the "-p omitted" sentinel so the runner can default
+    # to 802 under --tls (the base would otherwise stamp 502).
+    network_group = add_network_options(
+        modbus_parser,
+        default_port=None,
+        port_help="Target port (default: 502, or 802 with --tls; a port in the target wins)",
+    )
     network_group.add_argument(
         "--udp", action="store_true", help="Use UDP transport instead of TCP"
     )
