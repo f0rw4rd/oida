@@ -228,6 +228,12 @@ class tase2(NetworkConnection):
                 return True
         return False
 
+    def _fail_action(self, msg: str) -> None:
+        """Log an action failure AND stamp it; run() maps success=None to True."""
+        self.logger.fail(msg)
+        self.results["success"] = False
+        self.results["error"] = msg
+
     def _execute_action(self) -> None:
         """Execute requested action command."""
         # Gate write/control operations behind --confirm
@@ -281,7 +287,7 @@ class tase2(NetworkConnection):
             point_spec = self.args.read_point
             parts = point_spec.split("/")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/POINTNAME")
+                self._fail_action("Invalid format. Use DOMAIN/POINTNAME")
                 return
             domain, name = parts
             self.logger.display(f"Reading {domain}/{name}...")
@@ -296,7 +302,7 @@ class tase2(NetworkConnection):
                     "quality": str(pv.quality),
                 }
             except Exception as e:
-                self.logger.fail(f"Read failed: {e}")
+                self._fail_action(f"Read failed: {e}")
                 result = {"error": str(e)}
 
         # Write point
@@ -304,12 +310,12 @@ class tase2(NetworkConnection):
             point_spec = self.args.write_point
             parts = point_spec.split(":")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/POINTNAME:VALUE")
+                self._fail_action("Invalid format. Use DOMAIN/POINTNAME:VALUE")
                 return
             point_path, value_str = parts
             path_parts = point_path.split("/")
             if len(path_parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/POINTNAME:VALUE")
+                self._fail_action("Invalid format. Use DOMAIN/POINTNAME:VALUE")
                 return
             domain, name = path_parts
             try:
@@ -318,7 +324,7 @@ class tase2(NetworkConnection):
                 try:
                     value = int(value_str)
                 except ValueError:
-                    self.logger.fail(f"Invalid value '{value_str}': must be a number")
+                    self._fail_action(f"Invalid value '{value_str}': must be a number")
                     return
 
             self.logger.display(f"Writing {value} to {domain}/{name}...")
@@ -327,7 +333,7 @@ class tase2(NetworkConnection):
                 self.logger.display("Write successful")
                 result = {"success": True}
             except Exception as e:
-                self.logger.fail(f"Write failed: {e}")
+                self._fail_action(f"Write failed: {e}")
                 result = {"error": str(e)}
 
         # Send command
@@ -335,18 +341,18 @@ class tase2(NetworkConnection):
             cmd_spec = self.args.send_command
             parts = cmd_spec.split(":")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/DEVICE:COMMAND")
+                self._fail_action("Invalid format. Use DOMAIN/DEVICE:COMMAND")
                 return
             device_path, cmd_str = parts
             path_parts = device_path.split("/")
             if len(path_parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/DEVICE:COMMAND")
+                self._fail_action("Invalid format. Use DOMAIN/DEVICE:COMMAND")
                 return
             domain, device = path_parts
             try:
                 command = int(cmd_str)
             except ValueError:
-                self.logger.fail(f"Invalid command '{cmd_str}': must be an integer")
+                self._fail_action(f"Invalid command '{cmd_str}': must be an integer")
                 return
 
             self.logger.display(f"Sending command {command} to {domain}/{device}...")
@@ -355,7 +361,7 @@ class tase2(NetworkConnection):
                 self.logger.display("Command sent")
                 result = {"success": True}
             except Exception as e:
-                self.logger.fail(f"Command failed: {e}")
+                self._fail_action(f"Command failed: {e}")
                 result = {"error": str(e)}
 
         # Select device
@@ -363,7 +369,7 @@ class tase2(NetworkConnection):
             device_spec = self.args.select_device
             parts = device_spec.split("/")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/DEVICE")
+                self._fail_action("Invalid format. Use DOMAIN/DEVICE")
                 return
             domain, device = parts
 
@@ -373,7 +379,7 @@ class tase2(NetworkConnection):
                 self.logger.display("Device selected")
                 result = {"success": True}
             except Exception as e:
-                self.logger.fail(f"Select failed: {e}")
+                self._fail_action(f"Select failed: {e}")
                 result = {"error": str(e)}
 
         # Operate device
@@ -381,18 +387,18 @@ class tase2(NetworkConnection):
             op_spec = self.args.operate_device
             parts = op_spec.split(":")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/DEVICE:VALUE")
+                self._fail_action("Invalid format. Use DOMAIN/DEVICE:VALUE")
                 return
             device_path, value_str = parts
             path_parts = device_path.split("/")
             if len(path_parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/DEVICE:VALUE")
+                self._fail_action("Invalid format. Use DOMAIN/DEVICE:VALUE")
                 return
             domain, device = path_parts
             try:
                 value = int(value_str)
             except ValueError:
-                self.logger.fail(f"Invalid value '{value_str}': must be an integer")
+                self._fail_action(f"Invalid value '{value_str}': must be an integer")
                 return
 
             self.logger.display(f"Operating {domain}/{device} with value {value}...")
@@ -401,7 +407,7 @@ class tase2(NetworkConnection):
                 self.logger.display("Operation successful")
                 result = {"success": True}
             except Exception as e:
-                self.logger.fail(f"Operate failed: {e}")
+                self._fail_action(f"Operate failed: {e}")
                 result = {"error": str(e)}
 
         # Enable RBE
@@ -409,7 +415,7 @@ class tase2(NetworkConnection):
             ts_spec = self.args.enable_rbe
             parts = ts_spec.split("/")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/TRANSFERSET")
+                self._fail_action("Invalid format. Use DOMAIN/TRANSFERSET")
                 return
             domain, ts_name = parts
 
@@ -419,7 +425,7 @@ class tase2(NetworkConnection):
                 self.logger.display("Transfer set enabled")
                 result = {"success": True}
             except Exception as e:
-                self.logger.fail(f"Enable failed: {e}")
+                self._fail_action(f"Enable failed: {e}")
                 result = {"error": str(e)}
 
         # Disable RBE
@@ -427,7 +433,7 @@ class tase2(NetworkConnection):
             ts_spec = self.args.disable_rbe
             parts = ts_spec.split("/")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/TRANSFERSET")
+                self._fail_action("Invalid format. Use DOMAIN/TRANSFERSET")
                 return
             domain, ts_name = parts
 
@@ -437,7 +443,7 @@ class tase2(NetworkConnection):
                 self.logger.display("Transfer set disabled")
                 result = {"success": True}
             except Exception as e:
-                self.logger.fail(f"Disable failed: {e}")
+                self._fail_action(f"Disable failed: {e}")
                 result = {"error": str(e)}
 
         # Get bilateral table
@@ -498,7 +504,7 @@ class tase2(NetworkConnection):
             type_spec = self.args.get_data_type
             parts = type_spec.split("/")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/NAME")
+                self._fail_action("Invalid format. Use DOMAIN/NAME")
                 return
             domain, name = parts
             self.logger.display(f"Getting type for {domain}/{name}...")
@@ -512,7 +518,7 @@ class tase2(NetworkConnection):
             # Parse DOMAIN/NAME1,NAME2,...
             parts = points_spec.split("/", 1)
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/NAME1,NAME2,...")
+                self._fail_action("Invalid format. Use DOMAIN/NAME1,NAME2,...")
                 return
             domain, names_str = parts
             names = [n.strip() for n in names_str.split(",")]
@@ -530,7 +536,7 @@ class tase2(NetworkConnection):
             ds_spec = self.args.get_ds_members
             parts = ds_spec.split("/")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/DATASET")
+                self._fail_action("Invalid format. Use DOMAIN/DATASET")
                 return
             domain, ds_name = parts
             self.logger.display(f"Getting members of {domain}/{ds_name}...")
@@ -545,7 +551,7 @@ class tase2(NetworkConnection):
             ds_spec = self.args.read_data_set
             parts = ds_spec.split("/")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/DATASET")
+                self._fail_action("Invalid format. Use DOMAIN/DATASET")
                 return
             domain, ds_name = parts
             self.logger.display(f"Reading values from {domain}/{ds_name}...")
@@ -563,12 +569,12 @@ class tase2(NetworkConnection):
             # Parse DOMAIN/NAME:VAR1,VAR2,...
             parts = ds_spec.split(":")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/NAME:VAR1,VAR2,...")
+                self._fail_action("Invalid format. Use DOMAIN/NAME:VAR1,VAR2,...")
                 return
             ds_path, vars_str = parts
             path_parts = ds_path.split("/")
             if len(path_parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/NAME:VAR1,VAR2,...")
+                self._fail_action("Invalid format. Use DOMAIN/NAME:VAR1,VAR2,...")
                 return
             domain, ds_name = path_parts
             var_names = [v.strip() for v in vars_str.split(",")]
@@ -581,7 +587,7 @@ class tase2(NetworkConnection):
             if success:
                 self.logger.display("Data set created successfully")
             else:
-                self.logger.fail("Failed to create data set")
+                self._fail_action("Failed to create data set")
             result = {"success": success}
 
         # Delete data set
@@ -589,7 +595,7 @@ class tase2(NetworkConnection):
             ds_spec = self.args.delete_data_set
             parts = ds_spec.split("/")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/DATASET")
+                self._fail_action("Invalid format. Use DOMAIN/DATASET")
                 return
             domain, ds_name = parts
 
@@ -598,7 +604,7 @@ class tase2(NetworkConnection):
             if success:
                 self.logger.display("Data set deleted successfully")
             else:
-                self.logger.fail("Failed to delete data set")
+                self._fail_action("Failed to delete data set")
             result = {"success": success}
 
         # Get device tag
@@ -606,7 +612,7 @@ class tase2(NetworkConnection):
             tag_spec = self.args.get_tag
             parts = tag_spec.split("/")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/DEVICE")
+                self._fail_action("Invalid format. Use DOMAIN/DEVICE")
                 return
             domain, device = parts
 
@@ -623,7 +629,7 @@ class tase2(NetworkConnection):
             # Parse DOMAIN/DEVICE:TAG[:REASON]
             parts = tag_spec.split(":")
             if len(parts) < 2:
-                self.logger.fail("Invalid format. Use DOMAIN/DEVICE:TAG[:REASON]")
+                self._fail_action("Invalid format. Use DOMAIN/DEVICE:TAG[:REASON]")
                 return
             device_path = parts[0]
             tag_value = parts[1]
@@ -631,7 +637,7 @@ class tase2(NetworkConnection):
 
             path_parts = device_path.split("/")
             if len(path_parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/DEVICE:TAG[:REASON]")
+                self._fail_action("Invalid format. Use DOMAIN/DEVICE:TAG[:REASON]")
                 return
             domain, device = path_parts
 
@@ -640,7 +646,7 @@ class tase2(NetworkConnection):
             if success:
                 self.logger.display("Tag set successfully")
             else:
-                self.logger.fail("Failed to set tag")
+                self._fail_action("Failed to set tag")
             result = {"success": success}
 
         # List IM stores (Block 4)
@@ -674,7 +680,7 @@ class tase2(NetworkConnection):
             msg_spec = self.args.list_messages
             parts = msg_spec.split("/")
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/STORE")
+                self._fail_action("Invalid format. Use DOMAIN/STORE")
                 return
             domain, store = parts
 
@@ -696,7 +702,7 @@ class tase2(NetworkConnection):
             msg_spec = self.args.read_message
             parts = msg_spec.split("/")
             if len(parts) != 3:
-                self.logger.fail("Invalid format. Use DOMAIN/STORE/MSGID")
+                self._fail_action("Invalid format. Use DOMAIN/STORE/MSGID")
                 return
             domain, store, msg_id = parts
 
@@ -708,7 +714,7 @@ class tase2(NetworkConnection):
                 if msg.get("time_created"):
                     self.logger.display(f"  Time: {msg['time_created']}")
             elif msg.get("error"):
-                self.logger.fail(f"Error: {msg['error']}")
+                self._fail_action(f"Error: {msg['error']}")
             else:
                 self.logger.display("Message is empty or not found")
             result = {"message": msg}
@@ -718,13 +724,13 @@ class tase2(NetworkConnection):
             msg_spec = self.args.write_message
             parts = msg_spec.split(":", 1)
             if len(parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/STORE:CONTENT")
+                self._fail_action("Invalid format. Use DOMAIN/STORE:CONTENT")
                 return
             store_path, content = parts
 
             path_parts = store_path.split("/")
             if len(path_parts) != 2:
-                self.logger.fail("Invalid format. Use DOMAIN/STORE:CONTENT")
+                self._fail_action("Invalid format. Use DOMAIN/STORE:CONTENT")
                 return
             domain, store = path_parts
 
@@ -734,7 +740,7 @@ class tase2(NetworkConnection):
                 msg_id = write_result.get("message_id", "")
                 self.logger.display(f"Message written successfully: {msg_id}")
             else:
-                self.logger.fail(f"Failed: {write_result.get('error', 'Unknown error')}")
+                self._fail_action(f"Failed: {write_result.get('error', 'Unknown error')}")
             result = write_result
 
         # Delete message
@@ -742,7 +748,7 @@ class tase2(NetworkConnection):
             msg_spec = self.args.delete_message
             parts = msg_spec.split("/")
             if len(parts) != 3:
-                self.logger.fail("Invalid format. Use DOMAIN/STORE/MSGID")
+                self._fail_action("Invalid format. Use DOMAIN/STORE/MSGID")
                 return
             domain, store, msg_id = parts
 
@@ -751,7 +757,7 @@ class tase2(NetworkConnection):
             if del_result.get("success"):
                 self.logger.display("Message deleted successfully")
             else:
-                self.logger.fail(f"Failed: {del_result.get('error', 'Unknown error')}")
+                self._fail_action(f"Failed: {del_result.get('error', 'Unknown error')}")
             result = del_result
 
         # Test IM access (Block 4)
