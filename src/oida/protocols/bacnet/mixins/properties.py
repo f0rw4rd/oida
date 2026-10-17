@@ -190,6 +190,7 @@ class PropertiesMixin:
         ErrorPDU = types["ErrorPDU"]
         RejectPDU = types["RejectPDU"]
         Error = types["Error"]
+        ErrorRejectAbortNack = types["ErrorRejectAbortNack"]
 
         try:
             parsed = self._parse_read_spec(self.args.read)
@@ -221,9 +222,15 @@ class PropertiesMixin:
                 self.logger.debug(f"bacpypes3 read single property failed: {e}")
                 self.logger.fail(f"Timeout reading {obj_type}:{instance}:{prop}")
                 return
-            except Exception as e:
+            # bacpypes3 raises Error/Reject/Abort (all ErrorRejectAbortNack
+            # subclasses) as BaseException, not Exception - a device error
+            # reply (unknown object, bad property) would otherwise escape to
+            # the top level and kill the whole scan.
+            except (Exception, ErrorRejectAbortNack) as e:
                 self.logger.debug(f"bacpypes3 read single property failed: {e}")
                 self.logger.fail(f"Error reading {obj_type}:{instance}:{prop}: {e}")
+                self.results["success"] = False
+                self.results["error"] = f"read {obj_type}:{instance}:{prop} failed: {e!r}"
                 return
 
             if response and not isinstance(response, (AbortPDU, ErrorPDU, RejectPDU, Error)):

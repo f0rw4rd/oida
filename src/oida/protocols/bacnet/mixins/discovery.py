@@ -216,6 +216,7 @@ class DiscoveryMixin:
         ErrorPDU = types["ErrorPDU"]
         RejectPDU = types["RejectPDU"]
         Error = types["Error"]
+        ErrorRejectAbortNack = types["ErrorRejectAbortNack"]
 
         instance = await self._bacpypes3_who_is_instance(app, target_addr, timeout)
         if instance is not None:
@@ -254,7 +255,10 @@ class DiscoveryMixin:
                 except (asyncio.TimeoutError, TimeoutError) as e:
                     self.logger.debug(f"bacpypes3 discover device failed: {e}")
                     continue
-                except Exception as e:
+                # ErrorRejectAbortNack derives from BaseException (see
+                # properties.py): a probe of a wrong device id gets an error
+                # reply that must not abort the scan.
+                except (Exception, ErrorRejectAbortNack) as e:
                     self.logger.debug(f"bacpypes3 discover device failed: {e}")
                     continue
 
@@ -282,6 +286,7 @@ class DiscoveryMixin:
         AbortPDU = types["AbortPDU"]
         ErrorPDU = types["ErrorPDU"]
         RejectPDU = types["RejectPDU"]
+        ErrorRejectAbortNack = types["ErrorRejectAbortNack"]
 
         # Property name, result key, expected type
         properties_to_read = [
@@ -319,7 +324,9 @@ class DiscoveryMixin:
                 except (asyncio.TimeoutError, TimeoutError) as e:
                     self.logger.debug(f"bacpypes3 read properties failed: {e}")
                     continue
-                except Exception as e:
+                # ErrorRejectAbortNack derives from BaseException: catch it
+                # explicitly so one rejected property does not kill the scan.
+                except (Exception, ErrorRejectAbortNack) as e:
                     self.logger.debug(f"bacpypes3 read properties failed: {e}")
                     continue
 
