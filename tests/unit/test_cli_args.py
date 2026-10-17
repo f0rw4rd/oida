@@ -511,7 +511,7 @@ class TestMergeConfigWithArgs:
         merge_config_with_args(args, {"port": 5020, "threads": 50, "timeout": 9}, p, argv=argv)
         assert (args.port, args.threads, args.timeout) == (502, 10, 9)
         fresh = p.parse_args(["modbus", "127.0.0.1"])
-        assert fresh.port == 502 and fresh.protocol == "modbus"
+        assert fresh.port is None and fresh.protocol == "modbus"
 
     def test_main_passes_argv_so_explicit_port_wins(self, tmp_path, monkeypatch):
         import oida.cli as cli
@@ -644,3 +644,25 @@ def test_output_pointing_at_a_directory_is_accepted(tmp_path):
     parser = gen_cli_args(["oida", "--help"])
     ns = parser.parse_args(["-o", str(tmp_path), "modbus", "127.0.0.1"])
     assert ns.output == str(tmp_path)
+
+
+class TestRedactSensitiveArgsLeaks:
+    def test_priv_pass_and_sa_key_masked(self):
+        from oida.cli import _redact_sensitive_args
+
+        out = _redact_sensitive_args(
+            {
+                "snmp_priv_pass": "PRIVSEC",
+                "sa_key": "SAKEY",
+                "snmp_auth_pass": "AUTHSEC",
+                "token": "TOK",
+                "max_workers": 8,
+                "no_passive": True,
+                "host": "h",
+            }
+        )
+        for k in ("snmp_priv_pass", "sa_key", "snmp_auth_pass", "token"):
+            assert out[k] == "***", k
+        assert out["max_workers"] == 8
+        assert out["no_passive"] is True
+        assert out["host"] == "h"

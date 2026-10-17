@@ -295,7 +295,20 @@ _SENSITIVE_PATTERNS = (
     "apikey",
     "api_key",
     "credential",
+    "passphrase",
+    "pwd",
+    "priv_pass",
+    # Any *_key option (dnp3 sa_key, ...). A key that is only a FILE PATH
+    # (e.g. ssh_key, privatekey has no underscore so is not hit) is redacted
+    # too: hiding a path in debug output is harmless, leaking a key is not.
+    "_key",
 )
+
+
+def _is_sensitive_arg(key: str) -> bool:
+    key = key.lower()
+    # "_pass" only as a suffix, so "no_passive"/"bypass_x" are not hit.
+    return key.endswith("_pass") or any(pat in key for pat in _SENSITIVE_PATTERNS)
 
 
 def _redact_sensitive_args(args: Dict[str, Any]) -> Dict[str, Any]:
@@ -306,8 +319,7 @@ def _redact_sensitive_args(args: Dict[str, Any]) -> Dict[str, Any]:
     """
     result = {}
     for k, v in args.items():
-        key_lower = k.lower()
-        if v is not None and any(pat in key_lower for pat in _SENSITIVE_PATTERNS):
+        if v is not None and _is_sensitive_arg(k):
             result[k] = "***"
         else:
             result[k] = v

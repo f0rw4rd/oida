@@ -165,6 +165,30 @@ class TestSanitizeArgv:
         assert crash_report.sanitize_argv(argv) == argv
 
 
+class TestPerProtocolCredFlags:
+    def test_snmp_auth_and_community_spaced(self):
+        out = crash_report.sanitize_argv(["snmp", "h", "-A", "AUTHSEC", "-C", "COMMSEC"])
+        assert out == ["snmp", "h", "-A", "***", "-C", "***"]
+
+    def test_snmp_attached(self):
+        out = crash_report.sanitize_argv(["snmp", "h", "-AAUTHSEC", "-CCOMMSEC"])
+        assert "AUTHSEC" not in " ".join(out) and "COMMSEC" not in " ".join(out)
+
+    def test_fhir_token(self):
+        assert crash_report.sanitize_argv(["fhir", "h", "-T", "TOK"]) == ["fhir", "h", "-T", "***"]
+        assert "TOK" not in " ".join(crash_report.sanitize_argv(["fhir", "h", "-TTOK"]))
+
+    def test_fhir_caps_not_redacted(self):
+        argv = ["fhir", "h", "-C", "--caps"]
+        assert crash_report.sanitize_argv(argv) == argv
+        argv = ["fhir", "h", "-C", "Patient"]
+        assert crash_report.sanitize_argv(argv) == argv
+
+    def test_global_flag_before_protocol(self):
+        out = crash_report.sanitize_argv(["-v", "snmp", "h", "-A", "AUTHSEC"])
+        assert "AUTHSEC" not in out
+
+
 class TestSanitizeTraceback:
     def test_strips_home_directory(self, monkeypatch):
         monkeypatch.setenv("HOME", "/home/operator")

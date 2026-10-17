@@ -51,5 +51,5 @@ protocols/ocpp/mixins/discovery.py:1044
 protocols/opcua/cli_runner.py:107
 protocols/opcua/mixins/security.py:380
 protocols/pcap/scanner.py:1191
-utils/crash_report.py:154
+utils/crash_report.py:160
 utils/socket_helpers.py:46

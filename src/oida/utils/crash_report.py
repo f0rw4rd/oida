@@ -112,6 +112,12 @@ _CRED_TERMS = frozenset(
 # Value-bearing credential short flags whose next token (or attached value) is
 # redacted: -P (password, nxc convention), -X (SNMPv3 privacy passphrase).
 _CRED_SHORT_FLAGS = {"-P", "-X"}
+# Per-protocol (argv[0]) extra credential short flags. These letters mean
+# something else elsewhere (fhir -C is --caps), so they are NOT global.
+_PROTO_CRED_SHORT_FLAGS = {
+    "snmp": frozenset({"-A", "-C"}),  # auth passphrase, community
+    "fhir": frozenset({"-T"}),  # bearer token
+}
 
 
 def _is_cred_flag(flag_name: str) -> bool:
@@ -177,6 +183,9 @@ def sanitize_argv(argv: List[str]) -> List[str]:
     """
     out: List[str] = []
     redact_next = False
+    # Protocol = first token naming a known protocol (global flags may precede it).
+    proto = next((t for t in argv if t in _PROTO_CRED_SHORT_FLAGS), "")
+    short_flags = _CRED_SHORT_FLAGS | _PROTO_CRED_SHORT_FLAGS.get(proto, frozenset())
     for tok in argv:
         if redact_next:
             redact_next = False
@@ -211,11 +220,11 @@ def sanitize_argv(argv: List[str]) -> List[str]:
 
         # Short flag forms: "-P" (value in the next token) or "-Pvalue"
         # (attached, argparse also accepts this for single-char options).
-        if tok in _CRED_SHORT_FLAGS:
+        if tok in short_flags:
             out.append(tok)
             redact_next = True
             continue
-        if any(tok.startswith(f) and len(tok) > 2 for f in _CRED_SHORT_FLAGS):
+        if any(tok.startswith(f) and len(tok) > 2 for f in short_flags):
             out.append(f"{tok[:2]}***")
             continue
 
