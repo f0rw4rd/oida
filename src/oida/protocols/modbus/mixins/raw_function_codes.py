@@ -9,6 +9,8 @@ Handles custom/raw function code operations:
 
 from __future__ import annotations
 
+from oida.protocols.modbus.mixins._bookkeeping import stamp_failure
+
 from typing import TYPE_CHECKING
 
 from oida.utils.payload import resolve_file_payload
@@ -71,6 +73,7 @@ class RawFCMixin(_ScannerBase):
                     self._save_response_to_file(save_file, response_data)
         else:
             self.logger.fail("No response or connection error")
+            stamp_failure(self, "No response or connection error")
 
     def _parse_payload(self, payload_str: str) -> bytes:
         """Parse payload string into bytes."""

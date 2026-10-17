@@ -12,6 +12,8 @@ Handles write operations:
 
 from __future__ import annotations
 
+from oida.protocols.modbus.mixins._bookkeeping import stamp_failure
+
 from oida.protocols.modbus.decoder import ModbusEncoder, parse_endian
 from oida.utils.protocol_helpers import ProtocolParser
 
@@ -106,6 +108,7 @@ class WritesMixin(_ScannerBase):
                     self.logger.display(f"  Original value {result.get('original_value')} restored")
             else:
                 self.logger.fail(f"[Write] Failed: {result.get('error', 'Unknown error')}")
+                stamp_failure(self, f"[Write] Failed: {result.get('error', 'Unknown error')}")
         else:
             self.logger.display(
                 f"Writing {display_value} to registers {address}-{address + len(registers) - 1}..."
@@ -128,6 +131,7 @@ class WritesMixin(_ScannerBase):
                     )
             else:
                 self.logger.fail(f"[Write] Failed: {result.get('error', 'Unknown error')}")
+                stamp_failure(self, f"[Write] Failed: {result.get('error', 'Unknown error')}")
 
     def _handle_broadcast_write(self, address: int, registers: list, display_value: str):
         """Handle broadcast write (unit ID 0) - no response expected."""
@@ -152,6 +156,7 @@ class WritesMixin(_ScannerBase):
             }
         except Exception as e:
             self.logger.fail(f"[Broadcast] Write failed: {e}")
+            stamp_failure(self, f"[Broadcast] Write failed: {e}")
             self.results["data"]["broadcast_write"] = {
                 "address": address,
                 "values": registers,
@@ -174,6 +179,7 @@ class WritesMixin(_ScannerBase):
             }
         except Exception as e:
             self.logger.fail(f"[Broadcast] Coil write failed: {e}")
+            stamp_failure(self, f"[Broadcast] Coil write failed: {e}")
             self.results["data"]["broadcast_write_coil"] = {
                 "address": address,
                 "value": value,
@@ -195,6 +201,7 @@ class WritesMixin(_ScannerBase):
             }
         except Exception as e:
             self.logger.fail(f"[Broadcast] Multiple coils write failed: {e}")
+            stamp_failure(self, f"[Broadcast] Multiple coils write failed: {e}")
             self.results["data"]["broadcast_write_multiple_coils"] = {
                 "address": address,
                 "values": values,
@@ -245,6 +252,7 @@ class WritesMixin(_ScannerBase):
                     self.logger.display(f"  Original value {result.get('original_value')} restored")
             else:
                 self.logger.fail(f"[Write Coil] Failed: {result.get('error', 'Unknown error')}")
+                stamp_failure(self, f"[Write Coil] Failed: {result.get('error', 'Unknown error')}")
 
     def _handle_write_multiple(self):
         """Handle write multiple registers operation (FC 16)"""
@@ -291,6 +299,9 @@ class WritesMixin(_ScannerBase):
                     self.logger.display("  Original values restored")
             else:
                 self.logger.fail(f"[Write Multiple] Failed: {result.get('error', 'Unknown error')}")
+                stamp_failure(
+                    self, f"[Write Multiple] Failed: {result.get('error', 'Unknown error')}"
+                )
 
     def _handle_write_multiple_coils(self):
         """Handle write multiple coils operation (FC 15)"""
@@ -339,6 +350,9 @@ class WritesMixin(_ScannerBase):
                 self.logger.fail(
                     f"[Write Multiple Coils] Failed: {result.get('error', 'Unknown error')}"
                 )
+                stamp_failure(
+                    self, f"[Write Multiple Coils] Failed: {result.get('error', 'Unknown error')}"
+                )
 
     def _handle_test_write(self):
         """Handle test write access for registers"""
@@ -384,6 +398,11 @@ class WritesMixin(_ScannerBase):
             self.logger.fail(
                 f"--test-write does not support register type '{register_type}' "
                 "(input/discrete are read-only in Modbus; use 'holding' or 'coil')"
+            )
+            stamp_failure(
+                self,
+                f"--test-write does not support register type '{register_type}' "
+                "(input/discrete are read-only in Modbus; use 'holding' or 'coil')",
             )
             return
         reg_type = type_map[register_type]

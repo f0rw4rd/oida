@@ -10,6 +10,8 @@ Handles reading and writing registers by friendly name using register maps:
 
 from __future__ import annotations
 
+from oida.protocols.modbus.mixins._bookkeeping import stamp_failure
+
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -174,6 +176,7 @@ class MapReadWriteMixin(_ScannerBase):
             # Show close matches as suggestions
             matches = resolver.search(name)
             self.logger.fail(f"Register name '{name}' not found in map")
+            stamp_failure(self, f"Register name '{name}' not found in map")
             if matches:
                 suggestions = [m["name"] for m in matches[:5]]
                 self.logger.display(f"  Did you mean: {', '.join(suggestions)}")
@@ -219,8 +222,10 @@ class MapReadWriteMixin(_ScannerBase):
 
                     exc_name = EXCEPTION_CODES.get(exc_code, f"Unknown ({exc_code})")
                     self.logger.fail(f"  Read error: {exc_name} (exception code {exc_code})")
+                    stamp_failure(self, f"  Read error: {exc_name} (exception code {exc_code})")
                 else:
                     self.logger.fail(f"  Read error: {result}")
+                    stamp_failure(self, f"  Read error: {result}")
                 return
 
             # Handle coils/discrete inputs
@@ -244,6 +249,7 @@ class MapReadWriteMixin(_ScannerBase):
 
             if decoded.get("error"):
                 self.logger.fail(f"  Decode error: {decoded['error']}")
+                stamp_failure(self, f"  Decode error: {decoded['error']}")
                 self.logger.display(f"  Raw registers: {[hex(r) for r in raw_regs]}")
                 return
 
@@ -278,6 +284,7 @@ class MapReadWriteMixin(_ScannerBase):
 
         except Exception as e:
             self.logger.fail(f"  Read failed: {e}")
+            stamp_failure(self, f"  Read failed: {e}")
 
     def _handle_write_name(self):
         """
@@ -299,6 +306,7 @@ class MapReadWriteMixin(_ScannerBase):
         # Parse name=value
         if "=" not in write_spec:
             self.logger.fail(f"Invalid write-name format: '{write_spec}' (use NAME=VALUE)")
+            stamp_failure(self, f"Invalid write-name format: '{write_spec}' (use NAME=VALUE)")
             return
 
         name, value_str = write_spec.split("=", 1)
@@ -314,6 +322,7 @@ class MapReadWriteMixin(_ScannerBase):
         if not entry:
             matches = resolver.search(name)
             self.logger.fail(f"Register name '{name}' not found in map")
+            stamp_failure(self, f"Register name '{name}' not found in map")
             if matches:
                 suggestions = [m["name"] for m in matches[:5]]
                 self.logger.display(f"  Did you mean: {', '.join(suggestions)}")
@@ -323,6 +332,9 @@ class MapReadWriteMixin(_ScannerBase):
         access = entry.get("access", "r").lower()
         if access in ("r", "ro", "read", "read-only", "readonly"):
             self.logger.fail(f"Register '{entry['name']}' is read-only (access: {entry['access']})")
+            stamp_failure(
+                self, f"Register '{entry['name']}' is read-only (access: {entry['access']})"
+            )
             return
 
         address = entry["address"]
@@ -352,6 +364,7 @@ class MapReadWriteMixin(_ScannerBase):
                     )
             except ValueError as e:
                 self.logger.fail(str(e))
+                stamp_failure(self, str(e))
                 return
 
             if not self.require_confirm(
@@ -373,6 +386,7 @@ class MapReadWriteMixin(_ScannerBase):
                 result = self.conn.write_coil(address, coil_value, device_id=unit_id)
                 if result.isError():
                     self.logger.fail(f"  Coil write failed: {result}")
+                    stamp_failure(self, f"  Coil write failed: {result}")
                 else:
                     self.logger.success(
                         f"  {entry['name']} = {'ON' if coil_value else 'OFF'} written successfully"
@@ -386,6 +400,7 @@ class MapReadWriteMixin(_ScannerBase):
                 }
             except Exception as e:
                 self.logger.fail(f"  Write failed: {e}")
+                stamp_failure(self, f"  Write failed: {e}")
             return
 
         # Encode the engineering value to raw register values
@@ -393,9 +408,11 @@ class MapReadWriteMixin(_ScannerBase):
             registers = resolver.encode_value(entry, value_str)
         except ValueError as e:
             self.logger.fail(f"  Validation error: {e}")
+            stamp_failure(self, f"  Validation error: {e}")
             return
         except Exception as e:
             self.logger.fail(f"  Encoding error for '{value_str}' as {dtype}: {e}")
+            stamp_failure(self, f"  Encoding error for '{value_str}' as {dtype}: {e}")
             return
 
         # Build display string
@@ -437,8 +454,10 @@ class MapReadWriteMixin(_ScannerBase):
 
                     exc_name = EXCEPTION_CODES.get(exc_code, f"Unknown ({exc_code})")
                     self.logger.fail(f"  Write failed: {exc_name} (exception code {exc_code})")
+                    stamp_failure(self, f"  Write failed: {exc_name} (exception code {exc_code})")
                 else:
                     self.logger.fail(f"  Write failed: {result}")
+                    stamp_failure(self, f"  Write failed: {result}")
             else:
                 self.logger.success(f"  {entry['name']} = {display_value} written successfully")
                 self.logger.display(f"  Raw registers: {[hex(r) for r in registers]}")
@@ -455,6 +474,7 @@ class MapReadWriteMixin(_ScannerBase):
 
         except Exception as e:
             self.logger.fail(f"  Write failed: {e}")
+            stamp_failure(self, f"  Write failed: {e}")
             self.results["data"]["write_name"] = {
                 "name": entry["name"],
                 "value": value_str,

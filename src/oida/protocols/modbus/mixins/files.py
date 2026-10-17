@@ -11,6 +11,8 @@ Handles file and advanced register operations:
 
 from __future__ import annotations
 
+from oida.protocols.modbus.mixins._bookkeeping import stamp_failure
+
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -102,6 +104,7 @@ class FilesMixin(_ScannerBase):
             )
         else:
             self.logger.fail(f"[File Write] Failed: {result.get('error', 'Unknown error')}")
+            stamp_failure(self, f"[File Write] Failed: {result.get('error', 'Unknown error')}")
 
     def _handle_mask_write(self, mask_spec: str):
         """Handle mask write register (FC 22)
@@ -161,6 +164,7 @@ class FilesMixin(_ScannerBase):
             self.logger.success(msg)
         else:
             self.logger.fail(f"[Mask Write] Failed: {result.get('error', 'Unknown error')}")
+            stamp_failure(self, f"[Mask Write] Failed: {result.get('error', 'Unknown error')}")
 
     def _handle_atomic_rw(self, atomic_spec: str):
         """Handle atomic read/write multiple registers (FC 23)
@@ -174,6 +178,10 @@ class FilesMixin(_ScannerBase):
             if len(parts) != 2:
                 self.logger.fail(
                     f"Invalid atomic spec: {atomic_spec} (use READ_ADDR-COUNT:WRITE_ADDR=VAL1,VAL2)"
+                )
+                stamp_failure(
+                    self,
+                    f"Invalid atomic spec: {atomic_spec} (use READ_ADDR-COUNT:WRITE_ADDR=VAL1,VAL2)",
                 )
                 return
 
@@ -192,6 +200,7 @@ class FilesMixin(_ScannerBase):
             # Parse write part: ADDR=VAL1,VAL2,...
             if "=" not in write_part:
                 self.logger.fail(f"Invalid write part: {write_part} (use WRITE_ADDR=VAL1,VAL2)")
+                stamp_failure(self, f"Invalid write part: {write_part} (use WRITE_ADDR=VAL1,VAL2)")
                 return
 
             write_addr_str, values_str = write_part.split("=", 1)
@@ -200,6 +209,7 @@ class FilesMixin(_ScannerBase):
 
         except ValueError as e:
             self.logger.fail(f"Invalid atomic spec: {atomic_spec}: {e}")
+            stamp_failure(self, f"Invalid atomic spec: {atomic_spec}: {e}")
             return
 
         # Check for confirmation (atomic write modifies data)
@@ -228,3 +238,6 @@ class FilesMixin(_ScannerBase):
             self.logger.display(f"  Written values: {result['values_written']}")
         else:
             self.logger.fail(f"[Atomic Read/Write] Failed: {result.get('error', 'Unknown error')}")
+            stamp_failure(
+                self, f"[Atomic Read/Write] Failed: {result.get('error', 'Unknown error')}"
+            )

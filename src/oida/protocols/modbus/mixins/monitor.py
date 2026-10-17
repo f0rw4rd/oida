@@ -6,6 +6,8 @@ Handles register monitoring mode for real-time value observation.
 
 from __future__ import annotations
 
+from oida.protocols.modbus.mixins._bookkeeping import stamp_failure
+
 import time
 from datetime import datetime
 from typing import TYPE_CHECKING, Dict, List
@@ -29,6 +31,7 @@ class MonitorMixin(_ScannerBase):
         scan_range = getattr(self.args, "scan_range", None)
         if not scan_range:
             self.logger.fail("--monitor requires --scan-range / -r")
+            stamp_failure(self, "--monitor requires --scan-range / -r")
             return
 
         interval = getattr(self.args, "interval", 1.0)
@@ -44,9 +47,15 @@ class MonitorMixin(_ScannerBase):
             self.logger.display("Mode: on-change only")
 
         # Parse range
-        addresses = self._parse_register_range(scan_range)
+        try:
+            addresses = self._parse_register_range(scan_range)
+        except ValueError as e:
+            self.logger.fail(f"Invalid register range: {e}")
+            stamp_failure(self, f"Invalid register range: {e}")
+            return
         if not addresses:
             self.logger.fail("Invalid register range")
+            stamp_failure(self, "Invalid register range")
             return
 
         # Open log file if specified

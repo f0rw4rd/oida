@@ -9,6 +9,8 @@ Handles fuzzing operations for security testing:
 
 from __future__ import annotations
 
+from oida.protocols.modbus.mixins._bookkeeping import stamp_failure
+
 import struct
 from typing import Any, Dict, Generator, List, Optional, TYPE_CHECKING
 
@@ -51,6 +53,7 @@ class FuzzMixin(_ScannerBase):
             results = {**reg_results, **fc_results}
         else:
             self.logger.fail(f"Unknown fuzz mode: {fuzz_mode}")
+            stamp_failure(self, f"Unknown fuzz mode: {fuzz_mode}")
             return
 
         results = results or {}
@@ -71,9 +74,15 @@ class FuzzMixin(_ScannerBase):
         scan_range = getattr(self.args, "scan_range", None) or "0-10"
         decode_type = getattr(self.args, "decode", None)
 
-        addresses = self._parse_fuzz_range(scan_range)
+        try:
+            addresses = self._parse_fuzz_range(scan_range)
+        except ValueError as e:
+            self.logger.fail(f"Invalid fuzz range: {e}")
+            stamp_failure(self, f"Invalid fuzz range: {e}")
+            return {}
         if not addresses:
             self.logger.fail("No addresses to fuzz. Use -r/--scan-range")
+            stamp_failure(self, "No addresses to fuzz. Use -r/--scan-range")
             return {}
 
         stats = {
@@ -236,6 +245,7 @@ class FuzzMixin(_ScannerBase):
         reg_map = load_register_map(map_name)
         if not reg_map:
             self.logger.fail(f"Register map '{map_name}' not found")
+            stamp_failure(self, f"Register map '{map_name}' not found")
             return {}
 
         # Filter to writable registers only (unless --fuzz-all-access)

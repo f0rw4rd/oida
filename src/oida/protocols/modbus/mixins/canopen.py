@@ -9,6 +9,8 @@ Handles CANopen MEI operations (FC 43/13 - CiA 309-2):
 
 from __future__ import annotations
 
+from oida.protocols.modbus.mixins._bookkeeping import stamp_failure
+
 import struct
 from typing import TYPE_CHECKING, Optional, Tuple
 
@@ -52,6 +54,9 @@ class CANopenMixin(_ScannerBase):
         if node_id is None:
             self.logger.fail(
                 "Invalid canopen-read format. Use: node:index:subindex (e.g., 1:0x1000:0)"
+            )
+            stamp_failure(
+                self, "Invalid canopen-read format. Use: node:index:subindex (e.g., 1:0x1000:0)"
             )
             return
 
@@ -100,6 +105,7 @@ class CANopenMixin(_ScannerBase):
         # Parse node:index:subindex=value
         if "=" not in write_spec:
             self.logger.fail("Invalid canopen-write format. Use: node:index:subindex=value")
+            stamp_failure(self, "Invalid canopen-write format. Use: node:index:subindex=value")
             return
 
         spec_part, value_str = write_spec.rsplit("=", 1)
@@ -107,6 +113,7 @@ class CANopenMixin(_ScannerBase):
 
         if node_id is None:
             self.logger.fail("Invalid canopen-write format")
+            stamp_failure(self, "Invalid canopen-write format")
             return
 
         # Parse value (hex or decimal)
