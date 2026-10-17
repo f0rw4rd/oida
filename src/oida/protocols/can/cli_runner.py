@@ -351,6 +351,8 @@ class can(ISOTPMixin, SerialConnection):
             self.conn.send(msg)
         except Exception as e:
             self.logger.fail(f"OBD-II request failed: {e}")
+            self.results["success"] = False
+            self.results["error"] = f"OBD-II request failed: {e}"
             return
 
         # Collect responses
@@ -441,6 +443,8 @@ class can(ISOTPMixin, SerialConnection):
             end_id = int(parts[1].strip(), 0) if len(parts) > 1 else start_id
         except (ValueError, IndexError):
             self.logger.fail(f"Invalid scan range: {scan_range_str}")
+            self.results["success"] = False
+            self.results["error"] = f"Invalid scan range: {scan_range_str}"
             return
 
         total = end_id - start_id + 1
@@ -564,6 +568,10 @@ class can(ISOTPMixin, SerialConnection):
             self.logger.fail(
                 "--xcp-memory-read requires --xcp-req-id, --xcp-resp-id, and --xcp-address"
             )
+            self.results["success"] = False
+            self.results["error"] = (
+                "--xcp-memory-read requires --xcp-req-id, --xcp-resp-id, and --xcp-address"
+            )
             return
 
         try:
@@ -573,6 +581,8 @@ class can(ISOTPMixin, SerialConnection):
             length = int(xcp_len)
         except ValueError:
             self.logger.fail("Invalid XCP memory read parameters")
+            self.results["success"] = False
+            self.results["error"] = "Invalid XCP memory read parameters"
             return
 
         data = self.scanner.xcp_memory_read(self.conn, req_id, resp_id, address, length)
@@ -652,6 +662,8 @@ class can(ISOTPMixin, SerialConnection):
                 did_range = (start_did, end_did)
             except (ValueError, IndexError):
                 self.logger.fail(f"Invalid DID range: {did_range_str}")
+                self.results["success"] = False
+                self.results["error"] = f"Invalid DID range: {did_range_str}"
                 return
 
         readable = self.scanner.uds_did_scan(self.conn, req_id, did_range=did_range)
@@ -810,6 +822,8 @@ class can(ISOTPMixin, SerialConnection):
             node_id = int(node_id_str, 0)
         except ValueError:
             self.logger.fail(f"Invalid node ID: {node_id_str}")
+            self.results["success"] = False
+            self.results["error"] = f"Invalid node ID: {node_id_str}"
             return
 
         info = self.scanner.canopen_device_info(self.conn, node_id)
@@ -892,6 +906,8 @@ class can(ISOTPMixin, SerialConnection):
             node_id = int(node_id_str, 0)
         except ValueError:
             self.logger.fail(f"Invalid node ID: {node_id_str}")
+            self.results["success"] = False
+            self.results["error"] = f"Invalid node ID: {node_id_str}"
             return
 
         od_range_str = getattr(self.args, "canopen_od_range", None)
@@ -904,6 +920,8 @@ class can(ISOTPMixin, SerialConnection):
                 od_range = (start, end)
             except (ValueError, IndexError):
                 self.logger.fail(f"Invalid OD range: {od_range_str}")
+                self.results["success"] = False
+                self.results["error"] = f"Invalid OD range: {od_range_str}"
                 return
 
         found = self.scanner.canopen_od_scan(self.conn, node_id, index_range=od_range)
@@ -951,6 +969,8 @@ class can(ISOTPMixin, SerialConnection):
             nodes = self.scanner.canopen_node_scan(self.conn)
             if not nodes:
                 self.logger.fail("No CANopen nodes found for PDO discovery")
+                self.results["success"] = False
+                self.results["error"] = "No CANopen nodes found for PDO discovery"
                 return
             node_id = nodes[0].node_id
         else:
@@ -958,6 +978,8 @@ class can(ISOTPMixin, SerialConnection):
                 node_id = int(node_id_str, 0)
             except ValueError:
                 self.logger.fail(f"Invalid node ID: {node_id_str}")
+                self.results["success"] = False
+                self.results["error"] = f"Invalid node ID: {node_id_str}"
                 return
 
         pdo_info = self.scanner.canopen_pdo_discover(self.conn, node_id)
@@ -1235,12 +1257,16 @@ class can(ISOTPMixin, SerialConnection):
         fuzz_id_str = getattr(self.args, "fuzz_id", None)
         if not fuzz_id_str:
             self.logger.fail("--fuzz-id is required for fuzzing (target arbitration ID)")
+            self.results["success"] = False
+            self.results["error"] = "--fuzz-id is required for fuzzing (target arbitration ID)"
             return
 
         try:
             fuzz_id = int(fuzz_id_str, 0)
         except ValueError:
             self.logger.fail(f"Invalid fuzz ID: {fuzz_id_str}")
+            self.results["success"] = False
+            self.results["error"] = f"Invalid fuzz ID: {fuzz_id_str}"
             return
 
         iterations = getattr(self.args, "fuzz_iterations", 10)

@@ -1377,3 +1377,90 @@ class TestFailureStampsSuccess:
         inst._handle_replay(str(tmp_path / "nope.log"))
         assert inst.results["success"] is False
         assert inst.results["error"]
+
+
+class TestPreconditionFailuresStampSuccess:
+    """Invalid inputs / failed probes must stamp success=False + error.
+
+    run() maps success=None -> True, so an unstamped early return is a false
+    positive.
+    """
+
+    @staticmethod
+    def _assert_failed(inst):
+        assert inst.results["success"] is False
+        assert inst.results["error"]
+
+    def test_obd2_request_failure(self, monkeypatch):
+        inst = _make_conn()
+        monkeypatch.setattr("oida.protocols.can.cli_runner._python_can", MagicMock())
+        inst.conn.send.side_effect = OSError("bus down")
+        inst._handle_obd2()
+        self._assert_failed(inst)
+
+    def test_id_scan_invalid_range(self, monkeypatch):
+        inst = _make_conn(confirm=True, id_scan_range="not-a-range")
+        monkeypatch.setattr("oida.protocols.can.cli_runner._python_can", MagicMock())
+        inst._handle_id_scan()
+        self._assert_failed(inst)
+
+    def test_xcp_memory_read_missing_params(self):
+        inst = _make_conn(confirm=True, xcp_req_id=None, xcp_resp_id=None, xcp_address=None)
+        inst._handle_xcp_memory_read()
+        self._assert_failed(inst)
+
+    def test_xcp_memory_read_invalid_params(self):
+        inst = _make_conn(
+            confirm=True, xcp_req_id="zz", xcp_resp_id="0x1", xcp_address="0x0", xcp_length=2
+        )
+        inst._handle_xcp_memory_read()
+        self._assert_failed(inst)
+
+    def test_uds_dids_invalid_range(self):
+        inst = _make_conn()
+        inst._handle_uds_dids("zz-yy")
+        self._assert_failed(inst)
+
+    def test_canopen_info_invalid_node(self):
+        inst = _make_conn()
+        inst._handle_canopen_info("notanint")
+        self._assert_failed(inst)
+
+    def test_canopen_od_scan_invalid_node(self):
+        inst = _make_conn()
+        inst._handle_canopen_od_scan("bad")
+        self._assert_failed(inst)
+
+    def test_canopen_od_scan_invalid_range(self):
+        inst = _make_conn(canopen_od_range="zz-yy")
+        inst._handle_canopen_od_scan("1")
+        self._assert_failed(inst)
+
+    def test_canopen_pdo_no_nodes(self):
+        inst = _make_conn(canopen_pdo_node=None)
+        inst.scanner.canopen_node_scan.return_value = []
+        inst._handle_canopen_pdo()
+        self._assert_failed(inst)
+
+    def test_canopen_pdo_invalid_node(self):
+        inst = _make_conn(canopen_pdo_node="bad")
+        inst._handle_canopen_pdo()
+        self._assert_failed(inst)
+
+    def test_fuzz_missing_id(self, monkeypatch):
+        inst = _make_conn(confirm=True, fuzz_id=None)
+        monkeypatch.setattr("oida.protocols.can.cli_runner._python_can", MagicMock())
+        inst._handle_fuzz()
+        self._assert_failed(inst)
+
+    def test_fuzz_invalid_id(self, monkeypatch):
+        inst = _make_conn(confirm=True, fuzz_id="zz")
+        monkeypatch.setattr("oida.protocols.can.cli_runner._python_can", MagicMock())
+        inst._handle_fuzz()
+        self._assert_failed(inst)
+
+    def test_valid_canopen_pdo_does_not_stamp_failure(self):
+        inst = _make_conn(canopen_pdo_node="5")
+        inst.scanner.canopen_pdo_discover.return_value = {}
+        inst._handle_canopen_pdo()
+        assert "success" not in inst.results
