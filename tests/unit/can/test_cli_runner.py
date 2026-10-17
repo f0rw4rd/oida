@@ -1325,3 +1325,55 @@ class TestHandleMonitor:
             c.args[0] for c in inst.logger.display.call_args_list if "0x200" in c.args[0]
         ]
         assert len(frame_lines) == 1
+
+
+class TestFailureStampsSuccess:
+    """run() maps success=None -> True; op failures must stamp success=False + error."""
+
+    def test_xcp_info_without_ids_fails(self):
+        inst = _make_conn(xcp_req_id=None, xcp_resp_id=None)
+        inst._handle_xcp_info()
+        assert inst.results["success"] is False
+        assert "--xcp-req-id" in inst.results["error"]
+
+    def test_xcp_info_bad_ids_fails(self):
+        inst = _make_conn(xcp_req_id="zz", xcp_resp_id="0x1")
+        inst._handle_xcp_info()
+        assert inst.results["success"] is False
+        assert inst.results["error"]
+
+    def test_xcp_info_timeout_fails(self):
+        inst = _make_conn(xcp_req_id="0x700", xcp_resp_id="0x701")
+        inst.scanner.xcp_get_info.return_value = XCPScanResult(
+            request_id=0x700, response_id=0x701, error="timeout"
+        )
+        inst._handle_xcp_info()
+        assert inst.results["success"] is False
+        assert "timeout" in inst.results["error"]
+
+    def test_sdo_read_bad_spec_fails(self):
+        inst = _make_conn()
+        inst._handle_canopen_sdo_read("bad")
+        assert inst.results["success"] is False
+        assert "bad" in inst.results["error"]
+
+    def test_sdo_read_timeout_fails(self):
+        inst = _make_conn()
+        inst.scanner.canopen_sdo_read.return_value = CANopenSDOResponse(
+            node_id=1, index=0x1000, subindex=0, error=True, abort_message="timeout"
+        )
+        inst._handle_canopen_sdo_read("1:0x1000:0")
+        assert inst.results["success"] is False
+        assert "timeout" in inst.results["error"]
+
+    def test_send_file_missing_sets_error(self, tmp_path):
+        inst = _make_conn(confirm=True)
+        inst._handle_send_file(str(tmp_path / "nope.txt"))
+        assert inst.results["success"] is False
+        assert inst.results["error"]
+
+    def test_replay_missing_sets_error(self, tmp_path):
+        inst = _make_conn(confirm=True, replay_speed=1.0)
+        inst._handle_replay(str(tmp_path / "nope.log"))
+        assert inst.results["success"] is False
+        assert inst.results["error"]

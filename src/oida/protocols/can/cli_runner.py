@@ -517,6 +517,8 @@ class can(ISOTPMixin, SerialConnection):
 
         if not xcp_req or not xcp_resp:
             self.logger.fail("--xcp-info requires --xcp-req-id and --xcp-resp-id")
+            self.results["success"] = False
+            self.results["error"] = "--xcp-info requires --xcp-req-id and --xcp-resp-id"
             return
 
         try:
@@ -524,6 +526,8 @@ class can(ISOTPMixin, SerialConnection):
             resp_id = int(xcp_resp, 0)
         except ValueError:
             self.logger.fail("Invalid XCP arb IDs")
+            self.results["success"] = False
+            self.results["error"] = "Invalid XCP arb IDs"
             return
 
         result = self.scanner.xcp_get_info(self.conn, req_id, resp_id)
@@ -540,6 +544,9 @@ class can(ISOTPMixin, SerialConnection):
             "comm_mode_basic": f"0x{result.comm_mode_basic:02X}",
             "error": result.error,
         }
+        if result.error:
+            self.results["success"] = False
+            self.results["error"] = f"XCP info query failed: {result.error}"
 
     def _handle_xcp_memory_read(self) -> None:
         """Handle XCP memory read (requires --confirm)."""
@@ -833,6 +840,8 @@ class can(ISOTPMixin, SerialConnection):
             self.logger.fail(
                 f"Invalid SDO read spec: {spec} (expected NODE_ID:INDEX:SUBINDEX, e.g., 1:0x1000:0)"
             )
+            self.results["success"] = False
+            self.results["error"] = f"Invalid SDO read spec: {spec}"
             return
 
         resp = self.scanner.canopen_sdo_read(self.conn, node_id, index, subindex)
@@ -848,6 +857,11 @@ class can(ISOTPMixin, SerialConnection):
                 "error": resp.abort_message,
                 "abort_code": f"0x{resp.abort_code:08X}" if resp.abort_code else "",
             }
+            self.results["success"] = False
+            self.results["error"] = (
+                f"SDO read 0x{index:04X}:{subindex:02X} on node {node_id} failed: "
+                f"{resp.abort_message}"
+            )
         else:
             data_hex = " ".join(f"{b:02X}" for b in resp.data)
             od_name = CANOPEN_OD_ENTRIES.get(index, f"OD 0x{index:04X}")
@@ -1037,6 +1051,7 @@ class can(ISOTPMixin, SerialConnection):
         except Exception as e:
             self.logger.fail(f"Could not read send file: {e}")
             self.results["success"] = False
+            self.results["error"] = f"Could not read send file: {e}"
             return
 
         sent = 0
@@ -1079,6 +1094,7 @@ class can(ISOTPMixin, SerialConnection):
         except Exception as e:
             self.logger.fail(f"Could not read replay file: {e}")
             self.results["success"] = False
+            self.results["error"] = f"Could not read replay file: {e}"
             return
 
         sent = 0
