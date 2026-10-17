@@ -222,6 +222,10 @@ class CredentialsMixin:
             self.logger.warning(
                 "RBAC test needs multiple auth methods. Provide -u file or --certificate"
             )
+            self.results["success"] = False
+            self.results["error"] = (
+                "RBAC test needs multiple auth methods (-u file or --certificate)"
+            )
             return
 
         self.logger.display(f"Testing {len(auth_methods)} auth methods...")

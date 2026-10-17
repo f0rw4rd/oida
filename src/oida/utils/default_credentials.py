@@ -462,7 +462,9 @@ def parse_credential_input(value: Optional[str]) -> Tuple[List[str], bool]:
                     values.append(line)
             return values, True
     except (IOError, OSError) as e:
-        _logger.debug(f"Failed to open credential file: {e}")
+        # str(e) embeds the path, which is the literal password when the
+        # operator passed one inline: log only the reason.
+        _logger.debug(f"Failed to open credential file: {e.strerror or type(e).__name__}")
     except ValueError as e:
         # e.g. a credential containing a NUL byte: open() rejects the path.
         _logger.debug(f"Not usable as a credential file path: {e}")

@@ -259,11 +259,9 @@ class opcua(
             self._client.set_user(usernames[0])
             self._client.set_password(passwords[0])
             if needs_secure_channel and auto_cert_path:
-                self.logger.display(
-                    f"Authenticating: {usernames[0]}:{passwords[0]} ({requested_mode})"
-                )
+                self.logger.display(f"Authenticating: {usernames[0]} ({requested_mode})")
                 return requested_mode
-            self.logger.display(f"Authenticating: {usernames[0]}:{passwords[0]}")
+            self.logger.display(f"Authenticating: {usernames[0]}")
             return "None"
         elif cert_path and key_path:
             # args.mode/args.policy always exist (argparse defaults both to
@@ -489,7 +487,14 @@ class opcua(
             if getattr(self.args, "test_rbac", False):
                 self.logger.debug("Starting RBAC comparison test...")
                 await self._test_rbac(url, usernames, passwords)
-                self.results["success"] = True
+                rbac = self.results.get("data", {}).get("rbac_test") or {}
+                if self.results.get("success") is False:
+                    pass  # _test_rbac already stamped why (too few auth methods)
+                elif any(m.get("connected") for m in rbac.values()):
+                    self.results["success"] = True
+                else:
+                    self.results["success"] = False
+                    self.results["error"] = "RBAC test: no auth method could connect"
                 return
 
             # Handle brute force mode (early return)
@@ -688,7 +693,7 @@ class opcua(
             # "this username/password is wrong".
             if is_auth_rejection(e):
                 if usernames and passwords:
-                    identity = f"{usernames[0]}:{passwords[0]}"
+                    identity = usernames[0]
                 elif cert_path:
                     identity = f"certificate {cert_path}"
                 else:
