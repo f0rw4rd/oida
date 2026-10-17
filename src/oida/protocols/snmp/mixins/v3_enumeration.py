@@ -357,7 +357,12 @@ class V3EnumerationMixin(_ScannerBase):
                 )
             else:
                 self.logger.info("SNMP v3 enum: host responded but no valid usernames found")
-            return {"valid_users": [], "credentials": [], "host_responded": host_responded}
+            return {
+                "valid_users": [],
+                "credentials": [],
+                "host_responded": host_responded,
+                "probe_errors": probe_errors,
+            }
 
         # Users that need auth brute-force
         auth_needed = [u for u in valid_users if u["level"] == "authRequired"]

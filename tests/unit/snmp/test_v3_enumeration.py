@@ -146,8 +146,15 @@ class TestEnumV3:
         with patch.object(s, "_enum_v3_users", return_value={"valid_users": [], "credentials": []}):
             with patch("oida.utils.export_utils.export_table"):
                 out = s._enum_v3()
-        # _enum_v3 also reports whether the host answered at all (host_responded).
-        assert out == {"valid_users": [], "credentials": [], "host_responded": True}
+        # _enum_v3 also reports whether the host answered (host_responded) and
+        # how many probes errored (probe_errors) so the scanner can stamp
+        # unreachable consistently.
+        assert out == {
+            "valid_users": [],
+            "credentials": [],
+            "host_responded": True,
+            "probe_errors": 0,
+        }
 
     def test_all_noauth_users_short_circuit_before_phase2(self):
         s = self._scanner()

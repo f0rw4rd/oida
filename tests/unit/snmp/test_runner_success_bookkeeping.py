@@ -52,6 +52,46 @@ def test_v3_enum_no_response_fails(which):
     assert r["error"]
 
 
+@pytest.mark.parametrize("which", ["enum_users", "enum_v3"])
+def test_v3_enum_responded_with_probe_errors_still_succeeds(which):
+    """Regression: a transient probe error on a responsive host is not a failure."""
+    resp = {"valid_users": [], "credentials": [], "host_responded": True, "probe_errors": 1}
+    extra = {"enum_users": True} if which == "enum_users" else {"enum_v3": ""}
+    with (
+        patch.object(SNMPScanner, "_enum_v3_users", return_value=dict(resp)),
+        patch.object(SNMPScanner, "_enum_v3", return_value=dict(resp)),
+    ):
+        r = _run({"snmp_version": "3", **extra})
+    assert r["success"] is not False
+    assert not r["error"]
+
+
+@pytest.mark.parametrize("which", ["enum_users", "enum_v3"])
+def test_v3_enum_dead_with_probe_errors_fails(which):
+    dead = {"valid_users": [], "credentials": [], "host_responded": False, "probe_errors": 3}
+    extra = {"enum_users": True} if which == "enum_users" else {"enum_v3": ""}
+    with (
+        patch.object(SNMPScanner, "_enum_v3_users", return_value=dict(dead)),
+        patch.object(SNMPScanner, "_enum_v3", return_value=dict(dead)),
+    ):
+        r = _run({"snmp_version": "3", **extra})
+    assert r["success"] is False
+    assert r["error"]
+
+
+def test_enum_v3_early_return_carries_probe_errors():
+    """The no-users early return keeps probe_errors (was dropped on this path)."""
+    scanner = SNMPScanner({"host": "127.0.0.1", "port": 161, "timeout": 1})
+    scanner.logger = MagicMock()
+    scanner.username = None
+    scanner.enum_v3_target_user = None
+    stub = {"valid_users": [], "credentials": [], "host_responded": False, "probe_errors": 2}
+    with patch.object(SNMPScanner, "_enum_v3_users", return_value=stub):
+        out = scanner._enum_v3()
+    assert out["probe_errors"] == 2
+    assert out["host_responded"] is False
+
+
 def test_v3_enum_responded_without_users_still_succeeds():
     ok = {"valid_users": [], "credentials": [], "host_responded": True}
     with patch.object(SNMPScanner, "_enum_v3_users", return_value=ok):

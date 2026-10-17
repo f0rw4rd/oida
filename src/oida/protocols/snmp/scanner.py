@@ -58,9 +58,13 @@ def _stamp_v3_unreachable(results: Dict, enum_result: Dict) -> None:
     """
     if enum_result.get("valid_users"):
         return
+    # A host that answered at least once is a benign empty result, even when
+    # some probes errored transiently; only a host that never replied fails.
+    if enum_result.get("host_responded", True):
+        return
     if enum_result.get("probe_errors"):
         results["error"] = "v3_enum_probe_errors"
-    elif not enum_result.get("host_responded", True):
+    else:
         results["error"] = "v3_enum_no_response"
 
 
