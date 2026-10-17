@@ -199,7 +199,7 @@ class TestProtoFlow:
         conn = self._flow(scanner, read_bits="M0:3")
         assert conn.results["data"]["bit_reads"][0]["bits"] == [True, False, False]
 
-    def test_read_error_is_finding_not_scan_failure(self):
+    def test_read_error_recorded_per_read(self):
         scanner = MagicMock()
         scanner.read_identity.return_value = IDENTITY
         e = McError("MC batch word read D100 failed: unsupported device")
@@ -207,6 +207,25 @@ class TestProtoFlow:
         conn = self._flow(scanner, read_words="D100:3")
         assert conn.results["data"]["word_reads"][0].get("error")
         assert conn._mc_response_seen is True
+
+    @pytest.mark.parametrize(
+        "kw,meth", [({"read_words": "ZZ999:5"}, "read_words"), ({"read_bits": "M0:3"}, "read_bits")]
+    )
+    def test_errored_read_stamps_failure(self, kw, meth):
+        scanner = MagicMock()
+        scanner.read_identity.return_value = IDENTITY
+        getattr(scanner, meth).side_effect = McError("MC read failed: unsupported device")
+        conn = self._flow(scanner, **kw)
+        assert conn.results["success"] is False
+        assert "unsupported device" in conn.results["error"]
+
+    def test_good_read_not_stamped_failed(self):
+        scanner = MagicMock()
+        scanner.read_identity.return_value = IDENTITY
+        scanner.read_words.return_value = [1, 2]
+        conn = self._flow(scanner, read_words="D100:2")
+        assert conn.results["success"] is not False
+        assert not conn.results["error"]
 
     def test_security_findings(self):
         scanner = MagicMock()

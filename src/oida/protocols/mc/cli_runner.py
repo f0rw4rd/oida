@@ -155,6 +155,7 @@ class mc(NetworkConnection):
         except McError as e:
             out["error"] = str(e)
             self.logger.fail(f"Word read {spec['device']} failed: {e}")
+            self._stamp_read_failure(out["error"])
         return out
 
     def _run_bit_read(self, spec: Dict[str, Any]) -> Dict[str, Any]:
@@ -165,7 +166,14 @@ class mc(NetworkConnection):
         except McError as e:
             out["error"] = str(e)
             self.logger.fail(f"Bit read {spec['device']} failed: {e}")
+            self._stamp_read_failure(out["error"])
         return out
+
+    def _stamp_read_failure(self, msg: str) -> None:
+        """A requested read that errored is a failed scan (not success=None -> True)."""
+        self.results["success"] = False
+        if not self.results.get("error"):
+            self.results["error"] = msg
 
     def _execute_remote_ops(self) -> bool:
         """Run any requested remote operation; every one requires --confirm.
