@@ -49,3 +49,19 @@ class TestResolveDefaultPort:
 
     def test_explicit_nondefault_port_is_honored(self):
         assert _resolve(port=1884, tls=False) == 1884
+
+
+class TestFuzzNoTopicsStamps:
+    def test_fuzz_without_topics_fails(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        obj = mqtt.__new__(mqtt)
+        obj.args = argparse.Namespace(confirm=True, fuzz=True, fuzz_topics="", fuzz_iterations=5)
+        obj.logger = MagicMock()
+        obj.conn = object()
+        obj.scanner = SimpleNamespace(topics_discovered=set())
+        obj.results = {"success": None, "error": None, "data": {}}
+        obj._handle_fuzz()
+        assert obj.results["success"] is False
+        assert "No topics" in obj.results["error"]

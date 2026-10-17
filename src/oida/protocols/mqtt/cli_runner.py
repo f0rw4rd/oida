@@ -460,6 +460,8 @@ class mqtt(NetworkConnection):
 
         if not topics:
             self.logger.warning("No topics available for fuzzing")
+            self.results["success"] = False
+            self.results["error"] = "No topics available for fuzzing"
             return
 
         # fuzz_publish_payloads() caps at MAX_FUZZ_TOPICS topics; log the
