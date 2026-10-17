@@ -400,3 +400,17 @@ class TestScanTargetIntegration:
         cli.scan_target(FakeProto, args, "10.0.0.1")
 
         assert crash_report.flush(print_fn=lambda _b: None) == 0
+
+
+class TestProtocolIsSubcommand:
+    def test_flag_value_naming_a_protocol_is_not_the_subcommand(self):
+        out = crash_report.sanitize_argv(["-o", "fhir", "snmp", "h", "-A", "s"])
+        assert out == ["-o", "fhir", "snmp", "h", "-A", "***"]
+
+    def test_later_protocol_token_does_not_change_protocol(self):
+        argv = ["modbus", "h", "-u", "snmp", "-C", "x"]
+        assert crash_report.sanitize_argv(argv) == argv
+
+    def test_leading_global_flags_still_work(self):
+        out = crash_report.sanitize_argv(["-v", "--debug", "-t", "4", "snmp", "h", "-C", "pub"])
+        assert out == ["-v", "--debug", "-t", "4", "snmp", "h", "-C", "***"]

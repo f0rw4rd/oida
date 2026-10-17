@@ -419,6 +419,36 @@ class TestRedactSensitiveArgs:
         out = _redact_sensitive_args({"port": 502, "timeout": 5.0, "verbose": True})
         assert out == {"port": 502, "timeout": 5.0, "verbose": True}
 
+    def test_masks_bare_credential_dests(self):
+        from oida.cli import _redact_sensitive_args
+
+        d = {"auth": "u:ap:pp", "admin_code": "1234", "auth_id": "id"}
+        assert _redact_sensitive_args(d) == {k: "***" for k in d}
+
+    def test_boolean_flags_show_state(self):
+        from oida.cli import _redact_sensitive_args
+
+        d = {"check_config_keys": True, "test_reinit_pass": True, "sa_key": "abcd"}
+        out = _redact_sensitive_args(d)
+        assert out["check_config_keys"] is True
+        assert out["test_reinit_pass"] is True
+        assert out["sa_key"] == "***"
+
+    def test_no_over_redaction(self):
+        from oida.cli import _redact_sensitive_args
+
+        d = {
+            "max_workers": 4,
+            "host": "h",
+            "key_size": 2048,
+            "keyfile": "k.pem",
+            "key_file": "k.pem",
+            "privatekey": "p",
+            "no_passive": True,
+            "author": "x",
+        }
+        assert _redact_sensitive_args(d) == d
+
 
 # ---------------------------------------------------------------------------
 # Config merge contract: typed defaults must not silently drop config values

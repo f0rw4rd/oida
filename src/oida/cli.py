@@ -305,8 +305,15 @@ _SENSITIVE_PATTERNS = (
 )
 
 
+# Exact dest names that carry a credential but contain no generic pattern
+# (snmp --auth is "user:authpass:privpass"). Exact, so "author"/"oauth_x" stay.
+_SENSITIVE_EXACT = frozenset({"auth", "admin_code", "auth_id"})
+
+
 def _is_sensitive_arg(key: str) -> bool:
     key = key.lower()
+    if key in _SENSITIVE_EXACT:
+        return True
     # "_pass" only as a suffix, so "no_passive"/"bypass_x" are not hit.
     return key.endswith("_pass") or any(pat in key for pat in _SENSITIVE_PATTERNS)
 
@@ -315,11 +322,12 @@ def _redact_sensitive_args(args: Dict[str, Any]) -> Dict[str, Any]:
     """Return a copy of args with credential-like values replaced by '***'.
 
     None values are kept as-is so callers can distinguish 'not supplied'
-    from 'supplied but hidden'.
+    from 'supplied but hidden'. Booleans are kept too: a flag such as
+    ``check_config_keys`` / ``test_reinit_pass`` is a switch, not a secret.
     """
     result = {}
     for k, v in args.items():
-        if v is not None and _is_sensitive_arg(k):
+        if v is not None and not isinstance(v, bool) and _is_sensitive_arg(k):
             result[k] = "***"
         else:
             result[k] = v

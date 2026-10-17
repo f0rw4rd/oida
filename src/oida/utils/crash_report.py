@@ -174,6 +174,28 @@ def is_suppressed(args=None) -> bool:
     return bool(_opt(args, "no_bug_report", False))
 
 
+# Global (pre-subcommand) flags that consume the next token as a value.
+_GLOBAL_VALUE_FLAGS = frozenset(
+    {"-t", "--threads", "-c", "--config", "-o", "--output", "--format", "--json-log"}
+)
+
+
+def _detect_protocol(argv: List[str]) -> str:
+    """Return the subcommand: the first positional token, skipping global
+    flags and the values of the value-taking ones. A protocol name that is
+    merely a flag value (``-o fhir``) is not the subcommand."""
+    skip = False
+    for tok in argv:
+        if skip:
+            skip = False
+            continue
+        if tok.startswith("-"):
+            skip = tok in _GLOBAL_VALUE_FLAGS
+            continue
+        return tok
+    return ""
+
+
 def sanitize_argv(argv: List[str]) -> List[str]:
     """Redact credential-looking flag values from *argv*.
 
@@ -183,8 +205,8 @@ def sanitize_argv(argv: List[str]) -> List[str]:
     """
     out: List[str] = []
     redact_next = False
-    # Protocol = first token naming a known protocol (global flags may precede it).
-    proto = next((t for t in argv if t in _PROTO_CRED_SHORT_FLAGS), "")
+    # Protocol = the subcommand (first positional; global flags may precede it).
+    proto = _detect_protocol(argv)
     short_flags = _CRED_SHORT_FLAGS | _PROTO_CRED_SHORT_FLAGS.get(proto, frozenset())
     for tok in argv:
         if redact_next:
