@@ -185,7 +185,7 @@ class TestProtoFlow:
         assert reads[0]["words"] == [10, 20, 30]
         assert reads[0]["area"] == "DM"
 
-    def test_word_read_error_is_finding_not_scan_failure(self):
+    def test_word_read_error_stamps_failure(self):
         from oida.protocols.fins.scanner import FinsEndCodeError
 
         scanner = MagicMock()
@@ -195,9 +195,33 @@ class TestProtoFlow:
         scanner.read_words.side_effect = FinsEndCodeError.__new__(FinsEndCodeError)
         scanner.read_words.side_effect.args = ("FINS end code 0x1103: address range error",)
         conn = self._flow(scanner, read_words="DM:100:3")
-        # Scan still succeeds overall: one bad read is a finding.
+        # The error is recorded per read, and the requested read failed so the
+        # scan is stamped failed (run() would otherwise map None -> True).
         assert conn.results["data"]["word_reads"][0].get("error")
         assert conn._fins_response_seen is True
+        assert conn.results["success"] is False
+        assert "address range error" in conn.results["error"]
+
+    def test_bit_read_error_stamps_failure(self):
+        from oida.protocols.fins.scanner import FinsError
+
+        scanner = MagicMock()
+        scanner.connect.return_value = object()
+        scanner.controller_data.return_value = CPU_DOC
+        scanner.controller_status.return_value = STATUS_DOC
+        scanner.read_bits.side_effect = FinsError("FINS end code 0x1103: address range")
+        conn = self._flow(scanner, read_bits="CIO:0:2:8")
+        assert conn.results["success"] is False
+        assert "address range" in conn.results["error"]
+
+    def test_good_read_not_stamped_failed(self):
+        scanner = MagicMock()
+        scanner.connect.return_value = object()
+        scanner.controller_data.return_value = CPU_DOC
+        scanner.controller_status.return_value = STATUS_DOC
+        scanner.read_words.return_value = [0, 0]
+        conn = self._flow(scanner, read_words="DM:100:2")
+        assert conn.results["success"] is not False
 
     def test_security_findings(self):
         scanner = MagicMock()

@@ -204,6 +204,7 @@ class fins(NetworkConnection):
         except FinsError as e:
             out["error"] = str(e)
             self.logger.fail(f"{spec['area']} word read failed: {e}")
+            self._stamp_read_failure(out["error"])
         return out
 
     def _run_bit_read(self, spec: Dict[str, Any]) -> Dict[str, Any]:
@@ -216,7 +217,14 @@ class fins(NetworkConnection):
         except FinsError as _e:
             out["error"] = str(_e)
             self.logger.fail(f"{spec['area']} bit read failed: {_e}")
+            self._stamp_read_failure(out["error"])
         return out
+
+    def _stamp_read_failure(self, msg: str) -> None:
+        """A requested read that errored is a failed scan (not success=None -> True)."""
+        self.results["success"] = False
+        if not self.results.get("error"):
+            self.results["error"] = msg
 
     def print_host_info(self):
         cpu = self.results["data"].get("cpu") or {}
