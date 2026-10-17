@@ -613,10 +613,10 @@ class knx(NetworkConnection):
                         detail=f"KNX project password found: {password}",
                     )
                 else:
-                    self.logger.fail("Password not found in wordlist")
+                    self._fail_knxproj("Password not found in wordlist")
                     return True
             else:
-                self.logger.fail("Project is password protected")
+                self._fail_knxproj("Project is password protected")
                 self.logger.display("Use --knxproj-password or --knxproj-wordlist")
                 return True
 
@@ -628,11 +628,20 @@ class knx(NetworkConnection):
             self.logger.success("Project parsed successfully")
         except Exception as e:
             if "password" in str(e).lower() or "invalid" in str(e).lower():
-                self.logger.fail("Invalid password")
+                self._fail_knxproj("Invalid password")
             else:
-                self.logger.fail(f"Failed to parse project: {e}")
+                self._fail_knxproj(f"Failed to parse project: {e}")
 
         return True
+
+    def _fail_knxproj(self, msg: str) -> None:
+        """Log and stamp a failed knxproj operation.
+
+        Unstamped, run() maps success=None -> True and reports a false positive.
+        """
+        self.logger.fail(msg)
+        self.results["success"] = False
+        self.results["error"] = msg
 
     @staticmethod
     def check_dependencies() -> bool:
