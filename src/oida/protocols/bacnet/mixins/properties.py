@@ -8,6 +8,7 @@ import asyncio
 from typing import Any, Dict, Optional
 
 from oida.protocols.bacnet.constants import (
+    guarded_request,
     _load_bacpypes3,
     CONTROL_POINT_TYPES,
     OBJECT_TYPE_NAMES,
@@ -461,7 +462,7 @@ class PropertiesMixin:
                 propertyIdentifier=PropertyIdentifier(prop),
             )
             request.pduDestination = target_addr
-            response = await asyncio.wait_for(app.request(request), timeout=min(timeout, 3.0))
+            response = await guarded_request(app, request, min(timeout, 3.0))
         except (asyncio.TimeoutError, TimeoutError) as e:
             self.logger.debug(f"bacpypes3 raw read {obj_type}:{instance}:{prop} timed out: {e}")
             return None
@@ -613,7 +614,7 @@ class PropertiesMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=min(timeout, 5.0))
+                response = await guarded_request(app, request, min(timeout, 5.0))
 
                 if response is None or not isinstance(
                     response, (ErrorPDU, Error, AbortPDU, RejectPDU)
@@ -704,9 +705,7 @@ class PropertiesMixin:
                     request.pduDestination = target_addr
 
                     try:
-                        response = await asyncio.wait_for(
-                            app.request(request), timeout=min(timeout, 5.0)
-                        )
+                        response = await guarded_request(app, request, min(timeout, 5.0))
                     except (asyncio.TimeoutError, TimeoutError):
                         self.logger.debug(f"RPM timeout for {type_name}:{instance}")
                         total_failed += 1

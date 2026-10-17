@@ -5,7 +5,7 @@ Handles BBMD, FDT, router discovery, and remote network scanning.
 """
 
 import asyncio
-from oida.protocols.bacnet.constants import _load_bacpypes3
+from oida.protocols.bacnet.constants import guarded_request, _load_bacpypes3
 
 
 class NetworkMixin:
@@ -33,7 +33,7 @@ class NetworkMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=timeout)
+                response = await guarded_request(app, request, timeout)
                 if response and not isinstance(response, (AbortPDU, ErrorPDU, RejectPDU, Error)):
                     self._bacnet_response_seen = True
                     self.logger.success(f"  Object '{object_name}' found!")
@@ -61,7 +61,7 @@ class NetworkMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=timeout)
+                response = await guarded_request(app, request, timeout)
                 if response:
                     self._bacnet_response_seen = True
                     self.logger.success("  BBMD Table readable!")
@@ -87,7 +87,7 @@ class NetworkMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=timeout)
+                response = await guarded_request(app, request, timeout)
                 if response:
                     self._bacnet_response_seen = True
                     self.logger.success("  Foreign Device Table readable!")
@@ -114,7 +114,7 @@ class NetworkMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=timeout)
+                response = await guarded_request(app, request, timeout)
                 if response:
                     self._bacnet_response_seen = True
                     self.logger.success("  Router(s) found!")
@@ -163,9 +163,7 @@ class NetworkMixin:
                 request.pduDestination = target_addr
 
                 try:
-                    response = await asyncio.wait_for(
-                        app.request(request), timeout=min(timeout, 2.0)
-                    )
+                    response = await guarded_request(app, request, min(timeout, 2.0))
                     if response and not isinstance(
                         response, (AbortPDU, ErrorPDU, RejectPDU, Error)
                     ):
@@ -193,9 +191,7 @@ class NetworkMixin:
                                 propertyIdentifier=PropertyIdentifier("networkNumber"),
                             )
                             request2.pduDestination = target_addr
-                            response2 = await asyncio.wait_for(
-                                app.request(request2), timeout=min(timeout, 2.0)
-                            )
+                            response2 = await guarded_request(app, request2, min(timeout, 2.0))
                             if response2 and not isinstance(
                                 response2, (AbortPDU, ErrorPDU, RejectPDU, Error)
                             ):
@@ -222,9 +218,7 @@ class NetworkMixin:
                                 propertyIdentifier=PropertyIdentifier("networkType"),
                             )
                             request3.pduDestination = target_addr
-                            response3 = await asyncio.wait_for(
-                                app.request(request3), timeout=min(timeout, 2.0)
-                            )
+                            response3 = await guarded_request(app, request3, min(timeout, 2.0))
                             if response3 and not isinstance(
                                 response3, (AbortPDU, ErrorPDU, RejectPDU, Error)
                             ):
@@ -315,7 +309,7 @@ class NetworkMixin:
 
             responses = []
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=timeout)
+                response = await guarded_request(app, request, timeout)
                 if response and not isinstance(response, (AbortPDU, ErrorPDU, RejectPDU, Error)):
                     self._bacnet_response_seen = True
                     responses.append(response)
@@ -385,7 +379,7 @@ class NetworkMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=timeout)
+                response = await guarded_request(app, request, timeout)
                 if response:
                     self.logger.warning("  [!] BDT readable - BBMD is active")
                     findings.append("BBMD BDT readable without authentication")
@@ -405,7 +399,7 @@ class NetworkMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=min(timeout, 3.0))
+                response = await guarded_request(app, request, min(timeout, 3.0))
 
                 if response is None:
                     # No reply on UDP is INDETERMINATE - could be silent accept,
@@ -443,7 +437,7 @@ class NetworkMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=min(timeout, 3.0))
+                response = await guarded_request(app, request, min(timeout, 3.0))
 
                 if response is None:
                     # No reply on UDP is INDETERMINATE. Do not emit a
@@ -752,7 +746,7 @@ class NetworkMixin:
                         who_is.pduDestination = target_addr
 
                 try:
-                    response = await asyncio.wait_for(app.request(who_is), timeout=timeout)
+                    response = await guarded_request(app, who_is, timeout)
                     if response and not isinstance(response, error_types):
                         self.logger.display(f"      Who-Is response: {response}")
                 except asyncio.TimeoutError as e:
@@ -795,9 +789,7 @@ class NetworkMixin:
                     probe_request.pduDestination = remote_addr
 
                     try:
-                        probe_response = await asyncio.wait_for(
-                            app.request(probe_request), timeout=probe_timeout
-                        )
+                        probe_response = await guarded_request(app, probe_request, probe_timeout)
                         if probe_response and not isinstance(probe_response, error_types):
                             # Extract device ID from I-Am response
                             remote_device_id = None

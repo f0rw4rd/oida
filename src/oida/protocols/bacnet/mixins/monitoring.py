@@ -5,7 +5,7 @@ Handles schedules, calendars, alarms, trendlogs, priority arrays, and life safet
 """
 
 import asyncio
-from oida.protocols.bacnet.constants import _load_bacpypes3, CONTROL_POINT_TYPES
+from oida.protocols.bacnet.constants import guarded_request, _load_bacpypes3, CONTROL_POINT_TYPES
 
 
 class _UnraisableSentinel(BaseException):
@@ -405,9 +405,7 @@ class MonitoringMixin:
                     request.pduDestination = target_addr
 
                     try:
-                        response = await asyncio.wait_for(
-                            app.request(request), timeout=min(timeout, 2.0)
-                        )
+                        response = await guarded_request(app, request, min(timeout, 2.0))
                         if response and not isinstance(
                             response, (AbortPDU, ErrorPDU, RejectPDU, Error)
                         ):
@@ -568,9 +566,7 @@ class MonitoringMixin:
                 request.pduDestination = target_addr
 
                 try:
-                    response = await asyncio.wait_for(
-                        app.request(request), timeout=min(timeout, 3.0)
-                    )
+                    response = await guarded_request(app, request, min(timeout, 3.0))
 
                     if response is None or not isinstance(
                         response, (ErrorPDU, Error, AbortPDU, RejectPDU)
@@ -629,7 +625,7 @@ class MonitoringMixin:
                         monitoredObjectIdentifier=ObjectIdentifier((obj_type, instance)),
                     )
                     cancel.pduDestination = target_addr
-                    await asyncio.wait_for(app.request(cancel), timeout=min(timeout, 3.0))
+                    await guarded_request(app, cancel, min(timeout, 3.0))
                     self.logger.debug(f"COV subscription cancelled for {obj_type}:{instance}")
                 except Exception as e:
                     self.logger.debug(f"COV cancel failed for {obj_type}:{instance}: {e}")
@@ -693,9 +689,7 @@ class MonitoringMixin:
                     )
                     request.pduDestination = target_addr
 
-                    response = await asyncio.wait_for(
-                        app.request(request), timeout=min(timeout, 3.0)
-                    )
+                    response = await guarded_request(app, request, min(timeout, 3.0))
 
                     if response and not isinstance(
                         response, (AbortPDU, ErrorPDU, RejectPDU, Error)

@@ -7,7 +7,12 @@ Handles device discovery via Who-Is, direct reads, and device identification.
 import asyncio
 from typing import Any, Dict, List, NamedTuple, Optional
 
-from oida.protocols.bacnet.constants import _load_bacpypes3, VENDORS, CONTROL_POINT_TYPES
+from oida.protocols.bacnet.constants import (
+    guarded_request,
+    _load_bacpypes3,
+    VENDORS,
+    CONTROL_POINT_TYPES,
+)
 
 
 class Bacpypes3CommonTypes(NamedTuple):
@@ -398,7 +403,7 @@ class DiscoveryMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=min(timeout, 3.0))
+                response = await guarded_request(app, request, min(timeout, 3.0))
                 if response and not isinstance(response, (AbortPDU, ErrorPDU, RejectPDU, Error)):
                     self._bacnet_response_seen = True
                     pv = getattr(response, "propertyValue", None)

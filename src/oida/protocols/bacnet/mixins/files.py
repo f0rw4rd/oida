@@ -6,7 +6,7 @@ Handles file enumeration and AtomicReadFile operations.
 
 import asyncio
 
-from oida.protocols.bacnet.constants import _load_bacpypes3
+from oida.protocols.bacnet.constants import guarded_request, _load_bacpypes3
 
 
 # Hard ceiling on bytes accumulated by a single AtomicReadFile run. The
@@ -152,7 +152,7 @@ class FilesMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=timeout)
+                response = await guarded_request(app, request, timeout)
                 file_size = 0
                 pv = getattr(response, "propertyValue", None)
                 if pv is not None and hasattr(pv, "cast_out"):

@@ -5,6 +5,7 @@ Contains BACnet object types, vendor IDs, control point types,
 and lazy import infrastructure for BAC0/bacpypes3 libraries.
 """
 
+import asyncio
 import logging
 import os
 from typing import Any, Dict
@@ -166,6 +167,40 @@ def _load_bacpypes3() -> Dict[str, Any]:
     )
 
     return _bp
+
+
+class BACnetDeviceError(Exception):
+    """A device error/reject/abort reply, re-raised as a normal ``Exception``.
+
+    bacpypes3 raises ``ErrorRejectAbortNack`` (Error/Reject/Abort PDUs) from
+    ``app.request()``; it derives from ``BaseException`` so ``except Exception``
+    misses it and it would crash the whole scan. ``guarded_request`` converts it
+    to this class so every existing ``except Exception`` handler treats a device
+    error reply as an ordinary per-operation failure. The original PDU is kept
+    on ``.pdu`` and as ``__cause__``.
+    """
+
+    def __init__(self, pdu):
+        self.pdu = pdu
+        super().__init__(str(pdu) or type(pdu).__name__)
+
+
+async def guarded_request(app, request, timeout=None):
+    """``await app.request(request)`` (optionally bounded) without BaseException leaks.
+
+    Success and timeout behaviour are identical to the bare call; only a bacpypes3
+    ``ErrorRejectAbortNack`` is converted to ``BACnetDeviceError``. KeyboardInterrupt,
+    SystemExit and CancelledError are not touched.
+    """
+    nack = _load_bacpypes3().get("ErrorRejectAbortNack")
+    try:
+        if timeout is None:
+            return await app.request(request)
+        return await asyncio.wait_for(app.request(request), timeout=timeout)
+    except BaseException as e:
+        if nack is not None and isinstance(e, nack):
+            raise BACnetDeviceError(e) from e
+        raise
 
 
 # BACnet Object Type Constants

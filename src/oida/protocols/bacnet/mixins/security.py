@@ -9,6 +9,7 @@ import asyncio
 from typing import List, Optional
 
 from oida.protocols.bacnet.constants import (
+    guarded_request,
     _load_bacpypes3,
     CONTROL_POINT_TYPES,
     BACNET_PRIORITY_LEVELS,
@@ -412,7 +413,7 @@ class SecurityMixin:
         request.pduDestination = target_addr
 
         try:
-            response = await asyncio.wait_for(app.request(request), timeout=timeout)
+            response = await guarded_request(app, request, timeout)
             if response and not isinstance(response, (AbortPDU, ErrorPDU, RejectPDU, Error)):
                 self.logger.security_finding(
                     "Anonymous access",
@@ -436,7 +437,7 @@ class SecurityMixin:
                     propertyIdentifier=PropertyIdentifier(prop),
                 )
                 request.pduDestination = target_addr
-                response = await asyncio.wait_for(app.request(request), timeout=2.0)
+                response = await guarded_request(app, request, 2.0)
                 if response and not isinstance(response, (AbortPDU, ErrorPDU, RejectPDU, Error)):
                     self.logger.security_finding(
                         "Insecure configuration",
@@ -455,7 +456,7 @@ class SecurityMixin:
                 propertyIdentifier=PropertyIdentifier("scPrimaryHubUri"),
             )
             request.pduDestination = target_addr
-            response = await asyncio.wait_for(app.request(request), timeout=2.0)
+            response = await guarded_request(app, request, 2.0)
             if response and not isinstance(response, (AbortPDU, ErrorPDU, RejectPDU, Error)):
                 self.logger.success("  [+] BACnet/SC may be supported")
             else:
@@ -778,9 +779,7 @@ class SecurityMixin:
                 request.pduDestination = target_addr
 
                 try:
-                    response = await asyncio.wait_for(
-                        app.request(request), timeout=min(timeout, 2.0)
-                    )
+                    response = await guarded_request(app, request, min(timeout, 2.0))
                     if response and not isinstance(
                         response, (AbortPDU, ErrorPDU, RejectPDU, Error)
                     ):
@@ -877,7 +876,7 @@ class SecurityMixin:
                 propertyIdentifier=PropertyIdentifier("presentValue"),
             )
             request.pduDestination = target_addr
-            response = await asyncio.wait_for(app.request(request), timeout=timeout)
+            response = await guarded_request(app, request, timeout)
             current_value = None
             if response and not isinstance(response, (AbortPDU, ErrorPDU, RejectPDU, Error)):
                 pv = getattr(response, "propertyValue", None)
@@ -932,9 +931,7 @@ class SecurityMixin:
                 request.pduDestination = target_addr
 
                 try:
-                    response = await asyncio.wait_for(
-                        app.request(request), timeout=min(timeout, 3.0)
-                    )
+                    response = await guarded_request(app, request, min(timeout, 3.0))
 
                     err_types = {
                         "ErrorPDU": ErrorPDU,
@@ -958,8 +955,8 @@ class SecurityMixin:
                                 priority=Unsigned(priority),
                             )
                             relinquish_request.pduDestination = target_addr
-                            relinquish_response = await asyncio.wait_for(
-                                app.request(relinquish_request), timeout=min(timeout, 3.0)
+                            relinquish_response = await guarded_request(
+                                app, relinquish_request, min(timeout, 3.0)
                             )
                             if not self._is_success_response(relinquish_response, err_types):
                                 unrelinquished.append(priority)
@@ -1049,7 +1046,7 @@ class SecurityMixin:
                     propertyIdentifier=PropertyIdentifier(prop),
                 )
                 request.pduDestination = target_addr
-                response = await asyncio.wait_for(app.request(request), timeout=min(timeout, 3.0))
+                response = await guarded_request(app, request, min(timeout, 3.0))
             except Exception as e:
                 self.logger.debug(f"read {prop} for time-sync verification failed: {e}")
                 return None
@@ -1100,7 +1097,7 @@ class SecurityMixin:
             request.pduDestination = target_addr
 
             try:
-                await asyncio.wait_for(app.request(request), timeout=min(timeout, 3.0))
+                await guarded_request(app, request, min(timeout, 3.0))
             except (asyncio.TimeoutError, TimeoutError) as e:
                 # Expected for an unconfirmed service - NOT evidence of anything.
                 self.logger.debug(f"TimeSync send: no ACK (expected, unconfirmed service): {e}")
@@ -1142,7 +1139,7 @@ class SecurityMixin:
                 )
                 restore.pduDestination = target_addr
                 try:
-                    await asyncio.wait_for(app.request(restore), timeout=min(timeout, 3.0))
+                    await guarded_request(app, restore, min(timeout, 3.0))
                 except (asyncio.TimeoutError, TimeoutError) as e:
                     # unconfirmed service -- no ACK expected
                     self.logger.debug(f"TimeSync restore: no ACK (expected, unconfirmed): {e}")
@@ -1207,7 +1204,7 @@ class SecurityMixin:
                 )
                 request.pduDestination = target_addr
 
-                response = await asyncio.wait_for(app.request(request), timeout=min(timeout, 3.0))
+                response = await guarded_request(app, request, min(timeout, 3.0))
 
                 if response and not isinstance(response, (AbortPDU, ErrorPDU, RejectPDU, Error)):
                     from bacpypes3.primitivedata import Boolean
@@ -1257,7 +1254,7 @@ class SecurityMixin:
                 request.propertyValue = AnyAtomic(Boolean(oos_value))
                 request.pduDestination = target_addr
 
-                response = await asyncio.wait_for(app.request(request), timeout=min(timeout, 3.0))
+                response = await guarded_request(app, request, min(timeout, 3.0))
 
                 # A no-reply (None) is INDETERMINATE, not a successful write -
                 # route through the shared contract so a dropped/filtered packet

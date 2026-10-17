@@ -6,7 +6,7 @@ Handles object and service enumeration.
 
 import asyncio
 import struct
-from oida.protocols.bacnet.constants import _load_bacpypes3, OBJECT_TYPES
+from oida.protocols.bacnet.constants import guarded_request, _load_bacpypes3, OBJECT_TYPES
 from oida.protocols.bacnet.mixins.monitoring import _UnraisableSentinel
 from oida.protocols.bacnet.service_catalog import SERVICE_NAMES, by_name
 
@@ -146,7 +146,7 @@ class ObjectsMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=timeout)
+                response = await guarded_request(app, request, timeout)
             except (asyncio.TimeoutError, TimeoutError):
                 self.logger.warning("Object enumeration timed out")
                 return
@@ -228,7 +228,7 @@ class ObjectsMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=timeout)
+                response = await guarded_request(app, request, timeout)
             except Exception as e:
                 self.logger.debug(f"bacpypes3 enumerate services failed: {e}")
             else:
@@ -282,7 +282,7 @@ class ObjectsMixin:
             request.pduDestination = target_addr
 
             try:
-                response = await asyncio.wait_for(app.request(request), timeout=timeout)
+                response = await guarded_request(app, request, timeout)
             except Exception as e:
                 self.logger.debug(f"bacpypes3 enumerate services failed: {e}")
             else:
@@ -789,7 +789,7 @@ class ObjectsMixin:
                 }
                 request = ReadPropertyRequest(**kwargs)
                 request.pduDestination = target_addr
-                resp = await asyncio.wait_for(app.request(request), timeout=req_timeout)
+                resp = await guarded_request(app, request, req_timeout)
 
                 list_length = 0
                 if resp and not isinstance(resp, error_types):
@@ -810,7 +810,7 @@ class ObjectsMixin:
                             }
                             req = ReadPropertyRequest(**kwargs)
                             req.pduDestination = target_addr
-                            r = await asyncio.wait_for(app.request(req), timeout=req_timeout)
+                            r = await guarded_request(app, req, req_timeout)
                             if r and not isinstance(r, error_types):
                                 if hasattr(r, "propertyValue") and hasattr(
                                     r.propertyValue, "tagList"
@@ -841,7 +841,7 @@ class ObjectsMixin:
                             propertyIdentifier=PropertyIdentifier("objectList"),
                         )
                         req.pduDestination = target_addr
-                        r = await asyncio.wait_for(app.request(req), timeout=timeout)
+                        r = await guarded_request(app, req, timeout)
                         if r and not isinstance(r, error_types):
                             if hasattr(r, "propertyValue") and hasattr(r.propertyValue, "tagList"):
                                 for tag in r.propertyValue.tagList:

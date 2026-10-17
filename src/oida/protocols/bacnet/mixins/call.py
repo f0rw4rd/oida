@@ -12,7 +12,7 @@ Object references accept short codes (``AV:1``) or full names
 import asyncio
 from typing import List, Optional, Tuple
 
-from oida.protocols.bacnet.constants import _load_bacpypes3, OBJECT_TYPE_NAMES
+from oida.protocols.bacnet.constants import guarded_request, _load_bacpypes3, OBJECT_TYPE_NAMES
 from oida.protocols.bacnet.service_catalog import SERVICES, RISK_CONTROL, lookup
 
 # Short object-type codes accepted in --call specs (in addition to the full
@@ -174,7 +174,7 @@ class CallMixin:
         Error = types["Error"]
         request.pduDestination = target_addr
         try:
-            resp = await asyncio.wait_for(app.request(request), timeout=min(timeout, 5.0))
+            resp = await guarded_request(app, request, min(timeout, 5.0))
         except (asyncio.TimeoutError, TimeoutError):
             return False, "timeout (no response)"
         except Exception as e:
@@ -545,7 +545,7 @@ class CallMixin:
         req = cls(time=when)
         req.pduDestination = target_addr
         try:
-            await app.request(req)
+            await guarded_request(app, req)
             self.logger.success(f"  {'UTC' if utc else ''}TimeSync sent: {spec}")
         except Exception as e:
             self.logger.fail(f"  TimeSync failed: {e}")
@@ -568,7 +568,7 @@ class CallMixin:
         # WriteGroup is unconfirmed.
         req.pduDestination = target_addr
         try:
-            await app.request(req)
+            await guarded_request(app, req)
             self.logger.success(f"  WriteGroup g{group} ch{channel}={value} sent")
         except Exception as e:
             self.logger.fail(f"  WriteGroup failed: {e}")
