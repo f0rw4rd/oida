@@ -24,6 +24,8 @@ class OperationsMixin(_ScannerBase):
         """Recursive bulk export: PATIENT -> STUDY -> SERIES -> C-GET all images"""
         if not self.assoc or not self.assoc.is_established:
             self.logger.fail("No active association for bulk export")
+            self.results["success"] = False
+            self.results["error"] = "No active association for bulk export"
             return
 
         output_dir = getattr(self.args, "output_dir", "./dicom_output")
@@ -225,6 +227,8 @@ class OperationsMixin(_ScannerBase):
         """Retrieve DICOM images using C-GET"""
         if not self.assoc or not self.assoc.is_established:
             self.logger.fail("No active association for C-GET")
+            self.results["success"] = False
+            self.results["error"] = "No active association for C-GET"
             return
 
         # Targeted --get writes to a flat output dir. Reset the subdir flag in
@@ -238,6 +242,8 @@ class OperationsMixin(_ScannerBase):
 
         if not study_uid and not series_uid:
             self.logger.fail("C-GET requires --study-uid or --series-uid")
+            self.results["success"] = False
+            self.results["error"] = "C-GET requires --study-uid or --series-uid"
             return
 
         # Create output directory and set up instance state for handler
@@ -307,6 +313,8 @@ class OperationsMixin(_ScannerBase):
             return
         if not self.assoc or not self.assoc.is_established:
             self.logger.fail("No active association for C-STORE")
+            self.results["success"] = False
+            self.results["error"] = "No active association for C-STORE"
             return
 
         store_file = getattr(self.args, "store_file", None)
@@ -314,6 +322,8 @@ class OperationsMixin(_ScannerBase):
 
         if not store_file and not store_dir:
             self.logger.fail("C-STORE requires --store-file or --store-dir")
+            self.results["success"] = False
+            self.results["error"] = "C-STORE requires --store-file or --store-dir"
             return
 
         # Collect files to upload
@@ -332,6 +342,8 @@ class OperationsMixin(_ScannerBase):
 
         if not files_to_upload:
             self.logger.fail("No DICOM files found to upload")
+            self.results["success"] = False
+            self.results["error"] = "No DICOM files found to upload"
             return
 
         self.logger.display(f"Uploading {len(files_to_upload)} DICOM file(s)...")
@@ -395,6 +407,8 @@ class OperationsMixin(_ScannerBase):
             return
         if not self.assoc or not self.assoc.is_established:
             self.logger.fail("No active association for C-MOVE")
+            self.results["success"] = False
+            self.results["error"] = "No active association for C-MOVE"
             return
 
         study_uid = getattr(self.args, "study_uid", "")
@@ -403,10 +417,14 @@ class OperationsMixin(_ScannerBase):
 
         if not dest_aet:
             self.logger.fail("C-MOVE requires --dest-aet (destination AE Title)")
+            self.results["success"] = False
+            self.results["error"] = "C-MOVE requires --dest-aet (destination AE Title)"
             return
 
         if not study_uid and not series_uid:
             self.logger.fail("C-MOVE requires --study-uid or --series-uid")
+            self.results["success"] = False
+            self.results["error"] = "C-MOVE requires --study-uid or --series-uid"
             return
 
         self.logger.display(f"Requesting transfer to AET: {dest_aet}...")
