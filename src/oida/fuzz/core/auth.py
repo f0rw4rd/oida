@@ -83,8 +83,10 @@ class UsernamePasswordAuth(ProtocolAuthenticator):
         self.password = password
         self.user_cmd_fmt = "USER {}\r\n"
         self.pass_cmd_fmt = "PASS {}\r\n"
-        self.user_ok_codes = [331]
-        self.pass_ok_codes = [230]
+        self.user_ok_codes = [331, 230]
+        self.pass_ok_codes = [230, 232]
+        # USER answered with one of these means already logged in: no PASS.
+        self.user_logged_in_codes = [230]
 
     def authenticate(self, conn) -> bool:
         """Perform USER/PASS authentication.
@@ -96,23 +98,28 @@ class UsernamePasswordAuth(ProtocolAuthenticator):
             True if authentication successful
         """
         self._log.debug(f"Authenticating as '{self.username}'")
-        try:
-            # Send USER command
-            user_cmd = self.user_cmd_fmt.format(self.username).encode()
-            conn._send_command(user_cmd, self.user_ok_codes)
+        # One retry for I/O trouble (timeout, reset): a sticky "auth failed" for a
+        # momentary hiccup would skip the rest of the campaign. A server's refusal
+        # (plain ConnectionError from _send_command) is final.
+        for attempt in (1, 2):
+            try:
+                user_cmd = self.user_cmd_fmt.format(self.username).encode()
+                code, _ = conn._send_command(user_cmd, self.user_ok_codes)
 
-            # Send PASS command
-            pass_cmd = self.pass_cmd_fmt.format(self.password).encode()
-            conn._send_command(pass_cmd, self.pass_ok_codes)
+                if code not in self.user_logged_in_codes:
+                    pass_cmd = self.pass_cmd_fmt.format(self.password).encode()
+                    conn._send_command(pass_cmd, self.pass_ok_codes)
 
-            self._log.debug("Authentication successful")
-            return True
-        except ConnectionError as e:
-            self._log.fail(f"Authentication failed: {e}")
-            return False
-        except Exception as e:
-            self._log.fail(f"Authentication error: {e}")
-            return False
+                self._log.debug("Authentication successful")
+                return True
+            except Exception as e:
+                transient = isinstance(e, OSError) and type(e) is not ConnectionError
+                if transient and attempt == 1:
+                    self._log.debug(f"Authentication I/O error, retrying: {e}")
+                    continue
+                self._log.fail(f"Authentication failed: {e}")
+                return False
+        return False
 
     def validate(self, conn) -> bool:
         """Validate authentication is still valid.
@@ -205,14 +212,15 @@ class MQTTAuthenticator(ProtocolAuthenticator):
             connect_packet = self._build_connect_packet()
             conn.send(connect_packet)
 
-            # Receive CONNACK
-            connack = conn.recv(4)
-            if len(connack) < 4:
-                self._log.fail(f"Incomplete CONNACK: {len(connack)} bytes")
+            # Read the whole CONNACK. A 3.1.1 one is 4 bytes but a 5.0 one carries
+            # a properties section; leftovers would be taken as the next reply.
+            packet_type, body = self._read_connack(conn)
+            if packet_type is None or len(body) < 2:
+                got = 0 if packet_type is None else 2 + len(body)
+                self._log.fail(f"Incomplete CONNACK: {got} bytes")
                 return False
 
-            packet_type = connack[0]
-            return_code = connack[3]
+            return_code = body[1]
 
             self._log.debug(f"CONNACK received: type=0x{packet_type:02x}, rc={return_code}")
 
@@ -231,6 +239,34 @@ class MQTTAuthenticator(ProtocolAuthenticator):
         except Exception as e:
             self._log.fail(f"MQTT CONNECT failed: {e}")
             return False
+
+    @staticmethod
+    def _recv_exact(conn, n: int) -> bytes:
+        """Read up to n bytes, looping over short reads; stops on EOF."""
+        buf = b""
+        while len(buf) < n:
+            chunk = conn.recv(n - len(buf))
+            if not chunk:
+                break
+            buf += chunk
+        return buf[:n]
+
+    def _read_connack(self, conn):
+        """Return (packet_type, body) of one packet, or (None, b"") if cut short."""
+        header = self._recv_exact(conn, 2)
+        if len(header) < 2:
+            return None, b""
+        length = header[1] & 0x7F
+        shift = 7
+        last = header[1]
+        while last & 0x80 and shift < 28:
+            nxt = self._recv_exact(conn, 1)
+            if not nxt:
+                return None, b""
+            last = nxt[0]
+            length |= (last & 0x7F) << shift
+            shift += 7
+        return header[0], self._recv_exact(conn, length)
 
     def validate(self, conn) -> bool:
         """Validate MQTT connection with PINGREQ/PINGRESP.

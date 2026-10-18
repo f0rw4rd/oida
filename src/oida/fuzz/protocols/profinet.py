@@ -30,8 +30,8 @@ Framing (IEC 61158-6-10 / PN-DCP):
     Option Byte, Suboption Byte, BlockLength Word, [BlockInfo/BlockQualifier,
     value...] (padded to even length)
 
-PN-DCP has no IP layer, so this fuzzer uses ProtocolType.RAW and builds the
-Ethernet frame itself (mirrors the Ethernet / IGMP raw-L2 fuzzers). Requires
+PN-DCP has no IP layer, so this fuzzer uses ProtocolType.RAW_L2 (AF_PACKET) and
+builds the Ethernet frame itself (like the GOOSE and EtherCAT fuzzers). Requires
 root/admin for raw socket access.
 
 Strict 1:1 request convention: every RequestInfo name in
@@ -50,6 +50,18 @@ from oida.fuzz.core.config import FuzzerConfig, ProtocolType
 from oida.fuzz.monitors import BaseMonitor
 from oida.fuzz.primitives.dynamic import SmartString
 from oida.fuzz.primitives.smart_string import StringContext
+from oida.utils.platform_compat import get_arp_cache_as_ip_to_mac
+
+
+def _send_all(name, values):
+    """Group whose every value is transmitted.
+
+    boofuzz Group renders values[0] only as the default and mutates values[1:];
+    with the Group as the sole fuzzable child the first value would never be
+    sent. Repeating it keeps one copy in the mutation list.
+    """
+    values = list(values)
+    return Group(name, values=[values[0]] + values)
 
 
 class ProfinetDCPFuzzer(BaseFuzzer):
@@ -57,6 +69,11 @@ class ProfinetDCPFuzzer(BaseFuzzer):
 
     # PROFINET DCP multicast MAC used for Identify requests.
     PN_MCAST_IDENTIFY = "01:0e:cf:00:00:00"
+    # Get/Set are unicast services; a compliant stack ignores them when sent
+    # to the Identify multicast group. Broadcast is the fallback when the
+    # target has no ARP entry yet, so the frame still reaches the segment
+    # instead of being silently filtered by every device's multicast join.
+    PN_BROADCAST = "ff:ff:ff:ff:ff:ff"
     ETHERTYPE_PROFINET = 0x8892
 
     # PN-DCP FrameIDs.
@@ -98,6 +115,16 @@ class ProfinetDCPFuzzer(BaseFuzzer):
             "type": str,
             "default": None,
             "description": "Source MAC address (auto-detect if not set)",
+            "example": "aa:bb:cc:dd:ee:ff",
+        },
+        "target_mac": {
+            "type": str,
+            "default": None,
+            "description": (
+                "Destination MAC for unicast Get/Set requests (auto-resolved from "
+                "the ARP cache against target_ip if not set, falling back to "
+                "broadcast when there is no ARP entry)"
+            ),
             "example": "aa:bb:cc:dd:ee:ff",
         },
     }
@@ -159,6 +186,7 @@ class ProfinetDCPFuzzer(BaseFuzzer):
         self.src_mac = config.get_option("src_mac", None)
         if not self.src_mac:
             self.src_mac = self._get_interface_mac()
+        self.target_mac = config.get_option("target_mac", None) or self._resolve_target_mac()
 
     # ---- MAC helpers (mirror the Ethernet fuzzer) ----------------------------
 
@@ -179,6 +207,30 @@ class ProfinetDCPFuzzer(BaseFuzzer):
     def _mac_to_bytes(self, mac_str: str) -> bytes:
         """Convert a colon-delimited MAC string to 6 raw bytes."""
         return bytes.fromhex(mac_str.replace(":", ""))
+
+    def _resolve_target_mac(self) -> str:
+        """Resolve a unicast destination MAC for the Get/Set requests.
+
+        Get/Set are unicast PN-DCP services; dst_mac defaults to the Identify
+        multicast group, which a compliant device ignores for Get/Set, so the
+        configured target is never actually addressed unless this is resolved
+        separately. Look target_ip up in the local ARP cache; fall back to
+        broadcast (logged) when there is no entry yet.
+        """
+        target_ip = getattr(self.config, "target_ip", None)
+        if target_ip:
+            try:
+                mac = get_arp_cache_as_ip_to_mac().get(target_ip)
+                if mac:
+                    return mac
+            except Exception as e:
+                self.log.debug(f"ARP cache lookup failed for {target_ip}: {e}")
+        self.log.warning(
+            f"No ARP entry for target '{target_ip}'; PN-DCP Get/Set requests will "
+            f"use broadcast ({self.PN_BROADCAST}) instead of the Identify multicast "
+            "address so they are not silently dropped. Set target_mac= to override."
+        )
+        return self.PN_BROADCAST
 
     def _eth_header(self, dst_mac: Optional[str] = None):
         """Return the three Ethernet-header primitives (dst, src, EtherType 0x8892)."""
@@ -233,7 +285,7 @@ class ProfinetDCPFuzzer(BaseFuzzer):
                 DWord("Xid", 0x12345678, endian=">", fuzzable=False),
                 Word("ResponseDelay", 0x0001, endian=">", fuzzable=False),
                 # Oversized declared length vs the 4 actual block bytes below.
-                Group(
+                _send_all(
                     "DCPDataLength",
                     values=[
                         b"\xff\xff",  # 65535
@@ -257,7 +309,9 @@ class ProfinetDCPFuzzer(BaseFuzzer):
         blocklength_lie = Request(
             "ProfinetDCP_BlockLength_Lie",
             children=(
-                *self._eth_header(),
+                # Get is unicast: address the resolved target, not the
+                # Identify multicast group.
+                *self._eth_header(self.target_mac),
                 Word("FrameID", self.FRAMEID_GET_SET, endian=">", fuzzable=False),
                 Byte("ServiceID", self.SERVICE_GET, fuzzable=False),
                 Byte("ServiceType", self.SERVICE_TYPE_REQUEST, fuzzable=False),
@@ -266,7 +320,7 @@ class ProfinetDCPFuzzer(BaseFuzzer):
                 Word("DCPDataLength", 6, endian=">", fuzzable=False),
                 Byte("Block_Option", self.OPTION_DEVICE_PROPERTIES, fuzzable=False),
                 Byte("Block_Suboption", self.SUBOPTION_NAME_OF_STATION, fuzzable=False),
-                Group(
+                _send_all(
                     "Block_Length",
                     values=[
                         b"\x00\x00",  # 0 - non-advancing / underflow
@@ -291,7 +345,9 @@ class ProfinetDCPFuzzer(BaseFuzzer):
         set_nameofstation_overflow = Request(
             "ProfinetDCP_Set_NameOfStation_Overflow",
             children=(
-                *self._eth_header(),
+                # Set is unicast: address the resolved target, not the
+                # Identify multicast group.
+                *self._eth_header(self.target_mac),
                 Word("FrameID", self.FRAMEID_GET_SET, endian=">", fuzzable=False),
                 Byte("ServiceID", self.SERVICE_SET, fuzzable=False),
                 Byte("ServiceType", self.SERVICE_TYPE_REQUEST, fuzzable=False),
@@ -323,7 +379,9 @@ class ProfinetDCPFuzzer(BaseFuzzer):
         option_boundary = Request(
             "ProfinetDCP_Option_Suboption_Boundary",
             children=(
-                *self._eth_header(),
+                # Get is unicast: address the resolved target, not the
+                # Identify multicast group.
+                *self._eth_header(self.target_mac),
                 Word("FrameID", self.FRAMEID_GET_SET, endian=">", fuzzable=False),
                 Byte("ServiceID", self.SERVICE_GET, fuzzable=False),
                 Byte("ServiceType", self.SERVICE_TYPE_REQUEST, fuzzable=False),
@@ -394,7 +452,9 @@ class ProfinetDCPFuzzer(BaseFuzzer):
         zerolen_loop = Request(
             "ProfinetDCP_Block_ZeroLen_Loop",
             children=(
-                *self._eth_header(),
+                # Get is unicast: address the resolved target, not the
+                # Identify multicast group.
+                *self._eth_header(self.target_mac),
                 Word("FrameID", self.FRAMEID_GET_SET, endian=">", fuzzable=False),
                 Byte("ServiceID", self.SERVICE_GET, fuzzable=True),
                 Byte("ServiceType", self.SERVICE_TYPE_REQUEST, fuzzable=False),
@@ -441,7 +501,37 @@ class ProfinetDCPFuzzer(BaseFuzzer):
             self.session.connect(zerolen_loop)
 
     def _get_monitors(self) -> List[BaseMonitor]:
-        """Raw L2 PN-DCP has no traditional socket/ping oracle."""
+        """PN-DCP has no socket oracle, so probe stack liveness with a DCP
+        Identify-All multicast (no IP needed - this reaches the PROFINET stack
+        itself). Fall back to a coarser ARP probe only when a management IP is
+        given. Both need root/CAP_NET_RAW; without it, run with no oracle rather
+        than a fake one (a monitor that cannot probe must never report alive)."""
+        from oida.fuzz.monitors.layer2 import (
+            ARPProbeMonitor,
+            MonitorSetupError,
+            ProfinetDCPIdentifyMonitor,
+        )
+
+        # _get_monitors runs during super().__init__, before self.interface is
+        # set, so resolve from config rather than the attribute.
+        interface = (
+            self.config.monitor_interface
+            or getattr(self, "interface", None)
+            or self.config.get_option("interface", "eth0")
+        )
+        try:
+            return [
+                ProfinetDCPIdentifyMonitor(interface=interface, target_mac=self.config.monitor_mac)
+            ]
+        except MonitorSetupError as e:
+            self.log.debug(f"DCP Identify monitor unavailable ({e}); trying ARP fallback")
+        host = self.config.monitor_host or ""
+        if host:
+            try:
+                return [ARPProbeMonitor(host=host, interface=interface)]
+            except MonitorSetupError as e:
+                self.log.warning(f"ARP fallback unavailable ({e})")
+        self.log.warning("No L2 crash oracle available; running without one")
         return []
 
     def setup_custom_monitors(self) -> Optional[List[BaseMonitor]]:

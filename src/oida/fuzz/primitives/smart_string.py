@@ -25,7 +25,7 @@ Mutation counts:
 """
 
 from enum import Flag, auto
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Union
 
 from oida.fuzz.primitives.reduced_string import ReducedString
 from oida.fuzz.core.mutation import NativeRadamsaMutator, get_mutation_seed
@@ -517,7 +517,13 @@ class SmartStringPrimitive(ReducedString):
             return value
         return super().encode(value, mutation_context)
 
-    def _radamsa_mutations(self, default_value) -> List[str]:
+    def _fit_max_len(self, value):
+        """Truncate a str/bytes mutation to max_len like boofuzz does."""
+        if self.max_len is not None and len(value) > self.max_len:
+            return value[: self.max_len]
+        return value
+
+    def _radamsa_mutations(self, default_value) -> List[Union[str, bytes]]:
         """Generate Radamsa mutations of the default value.
 
         Radamsa works with bytes, but we return strings for boofuzz compatibility.
@@ -542,11 +548,13 @@ class SmartStringPrimitive(ReducedString):
                 mutated = mutator.mutate(default_bytes, seed=mutation_seed)
                 # Skip if identical to original
                 if mutated != default_bytes:
-                    # Decode back to string for boofuzz
+                    # ASCII stays a str; bytes with high bits are kept raw so
+                    # encode() sends them instead of collapsing them to b"?"
+                    # through the field's ascii+replace encoding.
                     try:
-                        mutations.append(mutated.decode("utf-8"))
+                        mutations.append(mutated.decode("ascii"))
                     except UnicodeDecodeError:
-                        mutations.append(mutated.decode("latin-1", errors="replace"))
+                        mutations.append(bytes(mutated))
             except Exception:
                 # Radamsa can occasionally fail on edge cases
                 pass
@@ -592,15 +600,21 @@ class SmartStringPrimitive(ReducedString):
         #    they survive the field's ascii+replace encoding; ASCII payloads
         #    stay as strings. Dedup stays keyed on the payload string, so which
         #    payloads are yielded (and the mutation count) is unchanged.
+        #    Like boofuzz String.mutations, truncate to max_len (size sets it
+        #    too) so a fixed-width field never gets an oversized value.
         for payload in self._context_payloads():
-            if payload not in seen:
-                seen.add(payload)
-                yield self._encode_context_payload(payload)
+            encoded = self._fit_max_len(self._encode_context_payload(payload))
+            key = to_string(encoded)
+            if key not in seen:
+                seen.add(key)
+                yield encoded
 
         # 3. Radamsa creative mutations (strings)
         for mutation in self._radamsa_mutations(default_value):
-            if mutation not in seen:
-                seen.add(mutation)
+            mutation = self._fit_max_len(mutation)
+            key = to_string(mutation)
+            if key not in seen:
+                seen.add(key)
                 yield mutation
 
     def num_mutations(self, default_value=None):

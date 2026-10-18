@@ -22,7 +22,7 @@ MMS PDU Types:
 """
 
 from typing import List, Optional, Tuple
-from oida.fuzz.core.codecs.asn1 import ASN1Builder, ber_content
+from oida.fuzz.core.codecs.asn1 import ASN1Builder, ASN1Tag, ber_content
 
 
 class MMSServiceType:
@@ -169,36 +169,30 @@ class MMSCodec(ASN1Builder):
         # [0] localDetailCalling (optional)
         if local_detail_calling is not None:
             items.append(
-                self.build_context_specific(
-                    0, self._encode_integer_content(local_detail_calling), constructed=False
+                self._build_implicit_primitive(
+                    0, self._encode_integer_content(local_detail_calling)
                 )
             )
 
         # [1] proposedMaxServOutstandingCalling
         items.append(
-            self.build_context_specific(
-                1,
-                self._encode_integer_content(proposed_max_serv_outstanding_calling),
-                constructed=False,
+            self._build_implicit_primitive(
+                1, self._encode_integer_content(proposed_max_serv_outstanding_calling)
             )
         )
 
         # [2] proposedMaxServOutstandingCalled
         items.append(
-            self.build_context_specific(
-                2,
-                self._encode_integer_content(proposed_max_serv_outstanding_called),
-                constructed=False,
+            self._build_implicit_primitive(
+                2, self._encode_integer_content(proposed_max_serv_outstanding_called)
             )
         )
 
         # [3] proposedDataStructureNestingLevel (optional)
         if proposed_data_structure_nesting_level is not None:
             items.append(
-                self.build_context_specific(
-                    3,
-                    self._encode_integer_content(proposed_data_structure_nesting_level),
-                    constructed=False,
+                self._build_implicit_primitive(
+                    3, self._encode_integer_content(proposed_data_structure_nesting_level)
                 )
             )
 
@@ -232,7 +226,7 @@ class MMSCodec(ASN1Builder):
         """
         invoke_id = self.next_invoke_id()
         # Identify is NULL
-        service = self.build_context_specific(MMSServiceType.IDENTIFY, b"", constructed=False)
+        service = self._build_implicit_primitive(MMSServiceType.IDENTIFY, b"")
         return self.build_confirmed_request(invoke_id, service)
 
     def build_get_name_list_request(
@@ -263,29 +257,25 @@ class MMSCodec(ASN1Builder):
 
         items = []
 
-        # [0] extendedObjectClass
-        object_class_enc = self.build_context_specific(
-            0, ber_content(self.build_integer(object_class)), constructed=False
+        # [0] objectClass: explicit [0] around the CHOICE, whose
+        # basicObjectClass [0] IMPLICIT INTEGER is primitive (a0 03 80 01 NN)
+        object_class_enc = self._build_implicit_primitive(
+            0, self._encode_integer_content(object_class)
         )
-        items.append(self.build_context_specific(0, object_class_enc, constructed=True))
+        items.append(self.build_context_specific(0, object_class_enc))
 
-        # objectScope - choice
+        # [1] objectScope: explicit [1] around the CHOICE
         if object_scope is None:
-            # vmdSpecific [0] NULL
-            items.append(self.build_context_specific(0, b"", constructed=False))
+            # vmdSpecific [0] IMPLICIT NULL
+            scope = self._build_implicit_primitive(0, b"")
         else:
-            # domainSpecific [1] Identifier
-            items.append(
-                self.build_context_specific(
-                    1, ber_content(self.build_visible_string(object_scope)), constructed=False
-                )
-            )
+            # domainSpecific [1] IMPLICIT Identifier
+            scope = self._build_implicit_primitive(1, object_scope.encode("ascii"))
+        items.append(self.build_context_specific(1, scope))
 
-        # [2] continueAfter (optional)
+        # [2] continueAfter IMPLICIT Identifier (optional)
         if continue_after is not None:
-            items.append(
-                self.build_context_specific(2, continue_after.encode("ascii"), constructed=False)
-            )
+            items.append(self._build_implicit_primitive(2, continue_after.encode("ascii")))
 
         content = b"".join(items)
         service = self.build_context_specific(
@@ -314,16 +304,10 @@ class MMSCodec(ASN1Builder):
 
         # [0] specificationWithResult (optional, default FALSE)
         if specification_with_result:
-            items.append(self.build_context_specific(0, bytes([0xFF]), constructed=False))
+            items.append(self._build_implicit_primitive(0, bytes([0xFF])))
 
-        # variableAccessSpecification
-        var_list = []
-        for name, domain in variable_specs:
-            var_list.append(self._build_variable_specification(name, domain))
-
-        # listOfVariable [0]
-        var_list_seq = self.build_sequence(*var_list)
-        items.append(self.build_context_specific(0, ber_content(var_list_seq), constructed=True))
+        # [1] variableAccessSpecification (explicit, wraps the CHOICE)
+        items.append(self.build_context_specific(1, self._build_list_of_variable(variable_specs)))
 
         content = b"".join(items)
         service = self.build_context_specific(MMSServiceType.READ, content, constructed=True)
@@ -344,13 +328,8 @@ class MMSCodec(ASN1Builder):
         """
         invoke_id = self.next_invoke_id()
 
-        # variableAccessSpecification
-        var_list = []
-        for name, domain in variable_specs:
-            var_list.append(self._build_variable_specification(name, domain))
-
-        var_list_seq = self.build_sequence(*var_list)
-        var_spec = self.build_context_specific(0, ber_content(var_list_seq), constructed=True)
+        # variableAccessSpecification (untagged CHOICE in Write-Request)
+        var_spec = self._build_list_of_variable(variable_specs)
 
         # listOfData
         data_seq = self.build_sequence(*data)
@@ -366,7 +345,7 @@ class MMSCodec(ASN1Builder):
 
     def build_mms_boolean(self, value: bool) -> bytes:
         """Build MMS Boolean data."""
-        return self.build_context_specific(3, bytes([0xFF if value else 0x00]), constructed=False)
+        return self._build_implicit_primitive(3, bytes([0xFF if value else 0x00]))
 
     # =========================================================================
     # Helper Methods
@@ -397,6 +376,25 @@ class MMSCodec(ASN1Builder):
 
         return bytes(octets)
 
+    def _build_implicit_primitive(self, tag_num: int, content: bytes) -> bytes:
+        """Build a primitive context-specific [n] IMPLICIT value (tag 0x80 | n).
+
+        ``ASN1Builder.build_context_specific`` always sets the constructed
+        bit, which is right for explicit wrappers and IMPLICIT SEQUENCEs but
+        wrong for IMPLICIT INTEGER / BOOLEAN / NULL / BIT STRING / string
+        types, whose tags must be primitive (80, 81, 82 ...).
+        """
+        tag = self.encode_tag(ASN1Tag.CLASS_CONTEXT, False, tag_num)
+        return tag + self.encode_length(len(content)) + content
+
+    def _build_list_of_variable(self, variable_specs: List[Tuple[str, Optional[str]]]) -> bytes:
+        """Build listOfVariable [0] IMPLICIT SEQUENCE OF SEQUENCE { variableSpecification }."""
+        items = [
+            self.build_sequence(self._build_variable_specification(name, domain))
+            for name, domain in variable_specs
+        ]
+        return self.build_context_specific(0, b"".join(items))
+
     def _build_variable_specification(self, name: str, domain: Optional[str]) -> bytes:
         """
         Build a VariableSpecification.
@@ -411,7 +409,7 @@ class MMSCodec(ASN1Builder):
         # name [0] ObjectName
         if domain is None:
             # vmdSpecific [0]
-            name_enc = self.build_context_specific(0, name.encode("ascii"), constructed=False)
+            name_enc = self._build_implicit_primitive(0, name.encode("ascii"))
         else:
             # domainSpecific [1] SEQUENCE { domainId, itemId }
             domain_seq = self.build_sequence(
@@ -435,17 +433,17 @@ class MMSCodec(ASN1Builder):
         items = []
 
         # [0] proposedVersionNumber (1 = MMS-1, 2 = MMS-2)
-        items.append(self.build_context_specific(0, bytes([0x01, 0x01]), constructed=False))
+        items.append(self._build_implicit_primitive(0, bytes([0x01])))
 
-        # [1] proposedParameterCBB - bit string of supported parameters
-        # All zeros for basic support
-        items.append(self.build_context_specific(1, bytes([0x00] * 12), constructed=False))
+        # [1] proposedParameterCBB - 11-bit BIT STRING: 5 unused bits, then
+        # 0xF1 0x00 (str1, str2, vnam, valt, vlis)
+        items.append(self._build_implicit_primitive(1, bytes([0x05, 0xF1, 0x00])))
 
         # [2] servicesSupportedCalling - bit string of services
         # Enable basic services (status, getNameList, identify, read, write)
         services_bitmap = bytes(
             [
-                0x00,  # padding bits
+                0x03,  # unused bits in the last octet (85 service bits)
                 0xEE,
                 0x1C,
                 0x00,
@@ -459,7 +457,7 @@ class MMSCodec(ASN1Builder):
                 0x00,
             ]
         )
-        items.append(self.build_context_specific(2, services_bitmap, constructed=False))
+        items.append(self._build_implicit_primitive(2, services_bitmap))
 
         return b"".join(items)
 

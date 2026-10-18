@@ -345,7 +345,12 @@ def test_dhcpv6_and_astm_get_no_wrong_monitor():
     from oida.fuzz.protocols import PROTOCOL_FUZZERS
 
     dhcpv6 = PROTOCOL_FUZZERS["dhcpv6"]
-    assert dhcpv6.DEFAULT_MONITORS == "none"
-    # Must not inherit the DHCPv4 override from the DHCPv4 fuzzer.
-    assert "setup_custom_monitors" not in vars(dhcpv6)
-    assert PROTOCOL_FUZZERS["astm"].DEFAULT_MONITORS == "socket"
+    # Must not use the registry "dhcp" (DHCPv4) monitor; the v6 liveness probe
+    # comes from DHCPv6's own setup_custom_monitors(), not the DHCPv4 override.
+    assert "dhcp" not in dhcpv6.DEFAULT_MONITORS
+    assert "setup_custom_monitors" in vars(dhcpv6)
+    assert dhcpv6.setup_custom_monitors is not PROTOCOL_FUZZERS["dhcp"].setup_custom_monitors
+    # astm uses the socket monitor ("socket" or "socket:<interval>"), never a
+    # wrong protocol monitor.
+    astm_mon = PROTOCOL_FUZZERS["astm"].DEFAULT_MONITORS
+    assert astm_mon.split(":")[0] == "socket", astm_mon

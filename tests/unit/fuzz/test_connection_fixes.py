@@ -18,6 +18,7 @@ import socket
 from unittest.mock import patch
 
 import pytest
+from boofuzz import exception as bz
 
 
 # ---------------------------------------------------------------------------
@@ -264,11 +265,10 @@ class TestResetSurfacing:
         sock = self._ResetThenCleanSock()
         conn._sock = sock
 
-        result = conn.recv(1024)
-
-        # Behavior preserved: still returns b"" after reconnect...
-        assert result == b""
-        # ...but the reset is now surfaced.
+        # The reset is surfaced to the session (after the reconnect)...
+        with pytest.raises(bz.BoofuzzTargetConnectionReset):
+            conn.recv(1024)
+        # ...and counted.
         assert conn.reset_count == 1
         assert conn.last_recv_was_reset is True
 
@@ -277,7 +277,8 @@ class TestResetSurfacing:
         sock = self._ResetThenCleanSock()
         conn._sock = sock
 
-        conn.recv(1024)  # reset -> flag set
+        with pytest.raises(bz.BoofuzzTargetConnectionReset):
+            conn.recv(1024)  # reset -> flag set
         assert conn.last_recv_was_reset is True
 
         sock.mode = "clean"  # now a genuine silent (empty) response

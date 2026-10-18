@@ -9,6 +9,7 @@ Test ordering follows the optimization phases:
 - Phase 5: Standard fuzzing (text, numeric, binary)
 """
 
+import socket
 from typing import List
 
 from boofuzz import Delim, Group, RandomData, Request
@@ -17,7 +18,78 @@ from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.connections import TCPSocketConnection
 from oida.fuzz.core.connections import CountingUDPConnection as UDPSocketConnection
 from oida.fuzz.monitors import BaseMonitor
+from oida.fuzz.monitors.base import ProtocolMonitor
 from oida.fuzz.primitives.dynamic import SmartString
+
+
+def _send_all(name, values):
+    """Group whose every value is transmitted.
+
+    boofuzz Group pops values[0] as the default and only mutates the rest; with the
+    Group as the sole fuzzable child that first value would never be sent. Repeating
+    it keeps one copy in the mutation list.
+    """
+    values = list(values)
+    return Group(name, values=[values[0]] + values)
+
+
+class EchoUDPHealthMonitor(ProtocolMonitor):
+    """UDP echo liveness monitor (RFC 862).
+
+    The default SocketHealthMonitor does a TCP connect, which a UDP-only echo
+    service refuses (preflight aborts) and which a TCP echo listener on the
+    same host satisfies while the UDP handler is dead. This sends a datagram
+    over a connect()ed UDP socket: any reply is alive, ICMP port unreachable
+    (ConnectionRefusedError) is down, a silent timeout is a failed probe.
+    """
+
+    PROBE = b"oida-echo-probe"
+
+    def __init__(self, host, port=7, timeout=2, retry_count=3, failure_threshold=2):
+        super().__init__(
+            host=host,
+            port=int(port),
+            timeout=float(timeout),
+            check_interval=1,
+            retry_count=retry_count,
+            failure_threshold=failure_threshold,
+        )
+
+    def _check_alive_once(self, fuzz_data_logger=None) -> bool:
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.settimeout(self.timeout)
+            # connect() so the kernel surfaces ICMP port-unreachable on recv
+            sock.connect((self.host, self.port))
+            sock.send(self.PROBE)
+            try:
+                response = sock.recv(2048)
+            except TimeoutError:
+                self._set_probe_evidence("timeout")
+                return False
+            self._set_probe_evidence("ok" if response else "bad-reply")
+            return bool(response)
+        except ConnectionRefusedError as e:
+            self._set_probe_evidence("refused")
+            self.logger.warning(f"Echo UDP port unreachable: {e}")
+            return False
+        except OSError as e:
+            self._set_probe_evidence("unknown")
+            self.logger.warning(f"Echo probe socket error: {e}")
+            return False
+        finally:
+            if sock:
+                try:
+                    sock.close()
+                except OSError as e:
+                    self.logger.debug(f"probe socket close failed: {e}")
+
+    def pre_send(self, target=None, fuzz_data_logger=None, session=None):
+        return self._check_alive(fuzz_data_logger)
+
+    def post_send(self, target=None, fuzz_data_logger=None, session=None):
+        return self._check_alive(fuzz_data_logger)
 
 
 class EchoFuzzer(BaseFuzzer):
@@ -114,7 +186,9 @@ class EchoFuzzer(BaseFuzzer):
         )
 
     def setup_custom_monitors(self) -> List[BaseMonitor]:
-        """No special monitoring needed for Echo"""
+        """UDP mode needs a UDP probe: the default TCP-connect monitor is wrong there"""
+        if self.config.get_option("use_udp", False):
+            return [EchoUDPHealthMonitor(self.config.target_ip, self.config.target_port or 7)]
         return []
 
     def _define_protocol(self) -> None:
@@ -139,7 +213,7 @@ class EchoFuzzer(BaseFuzzer):
         quick_coverage = Request(
             "Quick_Coverage",
             children=(
-                Group(
+                _send_all(
                     "quick_sweep",
                     values=[
                         # Basic text
@@ -176,7 +250,7 @@ class EchoFuzzer(BaseFuzzer):
         buffer_overflow = Request(
             "Buffer_Overflow",
             children=(
-                Group(
+                _send_all(
                     "overflow_patterns",
                     values=[
                         b"A" * 256,  # 256 bytes - common buffer boundary
@@ -198,7 +272,7 @@ class EchoFuzzer(BaseFuzzer):
         format_string = Request(
             "Format_String",
             children=(
-                Group(
+                _send_all(
                     "format_patterns",
                     values=[
                         b"%s" * 20,  # String format
@@ -225,7 +299,7 @@ class EchoFuzzer(BaseFuzzer):
         path_traversal = Request(
             "Path_Traversal",
             children=(
-                Group(
+                _send_all(
                     "path_patterns",
                     values=[
                         b"../" * 50,  # Deep Unix traversal
@@ -247,7 +321,7 @@ class EchoFuzzer(BaseFuzzer):
         injection = Request(
             "Injection",
             children=(
-                Group(
+                _send_all(
                     "injection_patterns",
                     values=[
                         b"test\x00hidden",  # Null byte injection
@@ -274,7 +348,7 @@ class EchoFuzzer(BaseFuzzer):
         line_endings = Request(
             "Line_Endings",
             children=(
-                Group(
+                _send_all(
                     "line_ending_data",
                     values=[
                         b"Line1\r\nLine2\r\nLine3",  # Windows CRLF
@@ -400,7 +474,7 @@ class EchoFuzzer(BaseFuzzer):
         fragmentation = Request(
             "UDP_Fragmentation_Attack",
             children=(
-                Group(
+                _send_all(
                     "frag_patterns",
                     values=[
                         b"F" * 1473,  # Just over MTU (forces fragmentation)
@@ -421,7 +495,7 @@ class EchoFuzzer(BaseFuzzer):
         amplification = Request(
             "UDP_Amplification",
             children=(
-                Group(
+                _send_all(
                     "amp_patterns",
                     values=[
                         b"A",  # Single byte (high amplification factor)
@@ -439,7 +513,7 @@ class EchoFuzzer(BaseFuzzer):
         mtu_boundary = Request(
             "UDP_MTU_Boundary",
             children=(
-                Group(
+                _send_all(
                     "mtu_patterns",
                     values=[
                         b"M" * 576,  # Minimum MTU
@@ -457,7 +531,7 @@ class EchoFuzzer(BaseFuzzer):
         zero_length = Request(
             "UDP_Zero_Length",
             children=(
-                Group(
+                _send_all(
                     "zero_edge_patterns",
                     values=[
                         b"",  # Empty datagram

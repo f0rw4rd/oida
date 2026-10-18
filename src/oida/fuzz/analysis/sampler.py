@@ -14,7 +14,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import List, Optional
 
-from oida.fuzz.analysis.predictability import SequenceVerdict, classify_sequence
+from oida.fuzz.analysis.predictability import (
+    PredictabilityPattern,
+    SequenceVerdict,
+    classify_sequence,
+)
 from oida.utils.ics_logger import get_logger
 
 
@@ -30,13 +34,30 @@ class ISNSampleResult:
 
     isns: List[int]
     ip_ids: List[int]
+    # Replies with DF set and IP-ID 0: RFC 6864 says the field is unused, so
+    # they are kept out of ``ip_ids`` and reported as behaviour, not a finding.
+    rfc6864_zero_ids: int = 0
 
     def analyze(self):
         """Return ``(isn_verdict, ip_id_verdict)`` from :func:`classify_sequence`."""
-        return (
-            classify_sequence(self.isns, bits=32),
-            classify_sequence(self.ip_ids, bits=16),
-        )
+        return (classify_sequence(self.isns, bits=32), self._ip_id_verdict())
+
+    def _ip_id_verdict(self) -> SequenceVerdict:
+        # DF replies (every normal SYN-ACK) carry IP-ID 0 on Linux and others:
+        # the field is unused, not a constant counter, so no idle-scan or
+        # fragmentation primitive. Do not report it as a CONSTANT finding.
+        if not self.ip_ids and self.rfc6864_zero_ids:
+            return SequenceVerdict(
+                pattern=PredictabilityPattern.INSUFFICIENT,
+                predictable=False,
+                confidence=0.0,
+                severity="info",
+                samples=self.rfc6864_zero_ids,
+                distinct=1,
+                estimated_bits=0.0,
+                detail="IP-ID is 0 with DF set on every reply (RFC 6864) -- not a finding",
+            )
+        return classify_sequence(self.ip_ids, bits=16)
 
 
 class ISNSampler:
@@ -82,6 +103,7 @@ class ISNSampler:
 
         isns: List[int] = []
         ip_ids: List[int] = []
+        rfc6864_zero = 0
         for i in range(self.count):
             sport = self.source_port_base + (i % 20000)
             syn = IP(dst=self.host) / TCP(sport=sport, dport=self.port, flags="S", seq=0)
@@ -99,13 +121,18 @@ class ISNSampler:
                 continue
             isns.append(int(tcp.seq))
             if resp.haslayer(IP):
-                ip_ids.append(int(resp.getlayer(IP).id))
+                ip_layer = resp.getlayer(IP)
+                ip_id = int(ip_layer.id)
+                if ip_id == 0 and int(ip_layer.flags) & 0x2:  # DF set (RFC 6864)
+                    rfc6864_zero += 1
+                else:
+                    ip_ids.append(ip_id)
 
         if not isns:
             self._log.warning("No SYN-ACK replies collected; cannot judge predictability")
             return None
         self._log.display(f"Collected {len(isns)} ISNs / {len(ip_ids)} IP-IDs")
-        return ISNSampleResult(isns=isns, ip_ids=ip_ids)
+        return ISNSampleResult(isns=isns, ip_ids=ip_ids, rfc6864_zero_ids=rfc6864_zero)
 
     def run(self) -> Optional[dict]:
         """Sample and classify. Returns a report dict, or None if no data.
@@ -233,11 +260,14 @@ class DNSTxidSampler:
                     continue
                 if len(data) < 2:
                     continue
+                if len(data) >= 3 and data[2] & 0x80:
+                    continue  # already a response, not a client query
                 txids.append((data[0] << 8) | data[1])
                 ports.append(int(addr[1]))
-                # Reply with a minimal response (echo the ID, set QR) so the client keeps querying.
+                # Echo the whole query (header and question) with QR set so the client
+                # accepts the reply and does not retransmit the same TXID/port.
                 if len(data) >= 12:
-                    resp = bytearray(data[:12])
+                    resp = bytearray(data)
                     resp[2] |= 0x80  # QR=1 (response)
                     try:
                         sock.sendto(bytes(resp), addr)

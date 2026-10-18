@@ -92,20 +92,44 @@ def test_categories_cover_the_four_axes():
     assert cats == {"baseline", "overflow", "boundary", "malformed"}
 
 
+# Every request whose own payload is a bare "< send ... >" needs CAN_Baseline
+# (the "< open <bus> >" + "< rawmode >" handshake) wired in front of it, or
+# socketcand never leaves its pre-open state to parse the send at all.
+# CAN_SocketCAND_BusName_Overflow is exempt: its payload *is* the open command.
+_NEEDS_HANDSHAKE = {
+    "CAN_SocketCAND_Malformed_Command",
+    "J1939_TPDT_SeqNum_Underflow",
+    "J1939_TPCM_Size_Lie",
+    "CAN_ID_Boundary",
+    "CAN_DLC_Boundary",
+}
+
+
 @pytest.mark.parametrize("name", sorted(EXPECTED_NAMES))
 def test_each_request_is_selectable(name):
-    """--enable <name> connects exactly that request, proving it is gated."""
+    """--enable <name> connects that request (plus the baseline handshake it
+    rides on, for anything that sends a bare socketcand "send" command)."""
     connected = _connected_names(_build(_make_config(enabled_requests=[name])))
-    assert connected == {name}
+    expected = {name, "CAN_Baseline"} if name in _NEEDS_HANDSHAKE else {name}
+    assert connected == expected
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED_NAMES))
 def test_each_request_is_disableable(name):
-    """--disable <name> removes it while leaving other requests connected."""
+    """--disable <name> removes it while leaving other requests connected.
+
+    Disabling CAN_Baseline itself is special: five other requests still need
+    its open+rawmode handshake replayed ahead of their own "send", so the
+    handshake node stays wired as infrastructure even though its own
+    standalone test case is gone.
+    """
     connected = _connected_names(_build(_make_config(disabled_requests=[name])))
-    assert name not in connected
-    # Sanity: the rest survive the disable.
-    assert connected == EXPECTED_NAMES - {name}
+    if name == "CAN_Baseline":
+        assert connected == EXPECTED_NAMES
+    else:
+        assert name not in connected
+        # Sanity: the rest survive the disable.
+        assert connected == EXPECTED_NAMES - {name}
 
 
 def test_busname_overflow_renders_long_a_run_inside_open():

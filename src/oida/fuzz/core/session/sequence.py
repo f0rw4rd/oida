@@ -124,6 +124,34 @@ class SequenceManager:
         self._history.append((name, "increment", current, new_value))
         return current
 
+    def on_send(self, name: str) -> int:
+        """Advance a sequence for an outgoing message if its direction allows.
+
+        SEND and BOTH sequences advance; RECEIVE sequences are left alone.
+
+        Returns:
+            The value to put in the outgoing message (before any increment)
+        """
+        return self._on_event(name, SequenceDirection.SEND)
+
+    def on_receive(self, name: str) -> int:
+        """Advance a sequence for an incoming message if its direction allows.
+
+        RECEIVE and BOTH sequences advance; SEND sequences are left alone.
+
+        Returns:
+            The value before any increment
+        """
+        return self._on_event(name, SequenceDirection.RECEIVE)
+
+    def _on_event(self, name: str, event: SequenceDirection) -> int:
+        if name not in self._sequences:
+            raise KeyError(f"Unknown sequence: {name}")
+        direction = self._sequences[name].direction
+        if direction is event or direction is SequenceDirection.BOTH:
+            return self.get_and_increment(name)
+        return self._current_values[name]
+
     def set(self, name: str, value: int) -> None:
         """Set sequence to specific value.
 

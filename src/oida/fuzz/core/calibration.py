@@ -281,7 +281,10 @@ class DriftDetector:
 
     def _configure(self, mean, std, k_sigma, h_sigma, winsor):
         self.mean = mean
-        self.std = max(std, 1e-6)
+        # Floor sigma at 10% of the mean (min 100us): a zero/near-zero MAD from a
+        # quantized or very stable target would otherwise make h~5us and trip on
+        # ordinary jitter, causing a recalibration storm.
+        self.std = max(std, 0.1 * abs(mean), 1e-4)
         self.k_sigma = k_sigma
         self.h_sigma = h_sigma
         self.winsor = winsor

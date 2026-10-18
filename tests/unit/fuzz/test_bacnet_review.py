@@ -43,6 +43,9 @@ def _make_fuzzer():
     config.protocol_options = getattr(config, "protocol_options", {}) or {}
     config.protocol_options["enable_reinit"] = True
     config.protocol_options["enable_auth"] = True
+    # DCC_With_Password is state-changing and now requires the same
+    # enable_write opt-in as the plain write/DCC/CreateObject requests.
+    config.protocol_options["enable_write"] = True
     return PROTOCOL_FUZZERS["bacnet"](config=config, connection_factory=MockConnectionFactory())
 
 
@@ -131,7 +134,9 @@ def test_self_advertised_lies_are_left_alone(nodes):
         "BACnet_BVLC_Overflow": (65535, 259),
         "BACnet_APDU_Truncated": (19, 13),
         "BACnet_APDU_Length_Underflow": (23, 5),
-        "BACnet_BVLL_Length_Desync": (65535, 16),
+        # Actual length is 17, not 16: the confirmed-request APDU header is
+        # 4 octets ([flags][max-segs/resp][invoke][service]), not 3.
+        "BACnet_BVLL_Length_Desync": (65535, 17),
     }
     for name, (declared_expected, actual_expected) in expected_mismatches.items():
         data = nodes[name].render()
@@ -163,33 +168,52 @@ def test_mac_length_matches_mac_address_bytes(nodes):
 
 
 def test_reinitialize_password_tag_length_matches_value(nodes):
-    """Reinitialize_With_Password: the password opening tag must declare
-    the actual length of the rendered password ("password" = 8 bytes)."""
+    """Reinitialize_With_Password: password (context tag 1) is a
+    CharacterString, encoded as tag-octet(extended length) + length-octet
+    (string bytes + 1 encoding byte) + encoding byte + the text. The old
+    byte-masking check here (`tag_byte & 0x0F`) conflated the class bit
+    with the length bits and passed even though the real declared length
+    was 0 -- this checks the actual tag number, class and length octet."""
     request = nodes["BACnet_Reinitialize_With_Password"]
     data = request.render()
     password = b"password"
 
     idx = data.index(password)
-    tag_byte = data[idx - 1]
-    declared_len = tag_byte & 0x0F
-    assert declared_len == len(password), (
-        f"password tag declares length {declared_len} but value is {len(password)} bytes "
-        f"(tag byte {tag_byte:#x})"
+    encoding_byte = data[idx - 1]
+    length_byte = data[idx - 2]
+    tag_byte = data[idx - 3]
+
+    assert encoding_byte == 0x00, f"unexpected string encoding byte {encoding_byte:#x}"
+    assert length_byte == len(password) + 1, (
+        f"password length octet declares {length_byte} but value is "
+        f"{len(password)} bytes plus 1 encoding byte"
     )
+    assert tag_byte & 0x08, f"password tag {tag_byte:#x} is not context-class"
+    assert tag_byte >> 4 == 1, f"password tag declares tag number {tag_byte >> 4}, expected 1"
+    assert tag_byte & 0x07 == 0x05, f"password tag {tag_byte:#x} is not extended-length"
 
 
 def test_dcc_password_tag_length_matches_value(nodes):
-    """DCC_With_Password: the password tag must declare the actual length
-    of the rendered password ("password" = 8 bytes), not 13 (which would
-    make a target honouring the tag length read 5 bytes past the frame)."""
+    """DCC_With_Password: password (context tag 2) is a CharacterString,
+    encoded as tag-octet(extended length) + length-octet (string bytes + 1
+    encoding byte) + encoding byte + the text. The old byte-masking check
+    here (`tag_byte & 0x0F`) conflated the class bit with the length bits
+    and passed even though the real declared length was 0 -- this checks
+    the actual tag number, class and length octet."""
     request = nodes["BACnet_DCC_With_Password"]
     data = request.render()
     password = b"password"
 
     idx = data.index(password)
-    tag_byte = data[idx - 1]
-    declared_len = tag_byte & 0x0F
-    assert declared_len == len(password), (
-        f"password tag declares length {declared_len} but value is {len(password)} bytes "
-        f"(tag byte {tag_byte:#x})"
+    encoding_byte = data[idx - 1]
+    length_byte = data[idx - 2]
+    tag_byte = data[idx - 3]
+
+    assert encoding_byte == 0x00, f"unexpected string encoding byte {encoding_byte:#x}"
+    assert length_byte == len(password) + 1, (
+        f"password length octet declares {length_byte} but value is "
+        f"{len(password)} bytes plus 1 encoding byte"
     )
+    assert tag_byte & 0x08, f"password tag {tag_byte:#x} is not context-class"
+    assert tag_byte >> 4 == 2, f"password tag declares tag number {tag_byte >> 4}, expected 2"
+    assert tag_byte & 0x07 == 0x05, f"password tag {tag_byte:#x} is not extended-length"

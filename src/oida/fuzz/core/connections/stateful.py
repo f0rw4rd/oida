@@ -4,13 +4,17 @@ This module provides base classes for connections that require protocol handshak
 banner consumption, TLS upgrades, and other stateful operations.
 """
 
+import re
+import socket
 import ssl
+import time as _time
 from abc import ABC, abstractmethod
 from typing import List, Optional, Tuple
 
 from boofuzz import exception as boofuzz_exception
 
-from oida.fuzz.core.connections.errors import open_failed
+from boofuzz.exception import BoofuzzTargetConnectionFailedError
+
 from oida.fuzz.core.connections.tcp import ResilientTCPConnection
 
 from oida.utils.ics_logger import get_logger
@@ -18,6 +22,16 @@ from oida.utils.ics_logger import get_logger
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+class HandshakeFailedError(BoofuzzTargetConnectionFailedError, ConnectionError):
+    """Connect/handshake retries exhausted.
+
+    boofuzz only retries or restarts the target on
+    BoofuzzTargetConnectionFailedError; any other exception from open()
+    aborts the campaign. Also a ConnectionError so callers catching
+    OSError/ConnectionError keep working.
+    """
 
 
 class StatefulConnection(ResilientTCPConnection, ABC):
@@ -73,6 +87,8 @@ class StatefulConnection(ResilientTCPConnection, ABC):
         # Monotonic counter to track connection generations (for auth tracking)
         # Incremented on each open(), used instead of fd which OS can reuse
         self._connection_generation = 0
+        # Bytes received past the end of the last complete reply
+        self._rxbuf = b""
 
     def open(self):
         """Open connection and perform protocol handshake with retry logic.
@@ -86,6 +102,7 @@ class StatefulConnection(ResilientTCPConnection, ABC):
 
         for attempt in range(self.max_retries + 1):
             try:
+                self._rxbuf = b""
                 self._log.debug("Opening TCP connection")
                 super()._open_socket()
                 super()._connect_socket()
@@ -124,7 +141,7 @@ class StatefulConnection(ResilientTCPConnection, ABC):
         # FailedError; ConnectionError/OSError/timeouts here abort the campaign.
         if isinstance(last_error, boofuzz_exception.BoofuzzError):
             raise last_error
-        raise open_failed(last_error, f"{self._protocol_name} handshake") from last_error
+        raise HandshakeFailedError(f"{self._protocol_name} handshake: {last_error}") from last_error
 
     def close(self):
         """Close connection and reset handshake state.
@@ -133,6 +150,7 @@ class StatefulConnection(ResilientTCPConnection, ABC):
         """
         self.handshake_complete = False
         self.server_info = {}
+        self._rxbuf = b""
         super().close()
 
     @abstractmethod
@@ -146,6 +164,43 @@ class StatefulConnection(ResilientTCPConnection, ABC):
             Exception: If handshake fails
         """
         pass
+
+    def _read_reply(self, timeout: float) -> bytes:
+        """Read one complete reply from the socket.
+
+        Replies in the NNN-continuation / "NNN " final-line form (FTP, SMTP
+        style) are accumulated until the final line arrives, so multi-line or
+        segment-split replies do not leave stale bytes for the next read.
+        Bytes past the final line are kept in ``self._rxbuf``. Data that does
+        not start with a 3-digit code is returned as soon as it arrives
+        (single recv semantics). A timeout with partial data returns the
+        partial data; a timeout with none raises as before.
+        """
+        buf = getattr(self, "_rxbuf", b"")
+        self._rxbuf = b""
+        deadline = _time.monotonic() + timeout
+        while True:
+            if len(buf) >= 3:
+                if not buf[:3].isdigit() or (len(buf) >= 4 and buf[3:4] not in (b" ", b"-")):
+                    return buf
+                final = re.compile(rb"^" + buf[:3] + rb"(?: [^\n]*)?\r?\n", re.M)
+                m = final.search(buf)
+                if m is not None:
+                    self._rxbuf = buf[m.end() :]
+                    return buf[: m.end()]
+            remaining = deadline - _time.monotonic()
+            try:
+                if remaining <= 0:
+                    raise socket.timeout("timed out")
+                self._sock.settimeout(remaining)
+                chunk = self._sock.recv(4096)
+            except socket.timeout:
+                if buf:
+                    return buf
+                raise
+            if not chunk:
+                return buf
+            buf += chunk
 
     def _consume_banner(self, expected_prefix: bytes = None, timeout: float = 5.0) -> bytes:
         """Consume server greeting/banner.
@@ -165,7 +220,7 @@ class StatefulConnection(ResilientTCPConnection, ABC):
 
         try:
             self._sock.settimeout(timeout)
-            response = self._sock.recv(4096)
+            response = self._read_reply(timeout)
             self._log.debug(f"<<< BANNER: {response[:80]}")
 
             if expected_prefix and not response.startswith(expected_prefix):
@@ -203,8 +258,8 @@ class StatefulConnection(ResilientTCPConnection, ABC):
 
         try:
             self._sock.settimeout(timeout)
-            self._sock.send(cmd)
-            response = self._sock.recv(4096).decode("utf-8", errors="ignore")
+            self._sock.sendall(cmd)
+            response = self._read_reply(timeout).decode("utf-8", errors="ignore")
             code = self._parse_response_code(response)
             self._log.debug(f"<<< {code} {response.strip()[:60]}")
 
@@ -315,7 +370,7 @@ class TLSHandler:
                 )
             else:
                 # Fallback for connections without _send_command
-                conn._sock.send(starttls_cmd)
+                conn._sock.sendall(starttls_cmd)
                 response = conn._sock.recv(4096).decode("utf-8", errors="ignore")
                 log.debug(f"<<< {response.strip()[:60]}")
 
@@ -415,7 +470,7 @@ class TLSUpgradeMixin:
                 )
             else:
                 # Fallback for classes without _send_command
-                self._sock.send(starttls_cmd)
+                self._sock.sendall(starttls_cmd)
                 response = self._sock.recv(4096).decode("utf-8", errors="ignore")
                 log.debug(f"<<< {response.strip()[:60]}")
 

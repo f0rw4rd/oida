@@ -121,7 +121,8 @@ def test_cstore_uid_traversal_render_contains_path_traversal():
     data = _render(fuzzer, "DICOM_CStore_UID_Traversal")
     assert b"../" in data
     assert b"etc/passwd" in data
-    assert data[0] == 0x04  # P-DATA-TF PDU type
+    assert data[0] == 0x01  # A-ASSOCIATE-RQ precedes the P-DATA-TF
+    assert 0x04 in data[6 + int.from_bytes(data[2:6], "big") :][:1]  # then P-DATA-TF
 
 
 def test_prescontext_overflow_render_contains_oversized_uid():

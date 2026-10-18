@@ -287,7 +287,7 @@ def encode_mms_integer(value: int, context_tag: Optional[int] = None) -> bytes:
     """
     integer_bytes = _builder.build_integer(value)
     if context_tag is not None:
-        return _builder.build_context_specific(context_tag, integer_bytes, constructed=False)
+        return _builder.build_context_specific(context_tag, integer_bytes, constructed=True)
     return integer_bytes
 
 
@@ -304,7 +304,7 @@ def encode_mms_visible_string(text: str, context_tag: Optional[int] = None) -> b
     """
     string_bytes = _builder.build_visible_string(text)
     if context_tag is not None:
-        return _builder.build_context_specific(context_tag, string_bytes, constructed=False)
+        return _builder.build_context_specific(context_tag, string_bytes, constructed=True)
     return string_bytes
 
 
@@ -321,7 +321,7 @@ def encode_mms_boolean(value: bool, context_tag: Optional[int] = None) -> bytes:
     """
     boolean_bytes = _builder.build_boolean(value)
     if context_tag is not None:
-        return _builder.build_context_specific(context_tag, boolean_bytes, constructed=False)
+        return _builder.build_context_specific(context_tag, boolean_bytes, constructed=True)
     return boolean_bytes
 
 

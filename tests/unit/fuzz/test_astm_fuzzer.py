@@ -105,7 +105,10 @@ def test_request_categories():
 def test_default_monitor_is_socket_not_hl7():
     """ASTM E1381 is not HL7 MLLP (ACK is a single 0x06): HL7Monitor would fail
     every reply, so the default oracle is a plain TCP connect probe."""
-    assert ASTMFuzzer.DEFAULT_MONITORS == "socket"
+    # "socket:<timeout>" selects SocketHealthMonitor; never the hl7 monitor.
+    kind = ASTMFuzzer.DEFAULT_MONITORS.split(":")[0]
+    assert kind == "socket"
+    assert "hl7" not in ASTMFuzzer.DEFAULT_MONITORS
 
 
 def test_default_tcp_port():
@@ -170,7 +173,8 @@ def test_checksum_corrupt_frame_contains_stx_and_etx():
     assert ETX in rendered
     # STX must precede the ETX terminator in the frame.
     assert rendered.index(STX) < rendered.index(ETX)
-    assert rendered.endswith(b"\x0d\x0a")
+    # Frame ends CRLF, then the link is released with EOT.
+    assert rendered.endswith(b"\x0d\x0a\x04")
 
 
 def test_oversized_record_has_long_a_run():

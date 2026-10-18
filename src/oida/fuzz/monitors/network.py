@@ -67,12 +67,16 @@ class PingMonitor(ProtocolMonitor):
             self.logger.debug(f"Executing: {' '.join(cmd)}")
             response = self.command_runner.run(cmd, capture_output=True, timeout=2)
             if response.returncode == 0:
+                self._set_probe_evidence("ok")
                 self.logger.debug("Ping successful")
                 return True
             else:
+                # ICMP cannot tell a closed port from a silent host: no reply only.
+                self._set_probe_evidence("timeout")
                 self.logger.warning(f"Ping failed (exit code {response.returncode})")
                 return False
         except Exception as e:
+            self._set_probe_evidence("unknown")
             self.logger.warning(f"Ping error: {e}")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"PingMonitor: Ping error - {str(e)}")
@@ -390,6 +394,7 @@ class SNMPHealthMonitor(ProtocolMonitor):
             sock.send(self._build_get())
             try:
                 response = sock.recv(2048)
+                self._set_probe_evidence("ok")
                 self.logger.debug(f"SNMP agent replied ({len(response)} bytes)")
                 if not self._is_valid_response(response):
                     # A datagram arrived but it is not an SNMP GetResponse for our
@@ -400,6 +405,7 @@ class SNMPHealthMonitor(ProtocolMonitor):
                 self._set_probe_evidence("ok")
                 return True
             except TimeoutError:
+                self._set_probe_evidence("timeout")
                 # No datagram and no ICMP error: nothing came back, so there is
                 # NO evidence of life. Report a failed probe rather than claiming
                 # health -- base's streak logic still needs failure_threshold
@@ -414,12 +420,14 @@ class SNMPHealthMonitor(ProtocolMonitor):
                 return False
         except ConnectionRefusedError as e:
             # ICMP port unreachable: the agent socket is gone -> real crash.
+            self._set_probe_evidence("refused")
             self.logger.warning(f"SNMP UDP port unreachable: {e}")
             self._set_probe_evidence("refused")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"SNMP UDP port unreachable - {e}")
             return False
         except OSError as e:
+            self._set_probe_evidence("unknown")
             self.logger.warning(f"SNMP probe socket error: {e}")
             self._set_probe_evidence_from_error(e)
             if fuzz_data_logger:

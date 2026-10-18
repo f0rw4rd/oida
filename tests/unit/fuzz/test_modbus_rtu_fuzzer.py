@@ -111,13 +111,14 @@ class TestModbusRTUFuzzerCreation:
         assert fuzzer.frame_gap < 0.001  # Should be < 1ms at 115200
 
     def test_fuzzer_write_option_default(self, fuzzer_config):
-        """Test enable_write option defaults to True."""
+        """Test enable_write option defaults to False (opt-in)."""
         ModbusRTUFuzzer(
             config=fuzzer_config,
             connection_factory=MockConnectionFactory(),
         )
-        # Write should be enabled by default for testing
-        assert fuzzer_config.get_option("enable_write", True) is True
+        # State-changing FCs are off unless the operator opts in
+        assert ModbusRTUFuzzer.PROTOCOL_OPTIONS["enable_write"]["default"] is False
+        assert fuzzer_config.get_option("enable_write", False) is False
 
     def test_fuzzer_broadcast_option_default(self, fuzzer_config):
         """Test enable_broadcast option defaults to False."""
@@ -389,6 +390,7 @@ class TestModbusRTUBroadcastCRC:
                 "serial_port": "/dev/ttyUSB0",
                 "baudrate": 9600,
                 "enable_broadcast": True,
+                "enable_write": True,
             },
         )
         return ModbusRTUFuzzer(
@@ -476,7 +478,7 @@ class TestModbusRTUProtocolOptions:
         assert "enable_write" in ModbusRTUFuzzer.PROTOCOL_OPTIONS
         opt = ModbusRTUFuzzer.PROTOCOL_OPTIONS["enable_write"]
         assert opt["type"] == bool
-        assert opt["default"] is True
+        assert opt["default"] is False  # state-changing FCs are opt-in
 
     def test_enable_broadcast_option(self):
         """Verify enable_broadcast option is defined."""

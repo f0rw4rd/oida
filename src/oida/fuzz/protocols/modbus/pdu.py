@@ -32,6 +32,17 @@ from oida.fuzz.protocols.modbus.constants import (
 )
 
 
+def _send_all(name, values):
+    """Group whose every value is transmitted.
+
+    boofuzz Group renders values[0] only as the default and mutates values[1:];
+    with the Group as the sole fuzzable child the first value would never be
+    sent. Repeating it keeps one copy in the mutation list.
+    """
+    values = list(values)
+    return Group(name, values=[values[0]] + values)
+
+
 def create_quick_fc_pdu() -> Block:
     """Create Quick FC Coverage PDU - all 19 function codes with minimal params.
 
@@ -40,7 +51,7 @@ def create_quick_fc_pdu() -> Block:
     return Block(
         "PDU",
         children=(
-            Group("Function_Code", values=ALL_FUNCTION_CODES),
+            _send_all("Function_Code", values=ALL_FUNCTION_CODES),
             # Minimal valid params that work for most FCs (address + quantity)
             Bytes("Params", b"\x00\x00\x00\x01", size=4, fuzzable=False),
         ),
@@ -157,11 +168,13 @@ def create_file_record_pdu() -> Block:
             Group(
                 "Function_Code",
                 values=[
-                    ModbusFunctionCodes.READ_FILE_RECORD,
                     ModbusFunctionCodes.WRITE_FILE_RECORD,
+                    ModbusFunctionCodes.READ_FILE_RECORD,
                 ],
             ),
-            Byte("Byte_Count", 0x07),
+            # Byte_Count covers the 7-byte sub-request plus Record_Length * 2
+            # data bytes of a Write File Record (the default, FC 15).
+            Byte("Byte_Count", 0x09),
             Block(
                 "File_Record",
                 children=(
@@ -169,6 +182,7 @@ def create_file_record_pdu() -> Block:
                     Word("File_Number", 0x0001, endian=">"),
                     Word("Record_Number", 0x0000, endian=">"),
                     Word("Record_Length", 0x0001, endian=">"),
+                    Word("Record_Data", 0x0000, endian=">"),
                 ),
             ),
         ),
@@ -258,28 +272,57 @@ def create_canopen_mei_pdu() -> Block:
     )
 
 
+def _trailing_data() -> Bytes:
+    """Fuzzable (default empty) tail for parameterless-FC PDUs.
+
+    Without a fuzzable field the Request has zero mutations and boofuzz never
+    sends it, so FC 07/0B/0C/11 would silently go untested.
+    """
+    return Bytes("Trailing_Data", b"", max_len=64)
+
+
 def create_read_exception_status_pdu() -> Block:
     """Create read exception status PDU (FC 07)."""
     return Block(
-        "PDU", children=(Static("Function_Code", ModbusFunctionCodes.READ_EXCEPTION_STATUS),)
+        "PDU",
+        children=(
+            Static("Function_Code", ModbusFunctionCodes.READ_EXCEPTION_STATUS),
+            _trailing_data(),
+        ),
     )
 
 
 def create_get_comm_event_counter_pdu() -> Block:
     """Create get comm event counter PDU (FC 0B)."""
     return Block(
-        "PDU", children=(Static("Function_Code", ModbusFunctionCodes.GET_COMM_EVENT_COUNTER),)
+        "PDU",
+        children=(
+            Static("Function_Code", ModbusFunctionCodes.GET_COMM_EVENT_COUNTER),
+            _trailing_data(),
+        ),
     )
 
 
 def create_get_comm_event_log_pdu() -> Block:
     """Create get comm event log PDU (FC 0C)."""
-    return Block("PDU", children=(Static("Function_Code", ModbusFunctionCodes.GET_COMM_EVENT_LOG),))
+    return Block(
+        "PDU",
+        children=(
+            Static("Function_Code", ModbusFunctionCodes.GET_COMM_EVENT_LOG),
+            _trailing_data(),
+        ),
+    )
 
 
 def create_report_slave_id_pdu() -> Block:
     """Create report slave ID PDU (FC 11)."""
-    return Block("PDU", children=(Static("Function_Code", ModbusFunctionCodes.REPORT_SLAVE_ID),))
+    return Block(
+        "PDU",
+        children=(
+            Static("Function_Code", ModbusFunctionCodes.REPORT_SLAVE_ID),
+            _trailing_data(),
+        ),
+    )
 
 
 def create_read_fifo_queue_pdu() -> Block:
@@ -660,12 +703,19 @@ def create_malformed_pdu() -> Block:
     )
 
 
-def create_user_defined_pdu() -> Block:
-    """Create user-defined function codes PDU (0x41-0x48)."""
+def create_user_defined_pdu(enable_write: bool = False) -> Block:
+    """Create user-defined function codes PDU.
+
+    The vendor range 0x44-0x47 is program start/stop/upload (see
+    _ENUM_STATE_CHANGING_FCS in tcp.py); emitting those mutates device state,
+    so they are only included when enable_write is set. Read-only default keeps
+    0x41-0x43, which the enumeration sweep already treats as non-state-changing.
+    """
+    last_fc = 0x48 if enable_write else 0x44
     return Block(
         "PDU",
         children=(
-            Group("Function_Code", values=[bytes([x]) for x in range(0x41, 0x48)]),
+            Group("Function_Code", values=[bytes([x]) for x in range(0x41, last_fc)]),
             Block("Custom_Data", children=(DWord("Data", 0x00000000, endian=">"),)),
         ),
     )

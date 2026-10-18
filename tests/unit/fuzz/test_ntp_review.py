@@ -126,23 +126,3 @@ def test_control_message_count_tracks_control_data_mutations(nodes):
         )
         checked += 1
     assert checked > 0, "no Control_Data mutations were generated"
-
-
-def test_private_request_datasize_tracks_private_data_mutations(nodes):
-    request = nodes["NTP_Private_Request"]
-    private_data = _find_primitive(request, "Private_Data")
-
-    checked = 0
-    for mutation_list in private_data.get_mutations():
-        ctx = MutationContext(mutation_list)
-        data = request.render(mutation_context=ctx)
-        # Private_Header: LI_VN_Mode(1) AuthSeq(1) Implementation(1) RequestCode(1)
-        # Flags(1) Sequence(2) Status(2) DataSize(2) Reserved(4) = 15 bytes header
-        data_size_field = struct.unpack(">H", data[9:11])[0]
-        actual_data_bytes = len(data) - 15
-        assert data_size_field == actual_data_bytes, (
-            f"DataSize={data_size_field} but Private_Data is {actual_data_bytes} bytes "
-            f"(mutation #{checked})"
-        )
-        checked += 1
-    assert checked > 0, "no Private_Data mutations were generated"

@@ -7,6 +7,11 @@ with boofuzz-generated payloads. Scapy handles all IP layer complexity
 """
 
 from oida.fuzz.core.connections.errors import aborted
+import socket
+import struct
+
+from boofuzz import exception as boofuzz_exception
+
 from oida.utils.ics_logger import get_logger
 
 
@@ -45,8 +50,14 @@ class ScapyRawConnection:
         self.host = host
         self.port = port
         self.source_ip = source_ip
-        self.ipv6 = ipv6
+        # An IPv6 literal can only be sent with an IPv6 header.
+        self.ipv6 = ipv6 or ":" in host
         self._sock = None
+        # Bytes returned by the most recent recv(); tcp_state_integration reads
+        # this to follow the peer's TCP flags in raw mode.
+        self.last_recv = b""
+        # Incremented on every open() so state trackers can see a new session.
+        self._connection_id = 0
         self._scapy_initialized = False
         self._log = get_logger("SCAPY", host, port)
 
@@ -72,7 +83,8 @@ class ScapyRawConnection:
             if self.source_ip is None:
                 try:
                     # Get best route to destination
-                    route_info = self.conf.route.route(self.host)
+                    router = self.conf.route6 if self.ipv6 else self.conf.route
+                    route_info = router.route(self.host)
                     self.source_ip = route_info[1]  # Source IP
                     self._log.debug(f"Auto-detected source IP: {self.source_ip}")
                 except Exception as e:
@@ -91,6 +103,8 @@ class ScapyRawConnection:
         """Open the connection (initialize Scapy)"""
         self._init_scapy()
         self._sock = True  # Mark as open
+        self._connection_id += 1
+        self.last_recv = b""
         self._log.debug(f"ScapyRawConnection opened: {self.info}")
 
     def close(self):
@@ -113,36 +127,25 @@ class ScapyRawConnection:
                 (the only type boofuzz's session handles; a bare ConnectionError
                 would abort the campaign)
         """
+        # boofuzz's session only catches its own BoofuzzTargetConnection*
+        # exceptions; a builtin ConnectionError/OSError would abort the campaign.
         if not self._sock:
             raise aborted(ConnectionError("Connection not open"))
 
-        if not self._scapy_initialized:
-            self._init_scapy()
-
         try:
-            # Parse the boofuzz bytes as a TCP segment so Scapy binds the IP
-            # upper-layer protocol number (IPv4 proto=6 / IPv6 nh=6). A bare
-            # Raw payload leaves proto=0 (IPv6 nh=59 "No Next Header"), so the
-            # target silently drops every packet at IP demux and the fuzzer
-            # tests nothing.
-            try:
-                transport = self.TCP(bytes(data))
-                l3 = (
-                    self.IPv6(src=self.source_ip, dst=self.host)
-                    if self.ipv6
-                    else self.IP(src=self.source_ip, dst=self.host)
-                )
-                self._fix_transport_checksum(transport)
-                packet = l3 / transport
-            except Exception:
-                # A short/garbage mutation may not parse as a TCP header; keep
-                # the exact bytes but still set the protocol number so the
-                # segment reaches the target's TCP stack.
-                if self.ipv6:
-                    l3 = self.IPv6(src=self.source_ip, dst=self.host, nh=6)
-                else:
-                    l3 = self.IP(src=self.source_ip, dst=self.host, proto=6)
-                packet = l3 / self.Raw(load=data)
+            if not self._scapy_initialized:
+                self._init_scapy()
+
+            # Ship the fuzzed bytes verbatim as the IP payload with the protocol
+            # number set (IPv4 proto=6 / IPv6 nh=6). Re-serializing through
+            # TCP() would normalize malformed option lengths and drop trailing
+            # bytes. A bare Raw payload would leave proto=0 (IPv6 nh=59), and
+            # the target would drop every packet at IP demux.
+            if self.ipv6:
+                l3 = self.IPv6(src=self.source_ip, dst=self.host, nh=6)
+            else:
+                l3 = self.IP(src=self.source_ip, dst=self.host, proto=6)
+            packet = l3 / self.Raw(load=self._fix_transport_checksum(bytes(data), l3))
 
             # Send via Scapy (handles routing, IP checksums, fragmentation)
             self.scapy_send(packet, verbose=False)
@@ -150,31 +153,45 @@ class ScapyRawConnection:
             self._log.debug(f"Sent {len(data)} bytes via Scapy to {self.host}")
             return len(data)
 
+        except boofuzz_exception.BoofuzzTargetConnectionAborted:
+            raise
         except Exception as e:
             raise aborted(e, "Failed to send via Scapy") from e
 
-    def _fix_transport_checksum(self, transport):
-        """Recompute a zero transport checksum before send.
+    def _fix_transport_checksum(self, segment: bytes, l3) -> bytes:
+        """Fill in a zero TCP checksum, leaving every other byte untouched.
 
-        The fuzzer's default TCP header carries chksum=0. Dissecting raw bytes
-        with self.TCP(...) sets chksum to the literal 0 as an *explicit* field
-        value, and Scapy only recomputes checksum fields left as None - so a
-        dissected 0 ships as 0x0000 on the wire. A zero TCP checksum is INVALID
-        for IPv4/IPv6 TCP (unlike UDP-over-IPv4, where 0 legally means "no
-        checksum"), so mainstream stacks silently drop the segment at TCP input
-        and the default `oida fuzz tcp` campaign reaches the target with zero
-        coverage.
+        The fuzzer's default TCP header carries chksum=0. A zero TCP checksum
+        is INVALID for IPv4/IPv6 TCP (unlike UDP-over-IPv4), so mainstream
+        stacks silently drop the segment and the default `oida fuzz tcp`
+        campaign would reach the target with zero coverage.
 
-        We only null out a *zero* checksum. A mutation that deliberately sets a
-        NON-zero bogus checksum is a legitimate fuzz case and must ship as-is;
-        setting it to None would let Scapy "correct" it and destroy the test.
-        Treat chksum == 0 as "unfuzzed default, recompute"; preserve everything
-        else. UDP-over-IPv4's legal zero checksum is intentionally left alone -
-        this path only handles TCP.
+        Only a *zero* checksum is replaced. A mutation that deliberately sets
+        a NON-zero bogus checksum is a legitimate fuzz case and ships as-is.
+        Segments too short to hold a checksum field are left alone.
         """
-        chksum = getattr(transport, "chksum", None)
-        if chksum == 0:
-            transport.chksum = None
+        if len(segment) < 18 or segment[16:18] != b"\x00\x00":
+            return segment
+        if self.ipv6:
+            pseudo = (
+                socket.inet_pton(socket.AF_INET6, l3.src)
+                + socket.inet_pton(socket.AF_INET6, l3.dst)
+                + struct.pack(">IBBBB", len(segment), 0, 0, 0, 6)
+            )
+        else:
+            pseudo = (
+                socket.inet_aton(l3.src)
+                + socket.inet_aton(l3.dst)
+                + struct.pack(">BBH", 0, 6, len(segment))
+            )
+        buf = pseudo + segment
+        if len(buf) % 2:
+            buf += b"\x00"
+        total = sum(struct.unpack(f">{len(buf) // 2}H", buf))
+        while total >> 16:
+            total = (total & 0xFFFF) + (total >> 16)
+        chksum = ~total & 0xFFFF
+        return segment[:16] + struct.pack(">H", chksum) + segment[18:]
 
     def recv(self, size: int = 65535) -> bytes:
         """
@@ -184,9 +201,11 @@ class ScapyRawConnection:
         If response analysis is needed, use a separate sniffer.
 
         Returns:
-            Empty bytes
+            Empty bytes. The result is also stored in ``last_recv`` so a stale
+            response from an earlier case is never re-parsed by state tracking.
         """
-        return b""
+        self.last_recv = b""
+        return self.last_recv
 
     # Compatibility methods for boofuzz interface
     def __enter__(self):

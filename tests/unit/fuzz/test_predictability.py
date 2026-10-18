@@ -183,3 +183,50 @@ def test_dns_txid_result_16bit_masking():
 
 def test_dns_txid_sampler_empty_observations_returns_none():
     assert DNSTxidSampler().run(observations=[]) is None
+
+
+# --------------------------------------------------------------------------- #
+# ISNSampler: RFC 6864 IP-IDs (DF set, id 0) must not reach the IP-ID verdict.
+# --------------------------------------------------------------------------- #
+
+
+def _sample_with_replies(monkeypatch, replies):
+    """Run ISNSampler.sample() against scripted (df, ip_id) SYN-ACK replies."""
+    scapy_all = pytest.importorskip("scapy.all")
+    from oida.fuzz.analysis.sampler import ISNSampler
+
+    it = iter(enumerate(replies))
+
+    def fake_sr1(pkt, timeout=None, verbose=0):
+        i, (df, ip_id) = next(it)
+        return scapy_all.IP(flags="DF" if df else 0, id=ip_id) / scapy_all.TCP(
+            flags="SA", seq=(i * 2654435761) % 2**32
+        )
+
+    monkeypatch.setattr(scapy_all, "sr1", fake_sr1)
+    return ISNSampler("192.0.2.1", 80, count=len(replies)).sample()
+
+
+def test_df_zero_ip_ids_are_rfc6864_not_a_finding(monkeypatch):
+    res = _sample_with_replies(monkeypatch, [(True, 0)] * 32)
+    assert res.ip_ids == []
+    assert res.rfc6864_zero_ids == 32
+    _, ipid_v = res.analyze()
+    assert ipid_v.predictable is False
+    assert ipid_v.severity == "info"
+    assert "RFC 6864" in ipid_v.detail
+
+
+def test_df_zero_ids_do_not_mask_a_non_df_counter(monkeypatch):
+    replies = [(True, 0) if i % 2 else (False, 100 + i) for i in range(40)]
+    res = _sample_with_replies(monkeypatch, replies)
+    assert 0 not in res.ip_ids
+    assert res.rfc6864_zero_ids == 20
+
+
+def test_constant_non_zero_ip_id_without_df_still_flagged(monkeypatch):
+    res = _sample_with_replies(monkeypatch, [(False, 0x1234)] * 32)
+    assert res.rfc6864_zero_ids == 0
+    _, ipid_v = res.analyze()
+    assert ipid_v.pattern is PredictabilityPattern.CONSTANT
+    assert ipid_v.predictable is True

@@ -8,6 +8,7 @@ import serial
 from typing import Any, Optional
 
 from boofuzz import exception as boofuzz_exception
+from boofuzz.connections import ITargetConnection
 
 from oida.utils.ics_logger import get_logger
 
@@ -15,7 +16,7 @@ from oida.utils.ics_logger import get_logger
 _module_log = get_logger("SERIAL", "parse", 0)
 
 
-class SerialConnection:
+class SerialConnection(ITargetConnection):
     """
     Serial connection wrapper compatible with boofuzz connection interface.
 
@@ -69,9 +70,14 @@ class SerialConnection:
                 timeout=self.timeout,
             )
             self._log.success(f"Opened serial port {self.port}")
-        except serial.SerialException as e:
+        except (serial.SerialException, OSError) as e:
             self._log.fail(f"Failed to open serial port {self.port}: {e}")
-            raise
+            self._serial = None
+            # boofuzz retries (restart_threshold/restart_timeout) only on this type;
+            # a raw SerialException aborts the whole campaign.
+            raise boofuzz_exception.BoofuzzTargetConnectionFailedError(
+                f"could not open serial port {self.port}: {e}"
+            ) from e
 
     def close(self):
         """Close the serial port connection."""
@@ -118,19 +124,19 @@ class SerialConnection:
         self._log.debug(f"Sent {bytes_written} bytes: {data.hex()}")
         return bytes_written
 
-    def recv(self, size: int = 1024) -> bytes:
+    def recv(self, max_bytes: int = 1024) -> bytes:
         """
         Receive data from serial port.
 
         Args:
-            size: Maximum number of bytes to read
+            max_bytes: Maximum number of bytes to read (boofuzz passes it by keyword)
 
         Returns:
             Received bytes (may be empty if timeout)
         """
         port = self._require_open()
         try:
-            data = port.read(size)
+            data = port.read(max_bytes)
         except (serial.SerialException, OSError) as e:
             raise self._aborted(e, "read") from e
         if data:

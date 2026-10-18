@@ -33,6 +33,7 @@ class ModbusMonitor(ProtocolMonitor):
         check_interval: Check every N test cases (default: 100)
         retry_count: Number of retries before failure (default: 1)
         failure_threshold: Consecutive failures before reporting down (default: 1)
+        unit_id: Unit id probed and expected in the reply (default: 1)
 
     Returns:
         True if server responds correctly to Modbus request, False otherwise
@@ -46,6 +47,7 @@ class ModbusMonitor(ProtocolMonitor):
         check_interval: int = 100,
         retry_count: int = 2,
         failure_threshold: int = 2,
+        unit_id: int = 1,
     ):
         super().__init__(
             host=host,
@@ -55,6 +57,7 @@ class ModbusMonitor(ProtocolMonitor):
             retry_count=retry_count,
             failure_threshold=failure_threshold,
         )
+        self.PROBE_UNIT_ID = unit_id
 
         # Legacy: baseline_function_code for backwards compatibility
         # New code should use self.baseline.get_field('function_code')
@@ -65,7 +68,7 @@ class ModbusMonitor(ProtocolMonitor):
         transaction_id = struct.pack(">H", 1)  # Transaction ID: 1
         protocol_id = struct.pack(">H", 0)  # Protocol ID: 0 (Modbus)
         length = struct.pack(">H", 6)  # Length: 6 bytes
-        unit_id = struct.pack("B", 1)  # Unit ID: 1
+        unit_id = struct.pack("B", self.PROBE_UNIT_ID)
         function_code = struct.pack("B", 0x03)  # Function 3: Read Holding Registers
         start_addr = struct.pack(">H", 0)  # Starting Address: 0
         quantity = struct.pack(">H", 1)  # Quantity: 1 register
@@ -547,6 +550,15 @@ class MMSMonitor(ProtocolMonitor):
             return False
         return True
 
+    # Session ACCEPT SPDU (ISO 8327) and a bare MMS initiate-ResponsePDU.
+    _ASSOC_ACCEPT_TAGS = (0x0E, 0xA9)
+
+    @classmethod
+    def _is_association_accept(cls, response: bytes) -> bool:
+        """True when a COTP DT reply carries a Session ACCEPT / Initiate-Response."""
+        payload_off = 5 + response[4]
+        return payload_off < len(response) and response[payload_off] in cls._ASSOC_ACCEPT_TAGS
+
     def _build_tpkt(self, data: bytes) -> bytes:
         """Wrap data in TPKT header (RFC 1006)."""
         length = len(data) + 4  # TPKT header is 4 bytes
@@ -565,6 +577,18 @@ class MMSMonitor(ProtocolMonitor):
 
         codec = MMSCodec()
         return codec.build_identify_request()
+
+    def _build_initiate_packet(self) -> bytes:
+        """TPKT + COTP DT + Session CONNECT + Presentation CP + ACSE AARQ + Initiate."""
+        from oida.fuzz.primitives.osi import MMSStackBuilder
+
+        return MMSStackBuilder().build_initiate_request(self._build_mms_initiate())
+
+    def _build_identify_packet(self) -> bytes:
+        """TPKT + COTP DT + Session GT/DT + Presentation PDV-list + Identify."""
+        from oida.fuzz.primitives.osi import MMSStackBuilder
+
+        return MMSStackBuilder().build_data_transfer(self._build_mms_identify())
 
     def _connect(self) -> bool:
         """Establish ISO-on-TCP connection and MMS session."""
@@ -602,8 +626,9 @@ class MMSMonitor(ProtocolMonitor):
                 return False
 
             # Send MMS Initiate Request
-            mms_init = self._build_mms_initiate()
-            init_packet = self._build_tpkt(self.COTP_DT + mms_init)
+            # Real stacks (ISO 8327/8823 + ACSE) need the Session CONNECT /
+            # Presentation CP / ACSE AARQ around the Initiate, as the fuzzer sends it.
+            init_packet = self._build_initiate_packet()
             self.logger.debug("Sending MMS Initiate Request")
             self.socket.send(init_packet)
 
@@ -619,6 +644,13 @@ class MMSMonitor(ProtocolMonitor):
                 self.logger.warning(
                     f"MMS Initiate reply is not a COTP DT data frame: {response[:16].hex()}"
                 )
+                return False
+
+            if not self._is_association_accept(response):
+                # Session REFUSE/ABORT (or a presentation/ACSE reject) in a DT
+                # frame is not an established association.
+                self._set_probe_evidence("bad-reply")
+                self.logger.warning(f"MMS association not accepted: {response[:16].hex()}")
                 return False
 
             self.connected = True
@@ -734,8 +766,7 @@ class MMSMonitor(ProtocolMonitor):
         Returns:
             (sent packet, reply bytes); the reply is b"" if the peer closed.
         """
-        identify = self._build_mms_identify()
-        identify_packet = self._build_tpkt(self.COTP_DT + identify)
+        identify_packet = self._build_identify_packet()
         sock = self.socket
         if sock is None:
             raise ConnectionError("MMS monitor socket is not connected")
@@ -1342,16 +1373,32 @@ class BACnetMonitor(ProtocolMonitor):
         try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             sock.settimeout(self.timeout)
+            # Devices answer a broadcast Who-Is with an I-Am to UDP <port>, not to
+            # our source port: listen on the BACnet port when it is free.
+            try:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind(("", self.port))
+            except OSError as e:
+                self.logger.debug(f"BACnet probe cannot bind port {self.port}: {e}")
             # connect() (not sendto) so the kernel surfaces an ICMP port-unreachable
             # as ConnectionRefusedError on recv. An unconnected UDP socket silently
             # drops that ICMP error, which would make a crashed device look merely
             # quiet (timeout) and defeat crash detection.
             self.logger.debug(f"Sending BACnet Who-Is to {self.host}:{self.port}/udp")
             sock.connect((self.host, self.port))
-            sock.send(self._build_who_is())
+            probe = self._build_who_is()
+            sock.send(probe)
 
             try:
                 response = sock.recv(1500)
+                # Bound to the target port and connected to a local host that is
+                # gone, the kernel loops our own Who-Is back to this socket (BVLC
+                # type 0x81, so it would pass for an I-Am). A reply identical to
+                # the probe is that echo, never evidence of life: keep waiting
+                # for a real reply until the timeout.
+                while response == probe:
+                    self.logger.debug("BACnet probe echoed to own socket - ignoring")
+                    response = sock.recv(1500)
             except TimeoutError:
                 # No datagram and no ICMP error: nothing came back, so there is NO
                 # evidence of life. Report a failed probe instead of claiming

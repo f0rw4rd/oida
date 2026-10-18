@@ -71,7 +71,8 @@ def test_advertised_matches_connected_by_default():
     and nothing connects that is not advertised."""
     advertised = _advertised_names()
     connected = _connected_names(_build(_make_config()))
-    assert connected == advertised
+    # RFC 2136 UPDATE requests are write-gated (enable_write), off by default.
+    assert connected == advertised - {n for n in advertised if n.startswith("DNS_UPDATE_")}
 
 
 def test_every_advertised_request_is_gated():

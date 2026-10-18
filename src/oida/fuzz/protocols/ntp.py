@@ -17,6 +17,7 @@ CVE Coverage:
     - CVE-2014-9296: Timestamp epoch handling (Phase 4)
 """
 
+import socket
 import struct
 import time
 
@@ -27,7 +28,73 @@ from typing import List
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.config import FuzzerConfig, ProtocolType
 from oida.fuzz.monitors import PingMonitor
+from oida.fuzz.monitors.base import ProtocolMonitor
 from oida.fuzz.primitives.dynamic import SmartString
+
+
+class NTPHealthMonitor(ProtocolMonitor):
+    """UDP/123 liveness probe: send a mode-3 client request, any reply is alive.
+
+    ntpd can die or hang while the host still answers ping, so ICMP alone
+    never sees the CVE-class crashes. The probe uses a connected UDP socket so
+    ICMP port-unreachable surfaces as ConnectionRefusedError ("refused", the
+    process is gone); a silent timeout is a failed probe, and the base class
+    only declares a crash after failure_threshold consecutive failures.
+    """
+
+    def __init__(self, host, port=123, retry_count=3, timeout=2, failure_threshold=2):
+        super().__init__(
+            host=host,
+            port=int(port),
+            timeout=float(timeout),
+            check_interval=1,
+            retry_count=retry_count,
+            failure_threshold=failure_threshold,
+        )
+
+    def _build_probe(self) -> bytes:
+        # LI=0, VN=4, Mode=3 (client); rest zero (48-byte client packet)
+        return bytes([(0 << 6) | (4 << 3) | 3]) + b"\x00" * 47
+
+    def _check_alive_once(self, fuzz_data_logger=None) -> bool:
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.settimeout(self.timeout)
+            # connect() so the kernel reports ICMP port-unreachable on recv
+            sock.connect((self.host, self.port))
+            sock.send(self._build_probe())
+            try:
+                sock.recv(2048)
+                self._set_probe_evidence("ok")
+                return True
+            except socket.timeout:
+                self._set_probe_evidence("timeout")
+                if fuzz_data_logger:
+                    fuzz_data_logger.log_info("NTPHealthMonitor: no reply within timeout")
+                return False
+        except ConnectionRefusedError as e:
+            self._set_probe_evidence("refused")
+            if fuzz_data_logger:
+                fuzz_data_logger.log_info(f"NTPHealthMonitor: UDP port unreachable - {e}")
+            return False
+        except OSError as e:
+            self._set_probe_evidence("unknown")
+            if fuzz_data_logger:
+                fuzz_data_logger.log_info(f"NTPHealthMonitor: socket error - {e}")
+            return False
+        finally:
+            if sock:
+                try:
+                    sock.close()
+                except OSError as e:
+                    self.logger.debug(f"probe socket close failed: {e}")
+
+    def pre_send(self, target=None, fuzz_data_logger=None, session=None):
+        return self._check_alive(fuzz_data_logger)
+
+    def post_send(self, target=None, fuzz_data_logger=None, session=None):
+        return self._check_alive(fuzz_data_logger)
 
 
 class NTPFuzzer(BaseFuzzer):
@@ -120,10 +187,13 @@ class NTPFuzzer(BaseFuzzer):
         """Setup NTP-specific monitors
 
         Note: NTP uses UDP, so we don't use TCP-based SocketHealthMonitor.
-        We explicitly return only PingMonitor to avoid the default TCP monitor.
+        A TCP monitor cannot work against UDP/123, and ping alone misses an ntpd
+        crash on a live host, so pair PingMonitor with a UDP NTP probe.
         """
-        # Return only PingMonitor - no TCP socket health checks for UDP protocols
-        return [PingMonitor(self.config.target_ip)]
+        return [
+            PingMonitor(self.config.target_ip),
+            NTPHealthMonitor(self.config.target_ip, self.config.target_port or 123),
+        ]
 
     def _define_protocol(self):
         """Define NTP protocol structure"""
@@ -252,7 +322,7 @@ class NTPFuzzer(BaseFuzzer):
                             # Key Identifier (4 bytes)
                             DWord("KeyID", auth_key_id, endian=">", fuzzable=True),
                             # Message Digest (16 bytes for MD5)
-                            SmartString("Digest", "0" * 32, size=16, fuzzable=True),
+                            SmartString("Digest", "0" * 16, size=16, fuzzable=True),
                         ),
                     ),
                 ),
@@ -276,23 +346,10 @@ class NTPFuzzer(BaseFuzzer):
                         Byte("Implementation", 0x03, fuzzable=True),  # XNTPD
                         # Request code (octet 3 of req_pkt)
                         Byte("RequestCode", 0x00, fuzzable=True),
-                        # Error/More/Auth flags
-                        Byte("Flags", 0x00, fuzzable=True),
-                        # Sequence
-                        Word("Sequence", 0, endian=">", fuzzable=True),
-                        # Status/Num items
-                        Word("Status", 0, endian=">", fuzzable=True),
-                        # Data size - number of octets in Private_Data; bound to the data
-                        # block so it tracks mutations instead of lying at 0.
-                        Size(
-                            "DataSize",
-                            block_name="Private_Data_Block",
-                            length=2,
-                            endian=">",
-                            fuzzable=False,
-                        ),
-                        # Reserved
-                        DWord("Reserved", 0, endian=">", fuzzable=True),
+                        # err_nitems: error code (high nibble) + item count (12 bits)
+                        Word("ErrNItems", 0, endian=">", fuzzable=True),
+                        # mbz_itemsize: must-be-zero nibble + item size (12 bits)
+                        Word("MbzItemSize", 0, endian=">", fuzzable=True),
                         # Data (variable)
                         Block(
                             "Private_Data_Block",
@@ -1316,11 +1373,8 @@ class NTPFuzzer(BaseFuzzer):
                                 bytes([0x20]),  # REQ_MON_GETLIST (old version)
                             ],
                         ),
-                        Byte("Flags", 0x00, fuzzable=True),
-                        Word("Sequence", 0, endian=">", fuzzable=True),
-                        Word("Status", 0, endian=">", fuzzable=True),
-                        Word("DataSize", 0, endian=">", fuzzable=True),
-                        DWord("Reserved", 0, endian=">"),
+                        Word("ErrNItems", 0, endian=">", fuzzable=True),
+                        Word("MbzItemSize", 0, endian=">", fuzzable=True),
                     ),
                 ),
             ),

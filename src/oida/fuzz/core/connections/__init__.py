@@ -21,7 +21,12 @@ def __getattr__(name):
 
     _boofuzz_attrs = {"TCPSocketConnection", "SSLSocketConnection", "UDPSocketConnection"}
     _base_attrs = {"BaseConnection", "ConnectionFactory", "MockConnection", "MockConnectionFactory"}
-    _tcp_attrs = {"RealConnectionFactory", "IEC104SocketConnection", "ResilientTCPConnection"}
+    _tcp_attrs = {
+        "RealConnectionFactory",
+        "IEC104SocketConnection",
+        "S7CommSocketConnection",
+        "ResilientTCPConnection",
+    }
     _udp_attrs = {"CountingUDPConnection"}
     _raw_attrs = {"RawSocketConnection"}
     _serial_attrs = {"SerialConnection", "parse_serial_target"}
@@ -62,6 +67,7 @@ def __getattr__(name):
         from oida.fuzz.core.connections.tcp import (
             RealConnectionFactory,
             IEC104SocketConnection,
+            S7CommSocketConnection,
             ResilientTCPConnection,
         )
 
@@ -69,6 +75,7 @@ def __getattr__(name):
             {
                 "RealConnectionFactory": RealConnectionFactory,
                 "IEC104SocketConnection": IEC104SocketConnection,
+                "S7CommSocketConnection": S7CommSocketConnection,
                 "ResilientTCPConnection": ResilientTCPConnection,
             }
         )
@@ -134,6 +141,7 @@ __all__ = [
     # TCP/SSL connections
     "RealConnectionFactory",
     "IEC104SocketConnection",
+    "S7CommSocketConnection",
     "ResilientTCPConnection",
     # UDP connections
     "CountingUDPConnection",

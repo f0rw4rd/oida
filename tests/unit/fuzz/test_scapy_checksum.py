@@ -103,14 +103,15 @@ def test_nonzero_checksum_is_preserved():
 
 
 def test_fix_transport_checksum_helper():
-    """Unit-level guard on the helper: 0 -> None (recompute), non-zero kept."""
-    conn = ScapyRawConnection(host="10.0.0.2", port=80)
+    """Unit-level guard on the helper: 0 -> computed, non-zero kept, rest untouched."""
+    conn = ScapyRawConnection(host="10.0.0.2", port=80, source_ip="10.0.0.1")
     conn._init_scapy()
+    l3 = conn.IP(src="10.0.0.1", dst="10.0.0.2", proto=6)
 
-    zero = conn.TCP(_tcp_header(0))
-    conn._fix_transport_checksum(zero)
-    assert zero.chksum is None
+    zero = _tcp_header(0)
+    fixed = conn._fix_transport_checksum(zero, l3)
+    assert fixed[:16] == zero[:16] and fixed[18:] == zero[18:]
+    assert fixed[16:18] != b"\x00\x00"
 
-    bogus = conn.TCP(_tcp_header(0xBEEF))
-    conn._fix_transport_checksum(bogus)
-    assert bogus.chksum == 0xBEEF
+    bogus = _tcp_header(0xBEEF)
+    assert conn._fix_transport_checksum(bogus, l3) == bogus

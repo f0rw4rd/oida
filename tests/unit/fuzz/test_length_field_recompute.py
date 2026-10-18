@@ -106,6 +106,10 @@ def _assert_dicom_presctx(data: bytes):
 
 
 def _assert_dicom_traversal(data: bytes):
+    # The request sends the Storage A-ASSOCIATE-RQ ahead of the P-DATA-TF in one
+    # node; peel that (self-consistent) PDU off and check the P-DATA that follows.
+    assert data[0] == 0x01
+    data = data[6 + struct.unpack(">I", data[2:6])[0] :]
     _assert_pdu(data, 0x04)
     assert struct.unpack(">I", data[6:10])[0] == len(data) - 10, "PDV length != body"
     cmd = data[12:]  # after pdv length(4) + ctx id + msg control
@@ -411,7 +415,8 @@ def test_mdns_rdlengths_match_rdata(name, rtype):
 # Modbus
 # --------------------------------------------------------------------------
 def test_modbus_write_multiple_variants_are_self_consistent():
-    fz = build("modbus", 502)
+    # Write_Multiple is only registered when writes are explicitly enabled.
+    fz = build("modbus", 502, {"enable_write": True})
     node = node_of(fz, "Write_Multiple")
 
     default = node.render()

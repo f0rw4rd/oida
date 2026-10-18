@@ -71,22 +71,39 @@ def test_default_run_connects_everything():
     enable_cve_tests defaults True and attack_mode defaults "normal", so every
     request in get_request_definitions() must have a backing Request that is
     wired up. This asserts advertised == connected with no phantom: every name
-    in --list-requests resolves to a real connected Request and vice versa.
+    in --list-requests resolves to a real connected Request and vice versa --
+    except ICMPv6_Windows_IPv6_RCE (CVE-2024-38063), which is intentionally
+    not connected on the default ICMPV6 socket: its patterns are real IPv6
+    extension headers (hop-by-hop, destination options, fragment) that only
+    reach the wire with --opt include_ethernet=true (see
+    test_framed_mode_connects_cve_2024_38063 and e3f5903b).
     """
     config = _make_config()
     connected = _connected_names(_build(config))
 
     advertised = {d.name for d in PROTOCOL_FUZZERS["icmpv6"].get_request_definitions()}
+    kernel_mode_gated = {"ICMPv6_Windows_IPv6_RCE"}
 
-    # No advertised-but-never-built phantom (regression: ICMPv6_Hop_Limit_Boundary).
-    assert advertised - connected == set(), (
+    # No advertised-but-never-built phantom (regression: ICMPv6_Hop_Limit_Boundary),
+    # other than the known include_ethernet-gated CVE request.
+    assert advertised - connected == kernel_mode_gated, (
         f"advertised but not connected: {advertised - connected}"
     )
     # No connected request that was never advertised.
     assert connected - advertised == set(), (
         f"connected but not advertised: {connected - advertised}"
     )
-    assert connected == advertised
+    assert connected == advertised - kernel_mode_gated
+
+
+def test_framed_mode_connects_cve_2024_38063():
+    """--opt include_ethernet=true connects ICMPv6_Windows_IPv6_RCE (CVE-2024-38063),
+    the one request the default kernel-socket mode cannot deliver (see e3f5903b and
+    test_default_run_connects_everything)."""
+    config = _make_config(protocol_options={"include_ethernet": True})
+    connected = _connected_names(_build(config))
+
+    assert "ICMPv6_Windows_IPv6_RCE" in connected
 
 
 def test_hop_limit_boundary_is_connected():
@@ -95,3 +112,46 @@ def test_hop_limit_boundary_is_connected():
     connected = _connected_names(_build(config))
 
     assert connected == {"ICMPv6_Hop_Limit_Boundary"}
+
+
+def _sibling_name_problems(items, where):
+    """Yield problems: empty names, or duplicate names among siblings.
+
+    boofuzz qualifies names by enclosing block, so uniqueness is required
+    per sibling group (request top level or one block), not globally.
+    """
+    names = [item.name for item in items]
+    if not all(names):
+        yield f"empty primitive name in {where}"
+    for dup in {n for n in names if names.count(n) > 1}:
+        yield f"duplicate name {dup!r} in {where}"
+    for item in items:
+        children = getattr(item, "stack", None)
+        if children:
+            yield from _sibling_name_problems(children, f"{where}/{item.name}")
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"include_options": False, "mld_version": 1},
+        {"include_options": True, "mld_version": 2},
+    ],
+)
+def test_no_empty_or_duplicate_primitive_names(options):
+    """Static fallbacks must carry unique non-empty names among siblings.
+
+    boofuzz keys primitives by name inside a request; the `Static("", "")`
+    fallbacks (taken when include_options is false / mld_version != 2)
+    collided and silently overwrote each other.
+    """
+    fuzzer = _build(_make_config(protocol_options=options))
+    checked = 0
+    for node in fuzzer.session.nodes.values():
+        if node is fuzzer.session.root:
+            continue
+        checked += 1
+        problems = list(_sibling_name_problems(node.stack, node.name))
+        assert not problems, problems
+    assert checked > 0

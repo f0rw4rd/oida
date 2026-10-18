@@ -472,6 +472,21 @@ class StatefulFuzzer(BaseFuzzer):
             # Subclasses should override _create_authenticator for custom handling
             return None
 
+    def _reconnect_overrides(self) -> dict:
+        """StatefulConnection kwargs for --reconnect-delay / --max-reconnect-attempts.
+
+        Only the options the user set are passed, so connection defaults stay
+        in force otherwise.
+        """
+        kw = {}
+        attempts = getattr(self.config, "max_reconnect_attempts", None)
+        delay = getattr(self.config, "reconnect_delay", None)
+        if attempts is not None:
+            kw["max_retries"] = attempts
+        if delay is not None:
+            kw["retry_delay"] = delay
+        return kw
+
     def _create_socket(self):
         """Create stateful connection with protocol handshake.
 
@@ -488,6 +503,7 @@ class StatefulFuzzer(BaseFuzzer):
                 self.config.target_port,
                 protocol_name=self.PROTOCOL_NAME.upper(),
                 **self._timeout_overrides(),
+                **self._reconnect_overrides(),
             )
             # Enable resilient mode if -R flag is set (handles EAGAIN/connection resets)
             if getattr(self.config, "reuse_target_connection", False):
@@ -590,14 +606,16 @@ class StatefulFuzzer(BaseFuzzer):
                 self.log.debug(
                     f"[STATE] New connection detected (prev={self._authenticated_conn_id}), need to establish state"
                 )
+                # The new socket carries none of the previous session's state:
+                # forget the auth-layer and protocol state so it is re-established.
+                self._current_state = CommonState.CONNECTED.value
+                if self.state_machine:
+                    self.state_machine.reset_to_initial()
+                self._reset_sequence_managers()
                 if not self._ensure_state_for_request(request_info):
-                    self.log.fail(f"[STATE] Cannot achieve required state for '{request_name}'")
-                    if self._auth_failed:
-                        raise AuthenticationFailedError("Authentication failed")
-                    # Mark as failed but don't exit - let fuzzer continue with other requests
-                    self._handle_auth_failure()
-                    return
+                    self._abort_unreachable_state(request_name, required_state)
                 self._authenticated_conn_id = current_identity
+                self._auth_fail_streak = 0
                 self.log.debug(
                     f"[STATE] State established, connection authenticated: {current_identity}"
                 )
@@ -609,15 +627,49 @@ class StatefulFuzzer(BaseFuzzer):
                         f"[STATE] State mismatch for '{request_name}', attempting to re-establish"
                     )
                     if not self._ensure_state_for_request(request_info):
-                        self.log.warning(f"[STATE] Cannot re-establish state for '{request_name}'")
-                    else:
-                        self.log.debug(
-                            f"[STATE] State re-established successfully for '{request_name}'"
-                        )
+                        self._abort_unreachable_state(request_name, required_state)
+                    # A successful re-establish clears the streak: the latch
+                    # must count *consecutive* failures, and on a reused
+                    # connection this branch (not the new-connection reset
+                    # above) is the only place a same-connection success is
+                    # observed. Without this, alternating fail/success latches
+                    # the campaign after 3 non-consecutive failures.
+                    self._auth_fail_streak = 0
+                    self.log.debug(
+                        f"[STATE] State re-established successfully for '{request_name}'"
+                    )
 
         self.session._callback_monitor.on_pre_send.append(state_aware_pre_send)
         self._install_auth_skip()
         self._auth_callback_registered = True
+
+    def _abort_unreachable_state(self, request_name: str, required_state: Any) -> None:
+        """Refuse to send: the required state could not be (re-)established.
+
+        Never transmit the mutation on a socket that is not in the required
+        state; the skip wrapper drops this request only. Only a failed login
+        is sticky: other unreachable states must not abort requests that need
+        different states. Always raises AuthenticationFailedError.
+        """
+        self.log.fail(f"[STATE] Cannot achieve required state for '{request_name}'")
+        first = required_state[0] if isinstance(required_state, list) else required_state
+        # The default state counts too: MQTT's default is READY, whose
+        # setup is the CONNECT login itself.
+        needs_auth = first in (CommonState.AUTHENTICATED, "AUTHENTICATED") or (
+            first == self.DEFAULT_REQUEST_STATE
+        )
+        if needs_auth:
+            # One failed login can be transient (target still recovering
+            # from the previous case): report it, but only latch after
+            # several consecutive failures.
+            fails = getattr(self, "_auth_fail_streak", 0) + 1
+            self._auth_fail_streak = fails
+            self._handle_auth_failure(latch=fails >= self._AUTH_FAIL_LATCH)
+        raise AuthenticationFailedError(
+            "Authentication failed"
+            if needs_auth
+            else f"Required state not reachable for '{request_name}'"
+        )
 
     def _install_auth_skip(self) -> None:
         """Make AuthenticationFailedError skip the request instead of sending it.
@@ -649,8 +701,34 @@ class StatefulFuzzer(BaseFuzzer):
 
         session._fuzz_current_case = auth_guarded_fuzz_case
 
-    def _handle_auth_failure(self) -> None:
-        """Handle authentication failure with helpful error messages."""
+    def _reset_sequence_managers(self) -> None:
+        """Restart every protocol sequence counter (packet ids, N(S), ...).
+
+        Sequence numbers belong to one connection: after a reconnect or a state
+        machine reset the peer expects them from their initial values again.
+        """
+        seen = set()
+        contexts = (
+            getattr(self.state_machine, "context", None),
+            getattr(self, "_state_context", None),
+        )
+        for ctx in contexts:
+            managers = getattr(ctx, "_sequence_managers", None)
+            if not managers:
+                continue
+            for mgr in managers.values():
+                if id(mgr) in seen:
+                    continue
+                seen.add(id(mgr))
+                mgr.reset()
+
+    _AUTH_FAIL_LATCH = 3
+
+    def _handle_auth_failure(self, latch: bool = True) -> None:
+        """Handle authentication failure with helpful error messages.
+
+        With latch=False the hint is logged but later requests still retry.
+        """
         self.log.debug(
             f"[STATE] Handling authentication failure, current state: {self._current_state}"
         )
@@ -672,7 +750,8 @@ class StatefulFuzzer(BaseFuzzer):
         )
         self.log.fail("Or use --option use_auth=false to skip authentication")
 
-        self._auth_failed = True
+        if latch:
+            self._auth_failed = True
 
     def _preflight_check(self) -> tuple:
         """Run pre-flight check with state machine validation.
@@ -845,6 +924,7 @@ class StatefulFuzzer(BaseFuzzer):
             try:
                 # Reset state machine to initial state
                 self.state_machine.reset()
+                self._reset_sequence_managers()
 
                 # Traverse path (skip initial state, it's where we start)
                 for step_state in path[1:]:
@@ -885,6 +965,7 @@ class StatefulFuzzer(BaseFuzzer):
 
         # Reset state machine after testing
         self.state_machine.reset()
+        self._reset_sequence_managers()
 
         return all_reachable, results
 

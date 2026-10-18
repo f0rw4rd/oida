@@ -27,6 +27,15 @@ class DNSFuzzer(BaseFuzzer):
     cache poisoning, and buffer overflows in domain name parsing.
     """
 
+    # RFC 2136 UPDATE requests modify zone data; they need enable_write.
+    PROTOCOL_OPTIONS = {
+        "enable_write": {
+            "type": bool,
+            "default": False,
+            "description": "Send RFC 2136 UPDATE requests (modify zone data on the target)",
+        },
+    }
+
     def _create_socket(self):
         # DNS UDP requires binding to a local port to receive responses
         # Using bind=("0.0.0.0", 0) lets the OS pick an ephemeral port
@@ -223,9 +232,9 @@ class DNSFuzzer(BaseFuzzer):
                     "DNS_Question",
                     children=(
                         # Domain name (encoded as length-prefixed labels)
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),  # End of name
                         Word("qtype", 0x0001, endian=">"),  # A record
@@ -253,11 +262,11 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_AAAA",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63),
-                        Byte("label2_length", 4),  # auto: len("oida")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "oida", max_len=63),
-                        Byte("label3_length", 3),
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "org", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x001C, endian=">"),  # AAAA record
@@ -285,11 +294,11 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_MX",
                     children=(
-                        Byte("label1_length", 7),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "mailsrv", max_len=63),
-                        Byte("label2_length", 7),
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "company", max_len=63),
-                        Byte("label3_length", 5),  # auto: len("local")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x000F, endian=">"),  # MX record
@@ -318,17 +327,17 @@ class DNSFuzzer(BaseFuzzer):
                     "DNS_Question_PTR",
                     children=(
                         # Reverse DNS format: 1.0.168.192.in-addr.arpa
-                        Byte("ip4_length", 1),
+                        Size("ip4_length", block_name=".ip4", length=1, inclusive=False),
                         SmartString("ip4", "1", max_len=3),
-                        Byte("ip3_length", 1),
+                        Size("ip3_length", block_name=".ip3", length=1, inclusive=False),
                         SmartString("ip3", "0", max_len=3),
-                        Byte("ip2_length", 3),
+                        Size("ip2_length", block_name=".ip2", length=1, inclusive=False),
                         SmartString("ip2", "168", max_len=3),
-                        Byte("ip1_length", 3),
+                        Size("ip1_length", block_name=".ip1", length=1, inclusive=False),
                         SmartString("ip1", "192", max_len=3),
-                        Byte("in_addr_length", 7),
+                        Size("in_addr_length", block_name=".in_addr", length=1, inclusive=False),
                         SmartString("in_addr", "in-addr", max_len=7),
-                        Byte("arpa_length", 4),
+                        Size("arpa_length", block_name=".arpa", length=1, inclusive=False),
                         SmartString("arpa", "arpa", max_len=4),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x000C, endian=">"),  # PTR record
@@ -357,7 +366,12 @@ class DNSFuzzer(BaseFuzzer):
                     "DNS_Question_Long",
                     children=(
                         # Oversized label length (should be max 63)
-                        Byte("oversized_label_length", 19),  # auto: len("dns-oversized-label")
+                        Size(
+                            "oversized_label_length",
+                            block_name=".oversized_label",
+                            length=1,
+                            inclusive=False,
+                        ),
                         SmartString("oversized_label", "dns-oversized-label", max_len=1000),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -426,11 +440,11 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_Poison",
                     children=(
-                        Byte("label1_length", 3),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "www", max_len=63),
-                        Byte("label2_length", 4),  # auto: len("oida")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "oida", max_len=63),
-                        Byte("label3_length", 5),  # auto: len("local")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -454,9 +468,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Authority_Poison",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("type", 0x0002, endian=">"),  # NS record
@@ -470,9 +484,19 @@ class DNSFuzzer(BaseFuzzer):
                         Block(
                             "ns_rdata",
                             children=(
-                                Byte("ns_label_length", 4),
+                                Size(
+                                    "ns_label_length",
+                                    block_name=".ns_label",
+                                    length=1,
+                                    inclusive=False,
+                                ),
                                 SmartString("ns_label", "evil", max_len=63),
-                                Byte("ns_domain_length", 5),  # auto: len("local")
+                                Size(
+                                    "ns_domain_length",
+                                    block_name=".ns_domain",
+                                    length=1,
+                                    inclusive=False,
+                                ),
                                 SmartString("ns_domain", "local", max_len=63),
                                 Byte("ns_terminator", 0),
                             ),
@@ -539,11 +563,11 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_TXT",
                     children=(
-                        Byte("label1_length", 8),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "_malware", max_len=63),
-                        Byte("label2_length", 4),
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "test", max_len=63),
-                        Byte("label3_length", 5),  # auto: len("local")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0010, endian=">"),  # TXT record
@@ -571,9 +595,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_Invalid",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -603,7 +627,15 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question",
                     children=(
-                        # Domain name without bounds checking
+                        # Domain name without bounds checking. The length byte is
+                        # required: a bare ASCII first byte (0x40-0x7F) is a
+                        # reserved label type and is rejected before any copy.
+                        Size(
+                            "oversized_domain_length",
+                            block_name=".oversized_domain",
+                            length=1,
+                            inclusive=False,
+                        ),
                         SmartString("oversized_domain", "oida.local", max_len=2048, fuzzable=True),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -631,9 +663,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question",
                     children=(
-                        Byte("label_len", 7),
+                        Size("label_len", block_name="label", length=1, inclusive=False),
                         SmartString("label", "oida"),
-                        Byte("label2_len", 3),
+                        Size("label2_len", block_name="label2", length=1, inclusive=False),
                         SmartString("label2", "local"),
                         Byte("terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -730,9 +762,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_DNSKEY",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0030, endian=">"),  # DNSKEY record
@@ -773,9 +805,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_DS",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x002B, endian=">"),  # DS record
@@ -815,9 +847,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_RRSIG",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x002E, endian=">"),  # RRSIG record
@@ -857,9 +889,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_NSEC",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x002F, endian=">"),  # NSEC record
@@ -899,9 +931,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_NSEC3",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0032, endian=">"),  # NSEC3 record
@@ -941,9 +973,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_NSEC3PARAM",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0033, endian=">"),  # NSEC3PARAM record (type 51)
@@ -983,9 +1015,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_CDS",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x003B, endian=">"),  # CDS record (type 59)
@@ -1025,9 +1057,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_CDNSKEY",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x003C, endian=">"),  # CDNSKEY record (type 60)
@@ -1067,9 +1099,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_EDNS_OPT",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -1097,11 +1129,12 @@ class DNSFuzzer(BaseFuzzer):
                             "edns_client_subnet_option",
                             children=(
                                 Word("option_code", 0x0008, endian=">"),  # ECS option
-                                Word("option_length", 0x0008, endian=">"),
+                                # RFC 7871 6: ADDRESS carries ceil(prefix/8) octets only
+                                Word("option_length", 0x0007, endian=">"),
                                 Word("family", 0x0001, endian=">"),  # IPv4
                                 Byte("source_prefix", 24),  # /24 network
                                 Byte("scope_prefix", 0),
-                                DWord("client_subnet", 0xC0A80100, endian=">"),  # 192.168.1.0
+                                Bytes("client_subnet", b"\xc0\xa8\x01"),  # 192.168.1.0/24
                             ),
                         ),
                     ),
@@ -1127,9 +1160,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_Cookies",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -1192,9 +1225,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_Cookies_Client",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -1244,9 +1277,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_Cookies_Mal",
                     children=(
-                        Byte("label1_length", 8),  # auto: len("attacker")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "attacker", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -1307,9 +1340,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_EDE",
                     children=(
-                        Byte("label1_length", 7),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "blocked", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -1378,9 +1411,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_NSID",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 3),
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "net", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -1423,9 +1456,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_Padding",
                     children=(
-                        Byte("label1_length", 7),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "privacy", max_len=63),
-                        Byte("label2_length", 3),
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "org", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -1484,11 +1517,11 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_DNSSEC_Alg",
                     children=(
-                        Byte("label1_length", 6),  # auto: len("dnssec")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "dnssec", max_len=63),
-                        Byte("label2_length", 4),  # auto: len("oida")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "oida", max_len=63),
-                        Byte("label3_length", 5),  # auto: len("local")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -1544,9 +1577,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_KeyTag",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -1592,9 +1625,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_Expire",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0006, endian=">"),  # SOA query
@@ -1637,11 +1670,11 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_Chain",
                     children=(
-                        Byte("label1_length", 3),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "www", max_len=63),
-                        Byte("label2_length", 4),  # auto: len("oida")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "oida", max_len=63),
-                        Byte("label3_length", 5),  # auto: len("local")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -1681,11 +1714,21 @@ class DNSFuzzer(BaseFuzzer):
                                 Block(
                                     "chain_ctp",
                                     children=(
-                                        Byte("ctp_label1_length", 4),  # auto: len("oida")
+                                        Size(
+                                            "ctp_label1_length",
+                                            block_name="ctp_label1",
+                                            length=1,
+                                            inclusive=False,
+                                        ),
                                         SmartString(
                                             "ctp_label1", "oida", max_len=63, fuzzable=True
                                         ),
-                                        Byte("ctp_label2_length", 5),  # auto: len("local")
+                                        Size(
+                                            "ctp_label2_length",
+                                            block_name="ctp_label2",
+                                            length=1,
+                                            inclusive=False,
+                                        ),
                                         SmartString(
                                             "ctp_label2", "local", max_len=63, fuzzable=True
                                         ),
@@ -1723,9 +1766,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Zone",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("ztype", 0x0006, endian=">"),  # SOA
@@ -1736,11 +1779,11 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Update_Add",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63, fuzzable=True),
-                        Byte("label2_length", 4),  # auto: len("oida")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "oida", max_len=63),
-                        Byte("label3_length", 5),  # auto: len("local")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("type", 0x0001, endian=">"),  # A record
@@ -1771,9 +1814,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Zone_DEL",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("ztype", 0x0006, endian=">"),  # SOA
@@ -1784,11 +1827,11 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Update_Delete",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63, fuzzable=True),
-                        Byte("label2_length", 4),  # auto: len("oida")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "oida", max_len=63),
-                        Byte("label3_length", 5),  # auto: len("local")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("type", 0x0001, endian=">"),  # A record
@@ -1818,9 +1861,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Zone_PR",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("ztype", 0x0006, endian=">"),
@@ -1831,11 +1874,11 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Prerequisite",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63, fuzzable=True),
-                        Byte("label2_length", 4),  # auto: len("oida")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "oida", max_len=63),
-                        Byte("label3_length", 5),  # auto: len("local")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("type", 0x00FF, endian=">"),  # ANY - name must exist
@@ -1848,11 +1891,11 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Update_PR",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63, fuzzable=True),
-                        Byte("label2_length", 4),  # auto: len("oida")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "oida", max_len=63),
-                        Byte("label3_length", 5),  # auto: len("local")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("type", 0x0001, endian=">"),  # A record
@@ -1895,9 +1938,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Zone_MAL",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("ztype", 0x0006, endian=">"),
@@ -1933,11 +1976,11 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_AD",
                     children=(
-                        Byte("label1_length", 6),  # auto: len("dnssec")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "dnssec", max_len=63),
-                        Byte("label2_length", 4),  # auto: len("oida")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "oida", max_len=63),
-                        Byte("label3_length", 5),  # auto: len("local")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -1978,11 +2021,11 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_CD",
                     children=(
-                        Byte("label1_length", 7),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "untrust", max_len=63),
-                        Byte("label2_length", 4),  # auto: len("oida")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "oida", max_len=63),
-                        Byte("label3_length", 5),  # auto: len("local")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -2021,9 +2064,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_AD_CD",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63),
-                        Byte("label2_length", 3),
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "org", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -2067,9 +2110,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_CAA",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0101, endian=">"),  # CAA = 257 = 0x0101
@@ -2110,13 +2153,13 @@ class DNSFuzzer(BaseFuzzer):
                     "DNS_Question_TLSA",
                     children=(
                         # _443._tcp.oida.local
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "_443", max_len=63),
-                        Byte("label2_length", 4),
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "_tcp", max_len=63),
-                        Byte("label3_length", 4),  # auto: len("oida")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "oida", max_len=63),
-                        Byte("label4_length", 5),  # auto: len("local")
+                        Size("label4_length", block_name=".label4", length=1, inclusive=False),
                         SmartString("label4", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0034, endian=">"),  # TLSA = 52 = 0x0034
@@ -2157,11 +2200,11 @@ class DNSFuzzer(BaseFuzzer):
                     "DNS_Question_SVCB",
                     children=(
                         # _service.oida.local
-                        Byte("label1_length", 8),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "_service", max_len=63),
-                        Byte("label2_length", 4),  # auto: len("oida")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "oida", max_len=63),
-                        Byte("label3_length", 5),  # auto: len("local")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0040, endian=">"),  # SVCB = 64 = 0x0040
@@ -2201,9 +2244,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_HTTPS",
                     children=(
-                        Byte("label1_length", 4),  # auto: len("oida")
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "oida", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0041, endian=">"),  # HTTPS = 65 = 0x0041
@@ -2244,13 +2287,13 @@ class DNSFuzzer(BaseFuzzer):
                     "DNS_Question_SRV",
                     children=(
                         # _http._tcp.oida.local
-                        Byte("label1_length", 5),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "_http", max_len=63),
-                        Byte("label2_length", 4),
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "_tcp", max_len=63),
-                        Byte("label3_length", 4),  # auto: len("oida")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "oida", max_len=63),
-                        Byte("label4_length", 5),  # auto: len("local")
+                        Size("label4_length", block_name=".label4", length=1, inclusive=False),
                         SmartString("label4", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0021, endian=">"),  # SRV = 33 = 0x0021
@@ -2294,9 +2337,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_RC0",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -2323,7 +2366,7 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_RC1",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -2515,7 +2558,9 @@ class DNSFuzzer(BaseFuzzer):
                     "DNS_Header_BADVERS",
                     children=(
                         Word("transaction_id", 0x2C16, endian=">"),
-                        Word("flags", 0x8000, endian=">"),  # Response, base RCODE=0
+                        Word(
+                            "flags", 0x8000, endian=">"
+                        ),  # Response, RCODE low nibble 0 (BADVERS=16)
                         Word("questions", 0x0001, endian=">"),
                         Word("answers", 0x0000, endian=">"),
                         Word("authority", 0x0000, endian=">"),
@@ -2525,7 +2570,7 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_BADVERS",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -2538,7 +2583,7 @@ class DNSFuzzer(BaseFuzzer):
                         Byte("edns_name", 0),
                         Word("edns_type", 0x0029, endian=">"),
                         Word("udp_payload_size", 4096, endian=">"),
-                        Byte("extended_rcode", 16),  # BADVERS = 16 (extended RCODE)
+                        Byte("extended_rcode", 0x01),  # upper 8 bits of RCODE 16 (BADVERS)
                         Byte("edns_version", 0),
                         Word("edns_flags", 0x0000, endian=">"),
                         Word("edns_data_length", 0x0000, endian=">"),
@@ -2555,7 +2600,7 @@ class DNSFuzzer(BaseFuzzer):
                     "DNS_Header_BADCOOKIE",
                     children=(
                         Word("transaction_id", 0x2C23, endian=">"),
-                        Word("flags", 0x8000, endian=">"),
+                        Word("flags", 0x8007, endian=">"),
                         Word("questions", 0x0001, endian=">"),
                         Word("answers", 0x0000, endian=">"),
                         Word("authority", 0x0000, endian=">"),
@@ -2565,7 +2610,7 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_BADCOOKIE",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -2578,7 +2623,7 @@ class DNSFuzzer(BaseFuzzer):
                         Byte("edns_name", 0),
                         Word("edns_type", 0x0029, endian=">"),
                         Word("udp_payload_size", 4096, endian=">"),
-                        Byte("extended_rcode", 23),  # BADCOOKIE = 23 (extended RCODE)
+                        Byte("extended_rcode", 0x01),  # upper 8 bits of RCODE 23 (BADCOOKIE)
                         Byte("edns_version", 0),
                         Word("edns_flags", 0x0000, endian=">"),
                         Word("edns_data_length", 0x0000, endian=">"),
@@ -2605,7 +2650,7 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_BADSIG",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -2618,7 +2663,7 @@ class DNSFuzzer(BaseFuzzer):
                         Byte("edns_name", 0),
                         Word("edns_type", 0x0029, endian=">"),
                         Word("udp_payload_size", 4096, endian=">"),
-                        Byte("extended_rcode", 16),  # BADSIG/BADVERS share RCODE 16
+                        Byte("extended_rcode", 0x01),  # upper 8 bits of RCODE 16 (BADSIG/BADVERS)
                         Byte("edns_version", 0),
                         Word("edns_flags", 0x8000, endian=">"),  # DNSSEC OK
                         Word("edns_data_length", 0x0000, endian=">"),
@@ -2634,7 +2679,7 @@ class DNSFuzzer(BaseFuzzer):
                     "DNS_Header_BADKEY",
                     children=(
                         Word("transaction_id", 0x2C17, endian=">"),
-                        Word("flags", 0x8000, endian=">"),
+                        Word("flags", 0x8001, endian=">"),
                         Word("questions", 0x0001, endian=">"),
                         Word("answers", 0x0000, endian=">"),
                         Word("authority", 0x0000, endian=">"),
@@ -2644,7 +2689,7 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_BADKEY",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -2657,7 +2702,7 @@ class DNSFuzzer(BaseFuzzer):
                         Byte("edns_name", 0),
                         Word("edns_type", 0x0029, endian=">"),
                         Word("udp_payload_size", 4096, endian=">"),
-                        Byte("extended_rcode", 17),  # BADKEY = 17
+                        Byte("extended_rcode", 0x01),  # upper 8 bits of RCODE 17 (BADKEY)
                         Byte("edns_version", 0),
                         Word("edns_flags", 0x8000, endian=">"),
                         Word("edns_data_length", 0x0000, endian=">"),
@@ -2673,7 +2718,7 @@ class DNSFuzzer(BaseFuzzer):
                     "DNS_Header_BADTIME",
                     children=(
                         Word("transaction_id", 0x2C18, endian=">"),
-                        Word("flags", 0x8000, endian=">"),
+                        Word("flags", 0x8002, endian=">"),
                         Word("questions", 0x0001, endian=">"),
                         Word("answers", 0x0000, endian=">"),
                         Word("authority", 0x0000, endian=">"),
@@ -2683,7 +2728,7 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_BADTIME",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -2696,7 +2741,7 @@ class DNSFuzzer(BaseFuzzer):
                         Byte("edns_name", 0),
                         Word("edns_type", 0x0029, endian=">"),
                         Word("udp_payload_size", 4096, endian=">"),
-                        Byte("extended_rcode", 18),  # BADTIME = 18
+                        Byte("extended_rcode", 0x01),  # upper 8 bits of RCODE 18 (BADTIME)
                         Byte("edns_version", 0),
                         Word("edns_flags", 0x0000, endian=">"),
                         Word("edns_data_length", 0x0000, endian=">"),
@@ -2723,9 +2768,9 @@ class DNSFuzzer(BaseFuzzer):
                 Block(
                     "DNS_Question_MAL_EDNS",
                     children=(
-                        Byte("label1_length", 4),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "test", max_len=63),
-                        Byte("label2_length", 5),  # auto: len("local")
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0001, endian=">"),
@@ -2811,13 +2856,13 @@ class DNSFuzzer(BaseFuzzer):
                     "DNS_Question_RDUnder",
                     children=(
                         # _http._tcp.oida.local (SRV)
-                        Byte("label1_length", 5),
+                        Size("label1_length", block_name=".label1", length=1, inclusive=False),
                         SmartString("label1", "_http", max_len=63),
-                        Byte("label2_length", 4),
+                        Size("label2_length", block_name=".label2", length=1, inclusive=False),
                         SmartString("label2", "_tcp", max_len=63),
-                        Byte("label3_length", 4),  # auto: len("oida")
+                        Size("label3_length", block_name=".label3", length=1, inclusive=False),
                         SmartString("label3", "oida", max_len=63),
-                        Byte("label4_length", 5),  # auto: len("local")
+                        Size("label4_length", block_name=".label4", length=1, inclusive=False),
                         SmartString("label4", "local", max_len=63),
                         Byte("name_terminator", 0),
                         Word("qtype", 0x0021, endian=">"),  # SRV = 33
@@ -2845,7 +2890,7 @@ class DNSFuzzer(BaseFuzzer):
                         Word("srv_priority", 0x000A, endian=">"),
                         Word("srv_weight", 0x0005, endian=">"),
                         Word("srv_port", 0x1F90, endian=">"),  # 8080
-                        Byte("target_len", 4),  # auto: len("oida")
+                        Size("target_len", block_name="srv_target", length=1, inclusive=False),
                         SmartString("srv_target", "oida", max_len=63),
                         Byte("target_term", 0),
                     ),
@@ -3079,14 +3124,32 @@ class DNSFuzzer(BaseFuzzer):
             self.session.connect(dns_chain_query)  # EDNS chain query
 
         # TIER 7: DYNAMIC UPDATE - DNS UPDATE operations (RFC 2136)
+        enable_write = self.config.get_option("enable_write", False)
+        skipped_updates = []
         if self.is_request_enabled("DNS_UPDATE_ADD_RECORD"):
-            self.session.connect(dns_update_add)  # Add resource records
+            if enable_write:
+                self.session.connect(dns_update_add)  # Add resource records
+            else:
+                skipped_updates.append("DNS_UPDATE_ADD_RECORD")
         if self.is_request_enabled("DNS_UPDATE_DELETE_RECORD"):
-            self.session.connect(dns_update_delete_record)  # Delete resource records
+            if enable_write:
+                self.session.connect(dns_update_delete_record)  # Delete resource records
+            else:
+                skipped_updates.append("DNS_UPDATE_DELETE_RECORD")
         if self.is_request_enabled("DNS_UPDATE_WITH_PREREQ"):
-            self.session.connect(dns_update_with_prereq)  # Update with prerequisites
+            if enable_write:
+                self.session.connect(dns_update_with_prereq)  # Update with prerequisites
+            else:
+                skipped_updates.append("DNS_UPDATE_WITH_PREREQ")
         if self.is_request_enabled("DNS_UPDATE_MALFORMED"):
-            self.session.connect(dns_update_malformed)  # Malformed UPDATE messages
+            if enable_write:
+                self.session.connect(dns_update_malformed)  # Malformed UPDATE messages
+            else:
+                skipped_updates.append("DNS_UPDATE_MALFORMED")
+        if skipped_updates:
+            self.log.warning(
+                f"[DNS] Skipped {', '.join(skipped_updates)} (enable with --enable-write)"
+            )
 
         # TIER 8: HEADER FLAG COMBINATIONS - DNSSEC AD/CD signaling
         if self.is_request_enabled("DNS_FLAGS_AD"):

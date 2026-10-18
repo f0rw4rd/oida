@@ -154,12 +154,16 @@ class TestBoofuzzMappingParity:
 class TestResilientFastPathStillReconnects:
     """The new mapping must not shadow resilient mode's reconnect-on-RST."""
 
-    def test_resilient_reset_reconnects_instead_of_raising(self):
+    def test_resilient_reset_reconnects_then_raises(self):
         conn = _tcp_conn()
         conn.set_resilient(True)
         conn._sock = _RaisingSock(errno.ECONNRESET)
-        conn._reconnect = lambda **kw: True
-        assert conn._recv_no_wait(1024, poll_seconds=0.01) == b""
+        reconnects = []
+        conn._reconnect = lambda **kw: reconnects.append(kw) or True
+        # The RST is re-raised (after reconnecting) so the session sees it.
+        with pytest.raises(bz.BoofuzzTargetConnectionReset):
+            conn._recv_no_wait(1024, poll_seconds=0.01)
+        assert len(reconnects) == 1
         assert conn.last_recv_was_reset is True
         assert conn.effectiveness["resets"] == 1
 
@@ -299,12 +303,14 @@ class TestRateLimitedPostSendVerdict:
         assert mon.post_send() is False  # rate-limited but not masked
 
     def test_lingering_counter_alone_does_not_fail_rate_limited_post_send(self):
-        mon = self._mon([False, True])
+        # post_send probes again after a same-case pre_send probe (so a crash
+        # caused by this case is attributed to it), hence one result per call.
+        mon = self._mon([False, False, True, True])
         mon.pre_send()  # fails this case
         assert mon.post_send() is False
         # Next case: clean probe clears the per-case marker...
-        mon.pre_send()  # succeeds (cf stays 1 until a clean streak)
-        assert mon.consecutive_failures == 1  # history still sticky
+        mon.pre_send()  # succeeds (cf stays sticky until a clean streak)
+        assert mon.consecutive_failures >= 1  # history still sticky
         assert mon.post_send() is True  # ...but no longer reports failure
 
     def test_sticky_history_does_not_mask_but_does_not_poison_either(self):

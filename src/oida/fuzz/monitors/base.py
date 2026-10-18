@@ -305,6 +305,9 @@ class ProtocolMonitor(BaseMonitor):
         # across cases to catch intermittent targets, and which would
         # otherwise poison every later case's verdict).
         self._failed_this_case: bool = False
+        # Real probes sent in the current case (keyed by test_case_count).
+        self._probe_case: Optional[int] = None
+        self._probes_this_case: int = 0
 
         # Online timeout adaptation (armed by the calibration phase when enabled).
         # Stay None for the static default behavior.
@@ -557,8 +560,20 @@ class ProtocolMonitor(BaseMonitor):
         # counter sticky across cases (a clean streak clears it), so reporting
         # it here would poison every rate-limited post-send after a single
         # transient blip on a fast target.
-        if self.last_check_time and (time.time() - self.last_check_time < 0.2):
+        # Exception: exactly one probe per case may follow an earlier probe of
+        # the SAME case. The pre-send probe ran before the payload was sent,
+        # so it cannot see this case's crash; the post-send check bypasses
+        # the limiter once.
+        if self._probe_case != self.test_case_count:
+            self._probe_case = self.test_case_count
+            self._probes_this_case = 0
+        if (
+            self.last_check_time
+            and (time.time() - self.last_check_time < 0.2)
+            and self._probes_this_case != 1
+        ):
             return not self._failed_this_case
+        self._probes_this_case += 1
 
         self.logger.debug(f"Checking target (test_case={self.test_case_count})")
 
@@ -586,10 +601,10 @@ class ProtocolMonitor(BaseMonitor):
                     # stays free; chronic intermittency still exhausts).
                     if self._unresponsive_standdowns > 0:
                         self._unresponsive_standdowns -= 1
-                # A successful probe supersedes any earlier failed round: clear the
-                # per-case marker so later rate-limited checks do not keep
-                # reporting a healthy target as failed (callers such as
-                # CombinedMonitor drive _check_alive directly, never pre_send).
+                # A real answer disproves this case's earlier failed round.
+                # CombinedMonitor never calls the child's pre_send, so nothing
+                # else clears the marker and rate-limited checks would report
+                # a crash for the rest of the run.
                 self._failed_this_case = False
                 self.last_check_time = time.time()
                 self._record_rtt(time.perf_counter() - probe_start)

@@ -148,7 +148,10 @@ class ICMPFuzzer(BaseFuzzer):
     """
 
     def __init__(self, config: FuzzerConfig, connection_factory=None):
-        # ICMP uses IPPROTO_ICMP socket - kernel handles IP header and checksum
+        # ICMP uses IPPROTO_ICMP socket - kernel builds the IP header only and
+        # does NOT fill in the ICMP checksum (verified on the wire), so every
+        # request carries a boofuzz Checksum block; only the requests that
+        # fuzz it on purpose (ICMP_Echo_Corrupted_Checksum) send other values
         # This allows us to send just ICMP packets without constructing IP headers
         config.protocol_type = ProtocolType.ICMP
         super().__init__(config, connection_factory)
@@ -257,7 +260,12 @@ class ICMPFuzzer(BaseFuzzer):
                     children=(
                         Byte("Type", 8, fuzzable=True),
                         Byte("Code", 0, fuzzable=True),
-                        Word("Checksum", 0, endian=">", fuzzable=True),
+                        Checksum(
+                            "Checksum",
+                            block_name="ICMP_Echo_Oversized_Payload",
+                            algorithm="ipv4",
+                            endian=">",
+                        ),
                         Word("Identifier", identifier, endian=">", fuzzable=True),
                         Word("Sequence", sequence, endian=">", fuzzable=True),
                     ),
@@ -368,7 +376,12 @@ class ICMPFuzzer(BaseFuzzer):
                                 b"\x03",  # Redirect for TOS and Host
                             ],
                         ),
-                        Word("Checksum", 0, endian=">", fuzzable=True),
+                        Checksum(
+                            "Checksum",
+                            block_name="ICMP_Redirect_Spoofing",
+                            algorithm="ipv4",
+                            endian=">",
+                        ),
                         # Gateway IP address - attacker-controlled
                         Group(
                             "Gateway_IP_Attack",
@@ -408,10 +421,15 @@ class ICMPFuzzer(BaseFuzzer):
                     children=(
                         Byte("Type", 3, fuzzable=True),
                         Byte("Code", 4, fuzzable=False),  # Fragmentation needed
-                        Word("Checksum", 0, endian=">", fuzzable=True),
-                        # Length field in 32-bit words, indicating start of extensions
-                        Byte("Length", 5, fuzzable=True),  # 5 words = 20 bytes (IP header)
-                        SmartBytes("Unused", b"\x00\x00", size=2, fuzzable=False),
+                        Checksum(
+                            "Checksum",
+                            block_name="ICMP_Dest_Unreach_RFC4884_Extensions",
+                            algorithm="ipv4",
+                            endian=">",
+                        ),
+                        SmartBytes("Unused", b"\x00", size=1, fuzzable=False),
+                        # Length of the padded original datagram in 32-bit words (RFC 4884)
+                        Byte("Length", 32, fuzzable=True),  # 32 words = 128 bytes
                         Word("Next_Hop_MTU", 1500, endian=">", fuzzable=True),
                     ),
                 ),
@@ -419,7 +437,7 @@ class ICMPFuzzer(BaseFuzzer):
                     "Original_Packet",
                     children=(
                         SmartBytes("IP_Header", b"\x00" * 20, size=20, fuzzable=True),
-                        SmartBytes("Original_Data", b"\x00" * 8, size=8, fuzzable=True),
+                        SmartBytes("Original_Data", b"\x00" * 108, size=108, fuzzable=True),
                     ),
                 ),
                 Block(
@@ -456,6 +474,7 @@ class ICMPFuzzer(BaseFuzzer):
                         Checksum(
                             "Checksum", block_name="ICMP_Message", algorithm="ipv4", endian=">"
                         ),
+                        SmartBytes("Unused", b"\x00", size=1, fuzzable=False),
                         Group(
                             "Length_Attack",
                             values=[
@@ -467,7 +486,6 @@ class ICMPFuzzer(BaseFuzzer):
                                 b"\xff",  # Maximum (1020 bytes)
                             ],
                         ),
-                        SmartBytes("Unused", b"\x00\x00", size=2, fuzzable=False),
                         Word("Next_Hop_MTU", 1500, endian=">", fuzzable=False),
                         SmartBytes(
                             "IP_Header",
@@ -504,16 +522,22 @@ class ICMPFuzzer(BaseFuzzer):
                     children=(
                         Byte("Type", 11, fuzzable=True),
                         Byte("Code", 0, fuzzable=False),
-                        Word("Checksum", 0, endian=">", fuzzable=True),
-                        Byte("Length", 5, fuzzable=True),
-                        SmartBytes("Unused", b"\x00\x00\x00", size=3, fuzzable=False),
+                        Checksum(
+                            "Checksum",
+                            block_name="ICMP_Time_Exceeded_RFC4884_Extensions",
+                            algorithm="ipv4",
+                            endian=">",
+                        ),
+                        SmartBytes("Unused", b"\x00", size=1, fuzzable=False),
+                        Byte("Length", 32, fuzzable=True),  # 32 words = 128 bytes
+                        SmartBytes("Unused2", b"\x00\x00", size=2, fuzzable=False),
                     ),
                 ),
                 Block(
                     "Original_Packet",
                     children=(
                         SmartBytes("IP_Header", b"\x00" * 20, size=20, fuzzable=True),
-                        SmartBytes("Original_Data", b"\x00" * 8, size=8, fuzzable=True),
+                        SmartBytes("Original_Data", b"\x00" * 108, size=108, fuzzable=True),
                     ),
                 ),
                 Block(
@@ -545,9 +569,14 @@ class ICMPFuzzer(BaseFuzzer):
                     children=(
                         Byte("Type", 12, fuzzable=True),
                         Byte("Code", 0, fuzzable=False),
-                        Word("Checksum", 0, endian=">", fuzzable=True),
+                        Checksum(
+                            "Checksum",
+                            block_name="ICMP_Parameter_Problem_RFC4884_Extensions",
+                            algorithm="ipv4",
+                            endian=">",
+                        ),
                         Byte("Pointer", 0, fuzzable=True),
-                        Byte("Length", 5, fuzzable=True),
+                        Byte("Length", 32, fuzzable=True),  # 32 words = 128 bytes
                         SmartBytes("Unused", b"\x00\x00", size=2, fuzzable=False),
                     ),
                 ),
@@ -555,7 +584,7 @@ class ICMPFuzzer(BaseFuzzer):
                     "Original_Packet",
                     children=(
                         SmartBytes("IP_Header", b"\x00" * 20, size=20, fuzzable=True),
-                        SmartBytes("Original_Data", b"\x00" * 8, size=8, fuzzable=True),
+                        SmartBytes("Original_Data", b"\x00" * 108, size=108, fuzzable=True),
                     ),
                 ),
                 Block(
@@ -661,7 +690,12 @@ class ICMPFuzzer(BaseFuzzer):
                     children=(
                         Byte("Type", 13, fuzzable=True),  # Timestamp Request
                         Byte("Code", 0, fuzzable=True),
-                        Word("Checksum", 0, endian=">", fuzzable=True),
+                        Checksum(
+                            "Checksum",
+                            block_name="ICMP_Timestamp_Attacks",
+                            algorithm="ipv4",
+                            endian=">",
+                        ),
                         Word("Identifier", identifier, endian=">", fuzzable=True),
                         Word("Sequence", sequence, endian=">", fuzzable=True),
                         # Timestamp fields - 32-bit milliseconds since midnight UTC
@@ -710,19 +744,36 @@ class ICMPFuzzer(BaseFuzzer):
                                 b"\xff",  # Maximum
                             ],
                         ),
-                        Word("Checksum", 0, endian=">", fuzzable=True),
+                        Checksum(
+                            "Checksum",
+                            block_name="ICMP_Extended_Echo_Boundary",
+                            algorithm="ipv4",
+                            endian=">",
+                        ),
                         Word("Identifier", identifier, endian=">", fuzzable=True),
                         Byte("Sequence", sequence, fuzzable=True),
                         Byte("L_Reserved", 0x00, fuzzable=True),
                     ),
                 ),
+                # RFC 8335: RFC 4884 extension header, then an Interface
+                # Identification Object (Class 3) of C-Type 3 (by address)
+                Block(
+                    "ICMP_Extension_Header",
+                    children=(
+                        Byte("Version_Reserved", 0x20, fuzzable=True),
+                        Byte("Reserved", 0, fuzzable=True),
+                        Word("Ext_Checksum", 0, endian=">", fuzzable=True),
+                    ),
+                ),
                 Block(
                     "ICMP_Extension_Object",
                     children=(
-                        Word("Length", 8, endian=">", fuzzable=True),
-                        Byte("Class_Num", 1, fuzzable=True),
-                        Byte("C_Type", 1, fuzzable=True),
+                        Word("Length", 12, endian=">", fuzzable=True),
+                        Byte("Class_Num", 3, fuzzable=True),
+                        Byte("C_Type", 3, fuzzable=True),
                         Word("AFI", 1, endian=">", fuzzable=True),
+                        Byte("Address_Length", 4, fuzzable=True),
+                        Byte("Object_Reserved", 0, fuzzable=True),
                         SmartBytes("Target_Address", b"\xc0\xa8\x01\x01", size=4, fuzzable=True),
                     ),
                 ),
@@ -750,7 +801,7 @@ class ICMPFuzzer(BaseFuzzer):
                         Word("Sequence", sequence, endian=">", fuzzable=True),
                         SmartString("Payload", "A" * data_size, max_len=1024, fuzzable=True)
                         if include_data
-                        else Static("", ""),
+                        else Static("Payload_Empty", b""),
                     ),
                 ),
             ),
@@ -772,7 +823,7 @@ class ICMPFuzzer(BaseFuzzer):
                         Word("Sequence", sequence + 1, endian=">", fuzzable=True),
                         SmartString("Payload", "B" * data_size, max_len=1024, fuzzable=True)
                         if include_data
-                        else Static("", ""),
+                        else Static("Payload_Empty", b""),
                     ),
                 ),
             ),
@@ -1078,12 +1129,18 @@ class ICMPFuzzer(BaseFuzzer):
                         Byte("Sequence", sequence, fuzzable=True),
                         # L-bit (Local), Reserved (7 bits)
                         Byte("L_Reserved", 0x00, fuzzable=True),
-                        # Extension Object
-                        Word("Ext_Length", 8, endian=">", fuzzable=True),
-                        Byte("Class_Num", 1, fuzzable=True),  # Address Class
-                        Byte("C_Type", 1, fuzzable=True),  # IPv4 Address
+                        # RFC 4884 extension header: version 2, reserved, checksum
+                        Byte("Ext_Version_Reserved", 0x20, fuzzable=True),
+                        Byte("Ext_Reserved", 0, fuzzable=True),
+                        Word("Ext_Checksum", 0, endian=">", fuzzable=True),
+                        # Interface Identification Object (Class 3), C-Type 3 = address
+                        Word("Ext_Length", 12, endian=">", fuzzable=True),
+                        Byte("Class_Num", 3, fuzzable=True),
+                        Byte("C_Type", 3, fuzzable=True),
                         # AFI (Address Family Identifier) - IPv4
                         Word("AFI", 1, endian=">", fuzzable=True),
+                        Byte("Address_Length", 4, fuzzable=True),
+                        Byte("Object_Reserved", 0, fuzzable=True),
                         SmartBytes("Target_Address", b"\xc0\xa8\x01\x01", size=4, fuzzable=True),
                     ),
                 ),
@@ -1105,11 +1162,9 @@ class ICMPFuzzer(BaseFuzzer):
                         ),
                         Word("Identifier", identifier, endian=">", fuzzable=True),
                         Byte("Sequence", sequence, fuzzable=True),
-                        # State: 0=Reserved, 1=Incomplete, 2=Reachable, 3=Stale, 4=Delay, 5=Probe, 6=Failed
-                        Byte("State", 2, fuzzable=True),
-                        # A-bit (Active), R-bit (Router), Reserved (6 bits)
-                        Byte("A_R_Reserved", 0x80, fuzzable=True),
-                        Byte("Reserved", 0, fuzzable=True),
+                        # State (3 bits: 1=Incomplete, 2=Reachable, 3=Stale, 4=Delay, 5=Probe,
+                        # 6=Failed), Reserved (2 bits), A (Active), 4 (IPv4), 6 (IPv6) flags
+                        Byte("State_Flags", 0x46, fuzzable=True),
                     ),
                 ),
             ),

@@ -7,6 +7,8 @@ state machine; the challenge nonce is stashed in its crypto store so the
 challenge-response step can recover it.
 """
 
+import socket
+import struct
 from typing import List
 
 from boofuzz import Block, Delim, Group, Request, Static
@@ -17,7 +19,6 @@ from oida.fuzz.core.session.state_machine import ProtocolState, StateMachine, St
 from oida.fuzz.core.session import StateContext
 from oida.fuzz.monitors import SocketHealthMonitor
 from oida.fuzz.primitives.dynamic import SmartBytes, SmartString
-from oida.fuzz.primitives.smart_string import StringContext
 
 
 class VNCSecurityTypes:
@@ -368,6 +369,28 @@ class VNCFuzzer(BaseFuzzer):
             sock: Socket to perform security negotiation on
         """
         try:
+            if self.vnc_version < "003.007":
+                # RFB 3.3 (RFC 6143 7.1.2): the server decides, sending a
+                # U32 security type; there is no list and no client selection.
+                type_bytes = sock.recv(4)
+                if len(type_bytes) != 4:
+                    self.log.fail("Failed to receive 3.3 security type")
+                    return False
+                sec = int.from_bytes(type_bytes, "big")
+                if sec == 0:
+                    reason_len = int.from_bytes(sock.recv(4), "big")
+                    self.log.fail(f"Security negotiation error: {sock.recv(reason_len)}")
+                    return False
+                if sec == VNCSecurityTypes.NONE:
+                    self.security_type = "NONE"
+                elif sec == VNCSecurityTypes.VNC_AUTH:
+                    self.security_type = "VNC_AUTH"
+                else:
+                    self.log.fail(f"Unsupported 3.3 security type: {sec}")
+                    return False
+                self.log.display(f"Server security type: {self.security_type}")
+                return True
+
             # Receive number of security types
             types_count_byte = sock.recv(1)
             if len(types_count_byte) != 1:
@@ -420,7 +443,9 @@ class VNCFuzzer(BaseFuzzer):
         try:
             if self.security_type == "NONE":
                 self.log.display("No authentication required (security type: NONE)")
-                # For RFB 3.8, even with NONE we get a SecurityResult
+                # SecurityResult follows NONE only from RFB 3.8 (RFC 6143 7.1.3)
+                if self.vnc_version < "003.008":
+                    return True
                 result = sock.recv(4)
                 if result == b"\x00\x00\x00\x00":
                     return True
@@ -745,21 +770,16 @@ class VNCFuzzer(BaseFuzzer):
                     children=(
                         Static("message_type", b"\x00"),
                         Static("padding", b"\x00\x00\x00"),
-                        SmartString(
-                            "bits_per_pixel",
-                            "32",
-                            max_len=2,
-                            context=StringContext.NUMERIC,
-                        ),
-                        SmartString("depth", "24", max_len=2, context=StringContext.NUMERIC),
+                        SmartBytes("bits_per_pixel", b"\x20", size=1),
+                        SmartBytes("depth", b"\x18", size=1),
                         Group("big_endian", values=[b"\x00", b"\x01"]),
                         Group("true_color", values=[b"\x00", b"\x01"]),
-                        SmartString("red_max", "255", max_len=4, context=StringContext.NUMERIC),
-                        SmartString("green_max", "255", max_len=4, context=StringContext.NUMERIC),
-                        SmartString("blue_max", "255", max_len=4, context=StringContext.NUMERIC),
-                        SmartString("red_shift", "16", max_len=2, context=StringContext.NUMERIC),
-                        SmartString("green_shift", "8", max_len=2, context=StringContext.NUMERIC),
-                        SmartString("blue_shift", "0", max_len=2, context=StringContext.NUMERIC),
+                        SmartBytes("red_max", struct.pack(">H", 255), size=2),
+                        SmartBytes("green_max", struct.pack(">H", 255), size=2),
+                        SmartBytes("blue_max", struct.pack(">H", 255), size=2),
+                        SmartBytes("red_shift", b"\x10", size=1),
+                        SmartBytes("green_shift", b"\x08", size=1),
+                        SmartBytes("blue_shift", b"\x00", size=1),
                         Static("padding2", b"\x00\x00\x00"),
                     ),
                 )
@@ -775,22 +795,13 @@ class VNCFuzzer(BaseFuzzer):
                     children=(
                         Static("message_type", b"\x02"),
                         Static("padding", b"\x00"),
-                        SmartString(
-                            "num_encodings",
-                            "4",
-                            max_len=4,
-                            context=StringContext.NUMERIC,
-                        ),
-                        Group(
-                            "encoding_types",
-                            values=[
-                                b"\x00\x00\x00\x00",  # Raw
-                                b"\x00\x00\x00\x01",  # CopyRect
-                                b"\x00\x00\x00\x02",  # RRE
-                                b"\x00\x00\x00\x05",  # Hextile
-                                b"\xff\xff\xff\xff",  # Invalid
-                            ],
-                        ),
+                        # U16 count, then that many S32 encoding types
+                        SmartBytes("num_encodings", struct.pack(">H", 5), size=2),
+                        SmartBytes("enc_raw", b"\x00\x00\x00\x00", size=4),  # Raw
+                        SmartBytes("enc_copyrect", b"\x00\x00\x00\x01", size=4),  # CopyRect
+                        SmartBytes("enc_rre", b"\x00\x00\x00\x02", size=4),  # RRE
+                        SmartBytes("enc_hextile", b"\x00\x00\x00\x05", size=4),  # Hextile
+                        SmartBytes("enc_invalid", b"\xff\xff\xff\xff", size=4),  # Invalid
                     ),
                 )
             ),
@@ -805,20 +816,10 @@ class VNCFuzzer(BaseFuzzer):
                     children=(
                         Static("message_type", b"\x03"),
                         Group("incremental", values=[b"\x00", b"\x01"]),
-                        SmartString("x_pos", "0", max_len=4, context=StringContext.NUMERIC),
-                        SmartString("y_pos", "0", max_len=4, context=StringContext.NUMERIC),
-                        SmartString(
-                            "width",
-                            str(self.screen_width),
-                            max_len=4,
-                            context=StringContext.NUMERIC,
-                        ),
-                        SmartString(
-                            "height",
-                            str(self.screen_height),
-                            max_len=4,
-                            context=StringContext.NUMERIC,
-                        ),
+                        SmartBytes("x_pos", struct.pack(">H", 0), size=2),
+                        SmartBytes("y_pos", struct.pack(">H", 0), size=2),
+                        SmartBytes("width", struct.pack(">H", self.screen_width), size=2),
+                        SmartBytes("height", struct.pack(">H", self.screen_height), size=2),
                     ),
                 )
             ),
@@ -834,7 +835,7 @@ class VNCFuzzer(BaseFuzzer):
                         Static("message_type", b"\x04"),
                         Group("down_flag", values=[b"\x00", b"\x01"]),
                         Static("padding", b"\x00\x00"),
-                        SmartString("key", "a", max_len=4),
+                        SmartBytes("key", struct.pack(">I", ord("a")), size=4),
                     ),
                 )
             ),
@@ -848,9 +849,9 @@ class VNCFuzzer(BaseFuzzer):
                     "Pointer",
                     children=(
                         Static("message_type", b"\x05"),
-                        SmartString("button_mask", "0", max_len=1, context=StringContext.NUMERIC),
-                        SmartString("x_pos", "0", max_len=2, context=StringContext.NUMERIC),
-                        SmartString("y_pos", "0", max_len=2, context=StringContext.NUMERIC),
+                        SmartBytes("button_mask", b"\x00", size=1),
+                        SmartBytes("x_pos", struct.pack(">H", 0), size=2),
+                        SmartBytes("y_pos", struct.pack(">H", 0), size=2),
                     ),
                 )
             ),
@@ -886,9 +887,9 @@ class VNCFuzzer(BaseFuzzer):
                         Static("message_type", b"\x00"),
                         Static("padding", b"\x00\x00\x00"),
                         # bits-per-pixel = 0 (invalid boundary)
-                        SmartString("bpp", "0", max_len=1, context=StringContext.NUMERIC),
+                        SmartBytes("bpp", b"\x00", size=1),
                         # depth = 0
-                        SmartString("depth", "0", max_len=1, context=StringContext.NUMERIC),
+                        SmartBytes("depth", b"\x00", size=1),
                         # big-endian flag
                         Group("big_endian", values=[b"\x00", b"\x01", b"\xff"]),
                         # true-colour flag
@@ -994,37 +995,32 @@ class VNCFuzzer(BaseFuzzer):
             # Preflight: verify credentials are valid
             self._preflight_auth_check()
 
-            # Track which boofuzz connection has been authenticated to avoid
-            # re-authenticating the same connection on every test case
-            self._vnc_authenticated_conn_id = None
-            self._vnc_auth_failed = False
+            # boofuzz opens a fresh socket per test case, so "already
+            # authenticated" is keyed on the raw socket object itself (held by
+            # reference, so a freed socket's id can never alias a new one).
+            self._vnc_authenticated_sock = None
 
             def vnc_auth_pre_send(target, fuzz_data_logger, session, sock):
-                """Pre-send callback: perform VNC handshake on each new connection."""
-                if self._vnc_auth_failed:
-                    raise ConnectionError("VNC authentication failed; aborting fuzz session")
-
+                """Pre-send callback: perform VNC handshake on each new socket."""
                 conn = target._target_connection
-                generation = getattr(conn, "_connection_generation", 0)
-                current_identity = (id(conn), generation)
-
-                # Skip if this connection generation is already authenticated
-                if current_identity == self._vnc_authenticated_conn_id:
-                    return
 
                 # Get the raw socket from the boofuzz connection
                 raw_sock = getattr(conn, "_sock", None)
                 if raw_sock is None:
                     self.log.fail("Cannot access boofuzz connection socket for VNC handshake")
-                    self._vnc_auth_failed = True
+                    raise ConnectionError("VNC handshake: no boofuzz socket")
+
+                # Skip if this socket is already authenticated
+                if raw_sock is self._vnc_authenticated_sock:
                     return
 
-                self.log.debug(f"VNC handshake on connection gen {generation}")
+                self.log.debug("VNC handshake on new boofuzz socket")
 
                 # Reset state machine for the new connection
                 if self.state_machine is None:
                     return
                 self.state_machine.reset_to_initial()
+                self._vnc_authenticated_sock = None
 
                 if self._handshake_on_socket(raw_sock):
                     # The handshake on raw_sock genuinely walked through version
@@ -1035,11 +1031,19 @@ class VNCFuzzer(BaseFuzzer):
                     self.state_machine.set_state_no_setup("VERSION_EXCHANGED")
                     self.state_machine.set_state_no_setup("SECURITY_NEGOTIATED")
                     self.state_machine.set_state_no_setup("AUTHENTICATED")
-                    self._vnc_authenticated_conn_id = current_identity
+                    self._vnc_authenticated_sock = raw_sock
                     self.log.debug("VNC handshake successful on boofuzz connection")
                 else:
+                    # boofuzz swallows exceptions raised from pre_send and
+                    # sends the payload anyway, so raising cannot stop it.
+                    # Shut the socket down instead: the send then fails with
+                    # EPIPE, which boofuzz turns into a failure of this case
+                    # only (a transient failure must not end the campaign).
                     self.log.fail("VNC handshake failed on boofuzz connection")
-                    self._vnc_auth_failed = True
+                    try:
+                        raw_sock.shutdown(socket.SHUT_RDWR)
+                    except OSError as e:
+                        self.log.debug(f"shutdown after failed VNC handshake: {e}")
 
             self.session._callback_monitor.on_pre_send.append(vnc_auth_pre_send)
 

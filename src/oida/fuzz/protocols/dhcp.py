@@ -19,12 +19,16 @@ Message Types Covered (Phase 1 Quick Coverage):
 - ACK (5), NAK (6), RELEASE (7), INFORM (8)
 """
 
+import socket
+import struct
 from typing import List
 
 from boofuzz import Block, Byte, DWord, Group, QWord, Request, Static, Word
+from boofuzz.connections.base_socket_connection import BaseSocketConnection
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.connections import CountingUDPConnection as UDPSocketConnection
+from oida.fuzz.monitors.infrastructure import DHCPDiscoverMonitor
 from oida.fuzz.primitives.dynamic import SmartString
 from oida.fuzz.primitives.smart_string import StringContext
 
@@ -122,6 +126,16 @@ class DHCPFuzzer(BaseFuzzer):
             bind=("0.0.0.0", 0),
             **self._timeout_overrides(recv_default=5.0),
         )
+
+    # A DHCP server answers to UDP dst port 68 (or broadcast), never to this
+    # socket's ephemeral source port, so no reply can ever arrive here.
+    # Skip the post-send wait (poll only) instead of burning the full
+    # recv timeout on every case; crash detection is the monitor's job.
+    @staticmethod
+    def _no_reply_expected(data: bytes) -> bool:
+        return False
+
+    reply_policy = _no_reply_expected
 
     def setup_custom_monitors(self) -> list:
         """Setup DHCP-specific monitoring with DISCOVER/OFFER validation"""
@@ -885,9 +899,12 @@ class DHCPFuzzer(BaseFuzzer):
                         Group(
                             "overload_flag",
                             values=[
+                                # Default is "both": a client only sub-parses
+                                # `sname` for 2/3, so the sname_overrun case
+                                # must run with the flag at 3 to be reachable.
+                                b"\x03",  # parse options out of both
                                 b"\x01",  # parse options out of `file`
                                 b"\x02",  # parse options out of `sname`
-                                b"\x03",  # parse options out of both
                             ],
                         ),
                         Byte("end_option", 255),
@@ -998,10 +1015,11 @@ class DHCPFuzzer(BaseFuzzer):
                             "param_list_sizes",
                             values=[
                                 # Varying sizes to stress refcount handling
-                                bytes([1, 3, 6, 15]),  # Normal (4 params)
-                                bytes(range(1, 100)),  # Large (99 params)
-                                bytes([1] * 255),  # Max with duplicates
-                                bytes(range(1, 256)),  # All possible params
+                                # Each value is len_byte + parameter list
+                                bytes([4, 1, 3, 6, 15]),  # Normal (4 params)
+                                bytes([99]) + bytes(range(1, 100)),  # Large (99 params)
+                                bytes([255]) + bytes([1] * 255),  # Max with duplicates
+                                bytes([255]) + bytes(range(1, 256)),  # 255 params, all codes
                             ],
                         ),
                         Byte("end_option", 255),
@@ -1183,6 +1201,90 @@ class DHCPFuzzer(BaseFuzzer):
             self.session.connect(dhcp_exhaustion)
 
 
+class _UDP6Connection(UDPSocketConnection):
+    """Counting UDP connection over AF_INET6 (boofuzz hardcodes AF_INET)."""
+
+    def open(self):
+        self._sock = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+        if self.bind:
+            self._sock.bind(self.bind)
+        # Skip UDPSocketConnection.open (it would replace the socket with AF_INET)
+        BaseSocketConnection.open(self)
+
+
+class DHCPv6SolicitMonitor(DHCPDiscoverMonitor):
+    """Liveness probe for a DHCPv6 server (UDP 547, IPv4 or IPv6 target).
+
+    DHCPDiscoverMonitor sends a DHCPv4 DISCOVER, which a DHCPv6 server drops,
+    so it can never see the target alive. This probe sends two datagrams from
+    a socket of the target's address family: a Relay-forward (RFC 8415 s.9,
+    unicast to a server is legal for relays) wrapping a SOLICIT, and a bare
+    Information-request. Any ADVERTISE (2), REPLY (7) or RELAY-REPL (13)
+    counts as alive. Servers send to client port 546, so the probe owns 546
+    and falls back to an ephemeral port when it is unavailable.
+    """
+
+    _ALIVE_TYPES = (2, 7, 13)
+
+    @staticmethod
+    def _client_id() -> bytes:
+        # Option 1 (Client Identifier), DUID-LL (type 3), hw type 1, MAC.
+        return struct.pack(">HH", 1, 10) + struct.pack(">HH", 3, 1) + b"\x00\x11\x22\x33\x44\x55"
+
+    def _create_solicit(self) -> bytes:
+        elapsed = struct.pack(">HHH", 8, 2, 0)
+        ia_na = struct.pack(">HHIII", 3, 12, 1, 0, 0)
+        return b"\x01\x12\x34\x56" + self._client_id() + elapsed + ia_na
+
+    def _create_info_request(self) -> bytes:
+        oro = struct.pack(">HHH", 6, 2, 23)  # ORO: DNS recursive name servers
+        return b"\x0b\x12\x34\x57" + self._client_id() + oro
+
+    def _create_relay_forward(self) -> bytes:
+        inner = self._create_solicit()
+        # msg_type 12, hop-count 0, link-address ::, peer-address ::, option 9.
+        return b"\x0c\x00" + b"\x00" * 32 + struct.pack(">HH", 9, len(inner)) + inner
+
+    def _send_discover(self):
+        sock = None
+        try:
+            family = socket.AF_INET6 if ":" in str(self.host) else socket.AF_INET
+            sock = socket.socket(family, socket.SOCK_DGRAM)
+            sock.settimeout(self.timeout)
+            any_addr = "::" if family == socket.AF_INET6 else "0.0.0.0"
+            try:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind((any_addr, 546))
+            except OSError as e:
+                self.logger.debug(f"DHCPv6 probe cannot bind port 546, using ephemeral: {e}")
+                sock.bind((any_addr, 0))
+            for pkt in (self._create_relay_forward(), self._create_info_request()):
+                sock.sendto(pkt, (self.host, self.port))
+            response, _ = sock.recvfrom(4096)
+            return response
+        except Exception as e:
+            self.logger.debug(f"DHCPv6 probe socket send/recv failed: {e}")
+            return None
+        finally:
+            if sock:
+                try:
+                    sock.close()
+                except Exception as e:
+                    self.logger.debug(f"sock.close(): {e}")
+
+    def _check_alive_once(self, fuzz_data_logger=None) -> bool:
+        response = self._send_discover()
+        if not response or response[0] not in self._ALIVE_TYPES:
+            if fuzz_data_logger:
+                fuzz_data_logger.log_info("DHCPv6SolicitMonitor: no ADVERTISE/REPLY received")
+            return False
+        if not self.baseline_established:
+            self.baseline_established = True
+            if fuzz_data_logger:
+                fuzz_data_logger.log_info("DHCPv6SolicitMonitor: Stored baseline")
+        return True
+
+
 class DHCPv6Fuzzer(BaseFuzzer):
     """DHCPv6 Protocol Fuzzer for IPv6 network configuration security testing
 
@@ -1205,11 +1307,9 @@ class DHCPv6Fuzzer(BaseFuzzer):
     DHCPv6 uses UDP port 547 (server) / port 546 (client) by default.
     """
 
-    # DHCPv6 has no dedicated crash oracle. The "dhcp" monitor is DHCPv4
-    # (AF_INET, BOOTREQUEST, expects BOOTREPLY) and a UDP/547 server never
-    # answers it, so it would report the target dead from the first check.
-    # Operators can pass -M for a generic monitor (e.g. socket/ping).
-    DEFAULT_MONITORS = "none"
+    # The DHCPv6 liveness probe comes from setup_custom_monitors(); the
+    # registry "dhcp" monitor speaks DHCPv4 and would never see a v6 server.
+    DEFAULT_MONITORS = "socket"
 
     PROTOCOL_OPTIONS = {
         "timeout": {
@@ -1273,12 +1373,34 @@ class DHCPv6Fuzzer(BaseFuzzer):
     def _create_socket(self):
         # DHCPv6 clients need to bind to a local port to receive responses
         # Using port 0 lets the OS assign an ephemeral port
-        return UDPSocketConnection(
-            self.config.target_ip,
+        target = self.config.target_ip
+        is_v6 = ":" in str(target)
+        conn_cls = _UDP6Connection if is_v6 else UDPSocketConnection
+        return conn_cls(
+            target,
             self.config.target_port,
-            bind=("0.0.0.0", 0),
+            bind=("::" if is_v6 else "0.0.0.0", 0),
             **self._timeout_overrides(recv_default=5.0),
         )
+
+    # Servers/relays answer to client port 546 (RFC 8415 s.7.2), never to this
+    # socket's ephemeral source port, so skip the post-send recv wait.
+    @staticmethod
+    def _no_reply_expected(data: bytes) -> bool:
+        return False
+
+    reply_policy = _no_reply_expected
+
+    def setup_custom_monitors(self) -> list:
+        """Setup DHCPv6-specific monitoring (SOLICIT / Information-request probe)"""
+        return [
+            DHCPv6SolicitMonitor(
+                host=self.config.target_ip,
+                port=self.config.target_port,
+                timeout=2,
+                check_interval=3,
+            )
+        ]
 
     def _create_dhcpv6_header(self, name_suffix="", msg_type=1, txid=(0x12, 0x34, 0x56)):
         """Create common DHCPv6 header block to reduce code duplication.
@@ -1321,7 +1443,10 @@ class DHCPv6Fuzzer(BaseFuzzer):
             Word(f"server_hw_type{name_suffix}", 1, endian=">"),
             DWord(f"server_time{name_suffix}", 0x87654321, endian=">"),
             SmartString(
-                f"server_link_layer_addr{name_suffix}", "\x00\xaa\xbb\xcc\xdd\xee", max_len=6
+                f"server_link_layer_addr{name_suffix}",
+                "\x00\xaa\xbb\xcc\xdd\xee",
+                max_len=6,
+                encoding="latin-1",
             ),
         )
 
@@ -1342,6 +1467,7 @@ class DHCPv6Fuzzer(BaseFuzzer):
                 f"ipv6_address{name_suffix}",
                 "\x20\x01\x0d\xb8\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01",
                 max_len=16,
+                encoding="latin-1",
             ),
             DWord(f"preferred_lifetime{name_suffix}", preferred, endian=">"),
             DWord(f"valid_lifetime{name_suffix}", valid, endian=">"),
@@ -1439,7 +1565,10 @@ class DHCPv6Fuzzer(BaseFuzzer):
                         Word("server_hw_type", 1, endian=">"),
                         DWord("server_time", 0x87654321, endian=">"),
                         SmartString(
-                            "server_link_layer_addr", "\x00\xaa\xbb\xcc\xdd\xee", max_len=6
+                            "server_link_layer_addr",
+                            "\x00\xaa\xbb\xcc\xdd\xee",
+                            max_len=6,
+                            encoding="latin-1",
                         ),
                         # IA_NA with IA Address
                         Word("option_3_code", 3, endian=">"),
@@ -1454,6 +1583,7 @@ class DHCPv6Fuzzer(BaseFuzzer):
                             "ipv6_address",
                             "\x20\x01\x0d\xb8\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01",
                             max_len=16,
+                            encoding="latin-1",
                         ),
                         DWord("preferred_lifetime", 7200, endian=">"),
                         DWord("valid_lifetime", 14400, endian=">"),
@@ -1492,7 +1622,10 @@ class DHCPv6Fuzzer(BaseFuzzer):
                         Word("server_hw_type", 1, endian=">"),
                         DWord("server_time", 0x87654321, endian=">"),
                         SmartString(
-                            "server_link_layer_addr", "\x00\xaa\xbb\xcc\xdd\xee", max_len=6
+                            "server_link_layer_addr",
+                            "\x00\xaa\xbb\xcc\xdd\xee",
+                            max_len=6,
+                            encoding="latin-1",
                         ),
                         # IA_NA with address to release
                         Word("option_3_code", 3, endian=">"),
@@ -1507,6 +1640,7 @@ class DHCPv6Fuzzer(BaseFuzzer):
                             "ipv6_address",
                             "\x20\x01\x0d\xb8\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01",
                             max_len=16,
+                            encoding="latin-1",
                         ),
                         DWord("preferred_lifetime", 0, endian=">"),
                         DWord("valid_lifetime", 0, endian=">"),
@@ -1680,11 +1814,13 @@ class DHCPv6Fuzzer(BaseFuzzer):
                             "dns_server_1",
                             "\x20\x01\x48\x60\x48\x60\x00\x00\x00\x00\x00\x00\x00\x00\x88\x88",
                             max_len=16,
+                            encoding="latin-1",
                         ),
                         SmartString(
                             "dns_server_2",
                             "\x20\x01\x48\x60\x48\x60\x00\x00\x00\x00\x00\x00\x00\x00\x88\x44",
                             max_len=16,
+                            encoding="latin-1",
                         ),
                         # Domain Search List Option (24)
                         Word("option_24_code", 24, endian=">"),
@@ -1718,7 +1854,12 @@ class DHCPv6Fuzzer(BaseFuzzer):
                         Byte("auth_algorithm", 1),
                         Byte("rdm", 0),
                         QWord("replay_detection", 0x123456789ABCDEF0, endian=">"),
-                        SmartString("auth_info", "\xde\xad\xbe\xef\xca\xfe\xba\xbe", max_len=8),
+                        SmartString(
+                            "auth_info",
+                            "\xde\xad\xbe\xef\xca\xfe\xba\xbe",
+                            max_len=8,
+                            encoding="latin-1",
+                        ),
                         # Remote Identifier Option (37)
                         Word("option_37_code", 37, endian=">"),
                         Word("option_37_length", 10, endian=">"),
@@ -1775,6 +1916,7 @@ class DHCPv6Fuzzer(BaseFuzzer):
                             "\x20\x01\x0d\xb8\x12\x34\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
                             max_len=16,
                             fuzzable=True,
+                            encoding="latin-1",
                         ),
                     ),
                 ),
@@ -1843,6 +1985,7 @@ class DHCPv6Fuzzer(BaseFuzzer):
                             "\x20\x01\x0d\xb8" + "\x41" * 252,
                             max_len=4096,
                             fuzzable=True,
+                            encoding="latin-1",
                         ),
                         # Oversized Domain Search List Option (24)
                         Word("option_24_code_ovf", 24, endian=">"),
@@ -1864,6 +2007,7 @@ class DHCPv6Fuzzer(BaseFuzzer):
                             max_len=1024,
                             fuzzable=True,
                             context=StringContext.HOSTNAME,
+                            encoding="latin-1",
                         ),
                     ),
                 ),
@@ -1958,12 +2102,14 @@ class DHCPv6Fuzzer(BaseFuzzer):
                             "link_address",
                             "\x20\x01\x0d\xb8\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01",
                             max_len=16,
+                            encoding="latin-1",
                         ),
                         # Peer-address (16 bytes) - client's address
                         SmartString(
                             "peer_address",
                             "\xfe\x80\x00\x00\x00\x00\x00\x00\x02\x11\x22\xff\xfe\x33\x44\x55",
                             max_len=16,
+                            encoding="latin-1",
                         ),
                     ),
                 ),
@@ -1982,7 +2128,7 @@ class DHCPv6Fuzzer(BaseFuzzer):
                         ),
                         # Relay Message Option (9) - encapsulated client SOLICIT
                         Word("option_9_code", 9, endian=">"),
-                        Word("option_9_length", 50, endian=">", fuzzable=True),
+                        Word("option_9_length", 38, endian=">", fuzzable=True),
                         # Encapsulated DHCPv6 SOLICIT message
                         Byte("inner_msg_type", 1),  # SOLICIT
                         Byte("inner_txid_1", 0xCA),
@@ -2001,7 +2147,8 @@ class DHCPv6Fuzzer(BaseFuzzer):
                         DWord("inner_iaid", 0x11223344, endian=">"),
                         DWord("inner_t1", 3600, endian=">"),
                         DWord("inner_t2", 7200, endian=">"),
-                        # Remote ID Option (37) - relay agent remote ID
+                        # Remote ID Option (37) - relay agent remote ID; lives in the
+                        # outer relay options, after the 38-byte inner message
                         Word("option_37_code_relay", 37, endian=">"),
                         Word("option_37_length_relay", 10, endian=">"),
                         DWord("enterprise_num", 9, endian=">"),
@@ -2031,11 +2178,13 @@ class DHCPv6Fuzzer(BaseFuzzer):
                             "link_address",
                             "\x20\x01\x0d\xb8\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01",
                             max_len=16,
+                            encoding="latin-1",
                         ),
                         SmartString(
                             "peer_address",
                             "\xfe\x80\x00\x00\x00\x00\x00\x00\x02\x11\x22\xff\xfe\x33\x44\x55",
                             max_len=16,
+                            encoding="latin-1",
                         ),
                     ),
                 ),
@@ -2054,7 +2203,7 @@ class DHCPv6Fuzzer(BaseFuzzer):
                         ),
                         # Relay Message Option (9) - encapsulated server ADVERTISE
                         Word("option_9_code", 9, endian=">"),
-                        Word("option_9_length", 60, endian=">", fuzzable=True),
+                        Word("option_9_length", 45, endian=">", fuzzable=True),
                         # Encapsulated DHCPv6 ADVERTISE (msg_type=2)
                         Byte("inner_msg_type", 2),  # ADVERTISE
                         Byte("inner_txid_1", 0xCA),
@@ -2066,7 +2215,12 @@ class DHCPv6Fuzzer(BaseFuzzer):
                         Word("inner_srv_duid_type", 1, endian=">"),
                         Word("inner_srv_hw_type", 1, endian=">"),
                         DWord("inner_srv_time", 0x87654321, endian=">"),
-                        SmartString("inner_srv_link_layer", "\x00\xaa\xbb\xcc\xdd\xee", max_len=6),
+                        SmartString(
+                            "inner_srv_link_layer",
+                            "\x00\xaa\xbb\xcc\xdd\xee",
+                            max_len=6,
+                            encoding="latin-1",
+                        ),
                         # Inner Client Identifier
                         Word("inner_opt_1_code", 1, endian=">"),
                         Word("inner_opt_1_length", 14, endian=">"),

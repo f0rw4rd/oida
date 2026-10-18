@@ -349,6 +349,7 @@ class TestSmartStringMutations:
         )
         mutations = list(s.mutations(b"hello"))
         for m in mutations:
+            m = m.decode("latin-1") if isinstance(m, bytes) else m
             assert "notepad" not in m, f"Shell injection found: {m!r}"
             assert "$(reboot)" not in m, f"Shell injection found: {m!r}"
 
@@ -448,8 +449,9 @@ class TestHomoglyphEncoding:
         )
         # Baseline value renders via the ascii path exactly as before
         assert s.encode("admin") == b"admin"
-        # Base malformed-UTF-8 library entries still collapse under ascii+replace
-        assert s.encode("\xc0\x80") == b"??"
+        # Base malformed-UTF-8 library entries reach the wire as their raw bytes
+        # (an overlong NUL that collapses to "??" tests nothing)
+        assert s.encode("\xc0\x80") == b"\xc0\x80"
 
 
 # =============================================================================

@@ -117,6 +117,9 @@ def encode_oid_content(oid_string: str) -> bytes:
     if len(components) < 2:
         raise ValueError("OID must have at least 2 components")
 
+    if any(c < 0 for c in components):
+        raise ValueError("OID arcs must be non-negative")
+
     encoded = bytearray(_encode_base128(40 * components[0] + components[1]))
     for comp in components[2:]:
         encoded.extend(_encode_base128(comp))

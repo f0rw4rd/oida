@@ -1,5 +1,6 @@
 """Medical protocol monitors for fuzzing (HL7)."""
 
+import re
 import socket
 import time
 from typing import Optional
@@ -9,7 +10,7 @@ from oida.fuzz.monitors.base import ProtocolMonitor
 
 class HL7Monitor(ProtocolMonitor):
     """
-    HL7 MLLP Monitor that sends ACK messages and validates responses.
+    HL7 MLLP Monitor that sends a QRY probe and validates the ACK reply.
 
     Uses MLLP (Minimal Lower Layer Protocol) framing with:
     - Start: 0x0B (Vertical Tab)
@@ -50,14 +51,18 @@ class HL7Monitor(ProtocolMonitor):
         self.baseline_ack_code: Optional[str] = None
 
     def _create_hl7_ack(self) -> bytes:
-        """Create a simple HL7 ACK message wrapped in MLLP"""
+        """Create the liveness probe wrapped in MLLP.
+
+        A QRY^A19 (not an ACK): an ACK must not be acknowledged, so a
+        conformant listener stays silent on one and the monitor would
+        declare a healthy target down.
+        """
         timestamp = time.strftime("%Y%m%d%H%M%S")
         msg_id = f"MONITOR{timestamp}"
 
-        # Simple ACK message
         hl7_message = (
-            f"MSH|^~\\&|MONITOR|MONITOR|TARGET|TARGET|{timestamp}||ACK|{msg_id}|P|2.5\r"
-            f"MSA|AA|{msg_id}|\r"
+            f"MSH|^~\\&|MONITOR|MONITOR|TARGET|TARGET|{timestamp}||QRY^A19|{msg_id}|P|2.5\r"
+            f"QRD|{timestamp}|R|I|{msg_id}|||1^RD|0^MONITOR|DEM\r"
         )
 
         return self.MLLP_START + hl7_message.encode("ascii") + self.MLLP_END
@@ -84,7 +89,12 @@ class HL7Monitor(ProtocolMonitor):
             MAX_HL7_RESPONSE = 16 * 1024 * 1024
             response = b""
             while True:
-                chunk = sock.recv(1024)
+                try:
+                    chunk = sock.recv(1024)
+                except socket.timeout:
+                    # Peer answered without MLLP_END and kept the socket
+                    # open: keep what arrived (as hl7/utils.py does).
+                    break
                 if not chunk:
                     break
                 response += chunk
@@ -122,7 +132,7 @@ class HL7Monitor(ProtocolMonitor):
 
             # Parse HL7 message
             message = response.decode("ascii", errors="ignore")
-            for segment in message.split("\r"):
+            for segment in re.split(r"[\r\n]+", message):
                 if segment.startswith("MSA|"):
                     fields = segment.split("|")
                     if len(fields) >= 2:
@@ -177,21 +187,13 @@ class HL7Monitor(ProtocolMonitor):
 
         self._set_probe_evidence("bad-reply" if response else "timeout")
 
-        # Check for valid MLLP framing
-        if not response.startswith(self.MLLP_START):
-            if fuzz_data_logger:
-                fuzz_data_logger.log_info("HL7Monitor: Response missing MLLP start marker")
-            return False
-
-        # Store baseline on first successful request -- but only from a
-        # well-formed ACK (MLLP start + end framing and an MSA segment), so a
-        # junk first reply cannot become the reference.
+        # MLLP start marker is optional: an unframed ACK still proves the
+        # service answers; the ACK parse decides validity.
+        # Store baseline on first request, only from a real ACK.
         if not self.baseline_established:
-            if self.MLLP_END not in response or self._parse_ack_code(response) is None:
+            if self._parse_ack_code(response) is None:
                 if fuzz_data_logger:
-                    fuzz_data_logger.log_info(
-                        "HL7Monitor: first reply is not a well-formed ACK; no baseline"
-                    )
+                    fuzz_data_logger.log_info("HL7Monitor: first reply has no ACK, no baseline")
                 return False
             self._store_baseline(response, fuzz_data_logger)
             self._set_probe_evidence("ok")

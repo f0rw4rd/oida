@@ -279,7 +279,7 @@ def build_get_request(
                                                     ),
                                                     SmartBytes(
                                                         "OID1_Value",
-                                                        encode_oid(f"{oid_prefix}.1.1.0"),
+                                                        oid_content(f"{oid_prefix}.1.1.0"),
                                                         fuzzable=True,
                                                     ),
                                                     # Value (NULL for GetRequest)
@@ -382,7 +382,7 @@ def build_get_next_request(
                                                     ),
                                                     SmartBytes(
                                                         "OID1_Value",
-                                                        encode_oid(f"{oid_prefix}.1.0"),
+                                                        oid_content(f"{oid_prefix}.1.0"),
                                                         fuzzable=True,
                                                     ),
                                                     Static("Value1", b"\x05\x00"),
@@ -489,7 +489,7 @@ def build_set_request(
                                                     ),
                                                     SmartBytes(
                                                         "OID1_Value",
-                                                        encode_oid(f"{oid_prefix}.1.3.0"),
+                                                        oid_content(f"{oid_prefix}.1.3.0"),
                                                         fuzzable=True,
                                                     ),
                                                     # Value (OCTET STRING)
@@ -710,8 +710,28 @@ def build_ber_length_of_length(
     )
 
 
+def truncated_length_group_values(content_len: int) -> List[bytes]:
+    """Boofuzz ``Group`` values for a truncated (declared < actual) length.
+
+    The first entry is the correct definite-form length so the baseline and
+    every other field stay well-formed; the rest under-declare the content.
+
+    Args:
+        content_len: True length of the value bytes that follow this field
+
+    Returns:
+        List of single-octet length fields, valid form first
+    """
+    shorter = sorted({0, 1, 2, content_len // 2, content_len - 1} - {content_len})
+    return [_encode_ber_length(content_len), *(_encode_ber_length(n) for n in shorter if n >= 0)]
+
+
 def build_ber_truncated_length(
-    name: str, version_byte: bytes, request_id: int, oid_prefix: str
+    name: str,
+    version_byte: bytes,
+    request_id: int,
+    oid_prefix: str,
+    community: str = "public",
 ) -> Request:
     """Build the BER truncated-length mutation tree shared by SNMPv1 and v2c.
 
@@ -724,9 +744,12 @@ def build_ber_truncated_length(
         version_byte: BER-encoded version INTEGER
         request_id: Value for the PDU request-id field
         oid_prefix: Base OID prefix; queried OID is ``{oid_prefix}.1.1.0``
+        community: SNMP community string used for the baseline
 
     Returns:
-        A boofuzz ``Request`` fuzzing under-declared inner BER lengths
+        A boofuzz ``Request`` fuzzing under-declared inner BER lengths, one
+        Group per TLV so the other fields keep valid lengths and each
+        truncation is reached by the parser
     """
     return Request(
         name,
@@ -740,10 +763,13 @@ def build_ber_truncated_length(
                         "SNMP_Content",
                         children=(
                             Static("Version_Tag", version_byte),
-                            # Community declares 2 bytes but carries more
+                            # Community declares fewer bytes than it carries
                             Static("Community_Tag", b"\x04"),
-                            Static("Community_TruncLen", b"\x02"),
-                            SmartBytes("Community_String", b"public-overflow", fuzzable=True),
+                            Group(
+                                "Community_TruncLen",
+                                values=truncated_length_group_values(len(community)),
+                            ),
+                            SmartBytes("Community_String", community.encode(), fuzzable=True),
                             Static("PDU_Tag", b"\xa0"),
                             BERSize(
                                 "PDU_Length",
@@ -776,17 +802,27 @@ def build_ber_truncated_length(
                                             Block(
                                                 "VarBind1_Content",
                                                 children=(
-                                                    # OID declares 2 bytes but carries full body
+                                                    # OID declares fewer bytes than it carries
                                                     Static("OID1_Tag", b"\x06"),
-                                                    Static("OID1_TruncLen", b"\x02"),
+                                                    Group(
+                                                        "OID1_TruncLen",
+                                                        values=truncated_length_group_values(
+                                                            len(oid_content(f"{oid_prefix}.1.1.0"))
+                                                        ),
+                                                    ),
                                                     SmartBytes(
                                                         "OID1_Value",
                                                         oid_content(f"{oid_prefix}.1.1.0"),
                                                         fuzzable=True,
                                                     ),
-                                                    # Value declares 1 byte but carries more
+                                                    # Value declares fewer bytes than it carries
                                                     Static("Value_Tag", b"\x04"),
-                                                    Static("Value_TruncLen", b"\x01"),
+                                                    Group(
+                                                        "Value_TruncLen",
+                                                        values=truncated_length_group_values(
+                                                            len(b"oida-truncated")
+                                                        ),
+                                                    ),
                                                     SmartBytes(
                                                         "Value_String",
                                                         b"oida-truncated",

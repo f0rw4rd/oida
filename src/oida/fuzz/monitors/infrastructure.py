@@ -10,6 +10,10 @@ from oida.fuzz.monitors.base import ProtocolMonitor
 # now use self.logger (the NXC-style ICSLogger provided by ProtocolMonitor).
 
 
+class _ProbeUnavailable(Exception):
+    """The probe cannot run here (client port unavailable); no verdict."""
+
+
 class DHCPDiscoverMonitor(ProtocolMonitor):
     """
     DHCP Discover Monitor that sends DHCP DISCOVER and validates OFFER responses.
@@ -42,6 +46,7 @@ class DHCPDiscoverMonitor(ProtocolMonitor):
             retry_count=retry_count,
             failure_threshold=failure_threshold,
         )
+        self._unavailable_logged = False
 
     _XID = 0x12345678
     _CLIENT_PORT = 68
@@ -94,30 +99,60 @@ class DHCPDiscoverMonitor(ProtocolMonitor):
 
         return bytes(message)
 
+    def _is_v6(self) -> bool:
+        """DHCPv6 probe: server port 547 or an IPv6 literal target."""
+        return self.port == 547 or ":" in str(self.host)
+
+    def _create_dhcpv6_solicit(self) -> bytes:
+        """Create a minimal DHCPv6 SOLICIT (RFC 8415 8, 21.2, 21.9)."""
+        msg = bytes([1]) + self._V6_XID
+        # Option 1: Client Identifier, DUID-LL (type 3), hw type 1, MAC
+        duid = struct.pack(">HH", 3, 1) + b"\x00\x11\x22\x33\x44\x55"
+        msg += struct.pack(">HH", 1, len(duid)) + duid
+        # Option 8: Elapsed Time (required in SOLICIT)
+        msg += struct.pack(">HHH", 8, 2, 0)
+        return msg
+
+    _V6_XID = b"\x12\x34\x56"
+
     def _send_discover(self) -> Optional[bytes]:
-        """Send DHCP DISCOVER and get response"""
+        """Send DHCP DISCOVER (or DHCPv6 SOLICIT) and get response.
+
+        Raises _ProbeUnavailable when the client port cannot be bound: the
+        server answers that port, so no verdict about the target is possible.
+        """
         sock = None
+        v6 = self._is_v6()
         try:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock = socket.socket(
+                socket.AF_INET6 if ":" in str(self.host) else socket.AF_INET, socket.SOCK_DGRAM
+            )
             sock.settimeout(self.timeout)
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            if not v6:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
 
-            # Replies go to the client port (68). Prefer it; fall back to an
-            # ephemeral port when unprivileged/in use (reply may then be missed).
+            # RFC 2131 4.1 / RFC 8415 7.2: servers send the reply to the client
+            # port (68 / 546), not to the request's source port, so the probe
+            # must own that port to see it. No ephemeral fallback: it can never
+            # receive a reply.
+            client_port = 546 if v6 else 68
             try:
-                sock.bind(("0.0.0.0", self._CLIENT_PORT))
-            except OSError:
-                sock.bind(("0.0.0.0", 0))
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind(("::" if ":" in str(self.host) else "0.0.0.0", client_port))
+            except OSError as e:
+                raise _ProbeUnavailable(f"cannot bind client port {client_port}: {e}") from e
 
-            discover = self._create_dhcp_discover()
+            request = self._create_dhcpv6_solicit() if v6 else self._create_dhcp_discover()
             # connect() so an ICMP port-unreachable surfaces as ConnectionRefusedError
             # and only the probed server's datagrams are accepted.
             sock.connect((self.host, self.port))
-            sock.send(discover)
+            sock.send(request)
 
-            # Wait for DHCP OFFER response
+            # Wait for DHCP OFFER / ADVERTISE response
             return sock.recv(1024)
 
+        except _ProbeUnavailable:
+            raise
         except Exception as e:
             self.logger.debug(f"DHCP probe socket send/recv failed: {e}")
             self._set_probe_evidence_from_error(e)
@@ -155,15 +190,29 @@ class DHCPDiscoverMonitor(ProtocolMonitor):
 
     def _check_alive_once(self, fuzz_data_logger=None) -> bool:
         """Single attempt to check if DHCP service is responding correctly"""
-        response = self._send_discover()
+        try:
+            response = self._send_discover()
+        except _ProbeUnavailable as e:
+            # Inconclusive, not a target failure: do not count it as down and
+            # do not establish a baseline.
+            if not self._unavailable_logged:
+                self._unavailable_logged = True
+                self.logger.warning(f"DHCPDiscoverMonitor disabled: {e}")
+            return True
 
+        v6 = self._is_v6()
         if response is None:
             # _send_discover recorded why (refused/reset/timeout/unknown).
             if fuzz_data_logger:
                 fuzz_data_logger.log_info("DHCPDiscoverMonitor: Failed to get DHCP OFFER")
             return False
 
-        if not self._is_valid_offer(response):
+        if v6:
+            # ADVERTISE (2) echoing our transaction id
+            valid = len(response) >= 4 and response[0] == 2 and response[1:4] == self._V6_XID
+        else:
+            valid = self._is_valid_offer(response)
+        if not valid:
             self._set_probe_evidence("bad-reply")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info("DHCPDiscoverMonitor: reply is not a matching DHCP OFFER")

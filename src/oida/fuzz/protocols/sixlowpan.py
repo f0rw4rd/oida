@@ -26,18 +26,30 @@ frame-control to claim addressing the frame is too short to carry).
 
 from typing import List
 
-from boofuzz import Block, Group, Request, Static
+from boofuzz import Block, Group, Request, Size, Static
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.connections import CountingUDPConnection as UDPSocketConnection
 from oida.fuzz.primitives.dynamic import SmartBytes
 
+
+def _send_all(name, values):
+    """Group whose every value is transmitted.
+
+    boofuzz Group renders values[0] only as the default and mutates values[1:];
+    with the Group as the sole fuzzable child the first value would never be
+    sent. Repeating it keeps one copy in the mutation list.
+    """
+    values = list(values)
+    return Group(name, values=[values[0]] + values)
+
+
 # ZEP (Zigbee Encapsulation Protocol) UDP port used by Wireshark / sniffers.
 ZEP_PORT = 17754
 
 
-def _zep_header(mac_frame_len: int) -> bytes:
-    """Build a valid ZEP v2 (Data) header wrapping a 802.15.4 frame.
+def _zep_header(mac_frame_len: int = 0) -> bytes:
+    """Build a ZEP v2 (Data) header wrapping a 802.15.4 frame.
 
     Wireshark ZEP v2 layout: preamble "EX", version 2, type 0 (data), channel,
     device id, CRC/LQI mode, LQI, 8-byte NTP timestamp, 4-byte sequence, 10
@@ -58,6 +70,21 @@ def _zep_header(mac_frame_len: int) -> bytes:
     )
 
 
+# ZEP header without the trailing length byte; the length of the (variable,
+# often deliberately truncated) 802.15.4 frame is emitted at render time by a
+# Size primitive so it always matches the bytes that follow.
+ZEP_HEADER_NO_LEN = _zep_header()[:-1]
+
+
+def _zep_framed(*mac_children):
+    """ZEP header + computed length byte + the 802.15.4 frame block."""
+    return (
+        Static("zep", ZEP_HEADER_NO_LEN),
+        Size("zep_len", "mac_frame", length=1, fuzzable=False),
+        Block("mac_frame", children=mac_children),
+    )
+
+
 # Minimal valid IEEE 802.15.4 MAC *data* header:
 #   FCF 0x8841 (wire LE 0x41 0x88): data frame, dst short addr, src short addr,
 #   PAN-ID compression -> src PAN elided.
@@ -69,13 +96,6 @@ MAC154_DATA_HEADER = (
     b"\xff\xff"  # dst addr (broadcast)
     b"\x00\x01"  # src addr
 )
-
-# Static, non-fuzzed prefix for the 6LoWPAN requests: ZEP header + MAC header.
-STATIC_ZEP_154_PREFIX = _zep_header(len(MAC154_DATA_HEADER) + 24) + MAC154_DATA_HEADER
-
-# ZEP header only (no MAC): used by the 802.15.4-addressing malformed request,
-# which supplies its own deliberately-short MAC frame.
-STATIC_ZEP_HEADER = _zep_header(0x20)
 
 
 class SixLoWPANFuzzer(BaseFuzzer):
@@ -162,9 +182,9 @@ class SixLoWPANFuzzer(BaseFuzzer):
             children=(
                 Block(
                     "SixLoWPAN_Baseline_Frame",
-                    children=(
-                        Static("prefix", STATIC_ZEP_154_PREFIX),
-                        Group(
+                    children=_zep_framed(
+                        Static("mac_hdr", MAC154_DATA_HEADER),
+                        _send_all(
                             "iphc_dispatch",
                             values=[b"\x7a", b"\x60", b"\x78", b"\x7f"],  # LOWPAN_IPHC
                         ),
@@ -186,9 +206,9 @@ class SixLoWPANFuzzer(BaseFuzzer):
             children=(
                 Block(
                     "SixLoWPAN_IPHC_Truncated_Frame",
-                    children=(
-                        Static("prefix", STATIC_ZEP_154_PREFIX),
-                        Group(
+                    children=_zep_framed(
+                        Static("mac_hdr", MAC154_DATA_HEADER),
+                        _send_all(
                             "iphc_claim",
                             values=[
                                 b"\x60\x00",  # TF/NH/HLIM inline, 128-bit src+dst inline
@@ -212,10 +232,10 @@ class SixLoWPANFuzzer(BaseFuzzer):
             children=(
                 Block(
                     "SixLoWPAN_NHC_UDP_Underflow_Frame",
-                    children=(
-                        Static("prefix", STATIC_ZEP_154_PREFIX),
+                    children=_zep_framed(
+                        Static("mac_hdr", MAC154_DATA_HEADER),
                         Static("iphc", b"\x7b\x33"),  # IPHC NH compressed (0x7B)
-                        Group(
+                        _send_all(
                             "nhc_udp",
                             values=[
                                 b"\xf3",  # C=0, both ports 4-bit -> truncated, no ports
@@ -237,9 +257,9 @@ class SixLoWPANFuzzer(BaseFuzzer):
             children=(
                 Block(
                     "SixLoWPAN_FRAG1_DispatchOnly_Frame",
-                    children=(
-                        Static("prefix", STATIC_ZEP_154_PREFIX),
-                        Group(
+                    children=_zep_framed(
+                        Static("mac_hdr", MAC154_DATA_HEADER),
+                        _send_all(
                             "frag1_dispatch",
                             values=[b"\xc0", b"\xc1", b"\xc5", b"\xc7"],  # FRAG1
                         ),
@@ -256,9 +276,9 @@ class SixLoWPANFuzzer(BaseFuzzer):
             children=(
                 Block(
                     "SixLoWPAN_FRAGN_DispatchOnly_Frame",
-                    children=(
-                        Static("prefix", STATIC_ZEP_154_PREFIX),
-                        Group(
+                    children=_zep_framed(
+                        Static("mac_hdr", MAC154_DATA_HEADER),
+                        _send_all(
                             "fragn_dispatch",
                             values=[b"\xe0", b"\xe1", b"\xe5", b"\xe7"],  # FRAGN
                         ),
@@ -278,9 +298,9 @@ class SixLoWPANFuzzer(BaseFuzzer):
             children=(
                 Block(
                     "SixLoWPAN_Frag_Overlap_Frame",
-                    children=(
-                        Static("prefix", STATIC_ZEP_154_PREFIX),
-                        Group(
+                    children=_zep_framed(
+                        Static("mac_hdr", MAC154_DATA_HEADER),
+                        _send_all(
                             "overlap_frag",
                             values=[
                                 # size=8, then FRAGN offset=0xFF (0xFF*8=2040 >> 8)
@@ -306,11 +326,11 @@ class SixLoWPANFuzzer(BaseFuzzer):
             children=(
                 Block(
                     "SixLoWPAN_HighBit_ShiftUB_Frame",
-                    children=(
-                        Static("prefix", STATIC_ZEP_154_PREFIX),
+                    children=_zep_framed(
+                        Static("mac_hdr", MAC154_DATA_HEADER),
                         Static("iphc", b"\x60\x33"),  # TF/NH/HLIM inline, addrs elided
                         Static("tf_nh", b"\x00\x00\x00\x00\x3a"),  # 4-byte TF + NH
-                        Group(
+                        _send_all(
                             "high_hlim",
                             values=[b"\x80", b"\xff", b"\xc0", b"\x81"],  # bit7 set
                         ),
@@ -328,9 +348,8 @@ class SixLoWPANFuzzer(BaseFuzzer):
             children=(
                 Block(
                     "SixLoWPAN_802154_LongAddr_Short_Frame",
-                    children=(
-                        Static("zep", STATIC_ZEP_HEADER),
-                        Group(
+                    children=_zep_framed(
+                        _send_all(
                             "mac_shortframe",
                             values=[
                                 # FCF ext dst + ext src, seq, partial dst PAN, then EOF

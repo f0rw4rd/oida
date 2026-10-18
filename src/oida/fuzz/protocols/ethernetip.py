@@ -6,16 +6,37 @@ CVE targets: CVE-2024-45825, CVE-2024-40619, CVE-2024-2424, CVE-2024-10386/10387
 
 from typing import List
 
-from boofuzz import Block, Byte, DWord, Group, QWord, Request, Size, Word
+from boofuzz import SSLSocketConnection, Block, Byte, DWord, Group, QWord, Request, Size, Word
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, CommonState, RequestInfo
-from oida.fuzz.core.connections import TCPSocketConnection
+from oida.fuzz.core.connections import StatefulConnection
+from oida.fuzz.core.connections.tcp import _create_permissive_ssl_context
 from oida.fuzz.core.session.state_context import StateContext
 from oida.fuzz.core.session.sequence import SequenceConfig, SequenceDirection
 from oida.fuzz.core.session.state_machine import ProtocolState, StateMachine, StateType
 from oida.fuzz.primitives.dynamic import DynamicDWord, SmartString, StringContext
 
 import logging
+import struct
+
+
+class _WordPad(Size):
+    """One zero byte when the measured block has an odd length, else nothing.
+
+    CIP symbolic segments are padded to a 16-bit word boundary, so the pad
+    must follow the (mutated) name length instead of being fixed.
+    """
+
+    def __init__(self, name=None, block_name=None, **kwargs):
+        kwargs["fuzzable"] = False
+        super().__init__(name=name, block_name=block_name, length=1, **kwargs)
+
+    def encode(self, value, mutation_context):
+        if self._recursion_flag:
+            return b""
+        n = self._length_of_target_block(mutation_context=mutation_context)
+        return b"\x00" * (n % 2)
+
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +82,67 @@ class CIPServices:
     FORWARD_OPEN = 0x54
     FORWARD_CLOSE = 0x4E
     READ_TEMPLATE = 0x50
+
+
+class EIPSessionMixin:
+    """RegisterSession logic shared by the plaintext and TLS connections.
+
+    A session handle is bound to the TCP connection that registered it, so the
+    handle used in SendRRData must come from the connection the fuzz traffic
+    travels on. boofuzz reopens the connection per test case (and after
+    resets), hence the handshake runs in every open(), not once at start-up.
+    """
+
+    _on_session = None
+
+    def _perform_handshake(self) -> None:
+        handle = 0
+        # Transport failures (reset, timeout, peer closed) propagate so
+        # open() can retry/abort. A reply that is present but rejected stays
+        # a valid fuzz state (handle 0).
+        # Encap header (command, length, handle, status, context, options)
+        # + protocol version 1 and option flags 0.
+        self._sock.sendall(struct.pack("<HHII8sIHH", 0x0065, 4, 0, 0, b"\x00" * 8, 0, 1, 0))
+        resp = self._sock.recv(1024)
+        if not resp:
+            raise ConnectionError("RegisterSession: peer closed the connection")
+        if len(resp) >= 24:
+            cmd, _length, session, status = struct.unpack_from("<HHII", resp, 0)
+            if cmd == 0x0065 and status == 0:
+                handle = session
+        if handle == 0:
+            # Keep fuzzing the encapsulation layer; CIP requests will be rejected.
+            logger.warning("RegisterSession rejected, using session handle 0")
+        if self._on_session:
+            self._on_session(handle)
+
+
+class EIPSessionConnection(EIPSessionMixin, StatefulConnection):
+    """Plaintext TCP connection that registers an EtherNet/IP session on open()."""
+
+    def __init__(self, host, port, on_session=None, **kwargs):
+        super().__init__(host, port, protocol_name="EIP", **kwargs)
+        self._on_session = on_session
+
+
+class EIPSessionTLSConnection(EIPSessionMixin, SSLSocketConnection):
+    """TLS connection (CIP Security, tcp/2221) registering a session inside the channel.
+
+    The base open() performs TCP connect plus the TLS handshake; RegisterSession
+    then runs over the encrypted socket, so the handle is bound to this channel.
+    """
+
+    def __init__(self, host, port, on_session=None, **kwargs):
+        super().__init__(host, port, **kwargs)
+        self._on_session = on_session
+
+    def open(self):
+        super().open()
+        try:
+            self._perform_handshake()
+        except Exception:
+            super().close()
+            raise
 
 
 class EtherNetIPFuzzer(BaseFuzzer):
@@ -237,11 +319,26 @@ class EtherNetIPFuzzer(BaseFuzzer):
 
     def _create_socket(self):
         """Create TCP socket for EtherNet/IP communication (typically port 44818)"""
-        return TCPSocketConnection(
+        if getattr(self.config, "tls_enabled", False):
+            return EIPSessionTLSConnection(
+                self.config.target_ip,
+                self.config.target_port or 44818,
+                on_session=self._set_session_handle,
+                sslcontext=_create_permissive_ssl_context(),
+                **self._timeout_overrides(),
+            )
+        return EIPSessionConnection(
             self.config.target_ip,
             self.config.target_port or 44818,
+            on_session=self._set_session_handle,
             **self._timeout_overrides(),
         )
+
+    def _set_session_handle(self, handle: int) -> None:
+        """Adopt the handle registered on the current fuzz connection."""
+        self.session_handle = handle
+        self.session_established = handle != 0
+        self._state_context.set("session_handle", handle)
 
     def _define_state_machine(self) -> None:
         """Perform RegisterSession handshake and build state machine.
@@ -260,6 +357,8 @@ class EtherNetIPFuzzer(BaseFuzzer):
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.settimeout(10)
             sock.connect((target_ip, target_port))
+            if getattr(self.config, "tls_enabled", False):
+                sock = _create_permissive_ssl_context().wrap_socket(sock, server_hostname=None)
 
             # Build RegisterSession packet (command 0x0065)
             # Encap header: command(2) + length(2) + session_handle(4) + status(4)
@@ -405,6 +504,9 @@ class EtherNetIPFuzzer(BaseFuzzer):
         # Phase-3 write requests so the baseline sweep cannot silently bypass
         # the safety gate.
         quick_cip_enable_write = self.config.get_option("enable_write", False)
+        # Mutating the Service byte of a read-only request would reach Reset (0x05),
+        # Stop (0x07), Delete (0x09), Set_* ... so it is only fuzzable with the opt-in.
+        svc_fuzzable = quick_cip_enable_write
         quick_cip_services = [
             bytes([CIPServices.GET_ATTRIBUTES_ALL]),
             bytes([CIPServices.GET_ATTRIBUTE_LIST]),
@@ -717,14 +819,16 @@ class EtherNetIPFuzzer(BaseFuzzer):
                             "CIP_Request",
                             children=(
                                 Byte("Service", 0x0E, fuzzable=False),
-                                Byte("Request_Path_Size", 0x02, fuzzable=False),
+                                Byte("Request_Path_Size", 0x03, fuzzable=False),
                                 Byte("Class_Segment", 0x20, fuzzable=False),
                                 # Class/instance/attribute VALUE bytes are default-fuzzable
                                 # per ref/ethernetip/cve_patterns.json#enip-cip-path-encoding
                                 Byte("Class_ID", 0x01),
                                 Byte("Instance_Segment", 0x24, fuzzable=False),
                                 Byte("Instance_ID", 0x01),
-                                Word("Attribute_ID", 0x0001, endian="<"),
+                                # Attribute_ID is an EPATH segment (0x30 <id>), not request data
+                                Byte("Attribute_Segment", 0x30, fuzzable=False),
+                                Byte("Attribute_ID", 0x01),
                             ),
                         ),
                     ),
@@ -840,19 +944,27 @@ class EtherNetIPFuzzer(BaseFuzzer):
                                 Word("Address_Type", 0x0000, endian="<"),
                                 Word("Address_Length", 0x0000, endian="<"),
                                 Word("Data_Type", 0x00B2, endian="<"),
-                                Word("Data_Length", 0x0010, endian="<"),
+                                Size(
+                                    "Data_Length",
+                                    block_name="CIP_Request",
+                                    length=2,
+                                    endian="<",
+                                    inclusive=False,
+                                ),
                             ),
                         ),
                         Block(
                             "CIP_Request",
                             children=(
                                 Byte("Service", 0x10),
-                                Byte("Request_Path_Size", 0x02),
+                                Byte("Request_Path_Size", 0x03),
                                 Byte("Class_Segment", 0x20),
                                 Byte("Class_ID", 0x01),
                                 Byte("Instance_Segment", 0x24),
                                 Byte("Instance_ID", 0x01),
-                                Word("Attribute_ID", 0x0007, endian="<"),
+                                # Attribute_ID is an EPATH segment (0x30 <id>), not request data
+                                Byte("Attribute_Segment", 0x30, fuzzable=False),
+                                Byte("Attribute_ID", 0x07),
                                 SmartString("New_Product_Name", "FUZZED", max_len=32),
                             ),
                         ),
@@ -895,16 +1007,23 @@ class EtherNetIPFuzzer(BaseFuzzer):
                                 Word("Address_Type", 0x0000, endian="<"),
                                 Word("Address_Length", 0x0000, endian="<"),
                                 Word("Data_Type", 0x00B2, endian="<"),
-                                Word("Data_Length", 0x0016, endian="<"),
+                                Size(
+                                    "Data_Length",
+                                    block_name="CIP_Request",
+                                    length=2,
+                                    endian="<",
+                                    inclusive=False,
+                                ),
                             ),
                         ),
                         Block(
                             "CIP_Request",
                             children=(
                                 Byte("Write_Tag_Service", 0x4D),
-                                Byte("Tag_Path_Size", 0x06),
+                                # ANSI symbol path: 0x91, len, name, pad to a word boundary
+                                Byte("Tag_Path_Size", 0x08),
                                 Byte("Tag_Path_Segment", 0x91),
-                                Byte("Tag_Name_Length", 0x0C),
+                                Byte("Tag_Name_Length", 0x0D),
                                 # Symbolic tag name is a device-side lookup key
                                 # (ANSI extended symbol segment) - identifier injection
                                 SmartString(
@@ -913,6 +1032,7 @@ class EtherNetIPFuzzer(BaseFuzzer):
                                     max_len=32,
                                     context=StringContext.CREDENTIAL,
                                 ),
+                                Byte("Tag_Name_Pad", 0x00, fuzzable=False),
                                 Word("Data_Type", 0x00C1, endian="<"),
                                 Word("Element_Count", 0x0001, endian="<"),
                                 Byte("Tag_Value", 0x00),
@@ -957,7 +1077,13 @@ class EtherNetIPFuzzer(BaseFuzzer):
                                 Word("Address_Type", 0x0000, endian="<"),
                                 Word("Address_Length", 0x0000, endian="<"),
                                 Word("Data_Type", 0x00B2, endian="<"),
-                                Word("Data_Length", 0x0030, endian="<"),
+                                Size(
+                                    "Data_Length",
+                                    block_name="CIP_Request",
+                                    length=2,
+                                    endian="<",
+                                    inclusive=False,
+                                ),
                             ),
                         ),
                         Block(
@@ -1101,7 +1227,13 @@ class EtherNetIPFuzzer(BaseFuzzer):
                                 Word("Address_Type", 0x0000, endian="<"),
                                 Word("Address_Length", 0x0000, endian="<"),
                                 Word("Data_Type", 0x00B2, endian="<"),
-                                Word("Data_Length", 0x000A, endian="<"),
+                                Size(
+                                    "Data_Length",
+                                    block_name="CIP_Request",
+                                    length=2,
+                                    endian="<",
+                                    inclusive=False,
+                                ),
                             ),
                         ),
                         Block(
@@ -1242,14 +1374,16 @@ class EtherNetIPFuzzer(BaseFuzzer):
                             "CIP_Request",
                             children=(
                                 Byte("Service", 0x0E, fuzzable=False),
-                                Byte("Path_Size", 0x02, fuzzable=False),
+                                Byte("Path_Size", 0x03, fuzzable=False),
                                 Byte("Class_Segment", 0x20, fuzzable=False),
                                 # Class/instance/attribute VALUE bytes are default-fuzzable
                                 # per ref/ethernetip/cve_patterns.json#enip-cip-path-encoding
                                 Byte("Class_ID", 0x01),
                                 Byte("Instance_Segment", 0x24, fuzzable=False),
                                 Byte("Instance_ID", 0x01),
-                                Word("Attribute_ID", 0x0001, endian="<"),
+                                # Attribute_ID is an EPATH segment (0x30 <id>), not request data
+                                Byte("Attribute_Segment", 0x30, fuzzable=False),
+                                Byte("Attribute_ID", 0x01),
                             ),
                         ),
                     ),
@@ -1406,13 +1540,15 @@ class EtherNetIPFuzzer(BaseFuzzer):
                         Block(
                             "CIP_Request",
                             children=(
-                                Byte("Service", 0x0E),
-                                Byte("Request_Path_Size", 0x02),
+                                Byte("Service", 0x0E, fuzzable=svc_fuzzable),
+                                Byte("Request_Path_Size", 0x03),
                                 Byte("Class_Segment", 0x20),
                                 Byte("Class_ID", 0x01),
                                 Byte("Instance_Segment", 0x24),
                                 Byte("Instance_ID", 0x01),
-                                Word("Attribute_ID", 0x0001, endian="<"),
+                                # Attribute_ID is an EPATH segment (0x30 <id>), not request data
+                                Byte("Attribute_Segment", 0x30, fuzzable=False),
+                                Byte("Attribute_ID", 0x01),
                             ),
                         ),
                     ),
@@ -1460,7 +1596,7 @@ class EtherNetIPFuzzer(BaseFuzzer):
                         Block(
                             "CIP_Request",
                             children=(
-                                Byte("Service", 0x01),  # Get Attributes All
+                                Byte("Service", 0x01, fuzzable=svc_fuzzable),  # Get Attributes All
                                 Byte("Path_Size", 0x02),
                                 Byte("Class_Segment", 0x20),
                                 Byte("Class_ID", 0x01),  # Identity
@@ -1507,24 +1643,49 @@ class EtherNetIPFuzzer(BaseFuzzer):
                                 Word("Address_Type", 0x0000, endian="<"),
                                 Word("Address_Length", 0x0000, endian="<"),
                                 Word("Data_Type", 0x00B2, endian="<"),
-                                Word("Data_Length", 0x000E, endian="<"),
+                                Size(
+                                    "Data_Length",
+                                    block_name="CIP_Request",
+                                    length=2,
+                                    endian="<",
+                                    inclusive=False,
+                                ),
                             ),
                         ),
                         Block(
                             "CIP_Request",
                             children=(
-                                Byte("Read_Tag_Service", 0x4C),
-                                Byte("Tag_Path_Size", 0x04),
-                                Byte("Tag_Path_Segment", 0x91),
-                                Byte("Tag_Name_Length", 0x08),
-                                # Symbolic tag name is a device-side lookup key
-                                # (ANSI extended symbol segment) - identifier injection
-                                SmartString(
-                                    "Tag_Name",
-                                    "PASSWORD",
-                                    max_len=32,
-                                    context=StringContext.CREDENTIAL,
+                                Byte("Read_Tag_Service", 0x4C, fuzzable=svc_fuzzable),
+                                # Path size counts 16-bit words of the whole symbolic
+                                # segment (0x91, len, name, pad), rounded up.
+                                Size(
+                                    "Tag_Path_Size",
+                                    block_name="Tag_Path",
+                                    length=1,
+                                    math=lambda n: (n + 1) // 2,
                                 ),
+                                Block(
+                                    "Tag_Path",
+                                    children=(
+                                        Byte("Tag_Path_Segment", 0x91),
+                                        Size(
+                                            "Tag_Name_Length",
+                                            block_name="Tag_Name",
+                                            length=1,
+                                            inclusive=False,
+                                        ),
+                                        # Symbolic tag name is a device-side lookup key
+                                        # (ANSI extended symbol segment) - identifier injection
+                                        SmartString(
+                                            "Tag_Name",
+                                            "PASSWORD",
+                                            max_len=32,
+                                            context=StringContext.CREDENTIAL,
+                                        ),
+                                    ),
+                                ),
+                                # Pad byte only when the segment is an odd number of bytes
+                                _WordPad("Tag_Path_Pad", block_name="Tag_Path"),
                                 Word("Element_Count", 0x0001, endian="<"),
                             ),
                         ),
@@ -1573,7 +1734,9 @@ class EtherNetIPFuzzer(BaseFuzzer):
                         Block(
                             "CIP_Request",
                             children=(
-                                Byte("Service", 0x0A),  # Multiple Service Packet
+                                Byte(
+                                    "Service", 0x0A, fuzzable=svc_fuzzable
+                                ),  # Multiple Service Packet
                                 Byte("Path_Size", 0x02),
                                 Byte("Class_Segment", 0x20),
                                 Byte("Class_ID", 0x02),  # Message Router
@@ -1583,14 +1746,14 @@ class EtherNetIPFuzzer(BaseFuzzer):
                                 Word("Offset1", 0x0006, endian="<"),
                                 Word("Offset2", 0x000C, endian="<"),
                                 # First service request (Get Attribute Single)
-                                Byte("Svc1_Service", 0x0E),
+                                Byte("Svc1_Service", 0x0E, fuzzable=svc_fuzzable),
                                 Byte("Svc1_Path_Size", 0x02),
                                 Byte("Svc1_Class_Seg", 0x20),
                                 Byte("Svc1_Class", 0x01),
                                 Byte("Svc1_Inst_Seg", 0x24),
                                 Byte("Svc1_Inst", 0x01),
                                 # Second service request
-                                Byte("Svc2_Service", 0x01),
+                                Byte("Svc2_Service", 0x01, fuzzable=svc_fuzzable),
                                 Byte("Svc2_Path_Size", 0x02),
                                 Byte("Svc2_Class_Seg", 0x20),
                                 Byte("Svc2_Class", 0x01),
@@ -1643,7 +1806,7 @@ class EtherNetIPFuzzer(BaseFuzzer):
                         Block(
                             "CIP_Request",
                             children=(
-                                Byte("Forward_Close_Service", 0x4E),
+                                Byte("Forward_Close_Service", 0x4E, fuzzable=svc_fuzzable),
                                 Byte("Path_Size", 0x02),
                                 Byte("Class_Segment", 0x20),
                                 Byte("Class_ID", 0x06),  # Connection Manager
@@ -2150,13 +2313,17 @@ class EtherNetIPFuzzer(BaseFuzzer):
                         Block(
                             "CIP_Request",
                             children=(
-                                Byte("Service", 0x0E),  # Get Attribute Single
-                                Byte("Path_Size", 0x02),
+                                Byte(
+                                    "Service", 0x0E, fuzzable=svc_fuzzable
+                                ),  # Get Attribute Single
+                                Byte("Path_Size", 0x03),
                                 Byte("Class_Segment", 0x20),
                                 Byte("Class_ID", 0xF5),  # TCP/IP Interface
                                 Byte("Instance_Segment", 0x24),
                                 Byte("Instance_ID", 0x01),
-                                Word("Attribute_ID", 0x0005, endian="<"),  # IP Address
+                                # Attribute_ID is an EPATH segment (0x30 <id>), not request data
+                                Byte("Attribute_Segment", 0x30, fuzzable=False),
+                                Byte("Attribute_ID", 0x05),  # IP Address
                             ),
                         ),
                     ),
@@ -2204,13 +2371,15 @@ class EtherNetIPFuzzer(BaseFuzzer):
                         Block(
                             "CIP_Request",
                             children=(
-                                Byte("Service", 0x0E),
-                                Byte("Path_Size", 0x02),
+                                Byte("Service", 0x0E, fuzzable=svc_fuzzable),
+                                Byte("Path_Size", 0x03),
                                 Byte("Class_Segment", 0x20),
                                 Byte("Class_ID", 0xF6),  # Ethernet Link
                                 Byte("Instance_Segment", 0x24),
                                 Byte("Instance_ID", 0x01),
-                                Word("Attribute_ID", 0x0003, endian="<"),  # MAC Address
+                                # Attribute_ID is an EPATH segment (0x30 <id>), not request data
+                                Byte("Attribute_Segment", 0x30, fuzzable=False),
+                                Byte("Attribute_ID", 0x03),  # MAC Address
                             ),
                         ),
                     ),
@@ -2267,7 +2436,7 @@ class EtherNetIPFuzzer(BaseFuzzer):
                         Block(
                             "CIP_Request",
                             children=(
-                                Byte("Service", 0x01),  # Get Attributes All
+                                Byte("Service", 0x01, fuzzable=svc_fuzzable),  # Get Attributes All
                                 Byte("Path_Size", 0x02),
                                 Byte("Class_Segment", 0x20),
                                 Byte("Class_ID", 0x5D),  # CIP Security Object
@@ -2314,27 +2483,35 @@ class EtherNetIPFuzzer(BaseFuzzer):
                                 Word("Address_Type", 0x0000, endian="<"),
                                 Word("Address_Length", 0x0000, endian="<"),
                                 Word("Data_Type", 0x00B2, endian="<"),
-                                Word("Data_Length", 0x0022, endian="<"),
+                                Size(
+                                    "Data_Length",
+                                    block_name="CIP_Request",
+                                    length=2,
+                                    endian="<",
+                                    inclusive=False,
+                                ),
                             ),
                         ),
                         Block(
                             "CIP_Request",
                             children=(
-                                Byte("Service", 0x4B),  # Begin_Session (CIP Security service)
+                                Byte(
+                                    "Service", 0x4B, fuzzable=svc_fuzzable
+                                ),  # Begin_Session (CIP Security service)
                                 Byte("Path_Size", 0x02),
                                 Byte("Class_Segment", 0x20),
                                 Byte("Class_ID", 0x5D),  # CIP Security Object
                                 Byte("Instance_Segment", 0x24),
                                 Byte("Instance_ID", 0x01),
                                 # Authentication data using SmartString CREDENTIAL
-                                Byte("Username_Length", len(cip_username)),
+                                Size("Username_Length", block_name="CIP_Username", length=1),
                                 SmartString(
                                     "CIP_Username",
                                     cip_username,
                                     max_len=32,
                                     context=StringContext.CREDENTIAL,
                                 ),
-                                Byte("Password_Length", len(cip_password)),
+                                Size("Password_Length", block_name="CIP_Password", length=1),
                                 SmartString(
                                     "CIP_Password",
                                     cip_password,
@@ -2382,13 +2559,21 @@ class EtherNetIPFuzzer(BaseFuzzer):
                                 Word("Address_Type", 0x0000, endian="<"),
                                 Word("Address_Length", 0x0000, endian="<"),
                                 Word("Data_Type", 0x00B2, endian="<"),
-                                Word("Data_Length", 0x0032, endian="<"),
+                                Size(
+                                    "Data_Length",
+                                    block_name="CIP_Request",
+                                    length=2,
+                                    endian="<",
+                                    inclusive=False,
+                                ),
                             ),
                         ),
                         Block(
                             "CIP_Request",
                             children=(
-                                Byte("Service", 0x4C),  # Authenticate (CIP Security service)
+                                Byte(
+                                    "Service", 0x4C, fuzzable=svc_fuzzable
+                                ),  # Authenticate (CIP Security service)
                                 Byte("Path_Size", 0x02),
                                 Byte("Class_Segment", 0x20),
                                 Byte("Class_ID", 0x5D),
@@ -2396,7 +2581,9 @@ class EtherNetIPFuzzer(BaseFuzzer):
                                 Byte("Instance_ID", 0x01),
                                 # Certificate subject - use SmartString CREDENTIAL
                                 Byte("Cert_Type", 0x01),  # X.509 certificate
-                                Word("Cert_Length", 0x0020, endian="<"),
+                                Size(
+                                    "Cert_Length", block_name="Cert_Subject", length=2, endian="<"
+                                ),
                                 SmartString(
                                     "Cert_Subject",
                                     cip_username,
@@ -2444,13 +2631,21 @@ class EtherNetIPFuzzer(BaseFuzzer):
                                 Word("Address_Type", 0x0000, endian="<"),
                                 Word("Address_Length", 0x0000, endian="<"),
                                 Word("Data_Type", 0x00B2, endian="<"),
-                                Word("Data_Length", 0x002A, endian="<"),
+                                Size(
+                                    "Data_Length",
+                                    block_name="CIP_Request",
+                                    length=2,
+                                    endian="<",
+                                    inclusive=False,
+                                ),
                             ),
                         ),
                         Block(
                             "CIP_Request",
                             children=(
-                                Byte("Service", 0x4D),  # Key_Exchange (CIP Security service)
+                                Byte(
+                                    "Service", 0x4D, fuzzable=svc_fuzzable
+                                ),  # Key_Exchange (CIP Security service)
                                 Byte("Path_Size", 0x02),
                                 Byte("Class_Segment", 0x20),
                                 Byte("Class_ID", 0x5D),
@@ -2505,13 +2700,19 @@ class EtherNetIPFuzzer(BaseFuzzer):
                                 Word("Address_Type", 0x0000, endian="<"),
                                 Word("Address_Length", 0x0000, endian="<"),
                                 Word("Data_Type", 0x00B2, endian="<"),
-                                Word("Data_Length", 0x0012, endian="<"),
+                                Size(
+                                    "Data_Length",
+                                    block_name="CIP_Request",
+                                    length=2,
+                                    endian="<",
+                                    inclusive=False,
+                                ),
                             ),
                         ),
                         Block(
                             "CIP_Request",
                             children=(
-                                Byte("Service", 0x4B),  # Begin_Session
+                                Byte("Service", 0x4B, fuzzable=svc_fuzzable),  # Begin_Session
                                 Byte("Path_Size", 0x02),
                                 Byte("Class_Segment", 0x20),
                                 Byte("Class_ID", 0x5D),
@@ -2566,14 +2767,30 @@ class EtherNetIPFuzzer(BaseFuzzer):
         # ============ PHASE 2b: CIP CONNECTION-MANAGEMENT MALFORMATION ============
         if self.is_request_enabled("EIP_ForwardClose_Malformed"):
             self.session.connect(forward_close_malformed)  # CVE-2025-7693
+        # Forward_Open (0x54) opens a connection and Set_Attribute_List (0x04)
+        # writes, so both stay behind --enable-write like the Phase-3 requests.
+        gated_connmgmt_skipped = []
         if self.is_request_enabled("EIP_ForwardOpen_Malformed"):
-            self.session.connect(forward_open_malformed)  # Oversized conn-path/params
+            if quick_cip_enable_write:
+                self.session.connect(forward_open_malformed)  # Oversized conn-path/params
+            else:
+                gated_connmgmt_skipped.append("EIP_ForwardOpen_Malformed")
         if self.is_request_enabled("EIP_ConnMgr_Path_Overflow"):
-            self.session.connect(conn_mgr_path_overflow)  # Oversized/looping EPATH
+            if quick_cip_enable_write:
+                self.session.connect(conn_mgr_path_overflow)  # Oversized/looping EPATH
+            else:
+                gated_connmgmt_skipped.append("EIP_ConnMgr_Path_Overflow")
         if self.is_request_enabled("EIP_Attribute_List_OOB"):
             # attribute_count > entries present -> OOB read/write
             self.session.connect(get_attribute_list_oob)  # CVE-2022-43604
-            self.session.connect(set_attribute_list_oob)  # CVE-2022-43605
+            if quick_cip_enable_write:
+                self.session.connect(set_attribute_list_oob)  # CVE-2022-43605
+            else:
+                gated_connmgmt_skipped.append("Set_Attribute_List (EIP_Attribute_List_OOB)")
+        if gated_connmgmt_skipped:
+            self.log.warning(
+                f"[EIP] Skipped {', '.join(gated_connmgmt_skipped)} (enable with --enable-write)"
+            )
 
         # ==================== PHASE 3: CVE-TARGETED WRITES (~3 min) ====================
         enable_write = self.config.get_option("enable_write", False)

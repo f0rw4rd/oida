@@ -678,6 +678,11 @@ ICMPV6_CVE_COVERAGE = {
         "RDNSS",
     ],
     "CVE-2024-38063 (Windows IPv6 RCE, CVSS 9.8)": [
+        # ICMPv6_Windows_IPv6_RCE is advertised by get_request_definitions()
+        # (checked here) but only actually connected with
+        # --opt include_ethernet=true: the real extension headers it needs
+        # cannot reach the wire on the default ICMPV6 socket (e3f5903b; see
+        # test_icmpv6_framed_mode.py for the framed-mode connection proof).
         "Windows_IPv6",
         "CVE_2024",
     ],

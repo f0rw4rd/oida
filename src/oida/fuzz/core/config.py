@@ -107,8 +107,11 @@ class ProtocolType(Enum):
     RAW = "raw"
     SERIAL = "serial"
     IEC104 = "iec104"  # IEC 60870-5-104 with automatic STARTDT handshake
-    ICMP = "icmp"  # ICMP raw sockets (kernel handles IP header and checksum)
-    ICMPV6 = "icmpv6"  # ICMPv6 raw sockets (kernel handles IPv6 header and checksum)
+    S7COMM = "s7comm"  # S7comm over ISO-on-TCP with automatic COTP CR/CC handshake
+    ICMP = "icmp"  # ICMP raw sockets (kernel builds the IP header; checksum is not filled in)
+    ICMPV6 = (
+        "icmpv6"  # ICMPv6 raw sockets (kernel builds the IPv6 header and rewrites the checksum)
+    )
     IGMP = "igmp"  # IGMP raw sockets (kernel builds IP header; app supplies IGMP msg)
     RAW_L2 = "raw_l2"  # Raw Ethernet frames over AF_PACKET (Linux; app supplies the full L2 frame)
 

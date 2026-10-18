@@ -53,6 +53,12 @@ def _build(config):
     return fuzzer_class(config=config, connection_factory=MockConnectionFactory())
 
 
+def _ip(rendered):
+    """The IP header of a rendered request (framed by default: skip Ethernet II)."""
+    assert rendered[12:14] == b"\x08\x00", rendered[:14].hex()
+    return rendered[14:]
+
+
 def _connected_names(fuzzer):
     """Names of requests actually wired into the boofuzz session."""
     session = fuzzer.session
@@ -100,7 +106,7 @@ def test_ihl_underflow_byte_present_in_render():
     """A rendered IPv4_IHL_Underflow mutation carries an IHL < 5 version byte."""
     fuzzer = _build(_make_config(enabled_requests=["IPv4_IHL_Underflow"]))
     node = _connected_nodes(fuzzer)["IPv4_IHL_Underflow"]
-    rendered = node.render()
+    rendered = _ip(node.render())
     # First byte is version(4)/IHL: default Group value is 0x40 (IHL=0), all
     # candidate values 0x40..0x44 encode an illegal IHL below the minimum of 5.
     assert rendered[0] in {0x40, 0x41, 0x42, 0x43, 0x44}
@@ -111,7 +117,7 @@ def test_mf_misaligned_flags_present_in_render():
     """IPv4_Fragment_MF_Misaligned renders MF=1 with a non-8-aligned offset."""
     fuzzer = _build(_make_config(enabled_requests=["IPv4_Fragment_MF_Misaligned"]))
     node = _connected_nodes(fuzzer)["IPv4_Fragment_MF_Misaligned"]
-    rendered = node.render()
+    rendered = _ip(node.render())
     flags_frag = int.from_bytes(rendered[6:8], "big")
     assert flags_frag & 0x2000  # MF bit set
     assert (flags_frag & 0x1FFF) % 1 == 0  # offset present
@@ -122,7 +128,7 @@ def test_lone_tail_fragment_flags_present_in_render():
     """IPv4_Lone_Tail_Fragment renders MF=0 with a large non-zero offset."""
     fuzzer = _build(_make_config(enabled_requests=["IPv4_Lone_Tail_Fragment"]))
     node = _connected_nodes(fuzzer)["IPv4_Lone_Tail_Fragment"]
-    rendered = node.render()
+    rendered = _ip(node.render())
     flags_frag = int.from_bytes(rendered[6:8], "big")
     assert not (flags_frag & 0x2000)  # MF clear
     assert (flags_frag & 0x1FFF) == 0x00B9  # large non-zero fragment offset

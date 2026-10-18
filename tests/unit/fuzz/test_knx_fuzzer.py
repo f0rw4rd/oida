@@ -131,8 +131,7 @@ def test_total_length_lie_present_in_render():
     assert data[2:4] == b"\x09\x51"  # SESSION_REQUEST (KNXnet/IP Secure)
     declared = struct.unpack_from(">H", data, 4)[0]
     actual = len(data)
-    # Default render uses the first Group value (0x0000): declared != actual.
-    assert declared == 0x0000
-    assert actual != declared
+    # The default render is well-formed; the lies are Group mutations.
+    assert declared == actual
     # Real datagram: header(6) + HPAI(8) + DH(32) = 46 bytes.
     assert actual == 46

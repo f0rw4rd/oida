@@ -1502,6 +1502,48 @@ def show_protocol_requests(protocol):
     return 0
 
 
+# Options that may be repeated on the command line; their values accumulate
+# (comma-joined, the form the HTTP fuzzer's header option parses) instead of
+# the last occurrence silently winning.
+_REPEATABLE_OPTIONS = frozenset({"header"})
+
+
+def parse_protocol_options(raw_options):
+    """Turn repeated ``-O KEY=VALUE`` strings into a typed option dict."""
+    protocol_options = {}
+    for opt in raw_options or []:
+        if "=" not in opt:
+            continue
+        key, value = opt.split("=", 1)
+        if key in _REPEATABLE_OPTIONS:
+            previous = protocol_options.get(key)
+            protocol_options[key] = f"{previous},{value}" if previous else value
+        elif value.lower() == "true":
+            protocol_options[key] = True
+        elif value.lower() == "false":
+            protocol_options[key] = False
+        else:
+            # Try integer conversion (handles negative numbers)
+            try:
+                protocol_options[key] = int(value)
+            except ValueError:
+                protocol_options[key] = value
+    return protocol_options
+
+
+def _is_serial_target(fuzzer_class, protocol_options, target):
+    """True when target is a serial device spec for a serial-transport fuzzer."""
+    transport = protocol_options.get("transport")
+    if transport is None:
+        try:
+            transport = fuzzer_class.get_protocol_options().get("transport", {}).get("default")
+        except Exception:
+            transport = None
+    if str(transport or "").lower() != "serial":
+        return False
+    return target.startswith("/") or target.upper().startswith("COM")
+
+
 def run_fuzzing(args, protocol, target):
     """Run the actual fuzzing with NXC-style output"""
     try:
@@ -1541,7 +1583,13 @@ def run_fuzzing(args, protocol, target):
         return 1
 
     # Auto-parse an embedded port from the target (e.g. 127.0.0.1:8080, [::1]:8080)
-    target, embedded_port = _split_target_port(target)
+    # Protocol options are parsed first: the transport option decides whether
+    # the target is a serial device spec ('dev:baud[:fmt]') rather than host:port.
+    protocol_options = parse_protocol_options(getattr(args, "protocol_options", None))
+    if _is_serial_target(fuzzer_class, protocol_options, target):
+        embedded_port = None
+    else:
+        target, embedded_port = _split_target_port(target)
 
     # Port precedence, matching the scanner CLI: the port embedded in the target
     # is the most specific spec, so it wins over --port, which wins over the
@@ -1655,24 +1703,6 @@ def run_fuzzing(args, protocol, target):
             logger.error("Invalid --machine format")
             return 1
 
-    # Parse protocol options
-    protocol_options = {}
-    raw_options = getattr(args, "protocol_options", None) or []
-    for opt in raw_options:
-        if "=" in opt:
-            key, value = opt.split("=", 1)
-            # Convert types
-            if value.lower() == "true":
-                protocol_options[key] = True
-            elif value.lower() == "false":
-                protocol_options[key] = False
-            else:
-                # Try integer conversion (handles negative numbers)
-                try:
-                    protocol_options[key] = int(value)
-                except ValueError:
-                    protocol_options[key] = value
-
     if protocol_options:
         logger.debug(f"Protocol options: {protocol_options}")
 
@@ -1762,9 +1792,13 @@ def run_fuzzing(args, protocol, target):
     wrapped.command = "fuzz"
     # Resume from last test case if session exists
     wrapped.index_start = resume_from
-    # Combinatorial-depth limits (--max-depth / --only-depth)
+    wrapped.index_end = getattr(args, "index_end", None)
+    # Combinatorial-depth control
     wrapped.max_depth = getattr(args, "max_depth", None)
     wrapped.only_depth = getattr(args, "only_depth", None)
+    # boofuzz web UI
+    wrapped.web_interface = getattr(args, "web_interface", True)
+    wrapped.web_port = getattr(args, "web_port", 26000)
     # TLS configuration
     wrapped.tls_enabled = getattr(args, "tls_enabled", False)
     # Capability enumeration

@@ -26,6 +26,7 @@ Healthcare Protocol Security Notes:
 - Delimiter injection can bypass sanitization and reach backend systems
 """
 
+import time
 from datetime import datetime
 from typing import Any, Dict, List
 
@@ -232,11 +233,16 @@ class HL7Fuzzer(BaseFuzzer):
         if not self.use_capability_detection or not self.config.enumerate:
             return True
 
-        # If no message types detected, assume all supported
-        if not self.capabilities.get("message_types"):
+        # Only types the probe actually asked about can be judged. The probe
+        # skips write types (ADT/ORU/ORM) on purpose, so "not probed" means
+        # unknown, not unsupported.
+        msg_type = msg_type.upper()
+        supported = self.capabilities.get("message_types") or set()
+        rejected = self.capabilities.get("rejected_types") or set()
+        if msg_type not in supported and msg_type not in rejected:
             return True
 
-        return msg_type.upper() in self.capabilities.get("message_types", set())
+        return msg_type in supported
 
     @classmethod
     def get_request_definitions(cls) -> List[RequestInfo]:
@@ -299,6 +305,8 @@ class HL7Fuzzer(BaseFuzzer):
         ]
 
     def _create_socket(self):
+        if getattr(self.config, "tls_enabled", False):
+            return self._tls_socket(2575)
         return TCPSocketConnection(
             self.config.target_ip,
             self.config.target_port or 2575,
@@ -309,7 +317,21 @@ class HL7Fuzzer(BaseFuzzer):
         """Setup HL7-specific monitoring"""
         from oida.fuzz.monitors import HL7Monitor
 
-        hl7_monitor = HL7Monitor(
+        class _QRYProbeMonitor(HL7Monitor):
+            """Liveness probe with a QRY: an ACK must not be acknowledged, so
+            healthy listeners often stay silent on one; a QRY gets an ACK
+            carrying MSA."""
+
+            def _create_hl7_ack(self) -> bytes:
+                ts = time.strftime("%Y%m%d%H%M%S")
+                msg_id = f"MONITOR{ts}"
+                msg = (
+                    f"MSH|^~\\&|MONITOR|MONITOR|TARGET|TARGET|{ts}||QRY^A19|{msg_id}|P|2.5\r"
+                    f"QRD|{ts}|R|I|{msg_id}|||1^RD|0^MONITOR|DEM\r"
+                )
+                return self.MLLP_START + msg.encode("ascii") + self.MLLP_END
+
+        hl7_monitor = _QRYProbeMonitor(
             host=self.config.target_ip,
             port=self.config.target_port or 2575,
             timeout=5,

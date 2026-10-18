@@ -376,9 +376,14 @@ class OPCUACodec:
         }
 
         # Parse reason string if present
-        if len(data) > 12:
-            reason, _ = OPCUACodec.decode_string(data, 12)
-            result["reason"] = reason
+        # The reply comes from the target under fuzz: tolerate truncated or
+        # non-UTF-8 reasons instead of raising.
+        if len(data) >= 16:
+            length = struct.unpack_from("<i", data, 12)[0]
+            if length >= 0 and 16 + length <= len(data):
+                result["reason"] = data[16 : 16 + length].decode("utf-8", errors="replace")
+            elif length == -1:
+                result["reason"] = None
 
         return result
 

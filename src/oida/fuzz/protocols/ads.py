@@ -35,7 +35,6 @@ from oida.fuzz.primitives.dynamic import DynamicDWord, SmartString, StringContex
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, CommonState, RequestInfo
 from oida.fuzz.core.config import FuzzerConfig
-from oida.fuzz.core.connections import TCPSocketConnection
 from oida.fuzz.core.connections import CountingUDPConnection as UDPSocketConnection
 from oida.fuzz.core.session.state_context import StateContext
 from oida.fuzz.core.session.sequence import SequenceConfig, SequenceDirection
@@ -44,6 +43,17 @@ from oida.fuzz.core.session.state_machine import ProtocolState, StateMachine, St
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+def _send_all(name, values):
+    """Group whose every value is transmitted.
+
+    boofuzz Group renders values[0] only as the default and mutates values[1:];
+    with the Group as the sole fuzzable child the first value would never be
+    sent. Repeating it keeps one copy in the mutation list.
+    """
+    values = list(values)
+    return Group(name, values=[values[0]] + values)
 
 
 # ADS Command IDs
@@ -462,11 +472,10 @@ class ADSFuzzer(BaseFuzzer):
                 bind=("0.0.0.0", 0),
                 **self._timeout_overrides(recv_default=2.0),
             )
-        return TCPSocketConnection(
-            self.config.target_ip,
-            self.config.target_port,
-            **self._timeout_overrides(recv_default=2.0, send_default=2.0),
-        )
+        # AMS/TCP goes through the factory so --tls, --reconnect-delay /
+        # --max-reconnect-attempts, RST-resilient reconnect and per-node
+        # effectiveness counters apply.
+        return super()._create_socket()
 
     def _define_state_machine(self) -> None:
         """Send READ_DEVICE_INFO to validate ADS target and build state machine.
@@ -1950,7 +1959,7 @@ class ADSFuzzer(BaseFuzzer):
                 Block(
                     "Discovery_Malformed",
                     children=(
-                        Group(
+                        _send_all(
                             "Discovery_Datagram",
                             values=[
                                 # Bad magic cookie (router mis-classifies the packet)
@@ -2036,7 +2045,7 @@ class ADSFuzzer(BaseFuzzer):
                         DWord("Request_Type", ADSDiscovery.REQUEST, endian="<", fuzzable=False),
                         Static("Sender_NetId", source_netid),
                         Word("Sender_Port", ADSDiscovery.ROUTER_PORT, endian="<", fuzzable=False),
-                        Group(
+                        _send_all(
                             "TLV_Count",
                             values=[
                                 struct.pack("<I", 0),  # claims 0, one block present

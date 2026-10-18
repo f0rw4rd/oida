@@ -152,7 +152,9 @@ EXPECTED_CONTEXTS = {
     "mqtt": {"CREDENTIAL"},
     "opcua": {"CREDENTIAL"},
     "tftp": {"FILENAME"},
-    "vnc": {"NUMERIC"},
+    # vnc dropped: abd380b2 replaced the numeric SmartStrings of the post-auth
+    # RFB messages with fixed-size big-endian SmartBytes (RFC 6143 7.5); the
+    # ASCII-digit encoding was the wire bug, so no StringContext is used now.
 }
 
 

@@ -23,6 +23,7 @@ HPAI (Host Protocol Address Information), 8 bytes:
     Word  port
 """
 
+import socket
 from typing import List
 
 from boofuzz import Block, Byte, Group, Request, Static, Word
@@ -30,6 +31,7 @@ from boofuzz import Block, Byte, Group, Request, Static, Word
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.config import ProtocolType
 from oida.fuzz.core.connections import CountingUDPConnection as UDPSocketConnection
+from oida.fuzz.monitors.base import ProtocolMonitor
 from oida.fuzz.primitives.dynamic import SmartBytes
 
 # KNXnet/IP header constants
@@ -44,6 +46,12 @@ _CONNECTIONSTATE_REQUEST = b"\x02\x07"
 _TUNNELING_REQUEST = b"\x04\x20"
 _ROUTING_INDICATION = b"\x05\x30"
 _SESSION_REQUEST = b"\x09\x51"  # KNXnet/IP Secure
+_DESCRIPTION_RESPONSE = b"\x02\x04"
+
+# Route-back endpoint: HPAI 0.0.0.0:0 tells the server to answer to the UDP
+# source address/port (KNXnet/IP Core 8.6.2), so replies reach the fuzz socket.
+_HPAI_ANY_IP = b"\x00\x00\x00\x00"
+_HPAI_ANY_PORT = b"\x00\x00"
 
 
 def _hpai(host_protocol: int = 0x01) -> tuple:
@@ -51,9 +59,63 @@ def _hpai(host_protocol: int = 0x01) -> tuple:
     return (
         Byte("hpai_struct_len", 0x08),
         Byte("hpai_host_protocol", host_protocol),
-        Static("hpai_ip", b"\xc0\xa8\x00\x0a"),  # 192.168.0.10
-        Static("hpai_port", b"\x0e\x57"),  # 3671
+        Static("hpai_ip", _HPAI_ANY_IP),
+        Static("hpai_port", _HPAI_ANY_PORT),
     )
+
+
+class KNXDescriptionMonitor(ProtocolMonitor):
+    """KNXnet/IP liveness: unicast DESCRIPTION_REQUEST must get a DESCRIPTION_RESPONSE.
+
+    ICMP is answered by the IP stack even when the KNXnet/IP listener is wedged
+    (the CVE-2021-37740 length-lie class), so ping alone never sees the DoS.
+    The HPAI is 0.0.0.0:0 so the server answers to the probe socket.
+    """
+
+    PROBE = b"\x06\x10" + _DESCRIPTION_REQUEST + b"\x00\x0e" + b"\x08\x01" + bytes(6)
+
+    def __init__(self, host, port=3671, timeout=2, retry_count=3, failure_threshold=2):
+        super().__init__(
+            host=host,
+            port=int(port),
+            timeout=float(timeout),
+            check_interval=1,
+            retry_count=retry_count,
+            failure_threshold=failure_threshold,
+        )
+
+    def _check_alive_once(self, fuzz_data_logger=None) -> bool:
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.settimeout(self.timeout)
+            # connect() so the kernel surfaces ICMP port-unreachable on recv
+            sock.connect((self.host, self.port))
+            sock.send(self.PROBE)
+            try:
+                response = sock.recv(2048)
+            except TimeoutError:
+                self._set_probe_evidence("timeout")
+                return False
+            ok = response[:4] == b"\x06\x10" + _DESCRIPTION_RESPONSE
+            self._set_probe_evidence("ok" if ok else "bad-reply")
+            return ok
+        except OSError as e:
+            self._set_probe_evidence_from_error(e)
+            self.logger.warning(f"KNX description probe failed: {e}")
+            return False
+        finally:
+            if sock:
+                try:
+                    sock.close()
+                except OSError as e:
+                    self.logger.debug(f"probe socket close failed: {e}")
+
+    def pre_send(self, target=None, fuzz_data_logger=None, session=None):
+        return self._check_alive(fuzz_data_logger)
+
+    def post_send(self, target=None, fuzz_data_logger=None, session=None):
+        return self._check_alive(fuzz_data_logger)
 
 
 class KNXFuzzer(BaseFuzzer):
@@ -64,7 +126,8 @@ class KNXFuzzer(BaseFuzzer):
     truncation - the code paths behind CVE-2021-37740 and CVE-2019-6840.
     """
 
-    # Liveness via ICMP echo: a length-lie DoS wedges the router, ping detects it.
+    # Used only when -M overrides; setup_custom_monitors() supplies the real
+    # oracle (ICMP stays up while a length-lie DoS wedges the KNX listener).
     DEFAULT_MONITORS = "ping"
 
     PROTOCOL_OPTIONS: dict = {}
@@ -127,8 +190,8 @@ class KNXFuzzer(BaseFuzzer):
         )
 
     def setup_custom_monitors(self) -> list:
-        """No protocol-specific monitor; rely on DEFAULT_MONITORS (ping)."""
-        return []
+        """UDP DESCRIPTION_REQUEST probe: ping cannot see a wedged KNX service."""
+        return [KNXDescriptionMonitor(self.config.target_ip, self.config.target_port or 3671)]
 
     def _define_protocol(self) -> None:
         """Define KNXnet/IP request structures (strict 1:1 gating)."""
@@ -172,6 +235,7 @@ class KNXFuzzer(BaseFuzzer):
                         Group(
                             "total_length",
                             values=[
+                                b"\x00\x2e",  # default: true length (46)
                                 b"\x00\x00",  # claims empty datagram
                                 b"\x00\x06",  # claims header-only (body ignored)
                                 b"\xff\xff",  # claims 65535 bytes (over-read)
@@ -202,14 +266,15 @@ class KNXFuzzer(BaseFuzzer):
                         Group(
                             "hpai_struct_len",
                             values=[
+                                b"\x08",  # default: valid HPAI length
                                 b"\x00",  # zero-length structure
                                 b"\xff",  # 255, far past the 8 bytes present
                                 b"\x40",  # 64, > frame remaining (over-read)
                             ],
                         ),
                         Byte("hpai_host_protocol", 0x01),
-                        Static("hpai_ip", b"\xc0\xa8\x00\x0a"),
-                        Static("hpai_port", b"\x0e\x57"),
+                        Static("hpai_ip", _HPAI_ANY_IP),
+                        Static("hpai_port", _HPAI_ANY_PORT),
                     ),
                 ),
             ),
@@ -269,17 +334,18 @@ class KNXFuzzer(BaseFuzzer):
                         # control endpoint HPAI
                         Byte("ctrl_hpai_len", 0x08),
                         Byte("ctrl_hpai_proto", 0x01),
-                        Static("ctrl_hpai_ip", b"\xc0\xa8\x00\x0a"),
-                        Static("ctrl_hpai_port", b"\x0e\x57"),
+                        Static("ctrl_hpai_ip", _HPAI_ANY_IP),
+                        Static("ctrl_hpai_port", _HPAI_ANY_PORT),
                         # data endpoint HPAI
                         Byte("data_hpai_len", 0x08),
                         Byte("data_hpai_proto", 0x01),
-                        Static("data_hpai_ip", b"\xc0\xa8\x00\x0a"),
-                        Static("data_hpai_port", b"\x0e\x57"),
+                        Static("data_hpai_ip", _HPAI_ANY_IP),
+                        Static("data_hpai_port", _HPAI_ANY_PORT),
                         # CRI - malformed structure length
                         Group(
                             "cri_struct_len",
                             values=[
+                                b"\x04",  # default: valid CRI length
                                 b"\x00",  # zero-length CRI
                                 b"\x02",  # too short for the fields present
                                 b"\xff",  # over-long CRI
@@ -290,8 +356,8 @@ class KNXFuzzer(BaseFuzzer):
                         Group(
                             "cri_tunnel_layer",
                             values=[
+                                b"\x02",  # default: LINK_LAYER (valid)
                                 b"\x00",  # reserved
-                                b"\x02",  # LINK_LAYER (valid)
                                 b"\x80",  # BUSMONITOR (privileged) / invalid
                                 b"\xff",  # out-of-range layer
                             ],
@@ -359,16 +425,16 @@ class KNXFuzzer(BaseFuzzer):
                         Group(
                             "header_len",
                             values=[
+                                b"\x06",  # default: correct
                                 b"\x00",  # zero header length
                                 b"\x05",  # one short of spec
-                                b"\x06",  # correct
                                 b"\xff",  # over-long header
                             ],
                         ),
                         Group(
                             "protocol_version",
                             values=[
-                                b"\x10",  # correct (1.0)
+                                b"\x10",  # default: correct (1.0)
                                 b"\x00",  # zero
                                 b"\x11",  # unknown minor
                                 b"\xff",  # out-of-range

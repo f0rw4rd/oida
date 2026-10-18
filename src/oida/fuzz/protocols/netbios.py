@@ -14,12 +14,15 @@ terminator reads past the packet buffer. This drives Samba nmbd
 among ~14 NetBIOS name-decode CVEs OIDA otherwise cannot reach.
 """
 
-from typing import List
+import socket
+import struct
+from typing import List, Optional
 
 from boofuzz import Block, Byte, Group, Request, Static, Word
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.connections import CountingUDPConnection as UDPSocketConnection
+from oida.fuzz.monitors.base import ProtocolMonitor
 from oida.fuzz.primitives.dynamic import SmartString
 from oida.fuzz.primitives.smart_string import StringContext
 
@@ -48,6 +51,62 @@ def _first_level_encode(name16: bytes) -> bytes:
 WILDCARD_NAME = _first_level_encode(b"*")
 # A normal workstation name "OIDA" (15 chars space-padded) + 0x00 suffix.
 NORMAL_NAME = _first_level_encode(b"OIDA" + b" " * 11 + b"\x00")
+
+
+class NBSTATQueryMonitor(ProtocolMonitor):
+    """Data-plane liveness probe: a well-formed NBSTAT '*' query must be answered.
+
+    ICMP ping cannot see nmbd / the Windows NBNS service dying while the host
+    stays up. The probe socket is connect()ed so the kernel surfaces an ICMP
+    port-unreachable as ECONNREFUSED (verdict DEAD) while a silent drop stays
+    a timeout (UNRESPONSIVE).
+    """
+
+    PROBE_TXID = 0x4F49
+
+    def __init__(self, host: str, port: int = 137, timeout: float = 2.0, **kwargs):
+        kwargs.setdefault("check_interval", 5)
+        super().__init__(host=host, port=port, timeout=timeout, **kwargs)
+
+    def _build_probe(self) -> bytes:
+        return (
+            struct.pack(">HHHHHH", self.PROBE_TXID, 0, 1, 0, 0, 0)
+            + b"\x20"
+            + WILDCARD_NAME
+            + b"\x00"
+            + struct.pack(">HH", NBSTAT, IN_CLASS)
+        )
+
+    def _probe(self) -> Optional[bytes]:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.settimeout(self.timeout)
+            sock.connect((self.host, self.port))
+            sock.send(self._build_probe())
+            return sock.recv(1500)
+        except OSError as e:
+            self._set_probe_evidence_from_error(e)
+            self.logger.debug(f"NBSTAT probe failed: {e}")
+            return None
+        finally:
+            sock.close()
+
+    def _check_alive_once(self, fuzz_data_logger=None) -> bool:
+        reply = self._probe()
+        if reply is None:
+            if fuzz_data_logger:
+                fuzz_data_logger.log_info("NBSTATQueryMonitor: no NBNS response")
+            return False
+        # Response: txid echoed and QR bit (0x8000) set in the flags word.
+        if (
+            len(reply) < 12
+            or reply[:2] != struct.pack(">H", self.PROBE_TXID)
+            or not reply[2] & 0x80
+        ):
+            self._set_probe_evidence("bad-reply")
+            return False
+        self._set_probe_evidence("ok")
+        return True
 
 
 class NetBIOSFuzzer(BaseFuzzer):
@@ -117,8 +176,14 @@ class NetBIOSFuzzer(BaseFuzzer):
         )
 
     def setup_custom_monitors(self) -> list:
-        """NBNS has no reliable data-plane liveness probe here; rely on ping."""
-        return []
+        """Probe the NBNS daemon itself; ping cannot see nmbd dying on a live host."""
+        return [
+            NBSTATQueryMonitor(
+                host=self.config.target_ip,
+                port=self.config.target_port,
+                timeout=2.0,
+            )
+        ]
 
     def _define_protocol(self) -> None:
         """Define NBNS requests. Every Request is gated 1:1 by its registered
@@ -177,8 +242,11 @@ class NetBIOSFuzzer(BaseFuzzer):
                         Byte("label_length", 0x20),
                         # All first-level-encoding chars 'A'..'P', 32 bytes.
                         Static("encoded_name", b"ABCDEFGHIJKLMNOP" * 2),
-                        # NO name_terminator / second-level length -> runs into QTYPE.
-                        Word("qtype", NB, endian=">"),
+                        # NO name_terminator / second-level length. QTYPE must have no
+                        # 0x00 byte (NB=0x0020 would be read as the terminator), so use
+                        # 0x2020: the walker reads 0x20 as the next label length and
+                        # runs off the end of the packet.
+                        Word("qtype", 0x2020, endian=">"),
                         Word("qclass", IN_CLASS, endian=">"),
                     ),
                 ),

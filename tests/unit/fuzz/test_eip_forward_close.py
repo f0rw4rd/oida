@@ -88,24 +88,34 @@ def test_new_connmgmt_requests_are_advertised():
     assert NEW_CONNMGMT_REQUESTS <= _advertised_names()
 
 
-def test_new_connmgmt_requests_connected_by_default():
-    """All three are wired into the session under default flags (no enable_write
-    needed - they are malformed crash tests, not real writes)."""
-    connected = _connected_names(_build(_make_config()))
+WRITE_OPTS = {"protocol_options": {"enable_write": True}}
+
+
+def test_new_connmgmt_requests_connected_with_enable_write():
+    """All three are wired into the session once the operator opts in to writes."""
+    connected = _connected_names(_build(_make_config(**WRITE_OPTS)))
     assert NEW_CONNMGMT_REQUESTS <= connected
+
+
+def test_forward_open_requests_need_enable_write():
+    """Forward_Open (0x54) opens a connection, so it stays behind --enable-write;
+    the Forward_Close malformation (0x4E) is still part of the default run."""
+    connected = _connected_names(_build(_make_config()))
+    assert "EIP_ForwardClose_Malformed" in connected
+    assert not {"EIP_ForwardOpen_Malformed", "EIP_ConnMgr_Path_Overflow"} & connected
 
 
 @pytest.mark.parametrize("name", sorted(NEW_CONNMGMT_REQUESTS))
 def test_each_request_is_selectable(name):
     """--enable <name> connects exactly that request, proving it is gated."""
-    connected = _connected_names(_build(_make_config(enabled_requests=[name])))
+    connected = _connected_names(_build(_make_config(enabled_requests=[name], **WRITE_OPTS)))
     assert connected == {name}
 
 
 @pytest.mark.parametrize("name", sorted(NEW_CONNMGMT_REQUESTS))
 def test_each_request_is_disableable(name):
     """--disable <name> removes it while other default requests survive."""
-    connected = _connected_names(_build(_make_config(disabled_requests=[name])))
+    connected = _connected_names(_build(_make_config(disabled_requests=[name], **WRITE_OPTS)))
     assert name not in connected
     # Sanity: an unrelated default-connected request survives the disable.
     assert "EIP_Malformed_Packet" in connected
@@ -143,7 +153,7 @@ def test_forward_close_malformed_service_and_bad_path_size():
 def test_forward_open_malformed_oversized_path_size():
     """ForwardOpen_Malformed renders service 0x54 and declares a
     connection-path-size larger than the single word of path present."""
-    node = _node(_build(_make_config()), "EIP_ForwardOpen_Malformed")
+    node = _node(_build(_make_config(**WRITE_OPTS)), "EIP_ForwardOpen_Malformed")
 
     service = _find(node, "Forward_Open_Service")
     assert service is not None
@@ -161,7 +171,7 @@ def test_forward_open_malformed_oversized_path_size():
 def test_connmgr_path_overflow_ends_mid_segment():
     """ConnMgr_Path_Overflow declares an oversized path size and carries an
     EPATH that ends on a lone logical-segment opener (mid-segment)."""
-    node = _node(_build(_make_config()), "EIP_ConnMgr_Path_Overflow")
+    node = _node(_build(_make_config(**WRITE_OPTS)), "EIP_ConnMgr_Path_Overflow")
 
     path_size = _find(node, "Path_Size_Overflow")
     assert path_size is not None

@@ -58,6 +58,11 @@ class AgentMonitor(ProtocolMonitor):
             **kwargs,
         )
         self.token = token
+        # CRASH acknowledges and clears the agent's latch, so a later STATUS
+        # reads state=up. Keep the reported crash here until the base class
+        # has recorded it (see _on_crash_detected), or the retry loop's next
+        # probe would mask it.
+        self._agent_crash_latched = False
 
     @staticmethod
     def _parse_kv(line: str) -> Dict[str, str]:
@@ -103,10 +108,24 @@ class AgentMonitor(ProtocolMonitor):
                 pass
         return results
 
+    def _on_crash_detected(self, fuzz_data_logger=None) -> None:
+        super()._on_crash_detected(fuzz_data_logger)
+        # Recorded; recovery probes may now see the restarted target.
+        self._agent_crash_latched = False
+
     def _check_alive_once(self, fuzz_data_logger=None) -> bool:
+        if self._agent_crash_latched:
+            # The agent already reported (and we acknowledged) a crash that the
+            # framework has not yet recorded: keep failing until it does.
+            self._set_probe_evidence("refused")
+            return False
         try:
             (status,) = self._session("STATUS")
         except (OSError, RuntimeError, ValueError) as e:
+            if isinstance(e, OSError):
+                self._set_probe_evidence_from_error(e)
+            else:
+                self._set_probe_evidence("bad-reply")
             self.logger.warning(f"Agent unreachable: {e}")
             if fuzz_data_logger:
                 fuzz_data_logger.log_info(f"AgentMonitor: {e}")
@@ -114,7 +133,12 @@ class AgentMonitor(ProtocolMonitor):
 
         state = status.get("state", "down")
         if state == "up":
+            self._set_probe_evidence("ok")
             return True
+
+        # The agent owns the target process: crash/hung/down is authoritative
+        # evidence the target is gone, not an ambiguous silence.
+        self._set_probe_evidence("refused")
 
         # crash / hung / down: pull + acknowledge the crash detail for the log.
         if state in ("crash", "hung"):
@@ -123,6 +147,10 @@ class AgentMonitor(ProtocolMonitor):
                 (detail,) = self._session("CRASH")
             except (OSError, RuntimeError, ValueError):
                 pass
+            if not self.crashed:
+                # Latch only before the framework records the crash; during
+                # recovery nothing would ever clear it again.
+                self._agent_crash_latched = True
             msg = (
                 f"Agent reports {state}: kind={detail.get('kind', state)} "
                 f"signal={detail.get('signal', status.get('signal', '?'))} "

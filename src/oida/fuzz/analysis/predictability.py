@@ -173,7 +173,8 @@ def _static_high_bits(values: Sequence[int], bits: int) -> int:
 def _detect_lcg(values: Sequence[int], bits: int) -> Optional[dict]:
     """Recover an LCG (x' = a*x + c mod 2**bits) that reproduces the whole run.
 
-    Solves ``a`` from two consecutive differences using a modular inverse, then
+    Solves ``a`` from two consecutive differences using a modular inverse
+    (trying the lifts when the difference is even), then
     verifies the recovered (a, c) predicts every remaining sample. Returns the
     parameters on success, else None. The ``a == 1`` case is a fixed-delta
     counter and is handled by its own (stronger, simpler) detector first.
@@ -184,21 +185,31 @@ def _detect_lcg(values: Sequence[int], bits: int) -> Optional[dict]:
         return None
 
     diffs = _diffs(values, modulus)
-    # Need a step whose delta is invertible mod 2**bits (i.e. odd) to solve for a.
+    # d1 = a*d0 mod 2**bits. With d0 = 2**k * u (u odd) only a mod 2**(bits-k) is
+    # determined, so try every lift. k > 0 covers c == 0 and even-c generators,
+    # whose first differences are all even. Bound the lifts to keep this cheap.
+    max_k = 10
     for i in range(len(diffs) - 1):
         d0, d1 = diffs[i], diffs[i + 1]
-        inv = _mod_inverse(d0, modulus)
+        if d0 == 0:
+            continue
+        k = (d0 & -d0).bit_length() - 1
+        if k > max_k or d1 % (1 << k):
+            continue
+        sub = modulus >> k
+        inv = _mod_inverse(d0 >> k, sub)
         if inv is None:
             continue
-        a = (d1 * inv) % modulus
-        if a == 1:
-            # Pure counter -- let the FIXED_DELTA detector own this.
-            continue
-        c = (values[i + 2] - a * values[i + 1]) % modulus
-        # Verify (a, c) reproduces the entire sequence.
-        ok = all((a * values[j] + c) % modulus == values[j + 1] for j in range(n - 1))
-        if ok:
-            return {"a": a, "c": c, "modulus": modulus}
+        a0 = ((d1 >> k) * inv) % sub
+        for t in range(1 << k):
+            a = a0 + t * sub
+            if a == 1:
+                # Pure counter -- let the FIXED_DELTA detector own this.
+                continue
+            c = (values[i + 1] - a * values[i]) % modulus
+            # Verify (a, c) reproduces the entire sequence.
+            if all((a * values[j] + c) % modulus == values[j + 1] for j in range(n - 1)):
+                return {"a": a, "c": c, "modulus": modulus}
     return None
 
 
@@ -295,7 +306,8 @@ def classify_sequence(values: Sequence[int], bits: int) -> SequenceVerdict:
     # 5. BOUNDED_INCREMENT -- monotonic (wrap-aware) with tightly-bounded steps,
     #    the signature of a coarse time-based clock: guessable within a window.
     step_ceiling = 1 << int(bits * BOUNDED_STEP_BITS_FRACTION)
-    if all(0 < d < step_ceiling for d in diffs):
+    # Zero steps are allowed: a coarse clock sampled faster than its tick repeats.
+    if all(0 <= d < step_ceiling for d in diffs):
         spread = max(diffs) - min(diffs)
         # Window an attacker must cover ~ number of candidate next-values.
         window_bits = math.log2(max(diffs)) if max(diffs) > 1 else 1.0

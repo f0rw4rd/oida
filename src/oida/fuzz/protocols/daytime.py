@@ -27,6 +27,17 @@ from oida.fuzz.monitors import BaseMonitor
 from oida.fuzz.primitives.dynamic import SmartString
 
 
+def _send_all(name, values):
+    """Group whose every value is transmitted.
+
+    boofuzz Group pops values[0] as the default and only mutates the rest; with the
+    Group as the sole fuzzable child that first value would never be sent. Repeating
+    it keeps one copy in the mutation list.
+    """
+    values = list(values)
+    return Group(name, values=[values[0]] + values)
+
+
 class DaytimeFuzzer(BaseFuzzer):
     """Daytime Protocol Fuzzer for TCP variant (RFC 867)
 
@@ -124,7 +135,7 @@ class DaytimeFuzzer(BaseFuzzer):
         quick_coverage = Request(
             "Quick_Coverage",
             children=(
-                Group(
+                _send_all(
                     "all_input_types",
                     values=[
                         b"",  # Empty (standard daytime)
@@ -174,7 +185,7 @@ class DaytimeFuzzer(BaseFuzzer):
         binary_crash = Request(
             "Binary_Crash",
             children=(
-                Group(
+                _send_all(
                     "crash_patterns",
                     values=[
                         b"\x00" * 256,  # Null bytes (string termination)
@@ -198,7 +209,7 @@ class DaytimeFuzzer(BaseFuzzer):
         boundary_values = Request(
             "Boundary_Values",
             children=(
-                Group(
+                _send_all(
                     "boundaries",
                     values=[
                         b"\x00",  # Minimum byte
@@ -220,7 +231,7 @@ class DaytimeFuzzer(BaseFuzzer):
         format_strings = Request(
             "Format_Strings",
             children=(
-                Group(
+                _send_all(
                     "format_patterns",
                     values=[
                         b"%s%s%s%s%s%s%s%s",  # String format
@@ -242,12 +253,11 @@ class DaytimeFuzzer(BaseFuzzer):
         # ============================================================
 
         # Standard daytime behavior - just connect (no data sent)
-        empty_request = Request("Empty_Request", children=(Static("empty", b""),))
+        # (non-fuzzable primitives have no mutations, so nothing would be sent)
+        empty_request = Request("Empty_Request", children=(_send_all("empty", [b""]),))
 
         # Simple trigger (some servers wait for input)
-        simple_request = Request(
-            "Simple_Request", children=(SmartString("request", "\r\n", fuzzable=False),)
-        )
+        simple_request = Request("Simple_Request", children=(_send_all("request", [b"\r\n"]),))
 
         # Text request with fuzzing
         text_request = Request(
@@ -262,7 +272,7 @@ class DaytimeFuzzer(BaseFuzzer):
         protocol_commands = Request(
             "Protocol_Commands",
             children=(
-                Group(
+                _send_all(
                     "commands",
                     values=[
                         b"GET TIME",
@@ -285,7 +295,7 @@ class DaytimeFuzzer(BaseFuzzer):
         unicode_request = Request(
             "Unicode_Request",
             children=(
-                Group(
+                _send_all(
                     "unicode",
                     values=[
                         "时间".encode("utf-8"),  # Chinese for "time"
@@ -405,7 +415,7 @@ class DaytimeFuzzer(BaseFuzzer):
         mtu_boundary = Request(
             "UDP_MTU_Boundary",
             children=(
-                Group(
+                _send_all(
                     "mtu_patterns",
                     values=[
                         b"",  # Empty datagram
@@ -421,7 +431,7 @@ class DaytimeFuzzer(BaseFuzzer):
         oversized = Request(
             "UDP_Oversized",
             children=(
-                Group(
+                _send_all(
                     "oversized_patterns",
                     values=[
                         b"O" * 2048,

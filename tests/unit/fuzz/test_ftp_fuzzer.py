@@ -21,6 +21,7 @@ import ssl
 import threading
 
 import pytest
+from boofuzz.exception import BoofuzzTargetConnectionAborted
 
 from oida.fuzz.core.base_fuzzer import CommonState, RequestInfo
 from oida.fuzz.core.config import FuzzerConfig
@@ -223,12 +224,11 @@ class TestSessionGraph:
         ]:
             assert cmd in names
 
-    def test_datachannel_nodes_registered_by_default_request_enablement(self, tmp_path):
-        # Data-channel requests are gated by (datachannel_attacks OR
-        # is_request_enabled). With no request filter, is_request_enabled is
-        # True, so the DC nodes ARE present even without the -O flag.
+    def test_datachannel_nodes_absent_by_default(self, tmp_path):
+        # Data-channel attacks are opt-in: without -O datachannel_attacks=true
+        # (or an explicit --enable) the write/traversal nodes are not built.
         f = _make_fuzzer(tmp_path)
-        assert "DC_Overflow_CWD" in _node_names(f.session)
+        assert not any(n.startswith("DC_") for n in _node_names(f.session))
 
     def test_datachannel_nodes_absent_when_requests_disabled(self, tmp_path):
         # Explicitly disabling the DC requests (and leaving the -O flag off)
@@ -740,17 +740,19 @@ class TestFTPSConnectionIO:
         conn._sock = _FakeTLSSock()
         assert conn.recv(64) == b"RESPONSE"
 
-    def test_send_ssl_error_wrapped(self):
+    def test_send_ssl_error_propagates(self):
         conn = FTPSConnection("host", 990)
         conn._sock = _FakeTLSSock(raise_ssl=True)
-        with pytest.raises(Exception, match="TLS send error"):
+        with pytest.raises(BoofuzzTargetConnectionAborted) as ei:
             conn.send(b"X\r\n")
+        assert isinstance(ei.value.__cause__, ssl.SSLError)
 
-    def test_recv_ssl_error_wrapped(self):
+    def test_recv_ssl_error_propagates(self):
         conn = FTPSConnection("host", 990)
         conn._sock = _FakeTLSSock(raise_ssl=True)
-        with pytest.raises(Exception, match="TLS recv error"):
+        with pytest.raises(BoofuzzTargetConnectionAborted) as ei:
             conn.recv(64)
+        assert isinstance(ei.value.__cause__, ssl.SSLError)
 
     def test_is_secure_delegates_to_handler(self):
         conn = FTPSConnection("host", 990)

@@ -1,8 +1,9 @@
 """Modbus TCP Protocol Fuzzer"""
 
+import socket
 from typing import Any, Dict, List, Optional
 
-from boofuzz import Block, Byte, DWord, Group, Request, Size, Static, Word
+from boofuzz import Block, Byte, Bytes, DWord, Group, Request, Size, Static, Word
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.config import ProtocolType
@@ -11,6 +12,8 @@ from oida.fuzz.monitors import BaseMonitor, ModbusMonitor
 
 from oida.fuzz.protocols.modbus.constants import (
     ADDRESS_BOUNDARIES,
+    ALL_DIAGNOSTIC_CODES,
+    ALL_FUNCTION_CODES,
     BROADCAST_WRITE_FUNCTION_CODES,
     INVALID_FUNCTION_CODES,
     ModbusDiagnosticCodes,
@@ -74,6 +77,69 @@ from oida.protocols.modbus.scanner import (
 logger = get_logger(__name__)
 
 
+# FCs that change device state; the quick FC sweep drops them unless enable_write.
+_STATE_CHANGING_FCS = frozenset(
+    {
+        ModbusFunctionCodes.WRITE_SINGLE_COIL,
+        ModbusFunctionCodes.WRITE_SINGLE_REGISTER,
+        ModbusFunctionCodes.WRITE_MULTIPLE_COILS,
+        ModbusFunctionCodes.WRITE_MULTIPLE_REGISTERS,
+        ModbusFunctionCodes.WRITE_FILE_RECORD,
+        ModbusFunctionCodes.MASK_WRITE_REGISTER,
+        ModbusFunctionCodes.READ_WRITE_MULTIPLE_REGISTERS,
+    }
+)
+
+# Diagnostics sub-functions that restart, silence or clear the device.
+_STATE_CHANGING_DIAG_CODES = frozenset(
+    {
+        ModbusDiagnosticCodes.RESTART_COMMUNICATIONS,
+        ModbusDiagnosticCodes.FORCE_LISTEN_ONLY_MODE,
+        ModbusDiagnosticCodes.CLEAR_COUNTERS_AND_DIAGNOSTIC_REGISTER,
+        ModbusDiagnosticCodes.CLEAR_OVERRUN_COUNTER_AND_FLAG,
+        ModbusDiagnosticCodes.CHANGE_ASCII_INPUT_DELIMITER,
+    }
+)
+
+
+# Integer FCs the enumeration sweep must not probe without enable_write:
+# GenericPDU encodes real write bodies for 5/6/15/16/22/23, 0x44-0x48 are
+# vendor program start/stop/upload, 8 is diagnostics and 21 write file record.
+_ENUM_STATE_CHANGING_FCS = frozenset({5, 6, 8, 15, 16, 21, 22, 23, 0x44, 0x45, 0x46, 0x47, 0x48})
+
+
+class _ModbusUnitMonitor(ModbusMonitor):
+    """ModbusMonitor that probes the fuzzed unit instead of hardcoded unit 1."""
+
+    def __init__(self, *args, unit_id: int = 1, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.PROBE_UNIT_ID = unit_id
+
+    def _create_read_request(self) -> bytes:
+        req = bytearray(super()._create_read_request())
+        req[6] = self.PROBE_UNIT_ID
+        return bytes(req)
+
+
+class _ModbusUdpMonitor(_ModbusUnitMonitor):
+    """Liveness probe over UDP for transport=udp (ModbusMonitor is TCP-only)."""
+
+    def _check_alive_once(self, fuzz_data_logger=None) -> bool:
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.settimeout(self.timeout)
+            sock.sendto(self._create_read_request(), (self.host, self.port))
+            response, _ = sock.recvfrom(256)
+            return self._reply_matches_probe(response)
+        except OSError as exc:
+            self.logger.debug(f"Modbus UDP probe failed: {exc}")
+            return False
+        finally:
+            if sock is not None:
+                sock.close()
+
+
 class ModbusFuzzer(BaseFuzzer):
     """Comprehensive Modbus TCP protocol fuzzer implementation
 
@@ -117,7 +183,7 @@ class ModbusFuzzer(BaseFuzzer):
         },
         "enable_write": {
             "type": bool,
-            "default": True,
+            "default": False,
             "description": "Enable write operations (risky for production devices)",
         },
         "enable_broadcast": {
@@ -158,6 +224,11 @@ class ModbusFuzzer(BaseFuzzer):
         # request that targets a specific unit (i.e. not the broadcast or
         # Unit_ID-boundary requests, which deliberately override it).
         self.unit_id = config.get_option("unit_id", 1)
+
+        # State-changing requests (writes, file/program ops, restart-style
+        # diagnostics) and Unit ID 0 broadcasts only go out on explicit opt-in.
+        self.enable_write = bool(config.get_option("enable_write", False))
+        self.enable_broadcast = bool(config.get_option("enable_broadcast", False))
 
         super().__init__(config, connection_factory)
 
@@ -217,19 +288,54 @@ class ModbusFuzzer(BaseFuzzer):
             RequestInfo("Modbus_Malformed", "Malformed/random Modbus packets", "special"),
         ]
 
+    @staticmethod
+    def _read_only_quick_fc_pdu() -> Block:
+        """Quick FC sweep limited to non-state-changing function codes."""
+        return Block(
+            "PDU",
+            children=(
+                Group(
+                    "Function_Code",
+                    values=[fc for fc in ALL_FUNCTION_CODES if fc not in _STATE_CHANGING_FCS],
+                ),
+                Bytes("Params", b"\x00\x00\x00\x01", size=4, fuzzable=False),
+            ),
+        )
+
+    @staticmethod
+    def _read_only_diag_pdu() -> Block:
+        """Diagnostics (FC 08) without restart/listen-only/clear sub-functions."""
+        return Block(
+            "PDU",
+            children=(
+                Static("Function_Code", ModbusFunctionCodes.DIAGNOSTICS),
+                Group(
+                    "Sub_Function",
+                    values=[c for c in ALL_DIAGNOSTIC_CODES if c not in _STATE_CHANGING_DIAG_CODES],
+                ),
+                Word("Data", 0x0000, endian=">"),
+            ),
+        )
+
     def setup_custom_monitors(self) -> List[BaseMonitor]:
         timeout = self.config.get_option("monitor_timeout", 2)
         retry_count = self.config.get_option("monitor_retry_count", 2)
         failure_threshold = self.config.get_option("monitor_failure_threshold", 2)
 
+        monitor_cls = (
+            _ModbusUdpMonitor
+            if self.config.get_option("transport", "tcp").lower() == "udp"
+            else _ModbusUnitMonitor
+        )
         return [
-            ModbusMonitor(
-                self.config.target_ip,
+            monitor_cls(
+                self.config.monitor_host or self.config.target_ip,
                 self.config.target_port or 502,
                 timeout=timeout,
                 check_interval=self.config.monitor_check_interval,
                 retry_count=retry_count,
                 failure_threshold=failure_threshold,
+                unit_id=self.unit_id,
             )
         ]
 
@@ -277,6 +383,8 @@ class ModbusFuzzer(BaseFuzzer):
                 fuzz_log.display("Enumerating function codes (1-127)...")
 
                 for fc in fc_range:
+                    if fc in _ENUM_STATE_CHANGING_FCS and not self.enable_write:
+                        continue
                     try:
                         pdu = GenericPDU(function_code=fc)
                         result = execute_pdu(client, pdu, unit_id)
@@ -416,7 +524,7 @@ class ModbusFuzzer(BaseFuzzer):
             "Quick_FC_Coverage",
             children=(
                 self._create_mbap_header(),
-                create_quick_fc_pdu(),
+                create_quick_fc_pdu() if self.enable_write else self._read_only_quick_fc_pdu(),
             ),
         )
 
@@ -524,7 +632,7 @@ class ModbusFuzzer(BaseFuzzer):
             "Diagnostic",
             children=(
                 self._create_mbap_header(),
-                create_diagnostics_pdu(),
+                create_diagnostics_pdu() if self.enable_write else self._read_only_diag_pdu(),
             ),
         )
 
@@ -1207,7 +1315,7 @@ class ModbusFuzzer(BaseFuzzer):
             "User_Defined",
             children=(
                 self._create_mbap_header(),
-                create_user_defined_pdu(),
+                create_user_defined_pdu(enable_write=self.enable_write),
             ),
         )
 
@@ -1239,8 +1347,9 @@ class ModbusFuzzer(BaseFuzzer):
             self.session.connect(unit_id_boundary)
 
         if self.is_request_enabled("Modbus_Combined_Fuzzing"):
-            self.session.connect(combined_oversized)
-            self.session.connect(combined_write_mismatch)
+            if self.enable_write:
+                self.session.connect(combined_oversized)
+                self.session.connect(combined_write_mismatch)
             self.session.connect(combined_high_addr_max_qty)
             self.session.connect(combined_invalid_fc_address)
             self.session.connect(combined_valid_fc_zero_qty)
@@ -1252,31 +1361,34 @@ class ModbusFuzzer(BaseFuzzer):
             self.session.connect(discrete_inputs_boundary)
             self.session.connect(input_registers_boundary)
             self.session.connect(holding_registers_boundary)
-            self.session.connect(write_coils_boundary)
-            self.session.connect(write_holding_registers_boundary)
+            if self.enable_write:
+                self.session.connect(write_coils_boundary)
+                self.session.connect(write_holding_registers_boundary)
 
         # PHASE 3: CVE-TARGETED WRITES (~3 min)
-        if self.is_request_enabled("Modbus_Write_Operations"):
+        if self.enable_write and self.is_request_enabled("Modbus_Write_Operations"):
             self.session.connect(write_single)
             self.session.connect(write_multiple)
             self.session.connect(read_write_multiple)
             self.session.connect(mask_write)
 
-        if self.is_request_enabled("Modbus_File_Record"):
+        if self.enable_write and self.is_request_enabled("Modbus_File_Record"):
             self.session.connect(file_record)
 
         # PHASE 4: BOUNDARY ATTACKS (~3 min)
         if self.is_request_enabled("Modbus_Boundary_Testing"):
             self.session.connect(quantity_boundary)
             self.session.connect(address_boundary)
-            self.session.connect(byte_count_boundary)
-            self.session.connect(value_boundary_coils)
-            self.session.connect(value_boundary_registers)
+            if self.enable_write:
+                self.session.connect(byte_count_boundary)
+                self.session.connect(value_boundary_coils)
+                self.session.connect(value_boundary_registers)
 
         if self.is_request_enabled("Modbus_Exception_Testing"):
             self.session.connect(exception_responses)
             self.session.connect(trigger_illegal_address)
-            self.session.connect(trigger_illegal_value)
+            if self.enable_write:
+                self.session.connect(trigger_illegal_value)
             self.session.connect(trigger_illegal_function)
 
         # PHASE 5: REMAINING TESTS
@@ -1302,25 +1414,34 @@ class ModbusFuzzer(BaseFuzzer):
                 self.session.connect(read_device_id)
                 self.session.connect(canopen_general_ref)
 
-        if self.is_request_enabled("Modbus_System_Functions"):
+        # FC 0x44-0x48 are program start/stop/upload style requests
+        if self.enable_write and self.is_request_enabled("Modbus_System_Functions"):
             self.session.connect(system_functions)
 
-        if self.is_request_enabled("Modbus_Broadcast"):
-            self.session.connect(broadcast_write_single_coil)
-            self.session.connect(broadcast_write_single_register)
-            self.session.connect(broadcast_write_multiple_coils)
-            self.session.connect(broadcast_write_multiple_registers)
+        if self.enable_broadcast and self.is_request_enabled("Modbus_Broadcast"):
+            # Unit ID 0 writes are unacknowledged and hit every unit: they need
+            # enable_write on top of enable_broadcast.
+            if self.enable_write:
+                self.session.connect(broadcast_write_single_coil)
+                self.session.connect(broadcast_write_single_register)
+                self.session.connect(broadcast_write_multiple_coils)
+                self.session.connect(broadcast_write_multiple_registers)
             self.session.connect(broadcast_read_invalid)
-            self.session.connect(broadcast_diagnostics)
-            self.session.connect(reserved_unit_ids_write)
+            if self.enable_write:
+                self.session.connect(broadcast_diagnostics)
+                self.session.connect(reserved_unit_ids_write)
             self.session.connect(reserved_unit_ids_read)
-            self.session.connect(broadcast_cross_function)
+            if self.enable_write:
+                self.session.connect(broadcast_cross_function)
             self.session.connect(broadcast_invalid_function)
-            self.session.connect(broadcast_boundary_addresses)
+            if self.enable_write:
+                self.session.connect(broadcast_boundary_addresses)
 
         if self.is_request_enabled("Modbus_User_Defined"):
             self.session.connect(user_defined)
-            self.session.connect(error_testing)
+            if self.enable_write:
+                # sweeps every FC 0x00-0xFE, including the write ones
+                self.session.connect(error_testing)
 
         if self.is_request_enabled("Modbus_Malformed"):
             self.session.connect(malformed_modbus)

@@ -77,3 +77,13 @@ def test_all_smtp_requests_end_with_crlf():
         if not data.endswith(b"\r\n"):
             missing.append((name, data))
     assert not missing, f"SMTP requests missing trailing CRLF: {missing}"
+
+
+def test_smtp_bdat_baseline_chunk_size_matches_data_length():
+    """RFC 3030: BDAT consumes exactly chunk-size octets; the count must match the data."""
+    fz = _build_smtp_fuzzer()
+    data = _node(fz, "SMTP_BDAT").render()
+    head, sep, body = data.partition(b"\r\n")
+    assert sep and head.startswith(b"BDAT ") and head.endswith(b" LAST")
+    n = int(head[len(b"BDAT ") : -len(b" LAST")])
+    assert body and n == len(body)

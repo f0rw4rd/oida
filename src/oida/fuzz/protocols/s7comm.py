@@ -35,6 +35,7 @@ Gating is strict 1:1: every advertised RequestInfo name equals the boofuzz
 Request node name it gates, so --enable / --disable select exactly one request.
 """
 
+import struct
 from typing import List
 
 from boofuzz import Group, Request, Static
@@ -48,6 +49,17 @@ from oida.fuzz.primitives.dynamic import SmartBytes
 # 0x12 spec-type, 0x0a length, 0x10 syntax-id (S7ANY), 0x02 transport-size (byte),
 # 0x0001 element-count, 0x0000 db-number, 0x84 area (DB), 0x000000 start-address.
 S7_ANY_ITEM = b"\x12\x0a\x10\x02\x00\x01\x00\x00\x84\x00\x00\x00"
+
+
+def _send_all(name, values):
+    """Group whose every value is transmitted.
+
+    boofuzz Group renders values[0] only as the default and mutates values[1:];
+    with the Group as the sole fuzzable child the first value would never be
+    sent. Repeating it keeps one copy in the mutation list.
+    """
+    values = list(values)
+    return Group(name, values=[values[0]] + values)
 
 
 class S7CommFuzzer(BaseFuzzer):
@@ -136,10 +148,19 @@ class S7CommFuzzer(BaseFuzzer):
         ]
 
     def __init__(self, config: FuzzerConfig, connection_factory=None):
-        config.protocol_type = ProtocolType.TCP
+        config.protocol_type = ProtocolType.S7COMM  # COTP CR/CC on every (re)connect
         if not config.target_port:
             config.target_port = 102
+        # Starting PDU reference number (--protocol-option pdu_reference=N).
+        # Each of the eight requests below offsets from this base so every
+        # request still carries its own distinct PDU-reference, matching the
+        # fixed 0..7 sequence this file shipped with before the option existed.
+        self.pdu_reference_base = int(config.get_option("pdu_reference", 1))
         super().__init__(config, connection_factory)
+
+    def _pdu_ref(self, offset: int) -> bytes:
+        """Big-endian Word PDU-reference for request `offset` (0-based), wrapping at 16 bits."""
+        return struct.pack(">H", (self.pdu_reference_base + offset) & 0xFFFF)
 
     def setup_custom_monitors(self):
         """Socket health monitor on the ISO-TSAP port (102)."""
@@ -188,9 +209,11 @@ class S7CommFuzzer(BaseFuzzer):
                 children=(
                     Static("tpkt", b"\x03\x00\x00\x19"),
                     Static("cotp", b"\x02\xf0\x80"),
-                    # proto 0x32, ROSCTR 0x01 Job, redundancy 0x0000, pdu-ref 0x0000,
+                    # proto 0x32, ROSCTR 0x01 Job, redundancy 0x0000, pdu-ref (option-driven),
                     # param-len 0x0008, data-len 0x0000
-                    Static("s7_header", b"\x32\x01\x00\x00\x00\x00\x00\x08\x00\x00"),
+                    Static(
+                        "s7_header", b"\x32\x01\x00\x00" + self._pdu_ref(0) + b"\x00\x08\x00\x00"
+                    ),
                     Static("s7_setup_param", b"\xf0\x00\x00\x01\x00\x01\x03\xc0"),
                 ),
             )
@@ -210,13 +233,13 @@ class S7CommFuzzer(BaseFuzzer):
                 children=(
                     Static("tpkt", b"\x03\x00\x00\x1f"),
                     Static("cotp", b"\x02\xf0\x80"),
-                    # proto, ROSCTR Job, redundancy 0x0000, pdu-ref 0x0001
-                    Static("s7_header_pre", b"\x32\x01\x00\x00\x00\x01"),
+                    # proto, ROSCTR Job, redundancy 0x0000, pdu-ref (option-driven)
+                    Static("s7_header_pre", b"\x32\x01\x00\x00" + self._pdu_ref(1)),
                     Static("param_len", b"\x00\x0e"),
                     Static("data_len", b"\x00\x00"),
                     Static("read_func", b"\x04"),
                     # LIE: claim many items while only one is present (0xFF first)
-                    Group("item_count", values=[b"\xff", b"\x7f", b"\x00"]),
+                    _send_all("item_count", values=[b"\xff", b"\x7f", b"\x00"]),
                     Static("read_item", S7_ANY_ITEM),
                 ),
             )
@@ -237,8 +260,8 @@ class S7CommFuzzer(BaseFuzzer):
                 children=(
                     Static("tpkt", b"\x03\x00\x00\x25"),
                     Static("cotp", b"\x02\xf0\x80"),
-                    # proto, ROSCTR Job, redundancy 0x0000, pdu-ref 0x0002
-                    Static("s7_header_pre", b"\x32\x01\x00\x00\x00\x02"),
+                    # proto, ROSCTR Job, redundancy 0x0000, pdu-ref (option-driven)
+                    Static("s7_header_pre", b"\x32\x01\x00\x00" + self._pdu_ref(2)),
                     Static("param_len", b"\x00\x0e"),
                     # LIE: S7 header data-length far larger than the bytes present
                     Group("data_len", values=[b"\xff\xff", b"\x7f\xff", b"\x00\x08"]),
@@ -271,9 +294,11 @@ class S7CommFuzzer(BaseFuzzer):
                     Static("tpkt", b"\x03\x00\x00\x1f"),
                     Static("cotp_len_dt", b"\x02\xf0"),
                     # EOT bit cleared (0x00) = NOT last data unit; 0x80 is the valid case
-                    Group("cotp_eot", values=[b"\x00", b"\x80"]),
+                    _send_all("cotp_eot", values=[b"\x00", b"\x80"]),
                     # header declares param-len 0x000E, data-len 0x0000
-                    Static("s7_header", b"\x32\x01\x00\x00\x00\x03\x00\x0e\x00\x00"),
+                    Static(
+                        "s7_header", b"\x32\x01\x00\x00" + self._pdu_ref(3) + b"\x00\x0e\x00\x00"
+                    ),
                     Static("write_func_count", b"\x05\x01"),
                     # WriteVar item spec but no data section -> request never completes
                     Static("write_item_spec", S7_ANY_ITEM),
@@ -293,8 +318,8 @@ class S7CommFuzzer(BaseFuzzer):
                 children=(
                     Static("tpkt", b"\x03\x00\x00\x1f"),
                     Static("cotp", b"\x02\xf0\x80"),
-                    # proto, ROSCTR Job, redundancy 0x0000, pdu-ref 0x0004
-                    Static("s7_header_pre", b"\x32\x01\x00\x00\x00\x04"),
+                    # proto, ROSCTR Job, redundancy 0x0000, pdu-ref (option-driven)
+                    Static("s7_header_pre", b"\x32\x01\x00\x00" + self._pdu_ref(4)),
                     # LIE: zero / max / correct(0x000E) parameter-length
                     Group("param_len", values=[b"\x00\x00", b"\xff\xff", b"\x00\x0e"]),
                     # LIE: zero / max / mismatched data-length
@@ -317,12 +342,14 @@ class S7CommFuzzer(BaseFuzzer):
                 children=(
                     Static("tpkt_ver", b"\x03\x00"),
                     # LIE: TPKT length vs the actual 25-byte frame
-                    Group("tpkt_len", values=[b"\x00\x00", b"\x00\x04", b"\xff\xff"]),
+                    _send_all("tpkt_len", values=[b"\x00\x00", b"\x00\x04", b"\xff\xff"]),
                     Static("cotp", b"\x02\xf0\x80"),
-                    # full Setup-Communication PDU (proto..setup param), pdu-ref 0x0005
+                    # full Setup-Communication PDU (proto..setup param), pdu-ref (option-driven)
                     Static(
                         "s7_setup",
-                        b"\x32\x01\x00\x00\x00\x05\x00\x08\x00\x00\xf0\x00\x00\x01\x00\x01\x03\xc0",
+                        b"\x32\x01\x00\x00"
+                        + self._pdu_ref(5)
+                        + b"\x00\x08\x00\x00\xf0\x00\x00\x01\x00\x01\x03\xc0",
                     ),
                 ),
             )
@@ -344,8 +371,8 @@ class S7CommFuzzer(BaseFuzzer):
                     Static("s7_proto", b"\x32"),
                     # invalid/reserved ROSCTR values (0x01 Job is the valid one)
                     Group("rosctr", values=[b"\x00", b"\x03", b"\x08", b"\xff", b"\x01"]),
-                    # redundancy 0x0000, pdu-ref 0x0006, param-len 0x0008, data-len 0x0000
-                    Static("s7_header_rest", b"\x00\x00\x00\x06\x00\x08\x00\x00"),
+                    # redundancy 0x0000, pdu-ref (option-driven), param-len 0x0008, data-len 0x0000
+                    Static("s7_header_rest", b"\x00\x00" + self._pdu_ref(6) + b"\x00\x08\x00\x00"),
                     # function byte over valid + invalid opcodes
                     Group("function", values=[b"\xf0", b"\x04", b"\x05", b"\x00", b"\xff"]),
                     Static("setup_rest", b"\x00\x00\x01\x00\x01\x03\xc0"),
@@ -370,8 +397,8 @@ class S7CommFuzzer(BaseFuzzer):
                     Static("cotp", b"\x02\xf0\x80"),
                     # proto 0x32, ROSCTR 0x07 Userdata
                     Static("s7_proto_rosctr", b"\x32\x07"),
-                    # redundancy 0x0000, pdu-ref 0x0007, param-len 0x0008, data-len 0x0008
-                    Static("s7_header_rest", b"\x00\x00\x00\x07\x00\x08\x00\x08"),
+                    # redundancy 0x0000, pdu-ref (option-driven), param-len 0x0008, data-len 0x0008
+                    Static("s7_header_rest", b"\x00\x00" + self._pdu_ref(7) + b"\x00\x08\x00\x08"),
                     # userdata param head 0x000112, param-len 0x04
                     Static("ud_param_head", b"\x00\x01\x12\x04"),
                     # method 0x11, type(4=req)/func-group(4=CPU) = 0x44

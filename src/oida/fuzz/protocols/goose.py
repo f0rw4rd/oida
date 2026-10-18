@@ -33,7 +33,7 @@ Framing:
              numDatSetEntries[10]  integer       (0x8a)
              allData[11]           SEQUENCE OF Data (0xab, constructed)
 
-Uses the raw-L2 connection model (ProtocolType.RAW).
+Uses the raw-L2 connection model (ProtocolType.RAW_L2, AF_PACKET).
 """
 
 import socket
@@ -49,6 +49,17 @@ from oida.fuzz.primitives.asn1 import encode_ber_context_tag, encode_ber_length
 from oida.fuzz.primitives.asn1_blocks import BERSize
 from oida.fuzz.primitives.dynamic import SmartBytes, SmartString
 from oida.fuzz.primitives.smart_string import StringContext
+
+
+def _send_all(name, values):
+    """Group whose every value is transmitted.
+
+    boofuzz Group renders values[0] only as the default and mutates values[1:];
+    with the Group as the sole fuzzable child the first value would never be
+    sent. Repeating it keeps one copy in the mutation list.
+    """
+    values = list(values)
+    return Group(name, values=[values[0]] + values)
 
 
 class GOOSEFuzzer(BaseFuzzer):
@@ -168,7 +179,7 @@ class GOOSEFuzzer(BaseFuzzer):
             self.src_mac = self._get_interface_mac()
 
     # ------------------------------------------------------------------
-    # Ethernet / MAC helpers (raw-L2 ProtocolType.RAW connection)
+    # Ethernet / MAC helpers (ProtocolType.RAW_L2 AF_PACKET connection)
     # ------------------------------------------------------------------
     def _get_interface_mac(self) -> str:
         """Get MAC address of the network interface."""
@@ -268,6 +279,37 @@ class GOOSEFuzzer(BaseFuzzer):
 
         return bytes([0x61]) + encode_ber_length(len(fields)) + fields
 
+    def _goose_framed_children(self, *field_children):
+        """Frame ``field_children`` as a goosePdu whose lengths are recomputed.
+
+        The GOOSE header Length Word (Size over the pdu block + 8) and the
+        goosePdu BER length (BERSize over the fields) track whatever the
+        children render, so value/count/type fuzzing stays inside the declared
+        PDU and reaches the field under test.
+        """
+        return (
+            Static("eth", self._eth_header()),
+            Static("appid", struct.pack(">H", self.appid)),
+            Size(
+                "goose_length",
+                block_name="goose_pdu_block",
+                length=2,
+                endian=">",
+                output_format="binary",
+                math=lambda x: x + 8,
+                fuzzable=False,
+            ),
+            Static("reserved", b"\x00\x00\x00\x00"),  # Reserved1 + Reserved2
+            Block(
+                "goose_pdu_block",
+                children=(
+                    Static("pdu_tag", b"\x61"),
+                    BERSize("pdu_len", "pdu_fields", fuzzable=False),
+                    Block("pdu_fields", children=tuple(field_children)),
+                ),
+            ),
+        )
+
     # ------------------------------------------------------------------
     # Protocol definition
     # ------------------------------------------------------------------
@@ -335,7 +377,7 @@ class GOOSEFuzzer(BaseFuzzer):
 
         # === 3. GOOSE_NumDatSetEntries_Lie (malformed) ===============
         # numDatSetEntries[10] claims many entries but allData is empty/short.
-        nds_fields = (
+        nds_prefix = (
             encode_ber_context_tag(0, self.gocb_ref.encode("ascii"), False)
             + encode_ber_context_tag(1, self._int_bytes(2000), False)
             + encode_ber_context_tag(2, b"ds", False)
@@ -350,20 +392,18 @@ class GOOSEFuzzer(BaseFuzzer):
         goose_nds_lie = Request(
             "GOOSE_NumDatSetEntries_Lie",
             children=self._goose_framed_children(
-                (
-                    Static("nds_fields", nds_fields),
-                    # numDatSetEntries[10] value lies about the entry count
-                    Group(
-                        "num_entries_lie",
-                        values=[
-                            b"\x8a\x01\x7f",  # 127 entries claimed
-                            b"\x8a\x02\x00\xff",  # 255 entries claimed
-                            b"\x8a\x02\xff\xff",  # 65535 entries claimed
-                        ],
-                    ),
-                    # allData[11] carries NO entries (empty SEQUENCE) -> count-trust
-                    Static("empty_all_data", encode_ber_context_tag(11, b"", True)),
-                )
+                Static("nds_prefix", nds_prefix),
+                # numDatSetEntries[10] value lies about the entry count
+                _send_all(
+                    "num_entries_lie",
+                    values=[
+                        b"\x8a\x01\x7f",  # 127 entries claimed
+                        b"\x8a\x02\x00\xff",  # 255 entries claimed
+                        b"\x8a\x02\xff\xff",  # 65535 entries claimed
+                    ],
+                ),
+                # allData[11] carries NO entries (empty SEQUENCE) -> count-trust
+                Static("empty_all_data", encode_ber_context_tag(11, b"", True)),
             ),
         )
 
@@ -371,7 +411,7 @@ class GOOSEFuzzer(BaseFuzzer):
         # Data elements with mismatched / oversized tags and lengths. An IED
         # that decodes each Data value by trusting its tag/length reads out of
         # range -> CVE-2023-4518 out-of-range reboot class.
-        tc_fields = (
+        tc_prefix = (
             encode_ber_context_tag(0, self.gocb_ref.encode("ascii"), False)
             + encode_ber_context_tag(1, self._int_bytes(2000), False)
             + encode_ber_context_tag(2, b"ds", False)
@@ -387,25 +427,23 @@ class GOOSEFuzzer(BaseFuzzer):
         goose_typeconfusion = Request(
             "GOOSE_AllData_TypeConfusion",
             children=self._goose_framed_children(
-                (
-                    Static("tc_fields", tc_fields),
-                    # allData[11] (constructed) wrapping a broken Data element
-                    Group(
-                        "bad_all_data",
-                        values=[
-                            # integer[5] length 0x7F but only 4 bytes present
-                            encode_ber_context_tag(11, b"\x85\x7f\x00\x00\x00\x00", True),
-                            # boolean[3] length 8 but only 2 bytes present
-                            encode_ber_context_tag(11, b"\x83\x08\xff\xff", True),
-                            # unknown Data tag 0x91 with out-of-range value
-                            encode_ber_context_tag(11, b"\x91\x04\xff\xff\xff\xff", True),
-                            # floating-point[7] oversized (NaN/inf pattern) -> reboot
-                            encode_ber_context_tag(
-                                11, b"\x87\x08\x7f\xff\xff\xff\xff\xff\xff\xff", True
-                            ),
-                        ],
-                    ),
-                )
+                Static("tc_prefix", tc_prefix),
+                # allData[11] (constructed) wrapping a broken Data element
+                _send_all(
+                    "bad_all_data",
+                    values=[
+                        # integer[5] length 0x7F but only 4 bytes present
+                        encode_ber_context_tag(11, b"\x85\x7f\x00\x00\x00\x00", True),
+                        # boolean[3] length 8 but only 2 bytes present
+                        encode_ber_context_tag(11, b"\x83\x08\xff\xff", True),
+                        # unknown Data tag 0x91 with out-of-range value
+                        encode_ber_context_tag(11, b"\x91\x04\xff\xff\xff\xff", True),
+                        # floating-point[7] oversized (NaN/inf pattern) -> reboot
+                        encode_ber_context_tag(
+                            11, b"\x87\x08\x7f\xff\xff\xff\xff\xff\xff\xff", True
+                        ),
+                    ],
+                ),
             ),
         )
 
@@ -417,7 +455,7 @@ class GOOSEFuzzer(BaseFuzzer):
                 Static("eth", self._eth_header()),
                 Static("appid", struct.pack(">H", self.appid)),
                 # GOOSE header Length field vs actual frame length
-                Group(
+                _send_all(
                     "goose_length",
                     values=[
                         struct.pack(">H", 0x0000),  # zero length
@@ -431,7 +469,7 @@ class GOOSEFuzzer(BaseFuzzer):
         )
 
         # === 6. GOOSE_StNum_SqNum_Boundary (boundary) ================
-        sn_fields = (
+        sn_prefix = (
             encode_ber_context_tag(0, self.gocb_ref.encode("ascii"), False)
             + encode_ber_context_tag(1, self._int_bytes(2000), False)
             + encode_ber_context_tag(2, b"ds", False)
@@ -448,28 +486,26 @@ class GOOSEFuzzer(BaseFuzzer):
         goose_stnum_sqnum = Request(
             "GOOSE_StNum_SqNum_Boundary",
             children=self._goose_framed_children(
-                (
-                    Static("sn_fields", sn_fields),
-                    # stNum[5] boundary values
-                    Group(
-                        "st_num",
-                        values=[
-                            b"\x85\x01\x00",  # 0
-                            b"\x85\x04\x7f\xff\xff\xff",  # 0x7FFFFFFF
-                            b"\x85\x05\x00\xff\xff\xff\xff",  # 0xFFFFFFFF (positive)
-                        ],
-                    ),
-                    # sqNum[6] boundary values
-                    Group(
-                        "sq_num",
-                        values=[
-                            b"\x86\x01\x00",  # 0
-                            b"\x86\x04\x7f\xff\xff\xff",  # 0x7FFFFFFF
-                            b"\x86\x05\x00\xff\xff\xff\xff",  # 0xFFFFFFFF (positive)
-                        ],
-                    ),
-                    Static("sn_suffix", sn_suffix),
-                )
+                Static("sn_prefix", sn_prefix),
+                # stNum[5] boundary values
+                Group(
+                    "st_num",
+                    values=[
+                        b"\x85\x01\x00",  # 0
+                        b"\x85\x04\x7f\xff\xff\xff",  # 0x7FFFFFFF
+                        b"\x85\x05\x00\xff\xff\xff\xff",  # 0xFFFFFFFF (positive)
+                    ],
+                ),
+                # sqNum[6] boundary values
+                Group(
+                    "sq_num",
+                    values=[
+                        b"\x86\x01\x00",  # 0
+                        b"\x86\x04\x7f\xff\xff\xff",  # 0x7FFFFFFF
+                        b"\x86\x05\x00\xff\xff\xff\xff",  # 0xFFFFFFFF (positive)
+                    ],
+                ),
+                Static("sn_suffix", sn_suffix),
             ),
         )
 
@@ -483,7 +519,7 @@ class GOOSEFuzzer(BaseFuzzer):
                 Static("underflow_head", underflow_head),
                 Static("pdu_len", b"\x20"),
                 # broken leading context field (tag + malformed length)
-                Group(
+                _send_all(
                     "bad_tag_len",
                     values=[
                         b"\x80\x00",  # gocbRef[0] length 0
@@ -612,40 +648,36 @@ class GOOSEFuzzer(BaseFuzzer):
         if self.is_request_enabled("GOOSE_Ref_Identifier_Injection"):
             self.session.connect(goose_ref_identifier)
 
-    def _goose_framed_children(self, pdu_fields: tuple) -> tuple:
-        """Ethernet + GOOSE header + goosePdu with BOTH enclosing lengths recomputed.
-
-        ``pdu_fields`` are the goosePdu body elements (gocbRef .. allData). The GOOSE
-        header Length is a Size over the goosePdu (+8 header octets) and the goosePdu
-        BER length (0x61) is a BERSize over the body, so a fuzzed/lying field inside
-        ``pdu_fields`` never breaks the framing and the targeted field is reached.
-        """
-        return (
-            Static("eth", self._eth_header()),
-            Static("appid", struct.pack(">H", self.appid)),
-            Size(
-                "goose_length",
-                block_name="goose_pdu_block",
-                length=2,
-                endian=">",
-                output_format="binary",
-                math=lambda x: x + 8,
-                fuzzable=False,
-            ),
-            Static("reserved", b"\x00\x00\x00\x00"),  # Reserved1 + Reserved2
-            Block(
-                "goose_pdu_block",
-                children=(
-                    Static("pdu_tag", b"\x61"),
-                    BERSize("pdu_len", "pdu_fields", fuzzable=False),
-                    Block("pdu_fields", children=tuple(pdu_fields)),
-                ),
-            ),
-        )
-
     def _get_monitors(self) -> List[BaseMonitor]:
-        """Raw L2 GOOSE has no traditional request/response monitor."""
-        return []
+        """Raw L2 GOOSE publishes one-way and has no request/response oracle, so
+        fall back to an ARP liveness probe. Coarse: an ARP reply proves the box
+        answers ARP, not that its GOOSE/IEC 61850 stack is up. Needs the IED's
+        management IP (--monitor-host) and root/CAP_NET_RAW; without either, run
+        with no crash oracle rather than a fake one (a monitor that cannot probe
+        must never report alive)."""
+        from oida.fuzz.monitors.layer2 import ARPProbeMonitor, MonitorSetupError
+
+        host = self.config.monitor_host or ""
+        # _get_monitors runs during super().__init__, before self.interface is
+        # set, so resolve from config rather than the attribute.
+        interface = (
+            self.config.monitor_interface
+            or getattr(self, "interface", None)
+            or self.config.get_option("interface", "eth0")
+        )
+        if not host:
+            self.log.warning(
+                "No management IP (--monitor-host): raw-L2 GOOSE fuzzing runs without "
+                "a crash oracle; pass the IED's IP to enable the ARP liveness probe"
+            )
+            return []
+        try:
+            return [ARPProbeMonitor(host=host, interface=interface)]
+        except MonitorSetupError as e:
+            self.log.warning(
+                f"ARP liveness probe unavailable ({e}); running without a crash oracle"
+            )
+            return []
 
     def setup_custom_monitors(self) -> Optional[List[BaseMonitor]]:
         """Setup GOOSE-specific monitors."""

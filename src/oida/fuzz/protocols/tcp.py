@@ -4,7 +4,6 @@ from enum import Enum
 from typing import List, Optional
 
 from boofuzz import (
-    BitField,
     Block,
     Byte,
     DWord,
@@ -397,7 +396,18 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                     ),
                 )
             else:
-                # No options - use original BitField approach
+                # No options. boofuzz renders every BitField as a whole byte, so
+                # the sub-byte fields are packed by hand into the two real bytes.
+                flags_value = (
+                    ((cwr & 1) << 7)
+                    | ((ece & 1) << 6)
+                    | ((urg & 1) << 5)
+                    | ((ack & 1) << 4)
+                    | ((psh & 1) << 3)
+                    | ((rst & 1) << 2)
+                    | ((syn & 1) << 1)
+                    | (fin & 1)
+                )
                 return Block(
                     name,
                     children=(
@@ -405,17 +415,9 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                         Word("Dest_Port", 80, endian=">", fuzzable=True),
                         DWord("Sequence_Number", 0, endian=">", fuzzable=True),
                         DWord("Ack_Number", 0, endian=">", fuzzable=True),
-                        BitField("Data_Offset", default_value=5, width=4, fuzzable=True),
-                        BitField("Reserved", default_value=0, width=3, fuzzable=True),
-                        BitField("NS_Flag", default_value=ns, width=1, fuzzable=True),
-                        BitField("CWR_Flag", default_value=cwr, width=1, fuzzable=True),
-                        BitField("ECE_Flag", default_value=ece, width=1, fuzzable=True),
-                        BitField("URG_Flag", default_value=urg, width=1, fuzzable=True),
-                        BitField("ACK_Flag", default_value=ack, width=1, fuzzable=True),
-                        BitField("PSH_Flag", default_value=psh, width=1, fuzzable=True),
-                        BitField("RST_Flag", default_value=rst, width=1, fuzzable=True),
-                        BitField("SYN_Flag", default_value=syn, width=1, fuzzable=True),
-                        BitField("FIN_Flag", default_value=fin, width=1, fuzzable=True),
+                        # Data_Offset (4) | Reserved (3) | NS (1)
+                        Byte("Data_Offset_Reserved", 0x50 | (ns & 1), fuzzable=True),
+                        Byte("Flags", flags_value, fuzzable=True),
                         Word("Window_Size", 65535, endian=">", fuzzable=True),
                         Word("Checksum", 0, endian=">", fuzzable=True),
                         Word("Urgent_Pointer", 0, endian=">", fuzzable=True),
@@ -609,6 +611,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
         # Selective ACK with completely unique block and field names
         sack_options_block = Block(
             "SACK_Options_Block",
+            encoder=_pad_options_to_word,
             children=(
                 Static("SACK_Kind", bytes([TCPOptions.SACK.value])),
                 Byte("SACK_Length", 26, fuzzable=True),  # 2+8*3 = 26 bytes for 3 SACK blocks
@@ -664,6 +667,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
         # TCP Authentication Option (TCP-AO, kind=29)
         auth_option_block = Block(
             "Auth_Option",
+            encoder=_pad_options_to_word,
             children=(
                 Static("Auth_Kind", bytes([TCPOptions.AUTH.value])),  # kind=29 (0x1d)
                 Byte(
@@ -671,7 +675,9 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),  # 20 bytes = kind(1) + len(1) + keyid(1) + rnextkeyid(1) + MAC(16)
                 Byte("Auth_KeyID", 1, fuzzable=True),
                 Byte("Auth_RNextKeyID", 0, fuzzable=True),
-                RandomData("Auth_MAC", min_length=16, max_length=16),  # 16-byte MAC
+                RandomData(
+                    "Auth_MAC", min_length=16, max_length=16, default_value=b"\x00" * 16
+                ),  # 16-byte MAC
             ),
         )
         auth_packet = Request(
@@ -720,6 +726,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "Edge_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         # MSS with boundary values
                         Static("MSS_Kind", bytes([TCPOptions.MSS.value])),
@@ -756,12 +763,8 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                         Word("Dest_Port", 80, endian=">", fuzzable=True),
                         DWord("Sequence_Number", 0, endian=">", fuzzable=True),
                         DWord("Ack_Number", 0, endian=">", fuzzable=True),
-                        BitField("Data_Offset", default_value=5, width=4, fuzzable=True),
-                        # Test reserved bits for protocol compliance
-                        BitField(
-                            "Reserved_Bits", default_value=0, width=3, fuzzable=True
-                        ),  # Should be zero
-                        BitField("NS_Flag", default_value=0, width=1, fuzzable=True),
+                        # Data_Offset 5 | Reserved (should be zero) | NS, one real byte
+                        Byte("Data_Offset_Reserved", 0x50, fuzzable=True),
                         Byte("Flags_Normal", 0x02, fuzzable=True),  # SYN
                         Word("Window_Size", 65535, endian=">", fuzzable=True),
                         Word("Checksum", 0, endian=">", fuzzable=True),
@@ -932,6 +935,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "SACK_Panic_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         # Minimum MSS that causes fragmentation issues
                         Static("MSS_Kind", bytes([TCPOptions.MSS.value])),
@@ -984,6 +988,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "TS_Attack_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         # Timestamp wrapping exploitation
                         Static("TS_Kind", bytes([TCPOptions.TIMESTAMP.value])),
@@ -1061,6 +1066,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "TS_ShiftUB_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("TS_ShiftUB_Kind", bytes([TCPOptions.TIMESTAMP.value])),  # kind=8
                         Static("TS_ShiftUB_Length", b"\x0a"),  # length=10 (valid)
@@ -1095,6 +1101,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "OptLenUnderflow_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         # kind=2 (MSS) - a length-bearing option the walk recognizes
                         Static("OptLenUnderflow_Kind", bytes([TCPOptions.MSS.value])),
@@ -1125,11 +1132,12 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 self._create_tcp_header(name="MD5_Header", syn=1, options_block_name="MD5_Options"),
                 Block(
                     "MD5_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("MD5_Kind", b"\x13"),  # kind=19
                         Static("MD5_Length", b"\x12"),  # 18 bytes (2 + 16)
                         RandomData(
-                            "MD5_Digest", min_length=16, max_length=16
+                            "MD5_Digest", min_length=16, max_length=16, default_value=b"\x00" * 16
                         ),  # 16-byte MD5 digest
                     ),
                 ),
@@ -1147,13 +1155,16 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "QuickStart_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("QS_Kind", b"\x1b"),  # kind=27
                         Static("QS_Length", b"\x08"),  # 8 bytes
-                        Byte("QS_Function", 0x40, fuzzable=True),  # Request function
-                        Byte("QS_Rate", 10, fuzzable=True),  # Rate request
+                        # RFC 4782: Func (4 bits) | Rate Request (4 bits), one byte
+                        Byte("QS_Func_Rate", 0x0A, fuzzable=True),
                         Byte("QS_TTL", 64, fuzzable=True),
-                        RandomData("QS_Nonce", min_length=4, max_length=4),
+                        RandomData(
+                            "QS_Nonce", min_length=4, max_length=4, default_value=b"\x00" * 4
+                        ),
                     ),
                 ),
             ),
@@ -1168,6 +1179,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "Echo_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("Echo_Kind", b"\x06"),  # kind=6
                         Static("Echo_Length", b"\x06"),  # 6 bytes (2 + 4)
@@ -1188,6 +1200,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "EchoReply_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("EchoReply_Kind", b"\x07"),  # kind=7
                         Static("EchoReply_Length", b"\x06"),  # 6 bytes
@@ -1204,6 +1217,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 self._create_tcp_header(name="POC_Header", syn=1, options_block_name="POC_Options"),
                 Block(
                     "POC_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("POC_Kind", b"\x09"),  # kind=9
                         Static("POC_Length", b"\x02"),  # 2 bytes (just kind + length)
@@ -1223,6 +1237,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "POC_Profile_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("POC_Profile_Kind", b"\x0a"),  # kind=10
                         Static("POC_Profile_Length", b"\x03"),  # 3 bytes
@@ -1239,6 +1254,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 self._create_tcp_header(name="CC_Header", syn=1, options_block_name="CC_Options"),
                 Block(
                     "CC_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("CC_Kind", b"\x0b"),  # kind=11
                         Static("CC_Length", b"\x06"),  # 6 bytes
@@ -1257,6 +1273,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "CC_NEW_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("CC_NEW_Kind", b"\x0c"),  # kind=12
                         Static("CC_NEW_Length", b"\x06"),  # 6 bytes
@@ -1278,6 +1295,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "CC_ECHO_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("CC_ECHO_Kind", b"\x0d"),  # kind=13
                         Static("CC_ECHO_Length", b"\x06"),  # 6 bytes
@@ -1298,6 +1316,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "AltChkReq_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("AltChkReq_Kind", b"\x0e"),  # kind=14
                         Static("AltChkReq_Length", b"\x03"),  # 3 bytes
@@ -1318,10 +1337,16 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "AltChkData_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("AltChkData_Kind", b"\x0f"),  # kind=15
                         Byte("AltChkData_Length", 6, fuzzable=True),
-                        RandomData("AltChkData_Data", min_length=1, max_length=16),
+                        RandomData(
+                            "AltChkData_Data",
+                            min_length=1,
+                            max_length=16,
+                            default_value=b"\x00" * 4,
+                        ),
                     ),
                 ),
             ),
@@ -1336,6 +1361,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "SNACK_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("SNACK_Kind", b"\x15"),  # kind=21
                         Byte("SNACK_Length", 10, fuzzable=True),
@@ -1358,6 +1384,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "RecBound_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("RecBound_Kind", b"\x16"),  # kind=22
                         Static("RecBound_Length", b"\x02"),  # 2 bytes
@@ -1377,6 +1404,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "Corruption_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("Corruption_Kind", b"\x17"),  # kind=23
                         Static("Corruption_Length", b"\x02"),
@@ -1392,11 +1420,12 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 self._create_tcp_header(name="ENO_Header", syn=1, options_block_name="ENO_Options"),
                 Block(
                     "ENO_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("ENO_Kind", b"\x45"),  # kind=69
                         Byte("ENO_Length", 4, fuzzable=True),
                         Byte("ENO_Suboption", 0, fuzzable=True),
-                        RandomData("ENO_Data", min_length=0, max_length=16),
+                        RandomData("ENO_Data", min_length=0, max_length=16, default_value=b"\x00"),
                     ),
                 ),
             ),
@@ -1415,6 +1444,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "AccECN0_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("AccECN0_Kind", b"\xac"),  # kind=172
                         Static("AccECN0_Length", b"\x02"),
@@ -1434,6 +1464,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "AccECN1_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("AccECN1_Kind", b"\xad"),  # kind=173
                         Byte("AccECN1_Length", 3, fuzzable=True),
@@ -1455,6 +1486,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "AccECN2_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("AccECN2_Kind", b"\xae"),  # kind=174
                         Byte("AccECN2_Length", 4, fuzzable=True),
@@ -1474,6 +1506,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "Exp253_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("Exp253_Kind", b"\xfd"),  # kind=253
                         Byte("Exp253_Length", 6, fuzzable=True),
@@ -1491,6 +1524,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "Exp254_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("Exp254_Kind", b"\xfe"),  # kind=254
                         Byte("Exp254_Length", 8, fuzzable=True),
@@ -1512,6 +1546,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "Skeeter_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("Skeeter_Kind", b"\x10"),  # kind=16 (Skeeter - proprietary)
                         Byte("Skeeter_Length", 4, fuzzable=True),
@@ -1529,6 +1564,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "Bubba_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("Bubba_Kind", b"\x11"),  # kind=17 (Bubba - proprietary)
                         Byte("Bubba_Length", 4, fuzzable=True),
@@ -1546,6 +1582,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "SCPS_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("SCPS_Kind", b"\x14"),  # kind=20 (SCPS Capabilities)
                         Byte("SCPS_Length", 4, fuzzable=True),
@@ -1564,6 +1601,7 @@ class TCPFuzzer(BaseFuzzer, StatefulTCPFuzzerMixin):
                 ),
                 Block(
                     "SNAP_Options",
+                    encoder=_pad_options_to_word,
                     children=(
                         Static("SNAP_Kind", b"\x18"),  # kind=24 (SNAP - Selective Negative ACK)
                         Byte("SNAP_Length", 6, fuzzable=True),

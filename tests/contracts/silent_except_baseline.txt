@@ -1,4 +1,4 @@
-# OIDA silent-exception baseline - 47 sites locked.
+# OIDA silent-exception baseline - union of both merge sides, to be re-keyed.
 #
 # Each line is an `except ...: pass` (body reduces to only pass/docstring)
 # under src/oida/. Silent swallows hide real failures from operators;
@@ -7,16 +7,16 @@
 # just delete the line.
 #
 # Format: <path-under-src/oida>:<lineno>
-fuzz/analysis/sampler.py:244
-fuzz/core/database/mock.py:43
-fuzz/monitors/agent.py:102
-fuzz/monitors/agent.py:124
-fuzz/primitives/smart_string.py:550
-fuzz/protocols/ads.py:241
-fuzz/protocols/ftp.py:499
-fuzz_cli.py:1204
 # mocks/manager.py:682 - TimeoutError IS the signal there: no ICMP
 # unreachable received = UDP port likely open (see _port_open in that file).
+fuzz/analysis/sampler.py:274
+fuzz/core/database/mock.py:43
+fuzz/monitors/agent.py:107
+fuzz/monitors/agent.py:148
+fuzz/primitives/smart_string.py:558
+fuzz/protocols/ads.py:251
+fuzz/protocols/ftp.py:536
+fuzz_cli.py:1204
 mocks/manager.py:682
 pcap/hartip.py:382
 pcap/mms.py:1052

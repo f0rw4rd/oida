@@ -77,7 +77,7 @@ def test_no_crash_leaves_count_untouched():
 def test_observed_crash_is_binary_across_signals():
     assert BaseFuzzer._monitor_observed_crash(_monitor()) is False
     assert BaseFuzzer._monitor_observed_crash(_monitor(crashed=True)) is True
-    # Raw failed-check counters are NOT crash evidence (sub-threshold blips).
+    # sub-threshold blips are not crashes
     assert BaseFuzzer._monitor_observed_crash(_monitor(total_failures=1)) is False
     assert BaseFuzzer._monitor_observed_crash(_monitor(consecutive_failures=1)) is False
 

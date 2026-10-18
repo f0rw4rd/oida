@@ -43,8 +43,18 @@ class MonitorSetupError(RuntimeError):
 
 
 def mac_to_bytes(mac: str) -> bytes:
-    """Convert ``aa:bb:cc:dd:ee:ff`` to 6 raw bytes."""
-    return bytes.fromhex(mac.replace(":", "").replace("-", ""))
+    """Convert ``aa:bb:cc:dd:ee:ff`` to 6 raw bytes.
+
+    Raises :class:`MonitorSetupError` for anything that is not exactly 6 octets,
+    since a short MAC would make every reply filter silently never match.
+    """
+    try:
+        raw = bytes.fromhex(mac.replace(":", "").replace("-", ""))
+    except ValueError as e:
+        raise MonitorSetupError(f"Invalid MAC address {mac!r}: {e}") from e
+    if len(raw) != 6:
+        raise MonitorSetupError(f"Invalid MAC address {mac!r}: expected 6 octets, got {len(raw)}")
+    return raw
 
 
 def _ifreq(interface: str) -> bytes:
@@ -209,8 +219,9 @@ class ProfinetDCPIdentifyMonitor(_L2ProbeMonitor):
     def __init__(
         self, interface: Optional[str], target_mac: Optional[str] = None, host: str = "", **kwargs
     ):
+        parsed_mac = mac_to_bytes(target_mac) if target_mac else None
         super().__init__(interface=interface, host=host or PN_MCAST_IDENTIFY, **kwargs)
-        self.target_mac = mac_to_bytes(target_mac) if target_mac else None
+        self.target_mac = parsed_mac
 
     def _build_request(self) -> bytes:
         """Eth(01:0e:cf:00:00:00, src, 0x8892) + FrameID FEFE + DCP Identify-All."""

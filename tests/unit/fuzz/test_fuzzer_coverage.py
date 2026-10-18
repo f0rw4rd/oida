@@ -117,6 +117,10 @@ AUDIT_REQUEST_COUNTS = {
     "tcp": 20,
     "ipv4": 17,
     "icmp": 15,
+    # 36 includes ICMPv6_Windows_IPv6_RCE (CVE-2024-38063): advertised here,
+    # but only actually connected with --opt include_ethernet=true (it needs
+    # real IPv6 extension headers the default ICMPV6 socket cannot emit; see
+    # e3f5903b and tests/unit/fuzz/test_icmpv6_framed_mode.py).
     "icmpv6": 36,
 }
 

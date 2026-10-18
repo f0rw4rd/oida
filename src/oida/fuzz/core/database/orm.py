@@ -80,20 +80,28 @@ class SQLAlchemyDatabase(DatabaseInterface):
         Args:
             store_all_payloads: Whether to create the payloads table
         """
-        self._store_all_payloads = store_all_payloads
-
         # Create all tables
         create_all_tables(self.engine)
 
         # Store metadata
         with self.get_session() as session:
-            # Store initial metadata
+            # Re-opening an existing session DB (replay/list/detail) must not
+            # downgrade the persisted flag or reset created_at.
+            existing = {m.key: m.value for m in session.query(SessionMetadata).all()}
+            store_all_payloads = bool(
+                store_all_payloads or existing.get("store_all_payloads") == "True"
+            )
+            self._store_all_payloads = store_all_payloads
+
             metadata_entries = [
                 SessionMetadata(key="schema_version", value="2.0"),  # ORM version
-                SessionMetadata(key="created_at", value=datetime.now().isoformat()),
                 SessionMetadata(key="orm_backend", value="sqlalchemy"),
                 SessionMetadata(key="store_all_payloads", value=str(store_all_payloads)),
             ]
+            if "created_at" not in existing:
+                metadata_entries.append(
+                    SessionMetadata(key="created_at", value=datetime.now().isoformat())
+                )
 
             for entry in metadata_entries:
                 # Use merge to avoid duplicates on re-initialization
@@ -131,7 +139,25 @@ class SQLAlchemyDatabase(DatabaseInterface):
                 monitor_status=test_case.monitor_status,
             )
 
-            # Use merge for upsert behavior (update if exists, insert if not)
+            # Upsert, but never let a sparse follow-up write (e.g. the monitor's
+            # crash marker) erase fields or downgrade a recorded result.
+            existing = session.get(TestCase, test_case.id) if test_case.id else None
+            if existing is not None:
+                if test_case.result == "pass" and existing.result != "pass":
+                    orm_test_case.result = existing.result
+                    orm_test_case.duration_ms = existing.duration_ms
+                    orm_test_case.monitor_status = existing.monitor_status
+                if not orm_test_case.crc32:
+                    orm_test_case.crc32 = existing.crc32
+                for col in (
+                    "target_ip",
+                    "target_port",
+                    "protocol",
+                    "duration_ms",
+                    "monitor_status",
+                ):
+                    if getattr(orm_test_case, col) is None:
+                        setattr(orm_test_case, col, getattr(existing, col))
             orm_test_case = session.merge(orm_test_case)
             session.flush()  # Get the ID before commit
             test_case_id = orm_test_case.id

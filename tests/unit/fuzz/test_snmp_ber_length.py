@@ -136,11 +136,17 @@ class TestBERLengthOfLengthOnWire:
     def test_truncated_length_declared_shorter_than_content(self, cls, lol_name, trunc_name):
         """Truncated request carries a short declared length ahead of longer content."""
         request = _connected_requests(cls)[trunc_name]
-        blob = request.render()
-        # The community/context-name OCTET STRING declares 2 bytes (04 02) but the
-        # overflow marker string that follows is far longer than 2 bytes.
-        assert b"\x04\x02" in blob
-        assert b"overflow" in blob
+        blobs = _all_renders(request)
+        if cls is SNMPv3Fuzzer:
+            # v3 keeps its own static tree: context name declares 2 bytes (04 02)
+            # ahead of the longer overflow marker.
+            assert b"\x04\x02" in blobs[0]
+            assert b"overflow" in blobs[0]
+            return
+        # v1/v2c: the baseline is valid; a mutated case declares 2 bytes
+        # (04 02) for the community while the full community follows.
+        assert any(b"\x04\x02public" in blob for blob in blobs)
+        assert b"\x04\x06public" in blobs[0]
 
 
 if __name__ == "__main__":

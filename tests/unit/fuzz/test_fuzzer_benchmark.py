@@ -54,7 +54,12 @@ WALK_XFAIL: set[str] = set()
 # ---------------------------------------------------------------------------
 BENCHMARKS = {
     # P0 Critical ICS
-    "modbus": (55, 19900, 179),
+    # Lowered from (55, 19900, 179) to the default (read-only) build: the
+    # modbus-tcp fixes 86c81ae3 / 29270959 gate every state-changing request
+    # (write ops, file record, write FCs in the quick sweep and diagnostics)
+    # behind enable_write=False, so the default session carries fewer
+    # requests. Actual: (34, 9843, 96).
+    "modbus": (34, 9800, 95),
     # Bumped after wiring the ASN.1/BER codec mutators into the OpenSecureChannel
     # X.509 cert (OPCUA_CertBERAttack). Actual: (57, 288386, 2195).
     "opcua": (55, 280000, 2100),
@@ -68,7 +73,10 @@ BENCHMARKS = {
     "dns": (20, 50000, 350),
     "http": (14, 30000, 140),
     "http2": (25, 14000, 90),
-    "ftp": (45, 16000, 80),
+    # Mutations lowered 16000->15600: d3a3ebe9 made the data-channel STOR/RETR
+    # traversal nodes opt-in (datachannel_attacks) so the default build
+    # carries fewer mutations. Actual: (45, 15661, 80).
+    "ftp": (45, 15600, 80),
     "smtp": (15, 14000, 30),
     "mqtt": (20, 9000, 70),
     # Bumped after wiring the structured-BER codec mutators (tag confusion,
@@ -89,7 +97,9 @@ BENCHMARKS = {
     # Lowered again 240->230: the two duplicate wire-invalid Size prefixes per
     # _create_dns_question/_create_dns_rr QNAME were removed so the rendered
     # names parse in tshark; the remaining fields still mutate name content.
-    "mdns": (24, 24000, 230),
+    # Lowered again 230->195: 0f39f761 shrank the mDNS RDATA to one wire-format
+    # PTR name (was several fuzzable pieces that did not parse). Actual: 200.
+    "mdns": (24, 24000, 195),
     "tftp": (16, 7000, 55),
     # P3 Simple
     "echo": (7, 500, 7),

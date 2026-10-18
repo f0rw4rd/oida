@@ -26,11 +26,12 @@ Integration Pattern Example:
             print(f"Server: {banner_resp.parsed.get('server')}")
 """
 
+import socket
 import ssl
-import sys
 from typing import List, Optional
 
 from boofuzz import Block, Delim, Group, Request, Static
+from boofuzz.exception import BoofuzzTargetConnectionReset
 
 from oida.fuzz.core.base_fuzzer import CommonState, RequestInfo
 from oida.fuzz.core.config import FuzzerConfig
@@ -63,8 +64,18 @@ class FTPConnection(StatefulConnection):
         send_timeout: float = 5.0,
         recv_timeout: float = 5.0,
         protocol_name: str = "FTP",
+        max_retries: int = 3,
+        retry_delay: float = 1.0,
     ):
-        super().__init__(host, port, send_timeout, recv_timeout, protocol_name)
+        super().__init__(
+            host,
+            port,
+            send_timeout,
+            recv_timeout,
+            protocol_name,
+            max_retries=max_retries,
+            retry_delay=retry_delay,
+        )
 
     def _perform_handshake(self) -> None:
         """Consume FTP 220 banner."""
@@ -96,12 +107,22 @@ class FTPSConnection(FTPConnection):
         sslcontext: Optional[ssl.SSLContext] = None,
         server_hostname: str = None,
         protocol_name: str = "FTPS",
+        max_retries: int = 3,
+        retry_delay: float = 1.0,
     ):
         # Use composition for TLS functionality
         self.tls_handler = TLSHandler(sslcontext=sslcontext)
         self.server_hostname = server_hostname or host
         # Initialize FTP connection
-        super().__init__(host, port, send_timeout, recv_timeout, protocol_name)
+        super().__init__(
+            host,
+            port,
+            send_timeout,
+            recv_timeout,
+            protocol_name,
+            max_retries=max_retries,
+            retry_delay=retry_delay,
+        )
 
     @property
     def is_secure(self) -> bool:
@@ -125,23 +146,39 @@ class FTPSConnection(FTPConnection):
         # Send PBSZ 0 and PROT P over TLS
         self._send_command(b"PBSZ 0\r\n", [200])
         self._send_command(b"PROT P\r\n", [200])
+        self._apply_tls_timeout()
         self._log.display("FTPS upgrade complete (AUTH TLS + PBSZ + PROT P)")
 
     def send(self, data):
-        """Send data over TLS connection."""
-        if len(data) == 0:
-            return 0
+        """Send over TLS via the resilient base (sendall loop, reset mapping)."""
         try:
-            return self._sock.send(data)
-        except ssl.SSLError as e:
-            raise Exception(f"TLS send error: {e}")
+            return super().send(data)
+        except (ssl.SSLEOFError, ssl.SSLZeroReturnError) as e:
+            # Peer closed the TLS session without a close_notify: a target
+            # failure boofuzz records, not a fuzzer error.
+            raise BoofuzzTargetConnectionReset() from e
 
     def recv(self, max_bytes):
-        """Receive data over TLS connection."""
+        """Receive over TLS via the resilient base (timeout -> b"", reset mapping)."""
         try:
-            return self._sock.recv(max_bytes)
-        except ssl.SSLError as e:
-            raise Exception(f"TLS recv error: {e}")
+            return super().recv(max_bytes)
+        except (ssl.SSLEOFError, ssl.SSLZeroReturnError) as e:
+            raise BoofuzzTargetConnectionReset() from e
+
+    def _apply_tls_timeout(self) -> None:
+        """Give the SSLSocket a Python-level timeout.
+
+        wrap_socket() replaces the socket object; SO_RCVTIMEO on the fd is
+        not honoured by a blocking SSLSocket (the read just retries), so a
+        silent target would hang recv forever.
+        """
+        sock = getattr(self, "_sock", None)
+        if sock is not None:
+            sock.settimeout(self._recv_timeout)
+
+    def resync_timeouts(self) -> None:
+        super().resync_timeouts()
+        self._apply_tls_timeout()
 
     def get_tls_info(self) -> dict:
         """Get TLS connection information (delegates to TLSHandler)."""
@@ -502,17 +539,17 @@ class FTPFuzzer(StatefulFuzzer):
     def _create_socket(self):
         """Create FTP connection (consumes 220 banner on connect)."""
         use_tls = self.config.get_option("use_tls", False)
-        if use_tls:
-            return FTPSConnection(
-                self.config.target_ip,
-                self.config.target_port,
-                **self._timeout_overrides(),
-            )
-        return FTPConnection(
+        conn_cls = FTPSConnection if use_tls else FTPConnection
+        conn = conn_cls(
             self.config.target_ip,
             self.config.target_port,
             **self._timeout_overrides(),
+            **self._reconnect_overrides(),
         )
+        # -R: reconnect + re-handshake on RST, as StatefulFuzzer._create_socket does
+        if getattr(self.config, "reuse_target_connection", False):
+            conn.set_resilient(True)
+        return conn
 
     def _log_capabilities(self) -> None:
         """Log probed FTP server capabilities."""
@@ -1736,9 +1773,17 @@ class FTPFuzzer(StatefulFuzzer):
                 self._register_request_nodes("FTP_Generic", "GENERIC")
                 self.session.connect(cmd_generic)  # Generic command fuzzer
 
-            # DATA CHANNEL ATTACKS (opt-in via -O datachannel_attacks=true)
+            # DATA CHANNEL ATTACKS (opt-in via -O datachannel_attacks=true, or an
+            # explicit --enable naming the request; is_request_enabled alone is
+            # True by default and would make them always-on)
             datachannel_enabled = self.config.get_option("datachannel_attacks", False)
-            if datachannel_enabled or self.is_request_enabled("FTP_DC_Overflow"):
+
+            def dc_on(name: str) -> bool:
+                return datachannel_enabled or (
+                    self._enabled_requests is not None and name in self._enabled_requests
+                )
+
+            if dc_on("FTP_DC_Overflow"):
                 self._register_request_nodes(
                     "FTP_DC_Overflow",
                     "DC_Overflow_CWD",
@@ -1749,7 +1794,7 @@ class FTPFuzzer(StatefulFuzzer):
                 self.session.connect(dc_overflow_stor)
                 self.session.connect(dc_overflow_list)
 
-            if datachannel_enabled or self.is_request_enabled("FTP_DC_Path_Traversal"):
+            if dc_on("FTP_DC_Path_Traversal"):
                 self._register_request_nodes(
                     "FTP_DC_Path_Traversal",
                     "DC_Traversal_CWD",
@@ -1760,7 +1805,7 @@ class FTPFuzzer(StatefulFuzzer):
                 self.session.connect(dc_traversal_retr)
                 self.session.connect(dc_traversal_stor)
 
-            if datachannel_enabled or self.is_request_enabled("FTP_DC_Format_String"):
+            if dc_on("FTP_DC_Format_String"):
                 self._register_request_nodes(
                     "FTP_DC_Format_String", "DC_Format_CWD", "DC_Format_MKD"
                 )
@@ -1807,7 +1852,11 @@ class FTPFuzzer(StatefulFuzzer):
         """
         from oida.fuzz.monitors import FTPCommandMonitor
 
-        # Create FTP PWD monitor
+        # Create FTP PWD monitor. It stays plaintext on purpose: FTPCommandMonitor's
+        # use_ssl means *implicit* TLS on connect, but this fuzzer only speaks
+        # *explicit* FTPS (AUTH TLS, driven by the use_tls option), whose control
+        # channel opens in plaintext. Probing an explicit-FTPS or plaintext target
+        # with implicit TLS would fail the handshake and report false "target down".
         ftp_monitor = FTPCommandMonitor(
             host=self.config.target_ip,
             port=self.config.target_port,
@@ -1960,24 +2009,11 @@ class FTPFuzzer(StatefulFuzzer):
             context=self._state_context,
         )
 
-        # Execute FTPS upgrade sequence (deferred when using mock connections)
-        from oida.fuzz.core.connections.base import MockConnectionFactory
-
-        if isinstance(self.connection_factory, MockConnectionFactory):
-            self.log.display("FTPS state machine created (execution deferred - mock connection)")
-            return
-
-        self.log.display("Starting FTPS upgrade sequence")
-        try:
-            self.state_machine.transition_to("TLS_NEGOTIATION")
-            self.state_machine.transition_to("TLS_ESTABLISHED")
-            self.state_machine.transition_to("PBSZ_SET")
-            self.state_machine.transition_to("PROT_SET")
-            self.state_machine.transition_to("AUTHENTICATED")
-            self.log.display(f"FTPS authentication successful as {self.username}")
-        except Exception as e:
-            self.log.fail(f"FTPS upgrade or authentication failed: {e}")
-            raise
+        # No connection exists yet when the session is built. FTPSConnection.open()
+        # performs AUTH TLS/PBSZ/PROT itself, so the TLS states are satisfied
+        # without wire traffic; fuzz_all's pre-send callback traverses to
+        # AUTHENTICATED (login only) on each fresh connection.
+        self.log.display("FTPS state machine created (auth deferred until connection ready)")
 
     def _send_auth_tls(self) -> bool:
         """
@@ -1988,6 +2024,8 @@ class FTPFuzzer(StatefulFuzzer):
         """
         try:
             sock = self.session.targets[0]._target_connection
+            if getattr(sock, "is_secure", False):
+                return True  # FTPSConnection.open() already did AUTH TLS
             self.log.debug("Sending: AUTH TLS")
             sock.send(b"AUTH TLS\r\n")
 
@@ -2015,6 +2053,8 @@ class FTPFuzzer(StatefulFuzzer):
         """
         try:
             sock = self.session.targets[0]._target_connection
+            if getattr(sock, "is_secure", False):
+                return True  # already wrapped by FTPSConnection.open()
 
             # Create SSL context if not exists
             if not hasattr(sock, "sslcontext"):
@@ -2053,6 +2093,8 @@ class FTPFuzzer(StatefulFuzzer):
         """
         try:
             sock = self.session.targets[0]._target_connection
+            if getattr(sock, "is_secure", False):
+                return True  # done in FTPSConnection.open()
             self.log.debug("Sending: PBSZ 0")
             sock.send(b"PBSZ 0\r\n")
 
@@ -2082,6 +2124,8 @@ class FTPFuzzer(StatefulFuzzer):
         """
         try:
             sock = self.session.targets[0]._target_connection
+            if getattr(sock, "is_secure", False):
+                return True  # done in FTPSConnection.open()
             self.log.debug("Sending: PROT P")
             sock.send(b"PROT P\r\n")
 
@@ -2232,6 +2276,17 @@ class FTPFuzzer(StatefulFuzzer):
         # Check if feature is in supported set (case-insensitive)
         return feature.upper() in self.supported_features
 
+    def _setup_auth_callback(self) -> None:
+        """Skip the generic authenticator callback when FTPS owns authentication.
+
+        ftps_auth_pre_send already logs in through the state machine; the
+        generic state_aware_pre_send would send a second USER on the same
+        session, which servers answer with 530/503, sticking _auth_failed.
+        """
+        if getattr(self, "_ftps_state_auth", False):
+            return
+        super()._setup_auth_callback()
+
     def fuzz_all(self) -> None:
         """
         Override fuzz_all with FTP-specific authentication handling.
@@ -2250,14 +2305,27 @@ class FTPFuzzer(StatefulFuzzer):
             # FTPS uses state machine for the TLS upgrade sequence
             self._auth_failed = False
             self._ftps_authenticated_conn_id = None  # Track authenticated connection
+            self._ftps_state_auth = True
 
             def ftps_auth_pre_send(target, fuzz_data_logger, session, sock):
                 """Pre-send callback for FTPS state machine authentication"""
-                if self._auth_failed:
-                    raise ConnectionError("FTPS authentication failed; aborting fuzz session")
-
                 # Get the connection from target
                 conn = target._target_connection
+
+                if self._auth_failed:
+                    # boofuzz swallows exceptions raised from pre_send and sends
+                    # the payload anyway. Shut the live socket down so the send
+                    # fails (EPIPE -> BoofuzzTargetConnectionReset), which
+                    # boofuzz records. With no socket, raise as a last resort.
+                    raw_sock = getattr(conn, "_sock", None)
+                    if raw_sock is None:
+                        raise ConnectionError("FTPS authentication failed; aborting fuzz session")
+                    self.log.fail("FTPS authentication failed; breaking the connection")
+                    try:
+                        raw_sock.shutdown(socket.SHUT_RDWR)
+                    except OSError as e:
+                        self.log.debug(f"shutdown after failed FTPS auth: {e}")
+                    return
 
                 # Build unique identity using connection generation counter
                 # This is more reliable than socket fd which OS can reuse after close
@@ -2288,9 +2356,21 @@ class FTPFuzzer(StatefulFuzzer):
                     # Mark this connection generation as authenticated
                     self._ftps_authenticated_conn_id = current_identity
                 except Exception as e:
+                    # Do NOT sys.exit here: that killed the whole campaign on a
+                    # single login failure (even a transient one after a
+                    # crash-induced reconnect). _handle_auth_failure latches
+                    # _auth_failed, so break this connection too (the current
+                    # case then fails and is recorded) and let every later case
+                    # take the _auth_failed branch above instead of exiting.
                     self.log.fail(f"FTP auth failed: {e}")
                     self._handle_auth_failure()
-                    sys.exit(1)
+                    raw_sock = getattr(conn, "_sock", None)
+                    if raw_sock is not None:
+                        try:
+                            raw_sock.shutdown(socket.SHUT_RDWR)
+                        except OSError as exc:
+                            self.log.debug(f"shutdown after failed FTPS auth: {exc}")
+                    return
 
             self.session._callback_monitor.on_pre_send.append(ftps_auth_pre_send)
             # Skip StatefulFuzzer's auth setup since we're using state machine

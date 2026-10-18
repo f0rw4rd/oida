@@ -30,18 +30,90 @@ boofuzz Request node with the same name):
 import logging
 from typing import List
 
-from boofuzz import Group, Request, Static
+from boofuzz import Block, Group, Request, Size, Static
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.codecs.asn1 import ber_content as _ber_content
 from oida.fuzz.core.codecs.mms import MMSCodec, MMSObjectClass
 from oida.fuzz.core.config import FuzzerConfig, ProtocolType
+from oida.fuzz.primitives.asn1_blocks import BERSize
 from oida.fuzz.primitives.asn1 import encode_ber_context_tag, encode_ber_integer, encode_ber_length
 from oida.fuzz.primitives.dynamic import SmartBytes, SmartString, StringContext
 from oida.fuzz.primitives.osi import MMSStackBuilder, wrap_in_tpkt_cotp
-from oida.fuzz.primitives.osi_blocks import osi_data_children as _osi_data_children
+from oida.fuzz.protocols.mms import apply_cotp_handshake
 
 logger = logging.getLogger(__name__)
+
+
+def _tpkt_header() -> Block:
+    """TPKT header (version/reserved 0x03 0x00 + 2-byte big-endian length).
+
+    RFC 1006: the TPKT length field covers the *entire* TPKT, including its own
+    4-byte header. A Size bound to the payload block with offset=4 recomputes it
+    from the actual rendered payload, so it stays correct under mutation instead
+    of a hardcoded 0x000c.
+    """
+    return Block(
+        name="tpkt_header",
+        children=(
+            Static(name="tpkt_version", default_value=b"\x03\x00"),
+            Size(
+                name="tpkt_length",
+                block_name="rest",
+                endian=">",
+                length=2,
+                output_format="binary",
+                fuzzable=False,
+                offset=4,
+            ),
+        ),
+    )
+
+
+def _osi_rest(mms_children: tuple) -> Block:
+    """Wrap an MMS-layer PDU in COTP DT + Session GT/DT + Presentation PDV-list.
+
+    Every request except the Baseline sends a bare MMS confirmed-request
+    straight after the TPKT header, with no COTP Connection Request/Confirm
+    ever performed and no Session/Presentation wrapping - ISO 8073 class 0
+    only accepts DT TPDUs after a CR/CC, so a real MMS/ICCP server drops or
+    resets every one of these before the mutated bytes ever reach the MMS/
+    BER decoder. ``TASE2Fuzzer._create_socket`` does the CR/CC on connect;
+    this wraps the per-request data the same way
+    ``MMSStackBuilder.build_data_transfer`` (``primitives/osi.py``) does for
+    an established association, except every enclosing length is a
+    ``BERSize``/``Size`` bound to the rendered payload block, so it stays
+    correct when boofuzz mutates the MMS content nested inside - the same
+    pattern already used for ``write_cr_len``/``list_of_data_len`` below.
+
+    Bound to the ``"rest"`` block name so ``_tpkt_header()``'s
+    ``Size(block_name="rest")`` keeps covering the whole TPKT payload.
+    """
+    return Block(
+        name="rest",
+        children=(
+            Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
+            Static(name="session_gt_dt", default_value=b"\x01\x00\x01\x00"),
+            Static(name="pres_fed_tag", default_value=b"\x61"),
+            BERSize(name="pres_fed_len", block_name="pres_pdv_seq", fuzzable=False),
+            Block(
+                name="pres_pdv_seq",
+                children=(
+                    Static(name="pres_pdv_seq_tag", default_value=b"\x30"),
+                    BERSize(name="pres_pdv_seq_len", block_name="pres_pdv_content", fuzzable=False),
+                    Block(
+                        name="pres_pdv_content",
+                        children=(
+                            Static(name="pres_ctx_id", default_value=encode_ber_integer(3)),
+                            Static(name="pres_mms_tag", default_value=b"\xa0"),
+                            BERSize(name="pres_mms_len", block_name="mms_pdu", fuzzable=False),
+                            Block(name="mms_pdu", children=mms_children),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
 
 
 class TASE2Fuzzer(BaseFuzzer):
@@ -131,6 +203,17 @@ class TASE2Fuzzer(BaseFuzzer):
         self._codec = MMSCodec()
         self._osi = MMSStackBuilder()
 
+    def _create_socket(self):
+        """Fuzz connections do COTP CR/CC on open so DT TPDUs are accepted.
+
+        TASE.2 rides on the same OSI stack as MMS (ISO 8073 class 0 only
+        accepts DT TPDUs after a Connection-Request/Connection-Confirm), so
+        this reuses MMSFuzzer's COTP handshake (plaintext and TLS) rather than
+        re-implementing the handshake.
+        """
+        conn = super()._create_socket()
+        return apply_cotp_handshake(conn)
+
     # ------------------------------------------------------------------
     # TASE.2 message builders (thin wrappers over the reused MMS codec)
     # ------------------------------------------------------------------
@@ -176,8 +259,8 @@ class TASE2Fuzzer(BaseFuzzer):
         ber_length_req = Request(
             name="TASE2_BER_Length_Attack",
             children=(
-                *_osi_data_children(
-                    "ber",
+                _tpkt_header(),
+                _osi_rest(
                     (
                         Group(
                             name="confirmed_req_len",
@@ -203,8 +286,8 @@ class TASE2Fuzzer(BaseFuzzer):
         objname_req = Request(
             name="TASE2_ObjectName_Overflow",
             children=(
-                *_osi_data_children(
-                    "objname",
+                _tpkt_header(),
+                _osi_rest(
                     (
                         # Read [4] -> variableAccessSpecification -> domainSpecific ItemId [1a]
                         Static(
@@ -247,44 +330,82 @@ class TASE2Fuzzer(BaseFuzzer):
         transferset_req = Request(
             name="TASE2_TransferSet_Malformed",
             children=(
-                *_osi_data_children(
-                    "tset",
+                _tpkt_header(),
+                _osi_rest(
                     (
-                        # Write [5] service, domainSpecific name "DSTransferSet"
-                        Static(
-                            name="write_dstransferset_prologue",
-                            default_value=(
-                                b"\xa0\x30\x02\x01\x02\xa5"
-                                + encode_ber_context_tag(
-                                    1,
-                                    encode_ber_context_tag(
-                                        0,
-                                        encode_ber_context_tag(
-                                            1,
-                                            codec.build_sequence(
-                                                codec.build_visible_string(domain),
-                                                codec.build_visible_string("DSTransferSet"),
+                        # confirmed-request [0] { invokeID, Write [5] { name, listOfData [0] } }
+                        # with every enclosing BER length recomputed; only the
+                        # listOfData elements below are malformed.
+                        Static(name="write_cr_tag", default_value=b"\xa0"),
+                        BERSize(name="write_cr_len", block_name="write_cr", fuzzable=False),
+                        Block(
+                            name="write_cr",
+                            children=(
+                                Static(name="write_invoke_id", default_value=b"\x02\x01\x02"),
+                                Static(name="write_service_tag", default_value=b"\xa5"),
+                                BERSize(
+                                    name="write_service_len",
+                                    block_name="write_service",
+                                    fuzzable=False,
+                                ),
+                                Block(
+                                    name="write_service",
+                                    children=(
+                                        # listOfVariable [0] IMPLICIT SEQUENCE OF SEQUENCE {
+                                        #   variableSpecification VariableSpecification,
+                                        #   alternateAccess [0] AlternateAccess OPTIONAL
+                                        # }
+                                        # with one entry: name [0] -> domainSpecific [1]
+                                        # SEQUENCE { domainId, itemId } "DSTransferSet".
+                                        # domainSpecific is IMPLICIT so it carries no inner
+                                        # SEQUENCE tag, but the per-item SEQUENCE wrapping the
+                                        # VariableSpecification itself is still required ->
+                                        # a0 { 30 { a0 { a1 { 1a domain, 1a item }}}}.
+                                        Static(
+                                            name="write_dstransferset_prologue",
+                                            default_value=encode_ber_context_tag(
+                                                0,
+                                                codec.build_sequence(
+                                                    codec._build_variable_specification(
+                                                        "DSTransferSet", domain
+                                                    )
+                                                ),
+                                                constructed=True,
                                             ),
-                                            constructed=True,
                                         ),
-                                        constructed=True,
+                                        Static(name="list_of_data_tag", default_value=b"\xa0"),
+                                        BERSize(
+                                            name="list_of_data_len",
+                                            block_name="list_of_data",
+                                            fuzzable=False,
+                                        ),
+                                        Block(
+                                            name="list_of_data",
+                                            children=(
+                                                Group(
+                                                    name="malformed_element_tags",
+                                                    values=[
+                                                        b"\xa2\x80\x00\x00",  # Structure [2] indefinite length
+                                                        b"\xa2\xff\xff",  # Structure [2] over-long length
+                                                        b"\x85\x09\x00\xff\xff\xff\xff\xff\xff\xff\xff",  # 9-octet integer
+                                                        b"\xa1\x80",  # Array [1] indefinite length
+                                                        b"\x8a\xff"
+                                                        + b"A" * 8,  # over-declared visible-string
+                                                        b"\xa2\x03\xa2\x03\xa2\x03",  # runaway nested structures
+                                                    ],
+                                                ),
+                                                SmartBytes(
+                                                    name="transferset_tail",
+                                                    size=16,
+                                                    max_len=512,
+                                                    fuzzable=True,
+                                                ),
+                                            ),
+                                        ),
                                     ),
-                                    constructed=True,
-                                )
+                                ),
                             ),
                         ),
-                        Group(
-                            name="malformed_element_tags",
-                            values=[
-                                b"\xa2\x80\x00\x00",  # Structure [2] indefinite length
-                                b"\xa2\xff\xff",  # Structure [2] over-long length
-                                b"\x85\x09\x00\xff\xff\xff\xff\xff\xff\xff\xff",  # 9-octet integer
-                                b"\xa1\x80",  # Array [1] indefinite length
-                                b"\x8a\xff" + b"A" * 8,  # over-declared visible-string
-                                b"\xa2\x03\xa2\x03\xa2\x03",  # runaway nested structures
-                            ],
-                        ),
-                        SmartBytes(name="transferset_tail", size=16, max_len=512, fuzzable=True),
                     ),
                 ),
             ),
@@ -298,19 +419,25 @@ class TASE2Fuzzer(BaseFuzzer):
         invokeid_req = Request(
             name="TASE2_InvokeID_Boundary",
             children=(
-                *_osi_data_children(
-                    "invid",
+                _tpkt_header(),
+                _osi_rest(
                     (
-                        Static(name="confirmed_req_tag", default_value=b"\xa0\x30"),
-                        Group(
-                            name="invoke_id",
-                            values=[
-                                encode_ber_integer(0),  # 02 01 00
-                                encode_ber_integer(0x7FFFFFFF),  # 02 04 7f ff ff ff
-                                b"\x02\x05\x00\xff\xff\xff\xff",  # 0xFFFFFFFF (unsigned, leading 0)
-                            ],
+                        Static(name="confirmed_req_tag", default_value=b"\xa0"),
+                        BERSize(name="confirmed_req_len", block_name="cr_content", fuzzable=False),
+                        Block(
+                            name="cr_content",
+                            children=(
+                                Group(
+                                    name="invoke_id",
+                                    values=[
+                                        encode_ber_integer(0),  # 02 01 00
+                                        encode_ber_integer(0x7FFFFFFF),  # 02 04 7f ff ff ff
+                                        b"\x02\x05\x00\xff\xff\xff\xff",  # 0xFFFFFFFF (unsigned, leading 0)
+                                    ],
+                                ),
+                                Static(name="tase2_read_service", default_value=service_bytes),
+                            ),
                         ),
-                        Static(name="tase2_read_service", default_value=service_bytes),
                     ),
                 ),
             ),
@@ -320,26 +447,51 @@ class TASE2Fuzzer(BaseFuzzer):
         biltable_req = Request(
             name="TASE2_BilateralTable_Malformed",
             children=(
-                *_osi_data_children(
-                    "blt",
+                _tpkt_header(),
+                _osi_rest(
                     (
-                        Static(name="read_service_tag", default_value=b"\xa0\x20\x02\x01\x03\xa4"),
-                        Group(
-                            name="bad_object_name",
-                            values=[
-                                # domainSpecific [1] with a domainId length that overruns
-                                b"\xa1\x19\xa0\x17\xa0\x15\x1a\xff" + b"ICC",
-                                # aa-specific [2] name with truncated content
-                                b"\xa2\x7f",
-                                # domainSpecific with empty domainId then long itemId
-                                b"\xa1\x10\xa0\x0e\xa0\x0c\x1a\x00\x1a\x81\xff" + b"BLT",
-                                # vmd-specific [0] name declaring huge length
-                                b"\xa0\x82\x04\x00" + self._blt_id().encode("ascii"),
-                                # nested domainSpecific recursion
-                                b"\xa1\x06\xa1\x04\xa1\x02\xa1\x00",
-                            ],
+                        Static(name="read_cr_tag", default_value=b"\xa0"),
+                        BERSize(name="read_cr_len", block_name="read_cr", fuzzable=False),
+                        Block(
+                            name="read_cr",
+                            children=(
+                                Static(name="read_invoke_id", default_value=b"\x02\x01\x03"),
+                                Static(name="read_service_tag", default_value=b"\xa4"),
+                                BERSize(
+                                    name="read_service_len",
+                                    block_name="read_service",
+                                    fuzzable=False,
+                                ),
+                                Block(
+                                    name="read_service",
+                                    children=(
+                                        Group(
+                                            name="bad_object_name",
+                                            values=[
+                                                # domainSpecific [1] with a domainId length that overruns
+                                                b"\xa1\x19\xa0\x17\xa0\x15\x1a\xff" + b"ICC",
+                                                # aa-specific [2] name with truncated content
+                                                b"\xa2\x7f",
+                                                # domainSpecific with empty domainId then long itemId
+                                                b"\xa1\x10\xa0\x0e\xa0\x0c\x1a\x00\x1a\x81\xff"
+                                                + b"BLT",
+                                                # vmd-specific [0] name declaring huge length
+                                                b"\xa0\x82\x04\x00"
+                                                + self._blt_id().encode("ascii"),
+                                                # nested domainSpecific recursion
+                                                b"\xa1\x06\xa1\x04\xa1\x02\xa1\x00",
+                                            ],
+                                        ),
+                                        SmartBytes(
+                                            name="biltable_tail",
+                                            size=12,
+                                            max_len=256,
+                                            fuzzable=True,
+                                        ),
+                                    ),
+                                ),
+                            ),
                         ),
-                        SmartBytes(name="biltable_tail", size=12, max_len=256, fuzzable=True),
                     ),
                 ),
             ),
@@ -349,25 +501,32 @@ class TASE2Fuzzer(BaseFuzzer):
         service_boundary_req = Request(
             name="TASE2_MMS_Service_Boundary",
             children=(
-                *_osi_data_children(
-                    "svc",
+                _tpkt_header(),
+                _osi_rest(
                     (
-                        Static(name="cr_invoke", default_value=b"\xa0\x10\x02\x01\x01"),
-                        Group(
-                            name="service_tag",
-                            values=[
-                                b"\xa1",  # [1] GetNameList (valid)
-                                b"\xa4",  # [4] Read (valid)
-                                b"\xa5",  # [5] Write (valid)
-                                b"\xa7",  # [7] GetVariableAccessAttributes (valid)
-                                b"\x82",  # [2] Identify primitive (valid)
-                                b"\xbf",  # long-form/reserved high tag lead octet
-                                b"\xa3",  # [3] Rename (rarely implemented)
-                                b"\xbe",  # reserved constructed context tag
-                                b"\xff",  # illegal tag
-                            ],
+                        Static(name="cr_tag", default_value=b"\xa0"),
+                        BERSize(name="cr_len", block_name="cr_content", fuzzable=False),
+                        Block(
+                            name="cr_content",
+                            children=(
+                                Static(name="cr_invoke", default_value=b"\x02\x01\x01"),
+                                Group(
+                                    name="service_tag",
+                                    values=[
+                                        b"\xa1",  # [1] GetNameList (valid)
+                                        b"\xa4",  # [4] Read (valid)
+                                        b"\xa5",  # [5] Write (valid)
+                                        b"\xa7",  # [7] GetVariableAccessAttributes (valid)
+                                        b"\x82",  # [2] Identify primitive (valid)
+                                        b"\xbf",  # long-form/reserved high tag lead octet
+                                        b"\xa3",  # [3] Rename (rarely implemented)
+                                        b"\xbe",  # reserved constructed context tag
+                                        b"\xff",  # illegal tag
+                                    ],
+                                ),
+                                SmartBytes(name="service_body", size=8, max_len=256, fuzzable=True),
+                            ),
                         ),
-                        SmartBytes(name="service_body", size=8, max_len=256, fuzzable=True),
                     ),
                 ),
             ),

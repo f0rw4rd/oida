@@ -25,10 +25,9 @@ import base64
 import ssl
 from typing import List
 
-from boofuzz import Block, Group, Request, Static
+from boofuzz import Block, Group, Request, Size, Static
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
-from oida.fuzz.core.connections import TCPSocketConnection
 from oida.fuzz.core.session import StateContext
 from oida.fuzz.primitives.dynamic import SmartString
 from oida.fuzz.primitives.smart_string import StringContext
@@ -179,11 +178,9 @@ class SMTPFuzzer(BaseFuzzer):
         ]
 
     def _create_socket(self):
-        return TCPSocketConnection(
-            self.config.target_ip,
-            self.config.target_port,
-            **self._timeout_overrides(),
-        )
+        # Delegate to the injected factory so --tls (implicit SMTPS), -R and
+        # mock factories apply to the data socket, not just to the monitor.
+        return super()._create_socket()
 
     def setup_custom_monitors(self) -> list:
         """Setup SMTP-specific monitoring with EHLO command comparison"""
@@ -194,6 +191,7 @@ class SMTPFuzzer(BaseFuzzer):
             port=self.config.target_port,
             timeout=2,
             check_interval=3,  # Check every 3 test cases
+            use_ssl=bool(getattr(self.config, "tls_enabled", False)),
         )
 
         return [smtp_monitor]
@@ -603,20 +601,26 @@ class SMTPFuzzer(BaseFuzzer):
                     "BDAT_Command",
                     children=(
                         Static("bdat", "BDAT "),
-                        SmartString(
+                        # RFC 3030: the server reads exactly chunk-size octets, so the
+                        # ASCII count must track the data block it describes.
+                        Size(
                             "chunk_size",
-                            "1024",
-                            max_len=4096,
-                            fuzzable=True,
-                            context=StringContext.NUMERIC,
+                            block_name="bdat_data",
+                            output_format="ascii",
+                            fuzzable=False,
                         ),
                         Group("last_flag", values=[" LAST", ""]),
                         Static("bdat_crlf", "\r\n"),
-                        SmartString(
-                            "binary_data",
-                            "Binary data chunk here",
-                            max_len=2048,
-                            fuzzable=True,
+                        Block(
+                            "bdat_data",
+                            children=(
+                                SmartString(
+                                    "binary_data",
+                                    "Binary data chunk here",
+                                    max_len=2048,
+                                    fuzzable=True,
+                                ),
+                            ),
                         ),
                     ),
                 ),
@@ -1241,6 +1245,14 @@ class SMTPFuzzer(BaseFuzzer):
             self._auth_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._auth_sock.settimeout(10)
             self._auth_sock.connect((self.config.target_ip, self.config.target_port))
+            if getattr(self.config, "tls_enabled", False):
+                # Implicit TLS (SMTPS): the preflight must speak TLS like the data socket.
+                from oida.fuzz.core.connections.tcp import _create_permissive_ssl_context
+
+                self._auth_sock = _create_permissive_ssl_context().wrap_socket(
+                    self._auth_sock, server_hostname=self.config.target_ip
+                )
+                self._auth_sock_is_secure = True
             # Read banner
             banner = self._auth_sock.recv(1024).decode("utf-8", errors="ignore")
             self.log.debug(f"SMTP banner: {banner.strip()}")
@@ -1387,15 +1399,64 @@ class SMTPFuzzer(BaseFuzzer):
             self.log.fail(f"Exception validating TLS: {e}")
             return False
 
+    def _handshake_on_fuzz_connection(self, conn) -> bool:
+        """Run the STARTTLS/AUTH handshake on a boofuzz connection's own socket.
+
+        SMTP TLS and AUTH state are per-TCP-connection, so the preflight on the
+        dedicated socket does not carry over: every fuzz connection must be
+        upgraded and authenticated itself. The shared handshake methods operate
+        on ``_auth_sock``, so it is pointed at the fuzz socket for the run; after
+        a TLS upgrade the wrapped socket is installed back on the connection.
+        """
+        raw_sock = getattr(conn, "_sock", None)
+        if raw_sock is None:
+            self.log.fail("Cannot access boofuzz connection socket for SMTP handshake")
+            return False
+
+        self._auth_sock = raw_sock
+        self._auth_sock_is_secure = False
+        try:
+            try:
+                # The 220 banner of a fresh connection is still unread.
+                banner = raw_sock.recv(1024).decode("utf-8", errors="ignore")
+                self.log.debug(f"SMTP banner: {banner.strip()}")
+            except Exception as e:
+                self.log.debug(f"SMTP banner read failed: {e}")
+
+            if self.state_machine is None:
+                return False
+            self.state_machine.reset_to_initial()
+            if self.config.get_option("use_starttls", False):
+                self._run_starttls_sequence()
+            else:
+                self.state_machine.transition_to("AUTHENTICATED")
+            # TLS replaces the socket object; the fuzz payloads must use it.
+            conn._sock = self._auth_sock
+            self._smtp_handshaken_sock = self._auth_sock
+            return True
+        except Exception as e:
+            self.log.fail(f"SMTP handshake on fuzz connection failed: {e}")
+            return False
+        finally:
+            # The socket now belongs to the boofuzz connection: do not QUIT/close it.
+            self._auth_sock = None
+
     def fuzz_all(self) -> None:
         """Override fuzz_all to drive the SMTP pre-fuzz handshake before fuzzing.
 
-        Both the STARTTLS upgrade and AUTH LOGIN run here (not at
-        session-creation time), over a dedicated socket (like VNC/MMS/ADS),
-        because boofuzz's connection is not open yet when the state machine is
-        defined.
+        Both the STARTTLS upgrade and AUTH LOGIN run first as a preflight over a
+        dedicated socket (like VNC/MMS/ADS) to validate the setup. Because TLS
+        and AUTH are per-connection, a pre_send callback then repeats the
+        handshake on every new boofuzz connection before fuzz bytes are sent.
         """
+        from oida.fuzz.core.connections.base import MockConnectionFactory
+
+        # The state machine is built lazily by the session property; the gates
+        # below test it, so force it into existence first.
+        _ = self.session
+
         use_starttls = self.config.get_option("use_starttls", False)
+        needs_handshake = (use_starttls or self.use_auth) and self.state_machine is not None
 
         if use_starttls and self.state_machine:
             self.log.display("SMTP fuzzing with STARTTLS enabled")
@@ -1415,6 +1476,33 @@ class SMTPFuzzer(BaseFuzzer):
                     self._close_auth_socket()
                     self.log.fail(f"SMTP authentication failed: {e}")
                     raise
+
+        if needs_handshake and not isinstance(self.connection_factory, MockConnectionFactory):
+            self._smtp_handshaken_sock = None
+            self._smtp_handshake_failed = False
+            self._smtp_handshake_failures = 0
+
+            def smtp_handshake_pre_send(target, fuzz_data_logger, session, sock):
+                """Pre-send callback: STARTTLS/AUTH on each new fuzz connection."""
+                conn = target._target_connection
+                if getattr(conn, "_sock", None) is self._smtp_handshaken_sock:
+                    return
+                if not self._handshake_on_fuzz_connection(conn):
+                    # boofuzz swallows exceptions raised from pre_send callbacks and
+                    # still sends the payload. Close the socket so the payload cannot
+                    # reach the server pre-AUTH / in cleartext; the next test case
+                    # reconnects and retries the handshake (no sticky failure flag).
+                    self._smtp_handshake_failed = True
+                    self._smtp_handshake_failures += 1
+                    sock = getattr(conn, "_sock", None)
+                    if sock is not None:
+                        try:
+                            sock.close()
+                        except Exception as e:
+                            logger.debug(f"closing socket after failed SMTP handshake: {e}")
+                    raise ConnectionError("SMTP handshake failed on fuzz connection")
+
+            self.session._callback_monitor.on_pre_send.append(smtp_handshake_pre_send)
 
         super().fuzz_all()
 

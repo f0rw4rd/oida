@@ -186,6 +186,9 @@ class BaseFuzzer(ABC):
         self._apply_mutation_seed()
         if config.seed is not None:
             self.log.debug(f"Set random seed to {config.seed}")
+        # The mutation seed is process-global: always write it so an unseeded
+        # fuzzer does not inherit the seed of an earlier one.
+        set_mutation_seed(config.seed)
 
         # Configure console output FIRST (before any boofuzz operations)
         self._configure_console_output()
@@ -230,6 +233,7 @@ class BaseFuzzer(ABC):
                 custom_monitors = custom_monitors + [
                     m for m in self._extra_monitors if id(m) not in seen
                 ]
+                self._apply_restart_config(custom_monitors, announce=False)
                 self.monitor.set_monitors(custom_monitors)
                 # set_monitors() swapped the set AFTER _setup_monitor() armed
                 # --restart-command on the defaults: arm the final set too.
@@ -355,8 +359,9 @@ class BaseFuzzer(ABC):
                 self.mutation_strategy = MutationStrategy(use_radamsa=False)
                 disable_radamsa()
         else:
-            # Only disable global if we're not using it
-            # (don't interfere with other fuzzers that might be using it)
+            # Reset the process-global flag so a previous fuzzer's radamsa
+            # setting does not leak into this one.
+            disable_radamsa()
             self.log.debug("Using boofuzz default mutations")
 
     @property
@@ -570,6 +575,7 @@ class BaseFuzzer(ABC):
                 interval=spec.interval,
                 interface=interface,
                 target_mac=self.config.monitor_mac,
+                tls=bool(getattr(self.config, "tls_enabled", False)),
             )
 
             if monitor is not None:
@@ -648,11 +654,12 @@ class BaseFuzzer(ABC):
                     from oida.fuzz.core.session.commands import RealCommandRunner
 
                     m.command_runner = RealCommandRunner()
-        if announce:
-            self.log.display(
-                f"Auto-restart armed: {' '.join(self.config.restart_command)} "
-                f"(delay {self.config.restart_delay}s)"
-            )
+        if not announce:
+            return
+        self.log.display(
+            f"Auto-restart armed: {' '.join(self.config.restart_command)} "
+            f"(delay {self.config.restart_delay}s)"
+        )
 
     def _log_monitor_config(self) -> None:
         """Log monitor configuration for debugging and visibility."""
@@ -945,6 +952,23 @@ class BaseFuzzer(ABC):
         """Create appropriate socket connection using the injected factory"""
         return self.connection_factory.create_connection(self.config)
 
+    def _tls_socket(self, default_port=None):
+        """TLS-wrapped connection (same permissive context as the base factory path).
+
+        For protocols that override _create_socket with a plain TCP connection:
+        call this first when config.tls_enabled so --tls is not fuzzed in plaintext.
+        """
+        from boofuzz import SSLSocketConnection
+
+        from oida.fuzz.core.connections.tcp import _create_permissive_ssl_context
+
+        return SSLSocketConnection(
+            self.config.target_ip,
+            self.config.target_port or default_port,
+            sslcontext=_create_permissive_ssl_context(),
+            **self._timeout_overrides(),
+        )
+
     def _timeout_overrides(self, recv_default: float = 5.0, send_default: float = 5.0) -> dict:
         """Socket timeout kwargs for protocols that build their own connection.
 
@@ -975,9 +999,12 @@ class BaseFuzzer(ABC):
         db_filename = None if self.config.boofuzz_db else ":memory:"
 
         # Create restart callback for crash recovery
-        def restart_target():
+        def restart_target(*args, **kwargs):
             """Restart callback invoked when monitor detects a crash.
 
+            boofuzz calls restart callbacks with keyword arguments (target,
+            fuzz_data_logger, session, sock); a no-arg signature raises
+            TypeError, which boofuzz swallows, so the wait would never run.
             Logs the crash and waits for target to potentially restart.
             Connection will be re-established by boofuzz on next test case.
             """
@@ -1158,12 +1185,19 @@ class BaseFuzzer(ABC):
             temp_session = Session(
                 target=temp_target,
                 index_start=test_case_id,
-                index_end=test_case_id + 1,
+                # boofuzz's index_end is inclusive: +1 would transmit a second,
+                # never-requested mutated case to the target.
+                index_end=test_case_id,
                 sleep_time=0,
                 web_port=None,  # No web interface
                 fuzz_loggers=[],  # No console output
+                db_filename=":memory:",  # Don't create boofuzz-results/ per call
                 check_data_received_each_request=False,
+                receive_data_after_fuzz=False,  # Only the bytes are needed
                 reuse_target_connection=self.config.reuse_target_connection,
+                # Without a bound boofuzz retries a refused connect forever
+                # (_open_connection_keep_trying) when the target is down.
+                restart_timeout=self.config.restart_timeout or 10,
             )
 
             # Temporarily use regeneration session
@@ -1231,21 +1265,52 @@ class BaseFuzzer(ABC):
         fuzz_log = self._get_fuzz_logger()
         fuzz_log.success("Preflight check passed")
 
+        def run():
+            only_d = getattr(self.config, "only_depth", None)
+            max_d = getattr(self.config, "max_depth", None)
+            if only_d is not None or max_d is not None:
+                self._fuzz_node_with_depth(node_path, only_d, max_d)
+            else:
+                self.session.fuzz(node_path)
+
         try:
-            self._apply_mutation_seed()
-            self.session.fuzz(node_path)
+            self._run_fuzz_loop(fuzz_log, run)
         except FuzzRunAborted:
             # The empty-session guard fires on first session access; it is
             # a run-level failure, not a per-node one, so keep its type.
             raise
         except Exception as e:
             raise ValueError(f"Failed to fuzz node {node_path}: {str(e)}")
-        finally:
-            # Flush a final checkpoint (as fuzz_all does) so the stored
-            # crash_count cannot lag behind crashes recorded after the last
-            # periodic save.
-            if self._test_case_manager:
-                self._test_case_manager.save_session_progress(final=True)
+        # The final checkpoint (so the stored crash_count cannot lag behind
+        # crashes recorded after the last periodic save) is flushed by
+        # _run_fuzz_loop's finally, shared with fuzz_all.
+
+    def _fuzz_node_with_depth(self, node_path: str, only_depth, max_depth) -> None:
+        """Fuzz one node honoring --only-depth / --max-depth.
+
+        boofuzz's ``fuzz(name)`` ignores ``max_depth`` for a node, so drive the
+        same loop ``_fuzz_single_node_by_path`` uses with a depth-bounded
+        generator.
+        """
+        from boofuzz import helpers
+
+        session = self.session
+        path, mutations = helpers.parse_test_case_name(node_path)
+        if mutations or not (
+            hasattr(session, "_main_fuzz_loop") and hasattr(session, "_generate_n_mutations")
+        ):
+            # A single named test case, or a boofuzz without the private hooks.
+            session.fuzz(node_path)
+            return
+        edges = session._path_names_to_edges(node_names=path)
+        session.total_mutant_index = 0
+        session.total_num_mutations = session.nodes[edges[-1].dst].get_num_mutations()
+        if only_depth is not None:
+            self.log.display(f"Fuzzing only depth {only_depth} (skipping lower depths)")
+            cases = session._generate_n_mutations(depth=only_depth, path=edges)
+        else:
+            cases = session._generate_mutations_indefinitely(max_depth=max_depth, path=edges)
+        session._main_fuzz_loop(cases)
 
     def _preflight_check(self) -> tuple:
         """Run pre-flight connectivity check using the configured monitor.
@@ -1434,9 +1499,12 @@ class BaseFuzzer(ABC):
         Transparent (logs what it measured and set) and override-safe: a user-set
         --recv-timeout is never touched. Falls back to defaults on too few clean probes.
         """
+        if getattr(self, "_timeouts_calibrated", False):
+            return  # fuzz_node calls this once per request; probe once per run
         if not getattr(self.config, "calibrate", True):
             fuzz_log.display("Timeout calibration disabled (--no-calibrate)")
             return
+        self._timeouts_calibrated = True
 
         monitors = self._monitors_to_calibrate()
         probe = self._select_probe_monitor(monitors)
@@ -1525,6 +1593,26 @@ class BaseFuzzer(ABC):
         fuzz_log = self._get_fuzz_logger()
         fuzz_log.success("Preflight check passed")
 
+        def run():
+            only_d = getattr(self.config, "only_depth", None)
+            max_d = getattr(self.config, "max_depth", None)
+            if only_d is not None:
+                self._fuzz_only_depth(only_d)
+            elif max_d is not None:
+                # Public boofuzz cap: fuzz depths 1..N then stop.
+                self.session.fuzz(max_depth=max_d)
+            else:
+                self.session.fuzz()
+
+        self._run_fuzz_loop(fuzz_log, run)
+
+    def _run_fuzz_loop(self, fuzz_log, run) -> None:
+        """Calibrate, attach policies and run ``run()`` with the shared teardown.
+
+        Common to fuzz_all and fuzz_node so a single-node run gets the same
+        timeout calibration, reply policy, distribution filtering, progress
+        thread and final session save as a full run.
+        """
         # Measure response latency and set timeouts from it (before the data socket is
         # built lazily on first self.session access below). Honors user-set timeouts.
         self._calibrate_timeouts(fuzz_log)
@@ -1544,15 +1632,7 @@ class BaseFuzzer(ABC):
             # calibrated recv_timeout (not the pre-calibration default).
             self._pre_fuzz_hook()
             self._apply_mutation_seed()
-            only_d = getattr(self.config, "only_depth", None)
-            max_d = getattr(self.config, "max_depth", None)
-            if only_d is not None:
-                self._fuzz_only_depth(only_d)
-            elif max_d is not None:
-                # Public boofuzz cap: fuzz depths 1..N then stop.
-                self.session.fuzz(max_depth=max_d)
-            else:
-                self.session.fuzz()
+            run()
         finally:
             # Stop progress monitor
             if progress_thread:
@@ -1671,8 +1751,10 @@ class BaseFuzzer(ABC):
         machine_id = self.config.distribution_id
         target_modulo = machine_id - 1  # Convert to 0-indexed
 
-        # Store original method
+        # Store original method. fuzz_node runs once per request on one session, so
+        # unwrap a filter from an earlier call instead of stacking another on top.
         original_fuzz_case = self.session._fuzz_current_case
+        original_fuzz_case = getattr(original_fuzz_case, "_oida_unfiltered", original_fuzz_case)
 
         # Track statistics
         self.distribution_stats = {
@@ -1694,6 +1776,8 @@ class BaseFuzzer(ABC):
                 # Skip this case
                 self.distribution_stats["skipped_cases"] += 1
                 return
+
+        filtered_fuzz_case._oida_unfiltered = original_fuzz_case
 
         # Replace the method
         self.session._fuzz_current_case = filtered_fuzz_case
@@ -1730,10 +1814,19 @@ class BaseFuzzer(ABC):
         Progress is printed directly to stdout (not via logging) to ensure visibility.
         """
 
+        # A previous run (fuzz_node is called once per request) left the flag set.
+        self._progress_stop_flag = False
+
         def progress_worker():
             start_time = time.time()
             last_case = 0
             last_time = start_time
+
+            # --pause-on-crash state: pause once per outage (child.crashed edge) or
+            # once per new manager-counted crash, never on a cumulative count.
+            pause_enabled = bool(self.config.pause_on_crash)
+            outage_paused = False
+            pause_seen_count = 0
 
             # Signal that progress line is active (for log line coordination)
             set_progress_active(True)
@@ -1745,11 +1838,21 @@ class BaseFuzzer(ABC):
                     if self._progress_stop_flag:
                         break
 
-                    # Skip progress during recovery (don't clutter recovery output)
+                    # Skip progress during recovery (don't clutter recovery output).
+                    # --pause-on-crash fires here once per outage: the crash is only
+                    # visible as child.crashed while the target is actually down.
                     if self.monitor:
-                        # Check CombinedMonitor's children
-                        if any(m.crashed for m in self.monitor.monitors):
+                        crashed_child = next((m for m in self.monitor.monitors if m.crashed), None)
+                        if crashed_child is not None:
+                            if pause_enabled and not outage_paused:
+                                outage_paused = True
+                                pause_enabled = self._pause_for_crash(
+                                    getattr(crashed_child, "crash_info", None)
+                                )
+                                if self._progress_stop_flag:
+                                    break
                             continue
+                        outage_paused = False
 
                     try:
                         current_case = 0
@@ -1781,8 +1884,8 @@ class BaseFuzzer(ABC):
 
                         # Check for crashes from multiple sources:
                         # 1. Database crash_count (boofuzz's internal crash detection via callbacks)
-                        # 2. Monitor's crashed attribute (protocol-level health check failures)
-                        # 3. CombinedMonitor's total_failures
+                        # 2. Monitor's crashed attribute (protocol-level health check failures).
+                        #    total_failures is not used: it also counts sub-threshold blips.
                         any_crashed = False
                         crash_info = None
                         crash_source = None
@@ -1794,14 +1897,7 @@ class BaseFuzzer(ABC):
                             crash_source = "boofuzz"
 
                         if self.monitor:
-                            # Source 2: CombinedMonitor's total_failures
-                            monitor_failures = getattr(self.monitor, "total_failures", 0)
-                            if monitor_failures > 0:
-                                any_crashed = True
-                                if not crash_source:
-                                    crash_source = "monitor"
-
-                            # Source 3: Check child monitors for crashed state (ProtocolMonitor pattern)
+                            # Source 2: Check child monitors for crashed state (ProtocolMonitor pattern)
                             if hasattr(self.monitor, "monitors") and self.monitor.monitors:
                                 for child in self.monitor.monitors:
                                     child_crashed = getattr(child, "crashed", False)
@@ -1833,28 +1929,15 @@ class BaseFuzzer(ABC):
                         if any_crashed:
                             crash_str = f"\033[91mCRASHED ({crash_count})\033[0m"
 
-                            # Handle pause_on_crash option
-                            if self.config.pause_on_crash and not getattr(
-                                self, "_crash_paused", False
-                            ):
-                                self._crash_paused = True
-                                print()  # New line before pause message
-                                print("\033[91m" + "=" * 60 + "\033[0m")
-                                print("\033[91mCRASH DETECTED - Fuzzing paused\033[0m")
-                                if crash_info:
-                                    print(f"  Timestamp: {crash_info.get('timestamp', 'unknown')}")
-                                    print(f"  Test case: {crash_info.get('test_case', 'unknown')}")
-                                    print(f"  Target: {crash_info.get('target', 'unknown')}")
-                                print("\033[91m" + "=" * 60 + "\033[0m")
-                                print("Press Enter to continue fuzzing, or Ctrl+C to exit...")
-                                try:
-                                    import sys
-
-                                    sys.stdin.readline()
-                                    self._crash_paused = False  # Reset for next crash
-                                except (EOFError, KeyboardInterrupt):
-                                    self._progress_stop_flag = True
-                                    break
+                            # Handle pause_on_crash option: only on a NEW crash
+                            # (crash_count is cumulative), and not twice for an
+                            # outage already paused on above.
+                            if crash_count > pause_seen_count:
+                                pause_seen_count = crash_count
+                                if pause_enabled and not outage_paused:
+                                    pause_enabled = self._pause_for_crash(crash_info)
+                                    if self._progress_stop_flag:
+                                        break
                         else:
                             crash_str = f"{crash_count}"
 
@@ -1923,6 +2006,38 @@ class BaseFuzzer(ABC):
         thread = threading.Thread(target=progress_worker, daemon=True)
         thread.start()
         return thread
+
+    def _pause_for_crash(self, crash_info) -> bool:
+        """Hold the fuzz loop until Enter. Return False to stop pausing for good.
+
+        EOF on stdin (``readline()`` returns ``''``) means nobody can answer, so it
+        disables further pauses instead of re-prompting every tick. Ctrl+C stops the
+        progress thread via ``_progress_stop_flag``.
+        """
+        import sys
+
+        print()  # New line before pause message
+        print("\033[91m" + "=" * 60 + "\033[0m")
+        print("\033[91mCRASH DETECTED - Fuzzing paused\033[0m")
+        if crash_info:
+            print(f"  Timestamp: {crash_info.get('timestamp', 'unknown')}")
+            print(f"  Test case: {crash_info.get('test_case', 'unknown')}")
+            print(f"  Target: {crash_info.get('target', 'unknown')}")
+        print("\033[91m" + "=" * 60 + "\033[0m")
+        print("Press Enter to continue fuzzing, or Ctrl+C to exit...")
+        # Hold the boofuzz fuzz loop too: blocking only this progress thread would
+        # leave the main thread sending cases to the dead target. boofuzz spins in
+        # _pause_if_pause_flag_is_set while is_paused is set.
+        if self._session is not None:
+            self._session.is_paused = True
+        try:
+            return sys.stdin.readline() != ""
+        except (EOFError, KeyboardInterrupt):
+            self._progress_stop_flag = True
+            return False
+        finally:
+            if self._session is not None:
+                self._session.is_paused = False
 
     def _stop_progress_monitor(self, thread):
         """Stop progress monitoring thread"""

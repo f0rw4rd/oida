@@ -120,6 +120,7 @@ class HTTP2Monitor(ProtocolMonitor):
                 for event in events:
                     if isinstance(event, h2.events.ConnectionTerminated):
                         self.logger.fail(f"Connection terminated: {event.error_code}")
+                        self._set_probe_evidence("bad-reply")
                         self._disconnect()
                         return False
 
@@ -129,15 +130,17 @@ class HTTP2Monitor(ProtocolMonitor):
         # socket makes the next probe skip the reconnect (reporting a recovered
         # target dead) and leaks the fd.
         except (socket.error, ssl.SSLError, OSError) as e:
-            self.logger.debug(f"Connection failed: {e}")
             self._set_probe_evidence_from_error(e)
+            self.logger.debug(f"Connection failed: {e}")
             self._disconnect()
             return False
         except h2.exceptions.ProtocolError as e:
+            self._set_probe_evidence("bad-reply")
             self.logger.warning(f"H2 protocol error during connect: {e}")
             self._disconnect()
             return False
         except Exception as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.debug(f"Unexpected error during connect: {e}")
             self._disconnect()
             return False
@@ -178,26 +181,37 @@ class HTTP2Monitor(ProtocolMonitor):
             self._h2_conn.ping(ping_data)
             self._sock.sendall(self._h2_conn.data_to_send())
 
-            # Wait for PING ACK
-            self._sock.settimeout(self.timeout)
-            data = self._sock.recv(65535)
+            # Read until our PING ACK: SETTINGS ACK / WINDOW_UPDATE frames may
+            # arrive first, in separate segments.
+            deadline = time.monotonic() + self.timeout
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self._set_probe_evidence("timeout")
+                    return None
+                self._sock.settimeout(remaining)
+                data = self._sock.recv(65535)
+                if not data:
+                    self._set_probe_evidence("reset")
+                    return None
 
-            if data:
                 events = self._h2_conn.receive_data(data)
                 self._sock.sendall(self._h2_conn.data_to_send())
 
                 for event in events:
                     if isinstance(event, h2.events.PingAckReceived):
-                        return event.ping_data
+                        if event.ping_data == ping_data:
+                            self._set_probe_evidence("ok")
+                            return event.ping_data
                     elif isinstance(event, h2.events.ConnectionTerminated):
                         self.logger.warning(f"Connection terminated: {event.error_code}")
+                        self._set_probe_evidence("bad-reply")
                         return None
 
         except Exception as e:
+            self._set_probe_evidence_from_error(e)
             self.logger.debug(f"PING failed: {e}")
             return None
-
-        return None
 
     def _check_alive_once(self, fuzz_data_logger=None) -> bool:
         """Single health check via PING frame.

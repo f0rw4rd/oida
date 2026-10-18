@@ -115,6 +115,8 @@ class CANFuzzer(BaseFuzzer):
         ]
 
     def _create_socket(self):
+        if getattr(self.config, "tls_enabled", False):
+            return self._tls_socket()
         return TCPSocketConnection(
             self.config.target_ip,
             self.config.target_port,
@@ -291,26 +293,42 @@ class CANFuzzer(BaseFuzzer):
         )
 
         # ==================== GATED WIRING (strict 1:1) ====================
-        if self.is_request_enabled("CAN_Baseline"):
+        # socketcand only parses "< send ... >" once a connection has done
+        # "< open <bus> > " then "< rawmode >" (module docstring above); every
+        # request below that emits a bare "< send ... >" must therefore be
+        # chained *after* the baseline handshake node so each fresh test-case
+        # connection replays open+rawmode before the thing under test. Only
+        # CAN_SocketCAND_BusName_Overflow is exempt: its own payload *is* the
+        # "< open ... >" command, so it needs no prior handshake.
+        _needs_handshake = (
+            "CAN_SocketCAND_Malformed_Command",
+            "J1939_TPDT_SeqNum_Underflow",
+            "J1939_TPCM_Size_Lie",
+            "CAN_ID_Boundary",
+            "CAN_DLC_Boundary",
+        )
+        if self.is_request_enabled("CAN_Baseline") or any(
+            self.is_request_enabled(name) for name in _needs_handshake
+        ):
             self.session.connect(baseline)
 
         if self.is_request_enabled("CAN_SocketCAND_BusName_Overflow"):
             self.session.connect(busname_overflow)
 
         if self.is_request_enabled("CAN_SocketCAND_Malformed_Command"):
-            self.session.connect(malformed_command)
+            self.session.connect(baseline, malformed_command)
 
         if self.is_request_enabled("J1939_TPDT_SeqNum_Underflow"):
-            self.session.connect(tpdt_seqnum_underflow)
+            self.session.connect(baseline, tpdt_seqnum_underflow)
 
         if self.is_request_enabled("J1939_TPCM_Size_Lie"):
-            self.session.connect(tpcm_size_lie)
+            self.session.connect(baseline, tpcm_size_lie)
 
         if self.is_request_enabled("CAN_ID_Boundary"):
-            self.session.connect(can_id_boundary)
+            self.session.connect(baseline, can_id_boundary)
 
         if self.is_request_enabled("CAN_DLC_Boundary"):
-            self.session.connect(can_dlc_boundary)
+            self.session.connect(baseline, can_dlc_boundary)
 
 
 __all__ = ["CANFuzzer"]

@@ -1,5 +1,6 @@
 """HTTP Protocol Fuzzer"""
 
+import re
 import socket
 from typing import Any, Dict, List, Optional, Set
 
@@ -183,7 +184,15 @@ class HTTPFuzzer(BaseFuzzer):
         header_opt = config.get_option("header", None)
         if header_opt:
             # Support comma-separated headers: "Header1:Value1,Header2:Value2"
-            for header_spec in header_opt.split(","):
+            # A segment that does not start with "Name:" continues the previous
+            # value, so "Accept:text/html,application/json" stays one header.
+            specs: List[str] = []
+            for segment in header_opt.split(","):
+                if specs and not re.match(r"\s*[!#$%&'*+.^_`|~0-9A-Za-z-]+\s*:", segment):
+                    specs[-1] += "," + segment
+                else:
+                    specs.append(segment)
+            for header_spec in specs:
                 header_spec = header_spec.strip()
                 if ":" in header_spec:
                     name, value = header_spec.split(":", 1)
@@ -254,6 +263,21 @@ class HTTPFuzzer(BaseFuzzer):
 
         return self._probe_server_capabilities(self.config)
 
+    @staticmethod
+    def _wrap_probe_tls(sock: socket.socket, config: FuzzerConfig) -> socket.socket:
+        """Wrap a connected probe socket in TLS when --tls is set."""
+        if not getattr(config, "tls_enabled", False):
+            return sock
+        from oida.fuzz.core.connections.tcp import _create_permissive_ssl_context
+
+        try:
+            return _create_permissive_ssl_context().wrap_socket(
+                sock, server_hostname=config.target_ip
+            )
+        except Exception:
+            sock.close()
+            raise
+
     def _probe_server_capabilities(self, config: FuzzerConfig) -> Dict[str, Any]:
         """Probe server to detect supported HTTP methods and features.
 
@@ -285,6 +309,7 @@ class HTTPFuzzer(BaseFuzzer):
             sock.settimeout(3.0)
             try:
                 sock.connect((config.target_ip, config.target_port))
+                sock = self._wrap_probe_tls(sock, config)
 
                 options_request = (
                     f"OPTIONS / HTTP/1.1\r\nHost: {config.target_ip}\r\nConnection: close\r\n\r\n"
@@ -316,10 +341,13 @@ class HTTPFuzzer(BaseFuzzer):
             # Logging is handled by _log_capabilities() called from BaseFuzzer.__init__
 
         except socket.timeout:
+            capabilities["probe_failed"] = True
             self.log.warning("Probe timed out, fuzzing all methods")
         except ConnectionRefusedError:
+            capabilities["probe_failed"] = True
             self.log.warning("Connection refused")
         except Exception as e:
+            capabilities["probe_failed"] = True
             self.log.warning(f"Probe failed ({e}), fuzzing all methods")
 
         return capabilities
@@ -355,6 +383,7 @@ class HTTPFuzzer(BaseFuzzer):
                 sock.settimeout(2.0)
                 try:
                     sock.connect((config.target_ip, config.target_port))
+                    sock = self._wrap_probe_tls(sock, config)
 
                     # Minimal request for this method
                     if method in ("POST", "PUT", "PATCH"):
@@ -406,6 +435,7 @@ class HTTPFuzzer(BaseFuzzer):
             sock.settimeout(2.0)
             try:
                 sock.connect((config.target_ip, config.target_port))
+                sock = self._wrap_probe_tls(sock, config)
 
                 propfind_request = (
                     f"PROPFIND / HTTP/1.1\r\n"
@@ -515,6 +545,20 @@ class HTTPFuzzer(BaseFuzzer):
             True if WebDAV is supported or capability detection is disabled/failed
         """
         if not self.use_capability_detection or not self.config.enumerate:
+            return True
+
+        # User asked for WebDAV (webdav=true or WebDAV names in methods=)
+        if self.config.get_option("webdav", None):
+            return True
+        user_methods = self.config.get_option("methods", None)
+        if (
+            user_methods
+            and {m.strip().upper() for m in user_methods.split(",")} & self.WEBDAV_METHODS
+        ):
+            return True
+
+        # A failed probe says nothing about WebDAV
+        if self.capabilities.get("probe_failed"):
             return True
 
         return self.capabilities.get("webdav", True)
@@ -705,6 +749,10 @@ class HTTPFuzzer(BaseFuzzer):
         ]
 
     def _create_socket(self):
+        if getattr(self.config, "tls_enabled", False):
+            # The factory picks SSLSocketConnection; plain TCP would send
+            # cleartext HTTP to a TLS listener while the monitor uses HTTPS.
+            return super()._create_socket()
         return TCPSocketConnection(
             self.config.target_ip,
             self.config.target_port,
@@ -1020,7 +1068,8 @@ class HTTPFuzzer(BaseFuzzer):
                 Block(
                     "Request-Line",
                     children=(
-                        Group("Method", values=HTTP_METHODS),
+                        # Group asserts on an empty list; the request is not connected then
+                        Group("Method", values=HTTP_METHODS or ["GET"]),
                         Delim("space-1", " "),
                         SmartString(
                             "URI-Path",
@@ -1918,6 +1967,7 @@ class HTTPFuzzer(BaseFuzzer):
                         ),
                         # Authorization: Basic <base64(username:password)>
                         # Transformer automatically encodes mutated credentials
+                        Static("Auth-Name", "Authorization: "),
                         Block(
                             "Authorization",
                             encoder=BasicAuthTransformer().to_encoder_func(),
@@ -2533,8 +2583,10 @@ class HTTPFuzzer(BaseFuzzer):
             self.session.connect(baseline_request)
 
         # 1. CORE FUZZING - Broadest coverage (FAST - single headers)
-        if self.is_request_enabled("HTTP_Unified_Standard"):
+        if self.is_request_enabled("HTTP_Unified_Standard") and HTTP_METHODS:
             self.session.connect(unified_request)
+        elif self.is_request_enabled("HTTP_Unified_Standard"):
+            self.log.display("Skipping HTTP_Unified_Standard (no standard methods selected)")
 
         # 2. VERY COMMON - High-frequency patterns in production (requires POST support)
         if self.is_request_enabled("POST_Multipart") and "POST" in self.http_methods:
@@ -2625,7 +2677,7 @@ class HTTPFuzzer(BaseFuzzer):
             host=self.config.target_ip,
             port=self.config.target_port,
             path="/",  # Default path, can be customized
-            use_ssl=False,  # Set to True for HTTPS monitoring
+            use_ssl=bool(getattr(self.config, "tls_enabled", False)),
             timeout=2,
             check_interval=3,  # Check every 3 test cases
             compare_body=True,

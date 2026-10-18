@@ -15,6 +15,7 @@ from boofuzz import Block, Byte, Bytes, Checksum, Group, Request, Word
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.config import ProtocolType
+from oida.fuzz.core.connections.serial import parse_serial_target
 from oida.fuzz.monitors import BaseMonitor, ModbusRTUMonitor
 
 from oida.fuzz.protocols.modbus.constants import (
@@ -36,6 +37,50 @@ from oida.fuzz.protocols.modbus.pdu import (
     create_oversized_quantity_values,
     create_truncated_pdu_values,
 )
+
+
+_NUMERIC_OPTIONS = {
+    "slave_address": int,
+    "baudrate": int,
+    "bytesize": int,
+    "stopbits": int,
+    "timeout": float,
+    "monitor_timeout": float,
+    "monitor_retry_count": int,
+    "monitor_failure_threshold": int,
+}
+
+# State-changing FCs (writes, FC 0x17) and diagnostics sub-functions that alter
+# slave state (restart comms, listen-only, clear counters)
+_STATE_CHANGING_FUNCTION_CODES = {
+    ModbusFunctionCodes.WRITE_SINGLE_COIL,
+    ModbusFunctionCodes.WRITE_SINGLE_REGISTER,
+    ModbusFunctionCodes.WRITE_MULTIPLE_COILS,
+    ModbusFunctionCodes.WRITE_MULTIPLE_REGISTERS,
+    ModbusFunctionCodes.MASK_WRITE_REGISTER,
+    ModbusFunctionCodes.READ_WRITE_MULTIPLE_REGISTERS,
+}
+_STATE_CHANGING_DIAGNOSTICS = {
+    ModbusDiagnosticCodes.RESTART_COMMUNICATIONS,
+    ModbusDiagnosticCodes.FORCE_LISTEN_ONLY_MODE,
+    ModbusDiagnosticCodes.CLEAR_COUNTERS_AND_DIAGNOSTIC_REGISTER,
+}
+
+
+def _coerce_option(key, value, caster):
+    """Convert a CLI string option to its declared numeric type."""
+    if isinstance(value, caster) and not isinstance(value, bool):
+        return value
+    try:
+        return caster(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"Invalid value for option {key!r}: {value!r}") from None
+
+
+def _keep_default(values):
+    """boofuzz Group drops values[0] from its mutations (it is the rendered
+    default); repeat it so the first value is also sent on its own."""
+    return [values[0], *values]
 
 
 class ModbusRTUFuzzer(BaseFuzzer):
@@ -105,8 +150,11 @@ class ModbusRTUFuzzer(BaseFuzzer):
         },
         "enable_write": {
             "type": bool,
-            "default": True,
-            "description": "Enable write operations (risky for production devices)",
+            "default": False,
+            "description": (
+                "Enable state-changing function codes: writes, FC 0x17, diagnostics "
+                "restart/listen-only/clear (risky for production devices)"
+            ),
         },
         "enable_broadcast": {
             "type": bool,
@@ -156,10 +204,22 @@ class ModbusRTUFuzzer(BaseFuzzer):
             - 'serial': RS-232/RS-485 serial connection (default)
             - 'tcp': RTU over TCP (RTU frame format over TCP socket)
         """
+        # -O values arrive as str when not bool/int; coerce to the declared types
+        # before anything (connection, monitor, frame gap) consumes them.
+        for key, caster in _NUMERIC_OPTIONS.items():
+            if key in config.protocol_options:
+                config.protocol_options[key] = _coerce_option(
+                    key, config.protocol_options[key], caster
+                )
+
         # Set protocol type based on transport option
         transport = config.get_option("transport", "serial").lower()
         if transport == "tcp":
             config.protocol_type = ProtocolType.TCP
+            # No well-known-port entry for this fuzzer: without -p the
+            # connection would dial port 0 while the monitor probed 502.
+            if not config.target_port:
+                config.target_port = 502
         else:
             config.protocol_type = ProtocolType.SERIAL
 
@@ -209,7 +269,7 @@ class ModbusRTUFuzzer(BaseFuzzer):
         """
 
         slave_addr = self.config.get_option("slave_address", 1)
-        enable_write = self.config.get_option("enable_write", True)
+        enable_write = self.config.get_option("enable_write", False)
         enable_broadcast = self.config.get_option("enable_broadcast", False)
 
         # ================================================================
@@ -218,6 +278,10 @@ class ModbusRTUFuzzer(BaseFuzzer):
 
         # Quick FC sweep - all function codes with minimal valid params
         # Uses shared ALL_FUNCTION_CODES from constants (excludes FC 0B/0C not in RTU list)
+        # Without enable_write, FC bytes of read-only requests must not be
+        # mutated either: a mutated FC can land on a write FC (0x05/0x06/0x10).
+        fc_fuzzable = bool(enable_write)
+
         rtu_function_codes = [
             ModbusFunctionCodes.READ_COILS,  # 0x01
             ModbusFunctionCodes.READ_DISCRETE_INPUTS,  # 0x02
@@ -236,6 +300,10 @@ class ModbusRTUFuzzer(BaseFuzzer):
             ModbusFunctionCodes.READ_FIFO_QUEUE,  # 0x18
             ModbusFunctionCodes.ENCAPSULATED_INTERFACE_TRANSPORT,  # 0x2B
         ]
+        if not enable_write:
+            rtu_function_codes = [
+                fc for fc in rtu_function_codes if fc not in _STATE_CHANGING_FUNCTION_CODES
+            ]
 
         quick_fc_coverage = Request(
             "RTU_Quick_FC_Coverage",
@@ -244,7 +312,7 @@ class ModbusRTUFuzzer(BaseFuzzer):
                     "PDU",
                     children=(
                         Byte("Slave_Address", slave_addr, fuzzable=False),
-                        Group("Function_Code", values=rtu_function_codes),
+                        Group("Function_Code", values=_keep_default(rtu_function_codes)),
                         Bytes("Params", b"\x00\x00\x00\x01", size=4, fuzzable=False),
                     ),
                 ),
@@ -266,10 +334,10 @@ class ModbusRTUFuzzer(BaseFuzzer):
                     "PDU",
                     children=(
                         Byte("Slave_Address", slave_addr, fuzzable=False),
-                        Byte(
+                        # Group, not Byte: a request with nothing fuzzable emits no frame
+                        Group(
                             "Function_Code",
-                            ModbusFunctionCodes.READ_HOLDING_REGISTERS,
-                            fuzzable=False,
+                            values=_keep_default([ModbusFunctionCodes.READ_HOLDING_REGISTERS]),
                         ),
                         Word("Starting_Address", 0x0000, endian=">", fuzzable=False),
                         Word("Quantity", 0x0001, endian=">", fuzzable=False),
@@ -342,15 +410,24 @@ class ModbusRTUFuzzer(BaseFuzzer):
             ),
         )
 
-        # Slave address boundary attacks
+        # Slave address boundary attacks. The Group default (values[0]) is the
+        # configured slave so FC/address/quantity mutations are addressed to a
+        # real slave; the broadcast address 0 is only swept with enable_broadcast.
+        slave_address_values = [bytes([slave_addr & 0xFF])] + [
+            v for v in UNIT_ID_BOUNDARIES if enable_broadcast or v != b"\x00"
+        ]
         slave_address_overflow = Request(
             "RTU_Slave_Address_Overflow",
             children=(
                 Block(
                     "PDU",
                     children=(
-                        Group("Slave_Address_Boundary", values=UNIT_ID_BOUNDARIES),
-                        Byte("Function_Code", ModbusFunctionCodes.READ_HOLDING_REGISTERS),
+                        Group("Slave_Address_Boundary", values=slave_address_values),
+                        Byte(
+                            "Function_Code",
+                            ModbusFunctionCodes.READ_HOLDING_REGISTERS,
+                            fuzzable=fc_fuzzable,
+                        ),
                         Word("Starting_Address", 0x0000, endian=">"),
                         Word("Quantity", 0x0001, endian=">"),
                     ),
@@ -385,12 +462,14 @@ class ModbusRTUFuzzer(BaseFuzzer):
                 ),
                 Group(
                     "Malformed_CRC",
-                    values=[
-                        b"\x00\x00",  # All zeros
-                        b"\xff\xff",  # All ones
-                        b"\xde\xad",  # Invalid pattern
-                        b"\x00",  # Truncated (1 byte only)
-                    ],
+                    values=_keep_default(
+                        [
+                            b"\x00\x00",  # All zeros
+                            b"\xff\xff",  # All ones
+                            b"\xde\xad",  # Invalid pattern
+                            b"\x00",  # Truncated (1 byte only)
+                        ]
+                    ),
                 ),
             ),
         )
@@ -403,7 +482,7 @@ class ModbusRTUFuzzer(BaseFuzzer):
                     "PDU",
                     children=(
                         Byte("Slave_Address", slave_addr, fuzzable=False),
-                        Group("Truncated_PDU", values=create_truncated_pdu_values()),
+                        Group("Truncated_PDU", values=_keep_default(create_truncated_pdu_values())),
                     ),
                 ),
                 Checksum(
@@ -582,7 +661,11 @@ class ModbusRTUFuzzer(BaseFuzzer):
                     "PDU",
                     children=(
                         Byte("Slave_Address", slave_addr),
-                        Byte("Function_Code", ModbusFunctionCodes.READ_HOLDING_REGISTERS),
+                        Byte(
+                            "Function_Code",
+                            ModbusFunctionCodes.READ_HOLDING_REGISTERS,
+                            fuzzable=fc_fuzzable,
+                        ),
                         Group("Address_Boundary", values=ADDRESS_BOUNDARIES),
                         Word("Quantity", 0x0001, endian=">"),
                     ),
@@ -605,7 +688,11 @@ class ModbusRTUFuzzer(BaseFuzzer):
                     "PDU",
                     children=(
                         Byte("Slave_Address", slave_addr),
-                        Byte("Function_Code", ModbusFunctionCodes.READ_HOLDING_REGISTERS),
+                        Byte(
+                            "Function_Code",
+                            ModbusFunctionCodes.READ_HOLDING_REGISTERS,
+                            fuzzable=fc_fuzzable,
+                        ),
                         Word("Starting_Address", 0x0000, endian=">"),
                         Group("Quantity_Boundary", values=QUANTITY_BOUNDARIES),
                     ),
@@ -651,7 +738,11 @@ class ModbusRTUFuzzer(BaseFuzzer):
                     "PDU",
                     children=(
                         Byte("Slave_Address", slave_addr),
-                        Byte("Function_Code", ModbusFunctionCodes.READ_HOLDING_REGISTERS),
+                        Byte(
+                            "Function_Code",
+                            ModbusFunctionCodes.READ_HOLDING_REGISTERS,
+                            fuzzable=fc_fuzzable,
+                        ),
                         Word("High_Address", 0xFFFF, endian=">"),
                         Group(
                             "Overflow_Quantity",
@@ -712,7 +803,14 @@ class ModbusRTUFuzzer(BaseFuzzer):
             children=(
                 Block(
                     "PDU",
-                    children=(Byte("Function_Code", ModbusFunctionCodes.READ_EXCEPTION_STATUS),),
+                    children=(
+                        Byte("Slave_Address", slave_addr),
+                        Byte(
+                            "Function_Code",
+                            ModbusFunctionCodes.READ_EXCEPTION_STATUS,
+                            fuzzable=fc_fuzzable,
+                        ),
+                    ),
                 ),
                 Checksum(
                     "CRC",
@@ -732,7 +830,11 @@ class ModbusRTUFuzzer(BaseFuzzer):
                     "PDU",
                     children=(
                         Byte("Slave_Address", slave_addr),
-                        Byte("Function_Code", ModbusFunctionCodes.REPORT_SLAVE_ID),
+                        Byte(
+                            "Function_Code",
+                            ModbusFunctionCodes.REPORT_SLAVE_ID,
+                            fuzzable=fc_fuzzable,
+                        ),
                     ),
                 ),
                 Checksum(
@@ -753,7 +855,11 @@ class ModbusRTUFuzzer(BaseFuzzer):
                     "PDU",
                     children=(
                         Byte("Slave_Address", slave_addr),
-                        Byte("Function_Code", ModbusFunctionCodes.READ_FIFO_QUEUE),
+                        Byte(
+                            "Function_Code",
+                            ModbusFunctionCodes.READ_FIFO_QUEUE,
+                            fuzzable=fc_fuzzable,
+                        ),
                         Word("FIFO_Pointer_Address", 0x04DE, endian=">"),
                     ),
                 ),
@@ -779,6 +885,10 @@ class ModbusRTUFuzzer(BaseFuzzer):
             ModbusDiagnosticCodes.RETURN_BUS_EXCEPTION_COUNT,
             ModbusDiagnosticCodes.RETURN_SLAVE_MESSAGE_COUNT,
         ]
+        if not enable_write:
+            rtu_diagnostic_codes = [
+                c for c in rtu_diagnostic_codes if c not in _STATE_CHANGING_DIAGNOSTICS
+            ]
 
         diagnostics = Request(
             "RTU_Diagnostics",
@@ -787,7 +897,9 @@ class ModbusRTUFuzzer(BaseFuzzer):
                     "PDU",
                     children=(
                         Byte("Slave_Address", slave_addr),
-                        Byte("Function_Code", ModbusFunctionCodes.DIAGNOSTICS),
+                        Byte(
+                            "Function_Code", ModbusFunctionCodes.DIAGNOSTICS, fuzzable=fc_fuzzable
+                        ),
                         Group("Sub_Function", values=rtu_diagnostic_codes),
                         Word("Data", 0x0000, endian=">"),
                     ),
@@ -810,7 +922,11 @@ class ModbusRTUFuzzer(BaseFuzzer):
                     "PDU",
                     children=(
                         Byte("Slave_Address", slave_addr),
-                        Byte("Function_Code", ModbusFunctionCodes.ENCAPSULATED_INTERFACE_TRANSPORT),
+                        Byte(
+                            "Function_Code",
+                            ModbusFunctionCodes.ENCAPSULATED_INTERFACE_TRANSPORT,
+                            fuzzable=fc_fuzzable,
+                        ),
                         Byte("MEI_Type", ModbusMEITypes.READ_DEVICE_IDENTIFICATION),
                         Group("Read_Device_ID_Code", values=DEVICE_ID_READ_CODES),
                         Group(
@@ -928,8 +1044,10 @@ class ModbusRTUFuzzer(BaseFuzzer):
 
         # PHASE 2: High-Crash Tests
         if self.is_request_enabled("RTU_Overflow_Testing"):
-            self.session.connect(oversized_pdu)
-            self.session.connect(byte_count_mismatch)
+            # FC 0x10 frames: only with the operator's write opt-in
+            if enable_write:
+                self.session.connect(oversized_pdu)
+                self.session.connect(byte_count_mismatch)
             self.session.connect(slave_address_overflow)
             self.session.connect(crc_attack)
             self.session.connect(frame_truncation)
@@ -949,7 +1067,8 @@ class ModbusRTUFuzzer(BaseFuzzer):
         if self.is_request_enabled("RTU_Boundary_Testing"):
             self.session.connect(address_boundary)
             self.session.connect(quantity_boundary)
-            self.session.connect(coil_value_boundary)
+            if enable_write:  # FC 0x05
+                self.session.connect(coil_value_boundary)
 
         if self.is_request_enabled("RTU_Memory_Map"):
             self.session.connect(memory_overflow)
@@ -972,7 +1091,8 @@ class ModbusRTUFuzzer(BaseFuzzer):
 
         # Broadcast Testing (only if enabled)
         if enable_broadcast and self.is_request_enabled("RTU_Broadcast"):
-            self.session.connect(broadcast_write)
+            if enable_write:
+                self.session.connect(broadcast_write)
             self.session.connect(broadcast_read_invalid)
 
     def setup_custom_monitors(self) -> List[BaseMonitor]:
@@ -988,16 +1108,28 @@ class ModbusRTUFuzzer(BaseFuzzer):
         retry_count = self.config.get_option("monitor_retry_count", 2)
         failure_threshold = self.config.get_option("monitor_failure_threshold", 2)
 
+        # Same target parsing and option precedence as the fuzzing connection
+        # (connections/tcp.py): the monitor must open the same port/line settings.
+        port, baudrate, bytesize, parity, stopbits = (
+            self.config.target_ip,
+            9600,
+            8,
+            "N",
+            1,
+        )
+        if transport != "tcp":
+            port, baudrate, bytesize, parity, stopbits = parse_serial_target(self.config.target_ip)
+
         return [
             ModbusRTUMonitor(
-                port=self.config.target_ip,
+                port=port,
                 slave_address=slave_address,
                 transport=transport,
                 tcp_port=self.config.target_port or 502,
-                baudrate=self.config.get_option("baudrate", 9600),
-                bytesize=self.config.get_option("bytesize", 8),
-                parity=self.config.get_option("parity", "N"),
-                stopbits=self.config.get_option("stopbits", 1),
+                baudrate=self.config.get_option("baudrate", baudrate),
+                bytesize=self.config.get_option("bytesize", bytesize),
+                parity=self.config.get_option("parity", parity),
+                stopbits=self.config.get_option("stopbits", stopbits),
                 timeout=timeout,
                 check_interval=self.config.monitor_check_interval,
                 retry_count=retry_count,

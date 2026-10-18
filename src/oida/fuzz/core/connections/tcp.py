@@ -17,6 +17,13 @@ from oida.fuzz.core.config import ProtocolType
 
 import logging
 
+
+def _safe_int(value, default):
+    from oida.utils.protocol_helpers import safe_int_conversion
+
+    return safe_int_conversion(value, default)
+
+
 logger = logging.getLogger(__name__)
 
 # recv errnos that mean the connection is gone. ECONNRESET/ENETRESET are what
@@ -77,19 +84,19 @@ class ResilientTCPConnection(TCPSocketConnection):
         # Default to False; factory sets to True when reuse_target_connection (-R) is enabled
         self.resilient = False
         self._is_open = False
+        # Bumped on every successful open() (initial open and each reconnect).
+        # The stateful fuzzer pairs it with the object identity to notice a
+        # fresh socket and redo per-connection setup (MQTT CONNECT, login,
+        # sequence numbers).
+        self._connection_generation = 0
         self._log = get_logger("CONN-TCP", host, port)
         self._reconnect_count = 0
         self._total_bytes_sent = 0
         self._total_bytes_recv = 0
-        # Bug 4: in resilient mode a peer RST during recv is turned into a
-        # reconnect + empty read, which boofuzz cannot tell apart from a normal
-        # silent response -- so the RST (often the STRONGEST crash indicator)
-        # is lost. We keep the non-disruptive reconnect (re-raising would abort
-        # the reuse-connection run that resilient mode exists to sustain) but
-        # surface the reset via a counter + last-recv flag the session can read,
-        # and log it at warning level.
-        # TODO(fuzz-session): consume reset_count/last_recv_was_reset in the
-        #   session loop to attribute a failure to the case that caused the RST.
+        # Bug 4: a peer RST during recv is often the STRONGEST crash indicator.
+        # In resilient mode we reconnect so the run continues, but the reset is
+        # still re-raised (boofuzz handles it per case); reset_count and
+        # last_recv_was_reset are diagnostics only.
         self.reset_count = 0
         self.last_recv_was_reset = False
         # Reply-expectation policy: callable(bytes_sent) -> bool. When set and
@@ -129,6 +136,11 @@ class ResilientTCPConnection(TCPSocketConnection):
         # after a no-reply send is the expected outcome and must not be scored
         # as one.
         self._last_send_expected_reply = True
+
+    @property
+    def _connection_id(self):
+        """Incrementing id of the current socket (alias of the generation)."""
+        return self._connection_generation
 
     def _errno_name(self, err_no):
         """Get human-readable name for errno value."""
@@ -173,6 +185,7 @@ class ResilientTCPConnection(TCPSocketConnection):
         try:
             super().open()
             self._is_open = True
+            self._connection_generation += 1
             self._reconnect_count = 0
             self._log.debug("TCP connection established")
         except boofuzz_exception.BoofuzzError:
@@ -315,7 +328,14 @@ class ResilientTCPConnection(TCPSocketConnection):
             except Exception as e2:
                 self._log.fail(f"Send failed after EAGAIN retry: {type(e2).__name__}")
                 raise self._to_boofuzz(e2) from e2
-        # All retries exhausted - reconnect
+        # All retries exhausted. A reader that stopped draining is a hang
+        # indicator: only resilient mode may paper over it with a reconnect;
+        # otherwise surface it so the session records the stalled target.
+        if not self.resilient:
+            self._log.fail(f"Send stalled: EAGAIN persisted after {max_eagain_retries} retries")
+            raise boofuzz_exception.BoofuzzTargetConnectionReset() from BlockingIOError(
+                "EAGAIN persisted after retries"
+            )
         self._log.warning(f"EAGAIN persisted after {max_eagain_retries} retries, reconnecting")
         if self._reconnect(trigger_errno=errno.EAGAIN, operation="send"):
             self._log.debug(f"Retrying send after EAGAIN reconnect ({data_len}B)")
@@ -419,36 +439,33 @@ class ResilientTCPConnection(TCPSocketConnection):
         raise boofuzz_exception.BoofuzzTargetConnectionReset()
 
     def _reconnect_and_return_empty_recv(self, trigger_errno, description):
-        """Reconnect after connection loss during recv.
+        """Reconnect after connection loss during recv, then re-raise.
 
         Must be called from within an except block. Checks self.resilient
-        and re-raises if not resilient. On successful reconnect returns b"".
+        and re-raises if not resilient. In resilient mode the connection is
+        re-established first, but the original error is always re-raised so
+        the session can attribute the reset to the case that caused it.
 
         Args:
             trigger_errno: The errno that triggered the reconnect
             description: Description for logging (e.g. "Connection reset")
 
-        Returns:
-            bytes: b"" on successful reconnect
-
         Raises:
-            Active exception if not resilient or reconnect fails
+            The active exception, always
         """
         if not self.resilient:
             raise  # noqa: PLE0704
-        # Bug 4: record the reset so an empty read caused by a RST is
-        # distinguishable from a clean silent response.
+        # Bug 4: record the reset, reconnect so the next case has a live
+        # socket, then re-raise so boofuzz still sees the RST (an empty read
+        # would hide a crash-induced reset behind a fast target restart).
         self.reset_count += 1
         self.last_recv_was_reset = True
         self._eff_recv_error(reset=True)
         self._log.warning(
-            f"{description} during recv (RST #{self.reset_count}) -- reconnecting; "
-            "reset surfaced via reset_count/last_recv_was_reset"
+            f"{description} during recv (RST #{self.reset_count}) -- reconnecting and re-raising"
         )
-        if self._reconnect(trigger_errno=trigger_errno, operation="recv"):
-            self._log.debug("Recv returning empty after reconnect")
-            return b""
-        self._log.fail("Recv failed: reconnection failed")
+        if not self._reconnect(trigger_errno=trigger_errno, operation="recv"):
+            self._log.fail("Recv failed: reconnection failed")
         raise  # noqa: PLE0704
 
     def send(self, data):
@@ -673,17 +690,15 @@ class ResilientTCPConnection(TCPSocketConnection):
                     raise boofuzz_exception.BoofuzzTargetConnectionReset().with_traceback(
                         sys.exc_info()[2]
                     )
-                # Bug 4: surface the reset before swallowing it into b"".
+                # Bug 4: reconnect for the next case but still raise the reset.
                 self.reset_count += 1
                 self.last_recv_was_reset = True
                 self._log.warning(
-                    f"Connection reset during recv (RST #{self.reset_count}) -- reconnecting; "
-                    "reset surfaced via reset_count/last_recv_was_reset"
+                    f"Connection reset during recv (RST #{self.reset_count}) -- "
+                    "reconnecting and re-raising"
                 )
-                if self._reconnect(trigger_errno=err_no, operation="recv"):
-                    self._log.debug("Recv returning empty after reconnect")
-                    return b""
-                self._log.fail("Recv failed: reconnection failed")
+                if not self._reconnect(trigger_errno=err_no, operation="recv"):
+                    self._log.fail("Recv failed: reconnection failed")
                 raise boofuzz_exception.BoofuzzTargetConnectionReset().with_traceback(
                     sys.exc_info()[2]
                 )
@@ -736,10 +751,9 @@ class ResilientTCPConnection(TCPSocketConnection):
                     self.last_recv_was_reset = True
                     self._log.warning(
                         f"Connection reset during no-wait recv (RST #{self.reset_count}) "
-                        "-- reconnecting"
+                        "-- reconnecting and re-raising"
                     )
-                    if self._reconnect(trigger_errno=err_no, operation="recv"):
-                        return b""
+                    self._reconnect(trigger_errno=err_no, operation="recv")
                     raise boofuzz_exception.BoofuzzTargetConnectionReset().with_traceback(
                         sys.exc_info()[2]
                     )
@@ -931,7 +945,9 @@ class RealConnectionFactory(ConnectionFactory):
                     timeout=raw_recv_timeout,
                 )
             elif config.protocol_type == ProtocolType.ICMP:
-                # ICMP sockets - kernel handles IP header and checksum
+                # ICMP sockets - kernel builds the IP header only; the ICMP checksum
+                # is NOT filled in (requests carry boofuzz Checksum blocks, and the
+                # deliberately corrupted ones must keep their value)
                 return RawSocketConnection(
                     config.target_ip,
                     0,  # ICMP doesn't use ports
@@ -947,11 +963,14 @@ class RealConnectionFactory(ConnectionFactory):
                     timeout=raw_recv_timeout,
                 )
             elif config.protocol_type == ProtocolType.ICMPV6:
-                # ICMPv6 sockets - kernel handles IPv6 header and checksum
+                # ICMPv6 sockets - kernel builds the IPv6 header and always
+                # rewrites the ICMPv6 checksum. NDP needs hop limit 255, which
+                # the kernel default (64 / 1 multicast) does not give.
                 return RawSocketConnection(
                     config.target_ip,
                     0,  # ICMPv6 doesn't use ports
                     protocol="icmpv6",
+                    hop_limit=_safe_int(config.get_option("hop_limit", 255), 255),
                     timeout=raw_recv_timeout,
                 )
             elif config.protocol_type == ProtocolType.SERIAL:
@@ -979,6 +998,14 @@ class RealConnectionFactory(ConnectionFactory):
                     config.target_ip, config.target_port or 2404, **resilient_kw
                 )
                 # Centrally enable resilient mode when -R flag is set
+                if getattr(config, "reuse_target_connection", False):
+                    conn.set_resilient(True)
+                return conn
+            elif config.protocol_type == ProtocolType.S7COMM:
+                # ISO-on-TCP with automatic COTP Connection Request/Confirm
+                conn = S7CommSocketConnection(
+                    config.target_ip, config.target_port or 102, **resilient_kw
+                )
                 if getattr(config, "reuse_target_connection", False):
                     conn.set_resilient(True)
                 return conn
@@ -1057,6 +1084,15 @@ class IEC104SocketConnection(ResilientTCPConnection):
         self.max_retries = max_retries
         self.retry_delay = retry_delay
         self._handshake_complete = False
+        # I-format sequence state of the current connection: N(S) is the next
+        # send sequence number, N(R) the number of I-frames received from the
+        # peer. Both restart at 0 on every (re)open, as a fresh APCI link does.
+        self._send_seq = 0
+        self._recv_seq = 0
+        # When True (default) send() stamps N(S)/N(R) into outgoing I-frames.
+        # The fuzzer clears it for requests that deliberately fuzz the sequence
+        # fields (see IEC104Fuzzer), so their payload goes out untouched.
+        self.sequence_rewrite = True
         # Override the logger from ResilientTCPConnection with IEC104-specific one
         self._log = get_logger("IEC104", host, port)
         self._consecutive_failures = 0
@@ -1082,6 +1118,8 @@ class IEC104SocketConnection(ResilientTCPConnection):
             try:
                 # Open TCP connection
                 super().open()
+                self._send_seq = 0
+                self._recv_seq = 0
 
                 # Perform STARTDT handshake
                 self._perform_startdt_handshake()
@@ -1117,6 +1155,60 @@ class IEC104SocketConnection(ResilientTCPConnection):
         if isinstance(last_error, boofuzz_exception.BoofuzzError):
             raise last_error
         raise open_failed(last_error, "IEC104 STARTDT handshake") from last_error
+
+    @staticmethod
+    def _is_i_frame(frame: bytes) -> bool:
+        """True for a complete-enough APCI I-format frame (bit 0 of control 1 is 0)."""
+        return len(frame) >= 6 and frame[0] == 0x68 and (frame[2] & 0x01) == 0
+
+    def send(self, data):
+        """Send ``data``, stamping valid N(S)/N(R) into outgoing I-frames.
+
+        Requests are rendered before the connection exists in a given state, so
+        the per-connection counters can only be applied here. Each I-frame in
+        ``data`` gets the current N(S) (then N(S) advances, modulo 2**15) and
+        the number of I-frames received so far as N(R). U/S frames and
+        everything sent while ``sequence_rewrite`` is False pass through
+        unchanged, so sequence-fuzzing requests keep their mutated values.
+        """
+        if self.sequence_rewrite:
+            data = self._stamp_sequence(data)
+        return super().send(data)
+
+    def _stamp_sequence(self, data: bytes) -> bytes:
+        buf = bytearray(data)
+        i = 0
+        while i + 6 <= len(buf) and buf[i] == 0x68:
+            length = buf[i + 1]
+            # Only a frame carrying an ASDU (APDU length > 4) is an I-frame.
+            # U/S frames are exactly 4 bytes; a fuzzed control_1 with bit 0
+            # clear must still reach the target as mutated.
+            if (buf[i + 2] & 0x01) == 0 and length > 4:
+                buf[i + 2 : i + 4] = ((self._send_seq << 1) & 0xFFFF).to_bytes(2, "little")
+                buf[i + 4 : i + 6] = ((self._recv_seq << 1) & 0xFFFF).to_bytes(2, "little")
+                self._send_seq = (self._send_seq + 1) & 0x7FFF
+            # A lying APDU length would misplace the next frame; stamp only
+            # the first frame then, since the rest is not a trustworthy frame.
+            if length < 4 or i + 2 + length > len(buf):
+                break
+            i += 2 + length
+        return bytes(buf)
+
+    def recv(self, max_bytes):
+        """Receive, counting the peer's I-frames so N(R) acknowledges them."""
+        data = super().recv(max_bytes)
+        self._count_received_i_frames(data)
+        return data
+
+    def _count_received_i_frames(self, data: bytes) -> None:
+        i = 0
+        while data and i + 6 <= len(data) and data[i] == 0x68:
+            length = data[i + 1]
+            if length < 4:
+                break
+            if self._is_i_frame(data[i : i + 6]):
+                self._recv_seq = (self._recv_seq + 1) & 0x7FFF
+            i += 2 + length
 
     # Maximum APCI frames to read while waiting for STARTDT_CON before giving
     # up -- lets us skip a few TESTFR/ASDU frames without looping forever on a
@@ -1199,4 +1291,135 @@ class IEC104SocketConnection(ResilientTCPConnection):
     @property
     def handshake_complete(self) -> bool:
         """Check if STARTDT handshake has been completed."""
+        return self._handshake_complete
+
+
+class S7CommSocketConnection(ResilientTCPConnection):
+    """
+    S7comm (ISO-on-TCP, RFC 1006) socket connection with automatic COTP handshake.
+
+    A COTP-enforcing server (snap7, real S7-300/1200/1500) drops any COTP DT
+    TPDU that arrives before the connection is established. This wrapper sends
+    the COTP Connection Request after the TCP connect and waits for the
+    Connection Confirm, so every fuzz request lands on an ISO-connected link.
+    The S7 Setup-Communication job is not sent here; the fuzz requests carry it.
+
+    Handshake (re-run on every open(), including resilient reconnects):
+    1. Client sends TPKT + COTP CR (``03 00 .. .. 11 e0 ...``)
+    2. Server responds with TPKT + COTP CC (PDU type 0xD0)
+    """
+
+    # TPKT(len 22) + COTP CR: dst-ref 0, src-ref 1, class 0, tpdu-size 0x0a
+    # (1024), src-TSAP c1 = 0100, dst-TSAP c2 = 0102 (rack 0 / slot 2).
+    COTP_CR = bytes.fromhex("0300001611e00000000100c0010ac1020100c2020102")
+    COTP_CC_TYPE = 0xD0
+
+    def __init__(
+        self,
+        host: str,
+        port: int = 102,
+        timeout: float = 5.0,
+        max_retries: int = 3,
+        retry_delay: float = 1.0,
+        send_timeout: float = 5.0,
+        recv_timeout: float = 5.0,
+        reconnect_delay=None,
+        max_reconnect_attempts=None,
+    ):
+        if max_reconnect_attempts is not None:
+            max_retries = max_reconnect_attempts
+        if reconnect_delay is not None:
+            retry_delay = reconnect_delay
+        super().__init__(
+            host,
+            port,
+            send_timeout=send_timeout,
+            recv_timeout=recv_timeout,
+            max_reconnect_attempts=max_retries,
+            reconnect_delay=retry_delay,
+        )
+        self.handshake_timeout = timeout
+        self.max_retries = max_retries
+        self.retry_delay = retry_delay
+        self._handshake_complete = False
+        self._log = get_logger("S7Comm", host, port)
+
+    def open(self):
+        """Open TCP, then perform the COTP CR/CC handshake, retrying on failure."""
+        last_error = None
+
+        for attempt in range(self.max_retries + 1):
+            try:
+                super().open()
+                self._handshake_complete = False
+                self._perform_cotp_handshake()
+                self._log.debug("Connection established with COTP CR/CC handshake")
+                return
+            except Exception as e:
+                last_error = e
+                try:
+                    super().close()
+                except Exception as close_err:
+                    logger.debug(f"super call failed: {close_err}")
+
+                if attempt < self.max_retries:
+                    self._log.warning(
+                        f"COTP handshake failed (attempt {attempt + 1}/{self.max_retries + 1}): {e}"
+                    )
+                    time.sleep(self.retry_delay)
+                else:
+                    self._log.fail(
+                        f"COTP handshake failed after {self.max_retries + 1} attempts: {e}"
+                    )
+
+        if isinstance(last_error, boofuzz_exception.BoofuzzTargetConnectionFailedError):
+            raise last_error
+        raise boofuzz_exception.BoofuzzTargetConnectionFailedError(
+            f"S7comm COTP handshake failed: {last_error}"
+        ) from last_error
+
+    def _recv_exact(self, n: int) -> bytes:
+        """Read exactly ``n`` bytes, accumulating across TCP segments."""
+        buf = bytearray()
+        while len(buf) < n:
+            chunk = self._sock.recv(n - len(buf))
+            if not chunk:
+                raise Exception(f"Connection closed during COTP handshake ({len(buf)}/{n} bytes)")
+            buf += chunk
+        return bytes(buf)
+
+    def _perform_cotp_handshake(self):
+        """Send the COTP CR and require a COTP CC in reply.
+
+        Raises:
+            Exception: on timeout, close, a non-TPKT reply or a non-CC TPDU
+        """
+        original_timeout = self._sock.gettimeout()
+        try:
+            self._sock.settimeout(self.handshake_timeout)
+            self._sock.sendall(self.COTP_CR)
+            self._log.debug("Sent COTP CR")
+
+            header = self._recv_exact(4)
+            if header[0] != 0x03:
+                raise Exception(f"Invalid TPKT version: 0x{header[0]:02x}")
+            total = (header[2] << 8) | header[3]
+            if total < 6:
+                raise Exception(f"Invalid TPKT length in COTP reply: {total}")
+            body = self._recv_exact(total - 4)
+            # body: COTP length indicator, then the PDU type (high nibble = type)
+            pdu_type = body[1] & 0xF0
+            if pdu_type != self.COTP_CC_TYPE:
+                raise Exception(f"Expected COTP CC (0xd0), got 0x{pdu_type:02x}")
+            self._handshake_complete = True
+            self._log.debug(f"Received COTP CC: {(header + body).hex()}")
+        finally:
+            try:
+                self._sock.settimeout(original_timeout)
+            except Exception as e:
+                self._log.debug(f"Failed to restore socket timeout: {e}")
+
+    @property
+    def handshake_complete(self) -> bool:
+        """True once the COTP CC has been received on the current connection."""
         return self._handshake_complete

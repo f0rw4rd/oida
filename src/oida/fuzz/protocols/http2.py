@@ -44,7 +44,7 @@ def _hpack_encode(headers: List[Tuple[str, str]]) -> bytes:
     """
     encoder = hpack.Encoder()
     encoder.header_table_size = 0
-    return encoder.encode(
+    block = encoder.encode(
         [
             (
                 name.encode() if isinstance(name, str) else name,
@@ -53,6 +53,13 @@ def _hpack_encode(headers: List[Tuple[str, str]]) -> bytes:
             for name, value in headers
         ]
     )
+    # Setting the table size makes the encoder prefix a dynamic table size
+    # update (0x20). That is only legal at the start of a whole header block,
+    # and callers concatenate outputs or split them across CONTINUATION
+    # frames, so drop it (the decoder's table is never used by these blocks).
+    if block[:1] == b"\x20":
+        block = block[1:]
+    return block
 
 
 class HTTP2Fuzzer(BaseFuzzer):
@@ -299,6 +306,37 @@ class HTTP2Fuzzer(BaseFuzzer):
         else:
             self.session.connect(self._http2_preface, request)
 
+    def _create_socket(self):
+        """Build the data connection with the h2 transport requirements applied.
+
+        - TLS: offer ALPN "h2". Servers (nginx, Apache, Envoy, Go) pick
+          HTTP/1.1 when no ALPN is offered, so every binary frame would land
+          in the HTTP/1.x parser and never reach the h2/HPACK code.
+        - reuse_target_connection=True: a reconnect after the server closed
+          the connection (GOAWAY, protocol violation) must replay the preface
+          and SETTINGS, otherwise every later case is dropped at the RFC 7540
+          3.5 preface check. The preface node is a root path with no
+          mutations, so the session never transmits it in this mode and the
+          first open needs the preface too.
+        """
+        conn = super()._create_socket()
+        ctx = getattr(conn, "sslcontext", None)
+        if self.use_ssl and ctx is not None and hasattr(ctx, "set_alpn_protocols"):
+            ctx.set_alpn_protocols(["h2"])
+        if self.config and self.config.reuse_target_connection and hasattr(conn, "open"):
+            orig_open = conn.open
+
+            def open_with_preface(*args, **kwargs):
+                result = orig_open(*args, **kwargs)
+                try:
+                    conn.send(self._preface_wire)
+                except Exception as e:
+                    self.log.debug(f"preface send after open failed: {e}")
+                return result
+
+            conn.open = open_with_preface
+        return conn
+
     def _define_protocol(self):
         """Define HTTP/2 protocol messages for fuzzing
 
@@ -320,26 +358,20 @@ class HTTP2Fuzzer(BaseFuzzer):
         # ================================================================
         # HTTP/2 Connection Preface (required for all sessions)
         # ================================================================
+        preface_magic = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"  # 24-byte connection preface
+        # SETTINGS frame (required after preface)
+        preface_settings = self._create_frame(
+            self.SETTINGS,
+            0,
+            0,
+            struct.pack(">HI", self.SETTINGS_ENABLE_PUSH, 0)
+            + struct.pack(">HI", self.SETTINGS_MAX_FRAME_SIZE, max_frame_size)
+            + struct.pack(">HI", self.SETTINGS_INITIAL_WINDOW_SIZE, initial_window_size),
+        )
+        self._preface_wire = preface_magic + preface_settings
         preface = Request(
             "http2_preface",
-            children=(
-                Static(
-                    default_value=b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
-                ),  # 24-byte connection preface
-                # SETTINGS frame (required after preface)
-                Static(
-                    default_value=self._create_frame(
-                        self.SETTINGS,
-                        0,
-                        0,
-                        struct.pack(">HI", self.SETTINGS_ENABLE_PUSH, 0)
-                        + struct.pack(">HI", self.SETTINGS_MAX_FRAME_SIZE, max_frame_size)
-                        + struct.pack(
-                            ">HI", self.SETTINGS_INITIAL_WINDOW_SIZE, initial_window_size
-                        ),
-                    )
-                ),
-            ),
+            children=(Static(default_value=preface_magic), Static(default_value=preface_settings)),
         )
         self.session.connect(preface)
         # Store the preface node so every fuzzed request can be chained off it.
@@ -1135,22 +1167,19 @@ class HTTP2Fuzzer(BaseFuzzer):
             padded_data = Request(
                 "http2_padded_data",
                 children=(
+                    Size(name="length", block_name="padded_body", length=3, endian=">"),
+                    Byte(name="type", default_value=self.DATA),
+                    Byte(name="flags", default_value=self.FLAG_PADDED | self.FLAG_END_STREAM),
+                    DWord(name="stream_id", default_value=13, endian=">"),
                     Block(
-                        name="frame",
+                        "padded_body",
                         children=(
-                            Byte(name="type", default_value=self.DATA),
-                            Byte(
-                                name="flags",
-                                default_value=self.FLAG_PADDED | self.FLAG_END_STREAM,
-                            ),
-                            DWord(name="stream_id", default_value=13, endian=">"),
                             Byte(name="pad_length", default_value=10),  # 10 bytes of padding
                             SmartString(
                                 name="payload", default_value="Padded data content", max_len=20
                             ),
                             Static(default_value=b"\x00" * 10),  # Padding
                         ),
-                        encoder=lambda b: len(b[6:]).to_bytes(3, "big") + b,
                     ),
                 ),
             )
@@ -1825,14 +1854,24 @@ class HTTP2Fuzzer(BaseFuzzer):
         if not self.config:
             return monitors
 
-        if self.use_ssl:
-            from oida.fuzz.monitors import CustomSSLSocketMonitor
+        from oida.fuzz.monitors import HTTP2Monitor
 
-            monitors.append(CustomSSLSocketMonitor(self.config))
-        else:
+        if not self.use_ssl:
             from oida.fuzz.monitors import H2CSocketMonitor
 
             monitors.append(H2CSocketMonitor(self.config.target_ip, self.config.target_port))
+
+        # PING-level liveness check. use_tls follows the fuzzer's transport so
+        # ALPN "h2" is offered on TLS and the plaintext preface is used on h2c.
+        monitors.append(
+            HTTP2Monitor(
+                self.config.target_ip,
+                self.config.target_port,
+                use_tls=bool(self.use_ssl),
+                timeout=2.0,
+                check_interval=1,
+            )
+        )
 
         return monitors
 

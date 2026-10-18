@@ -19,6 +19,7 @@ from oida.fuzz.protocols.snmp_common import (
     build_get_request,
     build_set_request,
     encode_oid,
+    oid_content,
     ip_to_bytes,
 )
 
@@ -190,14 +191,22 @@ class SNMPv1Fuzzer(BaseFuzzer):
         # SNMP runs over UDP; a TCP-connect monitor (SocketHealthMonitor)
         # always fails against it. snmpv2c/v3 already use SNMPHealthMonitor;
         # v1 was left behind doing TCP connects to a UDP port.
+        # Probe as v1 (version byte 0) with the configured community; the
+        # monitor default (v2c, "public") is dropped by v1-only agents.
+        community = self.config.get_option("community", "public")
         return [
             SNMPHealthMonitor(
-                self.config.target_ip, self.config.target_port or 161, retry_count=3, timeout=2
+                self.config.target_ip,
+                self.config.target_port or 161,
+                community=community,
+                version=0,
+                retry_count=3,
+                timeout=2,
             )
         ]
 
     def _encode_oid(self, oid_string):
-        """Encode OID string to BER format"""
+        """Encode OID string to full BER TLV (tag + length + content)"""
         return encode_oid(oid_string)
 
     def _ip_to_bytes(self, ip_string):
@@ -305,7 +314,7 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID1_Value",
-                                                            self._encode_oid(f"{oid_prefix}.1.1.0"),
+                                                            oid_content(f"{oid_prefix}.1.1.0"),
                                                             fuzzable=True,
                                                         ),
                                                         # Value (OCTET STRING with response data)
@@ -658,7 +667,7 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                         ),
                                         SmartBytes(
                                             "Enterprise_OID",
-                                            self._encode_oid(enterprise_oid),
+                                            oid_content(enterprise_oid),
                                             fuzzable=True,
                                         ),
                                         # Agent Address (IP Address)
@@ -705,7 +714,7 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID1_Value",
-                                                            self._encode_oid(f"{oid_prefix}.1.5.0"),
+                                                            oid_content(f"{oid_prefix}.1.5.0"),
                                                             fuzzable=True,
                                                         ),
                                                         # Value (OCTET STRING)
@@ -751,8 +760,8 @@ class SNMPv1Fuzzer(BaseFuzzer):
                             children=(
                                 Static("Version_Tag", b"\x02\x01\x00"),
                                 Static("Community_Tag", b"\x04"),
-                                # 256 > 255: a single Byte wraps to 0x00; BER needs 82 01 00
-                                BERSize("Community_Length", "Community_256", fuzzable=False),
+                                # BER long form for 256: 0x82 then 2-byte length
+                                Static("Community_Length", b"\x82\x01\x00"),
                                 Static("Community_256", b"A" * 256),
                                 Static("PDU_Tag", b"\xa0"),
                                 BERSize(
@@ -796,7 +805,7 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID1_Value",
-                                                            self._encode_oid(f"{oid_prefix}.1.0"),
+                                                            oid_content(f"{oid_prefix}.1.0"),
                                                             fuzzable=True,
                                                         ),
                                                         Static("Value1", b"\x05\x00"),
@@ -881,7 +890,7 @@ class SNMPv1Fuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID1_Value",
-                                                            self._encode_oid(f"{oid_prefix}.1.0"),
+                                                            oid_content(f"{oid_prefix}.1.0"),
                                                             fuzzable=True,
                                                         ),
                                                         Static("Value1", b"\x05\x00"),

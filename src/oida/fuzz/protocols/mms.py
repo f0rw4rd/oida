@@ -12,10 +12,22 @@ Test ordering follows the 5-phase optimization strategy:
 import struct
 from typing import Any, List
 
-from boofuzz import Block, Byte, Bytes, Delim, Group, Request, Size, Static, Word
+from boofuzz import (
+    Block,
+    Byte,
+    Bytes,
+    Delim,
+    Group,
+    Request,
+    Size,
+    SSLSocketConnection,
+    Static,
+    Word,
+)
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.config import FuzzerConfig, ProtocolType
+from oida.fuzz.core.connections.tcp import ResilientTCPConnection
 from oida.fuzz.core.session.state_context import StateContext
 from oida.fuzz.core.session.sequence import SequenceConfig, SequenceDirection
 from oida.fuzz.core.session.state_machine import ProtocolState, StateMachine, StateType
@@ -33,6 +45,67 @@ from oida.fuzz.primitives.osi_blocks import osi_data_children, tpkt_wrapped
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+class COTPHandshakeMixin:
+    """Completes the COTP CR/CC exchange on every open(), on any socket base.
+
+    Mixed in ahead of ResilientTCPConnection (plaintext) or SSLSocketConnection
+    (--tls). IEC 62351 runs COTP inside the TLS channel, so the handshake runs
+    after the base open() (which includes the TLS handshake) in both cases.
+
+    ISO 8073 class 0 only accepts DT TPDUs after a Connection-Request/
+    Connection-Confirm, so a fresh socket carrying a bare DT is dropped by
+    the transport layer before MMS/ACSE/Presentation ever parse it.
+    """
+
+    def open(self):
+        super().open()  # type: ignore[misc]
+        try:
+            self._cotp_handshake()
+        except Exception:
+            super().close()  # type: ignore[misc]
+            raise
+
+    def _recv_exact(self, n: int) -> bytes:
+        buf = bytearray()
+        while len(buf) < n:
+            chunk = self._sock.recv(n - len(buf))
+            if not chunk:
+                raise ConnectionError("connection closed during COTP handshake")
+            buf += chunk
+        return bytes(buf)
+
+    def _cotp_handshake(self) -> None:
+        self._sock.sendall(TPKTCOTPBuilder().build_connection_request())
+        hdr = self._recv_exact(4)
+        if hdr[0] != 0x03:
+            raise ConnectionError("invalid TPKT header in COTP response")
+        body = self._recv_exact(max(int.from_bytes(hdr[2:4], "big") - 4, 0))
+        if len(body) < 2 or (body[1] & 0xF0) != 0xD0:
+            raise ConnectionError("COTP Connection Confirm not received")
+
+
+class MMSCOTPConnection(COTPHandshakeMixin, ResilientTCPConnection):
+    """Plaintext TCP connection that does COTP CR/CC on open()."""
+
+
+class MMSCOTPTLSConnection(COTPHandshakeMixin, SSLSocketConnection):
+    """TLS connection that does COTP CR/CC inside the TLS channel on open()."""
+
+
+def apply_cotp_handshake(conn):
+    """Upgrade a plain or TLS fuzz connection in place so open() does COTP CR/CC.
+
+    Other connection types (mocks, already-upgraded) are returned untouched.
+    """
+    if isinstance(conn, COTPHandshakeMixin):
+        return conn
+    if isinstance(conn, SSLSocketConnection):
+        conn.__class__ = MMSCOTPTLSConnection
+    elif isinstance(conn, ResilientTCPConnection):
+        conn.__class__ = MMSCOTPConnection
+    return conn
 
 
 class MMSFuzzer(BaseFuzzer):
@@ -421,6 +494,13 @@ class MMSFuzzer(BaseFuzzer):
         self.cotp_connection_established = False
         self.negotiated_max_pdu = None
 
+    def _create_socket(self):
+        """Fuzz connections do COTP CR/CC on open so DT TPDUs are accepted."""
+        conn = super()._create_socket()
+        if self.use_osi_stack:
+            apply_cotp_handshake(conn)
+        return conn
+
     @property
     def invoke_id(self) -> int:
         """Get current invoke ID from SequenceManager."""
@@ -617,15 +697,27 @@ class MMSFuzzer(BaseFuzzer):
         return self.association_established
 
     def setup_custom_monitors(self):
-        """Setup MMS-specific monitors"""
-        return [
-            SocketHealthMonitor(
-                self.config.target_ip,
-                self.config.target_port or 102,  # ISO-TSAP port 102
-                retry_count=3,
-                timeout=5,
+        """Add a socket-level health check alongside the MMS-identify monitor.
+
+        DEFAULT_MONITORS = "mms:10" already built an MMSMonitor (full COTP
+        CR/CC + MMS Initiate + Identify round-trip) into self.monitor before
+        this hook runs. Returning only the SocketHealthMonitor here would
+        have base_fuzzer replace the whole monitor set with it, discarding
+        MMSMonitor and leaving nothing but a bare TCP connect check -- which
+        still reports a hung or crashed MMS handler as alive. Merge instead
+        of replacing.
+        """
+        monitors = list(self.monitor.monitors)
+        if not any(type(m) is SocketHealthMonitor for m in monitors):
+            monitors.append(
+                SocketHealthMonitor(
+                    self.config.target_ip,
+                    self.config.target_port or 102,  # ISO-TSAP port 102
+                    retry_count=3,
+                    timeout=5,
+                )
             )
-        ]
+        return monitors
 
     def _create_mms_data_value(self, value_type: str = "integer", value: Any = None) -> bytes:
         """Create MMS Data type encoding"""
@@ -2267,6 +2359,8 @@ class MMSFuzzer(BaseFuzzer):
         goose_req = Request(
             name="ied_goose",
             children=(
+                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
+                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
                 Static(
                     name="goose_pdu_header", default_value=self._create_goose_subscription()[:20]
                 ),
@@ -2280,6 +2374,8 @@ class MMSFuzzer(BaseFuzzer):
         sg_req = Request(
             name="ied_setting_groups",
             children=(
+                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
+                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
                 Static(
                     name="sg_pdu_header", default_value=self._create_setting_group_change()[:15]
                 ),
@@ -2300,6 +2396,8 @@ class MMSFuzzer(BaseFuzzer):
         dr_req = Request(
             name="ied_disturbance_records",
             children=(
+                Static(name="tpkt_header", default_value=b"\x03\x00\x00\x10"),
+                Static(name="cotp_dt", default_value=b"\x02\xf0\x80"),
                 SmartString(
                     name="comtrade_file", default_value="DR/FAULT_9999.cfg", size=50, fuzzable=True
                 ),

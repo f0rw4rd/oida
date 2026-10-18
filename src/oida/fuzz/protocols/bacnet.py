@@ -126,7 +126,7 @@ class BACnetFuzzer(BaseFuzzer):
         },
         "enable_write": {
             "type": bool,
-            "default": True,
+            "default": False,
             "description": "Enable write operations (risky for production devices)",
         },
         "enable_reinit": {
@@ -269,8 +269,44 @@ class BACnetFuzzer(BaseFuzzer):
         # Touch all 18 BACnet service types once for maximum breadth
         # ================================================================
 
+        # Read once up front: several requests below (Quick_Coverage's sweep
+        # included) must not emit a state-changing confirmed service unless
+        # the operator opted in, regardless of which --enable group fires.
+        enable_write = self.config.get_option("enable_write", False)
+        enable_reinit = self.config.get_option("enable_reinit", False)
+
         # Quick Coverage Request - cycles through all service types
-        # Uses Group primitive to test each service code once
+        # Uses Group primitive to test each service code once.
+        # Confirmed-request APDU is 4 octets: [type/flags][max-segs/max-resp]
+        # [invoke-id][service-choice] -- every value below carries all four so
+        # the service actually dispatched matches the one named in the
+        # comment (a 3-octet value here previously sent the wrong service).
+        _qc_read_only_services = [
+            bytes([0x00, 0x05, 0x01, BACnetServiceCodes.READ_PROPERTY]),
+            bytes([0x00, 0x05, 0x01, BACnetServiceCodes.READ_PROPERTY_MULTIPLE]),
+            bytes([0x00, 0x05, 0x01, BACnetServiceCodes.SUBSCRIBE_COV]),
+            bytes([0x00, 0x05, 0x01, BACnetServiceCodes.CONFIRMED_EVENT_NOTIFICATION]),
+            bytes([0x00, 0x05, 0x01, BACnetServiceCodes.GET_ALARM_SUMMARY]),
+            bytes([0x00, 0x05, 0x01, BACnetServiceCodes.GET_EVENT_INFORMATION]),
+            bytes([0x00, 0x05, 0x01, BACnetServiceCodes.VT_OPEN]),
+            bytes([0x00, 0x05, 0x01, BACnetServiceCodes.ATOMIC_READ_FILE]),
+        ]
+        _qc_write_services = []
+        if enable_write:
+            _qc_write_services.extend(
+                [
+                    bytes([0x00, 0x05, 0x01, BACnetServiceCodes.WRITE_PROPERTY]),
+                    bytes([0x00, 0x05, 0x01, BACnetServiceCodes.WRITE_PROPERTY_MULTIPLE]),
+                    bytes([0x00, 0x05, 0x01, BACnetServiceCodes.DEVICE_COMMUNICATION_CONTROL]),
+                    bytes([0x00, 0x05, 0x01, BACnetServiceCodes.CREATE_OBJECT]),
+                    bytes([0x00, 0x05, 0x01, BACnetServiceCodes.DELETE_OBJECT]),
+                    bytes([0x00, 0x05, 0x01, BACnetServiceCodes.ATOMIC_WRITE_FILE]),
+                ]
+            )
+            if enable_reinit:
+                _qc_write_services.append(
+                    bytes([0x00, 0x05, 0x01, BACnetServiceCodes.REINITIALIZE_DEVICE])
+                )
         quick_coverage = Request(
             "BACnet_Quick_Coverage",
             children=(
@@ -279,62 +315,48 @@ class BACnetFuzzer(BaseFuzzer):
                     children=(
                         Byte("BVLL_Type", 0x81),
                         Byte("BVLL_Function", 0x0A),
-                        Word("BVLL_Length", 0x0010, endian=">"),
-                    ),
-                ),
-                Block(
-                    "NPDU_Header_QC",
-                    children=(
-                        Byte("NPDU_Version", 0x01),
-                        Byte("NPDU_Control", 0x04),
-                    ),
-                ),
-                Block(
-                    "APDU_Header_QC",
-                    children=(
-                        # Test confirmed services (most common attack surface)
-                        Group(
-                            "Service_Choice",
-                            values=[
-                                # Confirmed services (APDU type 0x00)
-                                bytes(
-                                    [0x00, BACnetServiceCodes.READ_PROPERTY, 0x01]
-                                ),  # ReadProperty
-                                bytes(
-                                    [0x00, BACnetServiceCodes.WRITE_PROPERTY, 0x01]
-                                ),  # WriteProperty
-                                bytes(
-                                    [0x00, BACnetServiceCodes.READ_PROPERTY_MULTIPLE, 0x01]
-                                ),  # ReadPropertyMultiple
-                                bytes(
-                                    [0x00, BACnetServiceCodes.WRITE_PROPERTY_MULTIPLE, 0x01]
-                                ),  # WritePropertyMultiple
-                                bytes(
-                                    [0x00, BACnetServiceCodes.SUBSCRIBE_COV, 0x01]
-                                ),  # SubscribeCOV
-                                bytes(
-                                    [0x00, BACnetServiceCodes.CONFIRMED_EVENT_NOTIFICATION, 0x01]
-                                ),
-                                bytes([0x00, BACnetServiceCodes.GET_ALARM_SUMMARY, 0x01]),
-                                bytes([0x00, BACnetServiceCodes.GET_EVENT_INFORMATION, 0x01]),
-                                bytes(
-                                    [0x00, BACnetServiceCodes.DEVICE_COMMUNICATION_CONTROL, 0x01]
-                                ),
-                                bytes([0x00, BACnetServiceCodes.REINITIALIZE_DEVICE, 0x01]),
-                                bytes([0x00, BACnetServiceCodes.CREATE_OBJECT, 0x01]),
-                                bytes([0x00, BACnetServiceCodes.DELETE_OBJECT, 0x01]),
-                                bytes([0x00, BACnetServiceCodes.VT_OPEN, 0x01]),
-                                bytes([0x00, BACnetServiceCodes.ATOMIC_READ_FILE, 0x01]),
-                                bytes([0x00, BACnetServiceCodes.ATOMIC_WRITE_FILE, 0x01]),
-                            ],
+                        # Length covers the WHOLE BVLL message including this 4-byte
+                        # BVLC header; bound to the body block so it can't drift.
+                        Size(
+                            "BVLL_Length",
+                            block_name="Body_QC",
+                            length=2,
+                            endian=">",
+                            offset=4,
+                            fuzzable=False,
                         ),
                     ),
                 ),
-                # Minimal valid payload for most services
-                Byte("Object_ID_Tag", 0x0C),
-                DWord("Object_ID", 0x020004D2, endian=">"),
-                Byte("Property_ID_Tag", 0x19),
-                Byte("Property_Value", 0x4D),
+                Block(
+                    "Body_QC",
+                    children=(
+                        Block(
+                            "NPDU_Header_QC",
+                            children=(
+                                Byte("NPDU_Version", 0x01),
+                                Byte("NPDU_Control", 0x04),
+                            ),
+                        ),
+                        Block(
+                            "APDU_Header_QC",
+                            children=(
+                                # Test confirmed services (most common attack surface).
+                                # Destructive/state-changing codes are appended only
+                                # when the operator opted in (enable_write/enable_reinit
+                                # above), so the default sweep never writes or reboots.
+                                Group(
+                                    "Service_Choice",
+                                    values=_qc_read_only_services + _qc_write_services,
+                                ),
+                            ),
+                        ),
+                        # Minimal valid payload for most services
+                        Byte("Object_ID_Tag", 0x0C),
+                        DWord("Object_ID", 0x020004D2, endian=">"),
+                        Byte("Property_ID_Tag", 0x19),
+                        Byte("Property_Value", 0x4D),
+                    ),
+                ),
             ),
         )
 
@@ -366,11 +388,22 @@ class BACnetFuzzer(BaseFuzzer):
                         Byte("APDU_Type", 0x10),  # Unconfirmed
                         Group(
                             "Service_Choice",
-                            values=[
-                                bytes([BACnetServiceCodes.WHO_IS]),
-                                bytes([BACnetServiceCodes.I_AM]),
-                                bytes([BACnetServiceCodes.TIME_SYNCHRONIZATION]),
-                            ],
+                            # TimeSynchronization changes the device's clock, so it
+                            # is appended only when the operator opted in
+                            # (enable_write), matching the confirmed-service gate
+                            # above -- the unconfirmed sweep must not write by
+                            # default either.
+                            values=(
+                                [
+                                    bytes([BACnetServiceCodes.WHO_IS]),
+                                    bytes([BACnetServiceCodes.I_AM]),
+                                ]
+                                + (
+                                    [bytes([BACnetServiceCodes.TIME_SYNCHRONIZATION])]
+                                    if enable_write
+                                    else []
+                                )
+                            ),
                         ),
                     ),
                 ),
@@ -500,8 +533,9 @@ class BACnetFuzzer(BaseFuzzer):
                             "APDU_Payload_NPDU",
                             children=(
                                 Byte("APDU_Type", 0x00),
-                                Byte("Service_Choice", 0x0C),
+                                Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                                 Byte("Invoke_ID", 0x01),
+                                Byte("Service_Choice", 0x0C),
                                 Byte("Object_ID_Tag", 0x0C),
                                 DWord("Object_ID", 0x020004D2, endian=">"),
                                 Byte("Property_ID_Tag", 0x19),
@@ -528,7 +562,9 @@ class BACnetFuzzer(BaseFuzzer):
                     children=(
                         Byte("BVLL_Type", 0x81),
                         Byte("BVLL_Function", 0x0A),
-                        Word("BVLL_Length", 0x0017, endian=">"),
+                        # 4-byte confirmed-req APDU header below (was 3 bytes,
+                        # one longer than the old declared length).
+                        Word("BVLL_Length", 0x0018, endian=">"),
                     ),
                 ),
                 Block(
@@ -542,8 +578,9 @@ class BACnetFuzzer(BaseFuzzer):
                     "APDU_Header_WP",
                     children=(
                         Byte("APDU_Type_Flags", 0x00),
-                        Byte("Service_Choice", BACnetServiceCodes.WRITE_PROPERTY),
+                        Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                         Byte("Invoke_ID", 0x02),
+                        Byte("Service_Choice", BACnetServiceCodes.WRITE_PROPERTY),
                     ),
                 ),
                 Byte("Object_ID_Tag", 0x0C),
@@ -566,7 +603,9 @@ class BACnetFuzzer(BaseFuzzer):
                     children=(
                         Byte("BVLL_Type", 0x81),
                         Byte("BVLL_Function", 0x0A),
-                        Word("BVLL_Length", 0x0019, endian=">"),
+                        # 4-byte confirmed-req APDU header below (was 3 bytes,
+                        # one longer than the old declared length).
+                        Word("BVLL_Length", 0x001A, endian=">"),
                     ),
                 ),
                 Block(
@@ -580,8 +619,9 @@ class BACnetFuzzer(BaseFuzzer):
                     "APDU_Header_WPM",
                     children=(
                         Byte("APDU_Type_Flags", 0x00),
-                        Byte("Service_Choice", BACnetServiceCodes.WRITE_PROPERTY_MULTIPLE),
+                        Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                         Byte("Invoke_ID", 0x06),
+                        Byte("Service_Choice", BACnetServiceCodes.WRITE_PROPERTY_MULTIPLE),
                     ),
                 ),
                 Byte("Object_ID_Tag", 0x0C),
@@ -606,7 +646,9 @@ class BACnetFuzzer(BaseFuzzer):
                     children=(
                         Byte("BVLL_Type", 0x81),
                         Byte("BVLL_Function", 0x0A),
-                        Word("BVLL_Length", 0x000C, endian=">"),
+                        # 4-byte confirmed-req APDU header below (was 3 bytes,
+                        # one longer than the old declared length).
+                        Word("BVLL_Length", 0x000D, endian=">"),
                     ),
                 ),
                 Block(
@@ -620,8 +662,9 @@ class BACnetFuzzer(BaseFuzzer):
                     "APDU_Header_RD",
                     children=(
                         Byte("APDU_Type_Flags", 0x00),
-                        Byte("Service_Choice", BACnetServiceCodes.REINITIALIZE_DEVICE),
+                        Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                         Byte("Invoke_ID", 0x04),
+                        Byte("Service_Choice", BACnetServiceCodes.REINITIALIZE_DEVICE),
                     ),
                 ),
                 Byte("Reinit_State_Tag", 0x09),
@@ -721,8 +764,9 @@ class BACnetFuzzer(BaseFuzzer):
                             "APDU_Header_OIB",
                             children=(
                                 Byte("APDU_Type_Flags", 0x00),
-                                Byte("Service_Choice", BACnetServiceCodes.READ_PROPERTY),
+                                Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                                 Byte("Invoke_ID", 0x01),
+                                Byte("Service_Choice", BACnetServiceCodes.READ_PROPERTY),
                             ),
                         ),
                         Byte("Object_ID_Tag", 0x0C),
@@ -780,8 +824,9 @@ class BACnetFuzzer(BaseFuzzer):
                             "APDU_Header_PIB",
                             children=(
                                 Byte("APDU_Type_Flags", 0x00),
-                                Byte("Service_Choice", BACnetServiceCodes.READ_PROPERTY),
+                                Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                                 Byte("Invoke_ID", 0x01),
+                                Byte("Service_Choice", BACnetServiceCodes.READ_PROPERTY),
                             ),
                         ),
                         Byte("Object_ID_Tag", 0x0C),
@@ -814,7 +859,7 @@ class BACnetFuzzer(BaseFuzzer):
                     children=(
                         Byte("BVLL_Type", 0x81),
                         Byte("BVLL_Function", 0x0A),
-                        Word("BVLL_Length", 0x0010, endian=">"),
+                        Word("BVLL_Length", 0x0011, endian=">"),
                     ),
                 ),
                 Block(
@@ -843,8 +888,9 @@ class BACnetFuzzer(BaseFuzzer):
                                 b"\xff",  # Invalid (all bits)
                             ],
                         ),
-                        Byte("Service_Choice", 0x0C),
+                        Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                         Byte("Invoke_ID", 0x01),
+                        Byte("Service_Choice", 0x0C),
                     ),
                 ),
                 Byte("Object_ID_Tag", 0x0C),
@@ -989,13 +1035,12 @@ class BACnetFuzzer(BaseFuzzer):
                         Block(
                             "APDU_Header_RP",
                             children=(
-                                # Simplified format: APDU type immediately followed by
-                                # service choice
+                                # Confirmed-req APDU is 4 octets: flags, max-segs/
+                                # max-resp, invoke id, then service choice.
                                 Byte("APDU_Type_Flags", 0x00),  # Confirmed-REQ
+                                Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
+                                Byte("Invoke_ID", 0x01),  # Transaction ID
                                 Byte("Service_Choice", 0x0C),  # ReadProperty service
-                                Byte(
-                                    "Invoke_ID", 0x01
-                                ),  # Transaction ID (after service for payload)
                             ),
                         ),
                         # Object identifier with context tag [0]
@@ -1081,8 +1126,9 @@ class BACnetFuzzer(BaseFuzzer):
                             "APDU_Header_ROL",
                             children=(
                                 Byte("APDU_Type_Flags", 0x00),
-                                Byte("Service_Choice", BACnetServiceCodes.READ_PROPERTY),
+                                Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                                 Byte("Invoke_ID", 0x0C),
+                                Byte("Service_Choice", BACnetServiceCodes.READ_PROPERTY),
                             ),
                         ),
                         Byte("Object_ID_Tag", 0x0C),
@@ -1117,9 +1163,9 @@ class BACnetFuzzer(BaseFuzzer):
                     "APDU_Header_GAS",
                     children=(
                         Byte("APDU_Type_Flags", 0x00),
-                        Byte("Service_Choice", BACnetServiceCodes.GET_ALARM_SUMMARY),
+                        Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                         Byte("Invoke_ID", 0x07),
-                        Byte("Padding", 0x00),
+                        Byte("Service_Choice", BACnetServiceCodes.GET_ALARM_SUMMARY),
                     ),
                 ),
             ),
@@ -1148,9 +1194,9 @@ class BACnetFuzzer(BaseFuzzer):
                     "APDU_Header_GEI",
                     children=(
                         Byte("APDU_Type_Flags", 0x00),
-                        Byte("Service_Choice", BACnetServiceCodes.GET_EVENT_INFORMATION),
+                        Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                         Byte("Invoke_ID", 0x08),
-                        Byte("Padding", 0x00),
+                        Byte("Service_Choice", BACnetServiceCodes.GET_EVENT_INFORMATION),
                     ),
                 ),
             ),
@@ -1228,11 +1274,12 @@ class BACnetFuzzer(BaseFuzzer):
                             "APDU_Header_CEN",
                             children=(
                                 Byte("APDU_Type_Flags", 0x00),
+                                Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
+                                Byte("Invoke_ID", 0x0A),
                                 Byte(
                                     "Service_Choice",
                                     BACnetServiceCodes.CONFIRMED_EVENT_NOTIFICATION,
                                 ),
-                                Byte("Invoke_ID", 0x0A),
                             ),
                         ),
                         Byte("Process_ID_Tag", 0x09),
@@ -1242,11 +1289,22 @@ class BACnetFuzzer(BaseFuzzer):
                         Byte("Event_Object_Tag", 0x2C),
                         DWord("Event_Object_ID", 0x00800001, endian=">"),
                         Byte("Timestamp_Open", 0x3E),
-                        Byte("Seq_Tag", 0x21),
+                        # TimeStamp is a CHOICE; [1] sequenceNumber is context tag 1
+                        # (0x19), not tag 2 (dateTime, which needs a constructed value).
+                        Byte("Seq_Tag", 0x19),
                         Byte("Sequence_Number", 0x01),
                         Byte("Timestamp_Close", 0x3F),
                         Byte("Notif_Class_Tag", 0x49),
                         Byte("Notification_Class", 0x01),
+                        # Remaining mandatory ConfirmedEventNotification-Request
+                        # fields (ASHRAE 135 13.6): priority [5], eventType [6],
+                        # notifyType [8].
+                        Byte("Priority_Tag", 0x59),
+                        Byte("Priority", 0x05),
+                        Byte("Event_Type_Tag", 0x69),
+                        Byte("Event_Type", 0x01),  # change-of-state
+                        Byte("Notify_Type_Tag", 0x89),
+                        Byte("Notify_Type", 0x00),  # alarm
                     ),
                 ),
             ),
@@ -1409,12 +1467,13 @@ class BACnetFuzzer(BaseFuzzer):
                             "APDU_Header_AUTH",
                             children=(
                                 Byte("APDU_Type_Flags", 0x00),  # Confirmed-REQ
-                                Byte("Service_Choice", BACnetServiceCodes.AUTHENTICATE),
+                                Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                                 Byte("Invoke_ID", 0x18),
+                                Byte("Service_Choice", BACnetServiceCodes.AUTHENTICATE),
                             ),
                         ),
-                        # Pseudo Random Number (context tag 0)
-                        Byte("PRN_Tag", 0x09),
+                        # Pseudo Random Number (context tag 0, length 4 -- Unsigned32)
+                        Byte("PRN_Tag", 0x0C),
                         DWord("Pseudo_Random_Number", 0x12345678, endian=">"),
                         # Expected Reply Length (context tag 1)
                         Byte("Reply_Len_Tag", 0x19),
@@ -1478,8 +1537,9 @@ class BACnetFuzzer(BaseFuzzer):
                             "APDU_Header_RK",
                             children=(
                                 Byte("APDU_Type_Flags", 0x00),
-                                Byte("Service_Choice", BACnetServiceCodes.REQUEST_KEY),
+                                Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                                 Byte("Invoke_ID", 0x19),
+                                Byte("Service_Choice", BACnetServiceCodes.REQUEST_KEY),
                             ),
                         ),
                         # Requesting Device Identifier (context tag 0)
@@ -1544,8 +1604,9 @@ class BACnetFuzzer(BaseFuzzer):
                             "APDU_Header_RDP",
                             children=(
                                 Byte("APDU_Type_Flags", 0x00),
-                                Byte("Service_Choice", BACnetServiceCodes.REINITIALIZE_DEVICE),
+                                Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                                 Byte("Invoke_ID", 0x14),
+                                Byte("Service_Choice", BACnetServiceCodes.REINITIALIZE_DEVICE),
                             ),
                         ),
                         # Reinitialized State of Device (context tag 0)
@@ -1557,10 +1618,21 @@ class BACnetFuzzer(BaseFuzzer):
                                 b"\x01",  # WarmStart
                             ],
                         ),
-                        # Password (context tag 1) - optional, use SmartString
-                        # CREDENTIAL. Declared length must match the actual
-                        # "password" (8-byte) default, not a hardcoded 13.
-                        Byte("Password_Opening_Tag", 0x18),  # Context 1, length 8
+                        # Password (context tag 1, optional) - CharacterString:
+                        # tag with extended length, a length octet covering the
+                        # encoding byte + the string (tracked via Size so it
+                        # stays correct under mutation), then the encoding
+                        # byte, then the text.
+                        Byte("Password_Tag", 0x1D),
+                        Size(
+                            "Device_Password_Length",
+                            block_name="Device_Password",
+                            length=1,
+                            endian=">",
+                            offset=1,  # +1 for the encoding byte below
+                            fuzzable=False,
+                        ),
+                        Byte("Password_Encoding", 0x00),  # ANSI X3.4 / UTF-8
                         SmartString(
                             "Device_Password",
                             device_password or bacnet_password,
@@ -1608,15 +1680,16 @@ class BACnetFuzzer(BaseFuzzer):
                             "APDU_Header_DCCP",
                             children=(
                                 Byte("APDU_Type_Flags", 0x00),
+                                Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
+                                Byte("Invoke_ID", 0x11),
                                 Byte(
                                     "Service_Choice",
                                     BACnetServiceCodes.DEVICE_COMMUNICATION_CONTROL,
                                 ),
-                                Byte("Invoke_ID", 0x11),
                             ),
                         ),
-                        # Time Duration (context tag 0) - in minutes
-                        Byte("Duration_Tag", 0x05),
+                        # Time Duration (context tag 0, length 2 -- Unsigned16)
+                        Byte("Duration_Tag", 0x0A),
                         Word("Time_Duration", 0x0000, endian=">"),  # Indefinite
                         # Enable/Disable (context tag 1)
                         Byte("Enable_Tag", 0x19),
@@ -1628,11 +1701,21 @@ class BACnetFuzzer(BaseFuzzer):
                                 b"\x02",  # DisableInitiation
                             ],
                         ),
-                        # Password (context tag 2) - use SmartString CREDENTIAL.
-                        # Declared length must match the actual "password" (8-byte)
-                        # default so a target honouring the tag length doesn't read
-                        # past the end of the frame.
-                        Byte("Password_Tag", 0x28),
+                        # Password (context tag 2) - CharacterString: tag with
+                        # extended length, a length octet covering the encoding
+                        # byte + the string (tracked via Size so it stays
+                        # correct under mutation), then the encoding byte,
+                        # then the text.
+                        Byte("Password_Tag", 0x2D),
+                        Size(
+                            "DCC_Password_Length",
+                            block_name="DCC_Password",
+                            length=1,
+                            endian=">",
+                            offset=1,  # +1 for the encoding byte below
+                            fuzzable=False,
+                        ),
+                        Byte("Password_Encoding", 0x00),  # ANSI X3.4 / UTF-8
                         SmartString(
                             "DCC_Password",
                             bacnet_password,
@@ -1789,7 +1872,12 @@ class BACnetFuzzer(BaseFuzzer):
         # 4. BACnet_AtomicFile_Payload (CVE-2019-12480)
         # AtomicReadFile (0x06) / AtomicWriteFile (0x07) with fuzzed
         # file-start / record-count / requested-octet-count and a
-        # path-traversal filename in the write payload.
+        # path-traversal filename in the write payload. AtomicWriteFile
+        # actually writes to the device, so it only joins the sweep when
+        # the operator opted in with enable_write.
+        _af_services = [bytes([BACnetServiceCodes.ATOMIC_READ_FILE])]  # 0x06
+        if enable_write:
+            _af_services.append(bytes([BACnetServiceCodes.ATOMIC_WRITE_FILE]))  # 0x07
         atomic_file_payload = Request(
             "BACnet_AtomicFile_Payload",
             children=(
@@ -1830,20 +1918,25 @@ class BACnetFuzzer(BaseFuzzer):
                                 Byte("Invoke_ID", 0x06),
                                 Group(
                                     "AtomicFile_Service",
-                                    values=[
-                                        bytes([BACnetServiceCodes.ATOMIC_READ_FILE]),  # 0x06
-                                        bytes([BACnetServiceCodes.ATOMIC_WRITE_FILE]),  # 0x07
-                                    ],
+                                    values=_af_services,
                                 ),
                             ),
                         ),
-                        # File object identifier (File object type 10, instance 1)
-                        Byte("File_ObjID_Tag", 0x0C),
+                        # File object identifier (File object type 10, instance 1).
+                        # fileIdentifier is APPLICATION-tagged BACnetObjectIdentifier
+                        # (app tag 12, LVT=4), not context-tagged: 0xC4, not 0x0C.
+                        Byte("File_ObjID_Tag", 0xC4),
                         DWord("File_Object_ID", 0x02800001, endian=">"),
-                        # Stream-access opening tag [1]
-                        Byte("Access_Open_Tag", 0x1E),
-                        # fileStartPosition [0] signed int - fuzz start offset
-                        Byte("File_Start_Tag", 0x35),
+                        # Stream-access opening tag [0] (fileStartPosition /
+                        # fileData live here; [1] is the record-access choice)
+                        Byte("Access_Open_Tag", 0x0E),
+                        # fileStartPosition [0] is an APPLICATION-tagged Signed
+                        # Integer (app tag 3), not context-tagged: 0x31, not 0x09.
+                        # Length 1 to match the default (first) Group value below;
+                        # mutated values of other widths are the deliberate
+                        # boundary test, same convention as Property_ID_Boundary's
+                        # static tag elsewhere in file.
+                        Byte("File_Start_Tag", 0x31),
                         Group(
                             "File_Start_Position",
                             values=[
@@ -1854,8 +1947,11 @@ class BACnetFuzzer(BaseFuzzer):
                                 b"\xff\xff\xff\xff",  # -1
                             ],
                         ),
-                        # requestedOctetCount / recordCount [1] - fuzz read/write span
-                        Byte("Octet_Count_Tag", 0x25),
+                        # requestedOctetCount / recordCount [1] - fuzz read/write span.
+                        # APPLICATION-tagged Unsigned (app tag 2), not context-tagged:
+                        # 0x21, not 0x25 (0x25 is app tag 2 with LVT=5, "extended
+                        # length follows", which eats the next octet as a length).
+                        Byte("Octet_Count_Tag", 0x21),
                         Group(
                             "Requested_Octet_Count",
                             values=[
@@ -1866,9 +1962,22 @@ class BACnetFuzzer(BaseFuzzer):
                                 b"\x00\x00",
                             ],
                         ),
-                        Byte("Access_Close_Tag", 0x1F),
+                        Byte("Access_Close_Tag", 0x0F),
                         # Path-traversal filename delivered as AtomicWriteFile data.
+                        # Application-tagged CharacterString (tag 7, extended
+                        # length): a length octet covering the encoding byte +
+                        # the string (tracked via Size so it stays correct
+                        # under mutation), then the encoding byte, then the text.
                         Byte("Filename_Tag", 0x75),  # char-string, tag 7
+                        Size(
+                            "Traversal_Filename_Length",
+                            block_name="Traversal_Filename",
+                            length=1,
+                            endian=">",
+                            offset=1,  # +1 for the encoding byte below
+                            fuzzable=False,
+                        ),
+                        Byte("Filename_Encoding", 0x00),  # ANSI X3.4 / UTF-8
                         SmartString(
                             "Traversal_Filename",
                             "../../../../etc/passwd",
@@ -1913,8 +2022,9 @@ class BACnetFuzzer(BaseFuzzer):
                     "APDU_Header_DESYNC",
                     children=(
                         Byte("APDU_Type_Flags", 0x00),
-                        Byte("Service_Choice", BACnetServiceCodes.READ_PROPERTY),
+                        Byte("Max_Segs_Resp", 0x05),  # confirmed-req requires this octet
                         Byte("Invoke_ID", 0x01),
+                        Byte("Service_Choice", BACnetServiceCodes.READ_PROPERTY),
                     ),
                 ),
                 Byte("Object_ID_Tag", 0x0C),
@@ -1966,13 +2076,21 @@ class BACnetFuzzer(BaseFuzzer):
 
         # ==================== PHASE 3: CVE-TARGETED WRITES (~3 min) ====================
         if self.is_request_enabled("BACnet_Write_Operations"):
-            self.session.connect(write_property)
-            self.session.connect(write_property_multiple)
+            if enable_write:
+                self.session.connect(write_property)
+                self.session.connect(write_property_multiple)
+            else:
+                self.log.warning("[BACnet] Write operations skipped (enable with enable_write)")
 
         if self.is_request_enabled("BACnet_Device_Control"):
-            self.session.connect(device_comm_control)
+            if enable_write:
+                self.session.connect(device_comm_control)
+            else:
+                self.log.warning(
+                    "[BACnet] DeviceCommunicationControl skipped (enable with enable_write)"
+                )
             # Only enable ReinitializeDevice if explicitly allowed
-            if self.config.get_option("enable_reinit", False):
+            if enable_reinit:
                 self.session.connect(reinit_device)
 
         # ==================== PHASE 4: BOUNDARY ATTACKS (~4 min) ====================
@@ -1998,13 +2116,21 @@ class BACnetFuzzer(BaseFuzzer):
             self.session.connect(confirmed_event)
 
         if self.is_request_enabled("BACnet_Time_Services"):
-            self.session.connect(time_sync)
+            if enable_write:
+                self.session.connect(time_sync)
+            else:
+                self.log.warning("[BACnet] TimeSynchronization skipped (enable with enable_write)")
 
         if self.is_request_enabled("BACnet_VT_Services"):
             self.session.connect(vt_open)
 
         if self.is_request_enabled("BACnet_Object_Services"):
-            self.session.connect(create_object)
+            # CreateObject is state-changing (creates an object on the
+            # device) -- require the same explicit opt-in as WriteProperty.
+            if enable_write:
+                self.session.connect(create_object)
+            else:
+                self.log.warning("[BACnet] CreateObject skipped (enable with enable_write)")
 
         # ==================== AUTH SERVICES ====================
         if self.is_request_enabled("BACnet_Auth_Services") and self.config.get_option(
@@ -2012,8 +2138,18 @@ class BACnetFuzzer(BaseFuzzer):
         ):
             self.session.connect(authenticate_request)
             self.session.connect(request_key)
-            self.session.connect(reinit_with_password)
-            self.session.connect(dcc_with_password)
+            # ReinitializeDevice (even with a password) can reboot the
+            # device -- require the same explicit opt-in as the plain
+            # ReinitializeDevice request above, not just enable_auth.
+            if enable_reinit:
+                self.session.connect(reinit_with_password)
+            # DeviceCommunicationControl can silence/disable a device even
+            # with a password -- require the same opt-in as the plain DCC
+            # request above, not just enable_auth.
+            if enable_write:
+                self.session.connect(dcc_with_password)
+            else:
+                self.log.warning("[BACnet] DCC-with-password skipped (enable with enable_write)")
 
 
 # For backward compatibility and explicit exports

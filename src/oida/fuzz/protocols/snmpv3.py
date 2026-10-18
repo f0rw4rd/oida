@@ -22,6 +22,7 @@ from typing import List
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.config import FuzzerConfig, ProtocolType
 from oida.fuzz.monitors import SNMPHealthMonitor
+from oida.fuzz.monitors.network import _ber_tlv
 from oida.fuzz.primitives.asn1_blocks import BERSize
 from oida.fuzz.primitives.dynamic import SmartBytes, SmartString
 from oida.fuzz.primitives.smart_string import StringContext
@@ -32,6 +33,62 @@ from oida.fuzz.protocols.snmp_common import (
     oid_content,
     structured_ber_varbind_values,
 )
+
+
+def _msg_flags(security_level, reportable=True):
+    """RFC 3412 msgFlags: bit0 auth, bit1 priv, bit2 reportable."""
+    level = int(security_level)
+    flags = 0x03 if level >= 3 else 0x01 if level == 2 else 0x00
+    return flags | (0x04 if reportable else 0x00)
+
+
+class SNMPv3HealthMonitor(SNMPHealthMonitor):
+    """Liveness probe a v3-only agent answers.
+
+    The inherited v1/v2c GET(public) is silently dropped by agents with no
+    community configured. An SNMPv3 discovery request (empty engineID,
+    noAuthNoPriv, reportable) draws a Report PDU from any v3 agent.
+    """
+
+    def _build_get(self) -> bytes:
+        header = _ber_tlv(
+            0x30,
+            _ber_tlv(0x02, b"\x00\x00\x00\x01")  # msgID
+            + _ber_tlv(0x02, b"\x00\xff\xff")  # msgMaxSize
+            + _ber_tlv(0x04, b"\x04")  # reportable, noAuthNoPriv
+            + _ber_tlv(0x02, b"\x03"),  # USM
+        )
+        usm = _ber_tlv(
+            0x30,
+            _ber_tlv(0x04, b"")  # engineID
+            + _ber_tlv(0x02, b"\x00")  # boots
+            + _ber_tlv(0x02, b"\x00")  # time
+            + _ber_tlv(0x04, b"")  # user
+            + _ber_tlv(0x04, b"")  # auth params
+            + _ber_tlv(0x04, b""),  # priv params
+        )
+        pdu = _ber_tlv(
+            0xA0,
+            _ber_tlv(0x02, b"\x01")
+            + _ber_tlv(0x02, b"\x00")
+            + _ber_tlv(0x02, b"\x00")
+            + _ber_tlv(0x30, b""),
+        )
+        scoped = _ber_tlv(0x30, _ber_tlv(0x04, b"") + _ber_tlv(0x04, b"") + pdu)
+        return _ber_tlv(0x30, _ber_tlv(0x02, b"\x03") + header + _ber_tlv(0x04, usm) + scoped)
+
+    def _is_valid_response(self, data: bytes) -> bool:
+        """True if data is an SNMPv3 message (version INTEGER == 3).
+
+        The inherited check only accepts a v1/v2c GetResponse (community + 0xA2
+        PDU); a v3 agent answers the discovery probe with a Report whose
+        header has no community, so it would always be rejected as mismatched.
+        """
+        outer = self._read_tlv(data, 0)
+        if outer is None or outer[0] != 0x30:
+            return False
+        version = self._read_tlv(outer[1], 0)
+        return version is not None and version[0] == 0x02 and version[1] == b"\x03"
 
 
 class SNMPv3Fuzzer(BaseFuzzer):
@@ -171,12 +228,11 @@ class SNMPv3Fuzzer(BaseFuzzer):
         """Setup SNMPv3-specific monitors.
 
         SNMP is UDP/161; a TCP connect probe always fails against a real agent.
-        Use the UDP SNMP liveness monitor. The probe itself is a lightweight
-        v2c GET(sysDescr.0) used only to confirm the agent process is alive -
-        a v3 agent still services UDP/161 and its ICMP behaviour is the same.
+        Use the UDP SNMP liveness monitor with an SNMPv3 discovery probe, since
+        a v3-only agent silently drops the v1/v2c GET the base monitor sends.
         """
         return [
-            SNMPHealthMonitor(
+            SNMPv3HealthMonitor(
                 self.config.target_ip,
                 self.config.target_port or 161,
                 retry_count=3,
@@ -397,7 +453,7 @@ class SNMPv3Fuzzer(BaseFuzzer):
                                         Static("MsgFlags_Tag", b"\x04\x01"),
                                         Byte(
                                             "MsgFlags",
-                                            0x05 if security_level >= 2 else 0x04,
+                                            _msg_flags(security_level),
                                             fuzzable=True,
                                         ),
                                         Static("SecurityModel_Tag", b"\x02\x01"),
@@ -608,7 +664,7 @@ class SNMPv3Fuzzer(BaseFuzzer):
                                         Static("MsgFlags_Tag", b"\x04\x01"),
                                         Byte(
                                             "MsgFlags",
-                                            0x05 if security_level >= 2 else 0x04,
+                                            _msg_flags(security_level),
                                             fuzzable=True,
                                         ),
                                         Static("SecurityModel_Tag", b"\x02\x01"),
@@ -818,7 +874,7 @@ class SNMPv3Fuzzer(BaseFuzzer):
                                             # Set requests need auth+reportable (0x05)
                                             Byte(
                                                 "MsgFlags",
-                                                0x05 if security_level >= 2 else 0x04,
+                                                _msg_flags(security_level),
                                                 fuzzable=True,
                                             ),
                                             Static("SecurityModel_Tag", b"\x02\x01"),
@@ -1866,7 +1922,7 @@ class SNMPv3Fuzzer(BaseFuzzer):
                                         Static("MsgFlags_Tag", b"\x04\x01"),
                                         Byte(
                                             "MsgFlags",
-                                            0x05 if security_level >= 2 else 0x04,
+                                            _msg_flags(security_level),
                                             fuzzable=True,
                                         ),
                                         Static("SecurityModel_Tag", b"\x02\x01"),
@@ -2072,7 +2128,7 @@ class SNMPv3Fuzzer(BaseFuzzer):
                                         Static("MsgFlags_Tag", b"\x04\x01"),
                                         Byte(
                                             "MsgFlags",
-                                            0x05 if security_level >= 2 else 0x04,
+                                            _msg_flags(security_level),
                                             fuzzable=True,
                                         ),
                                         Static("SecurityModel_Tag", b"\x02\x01"),
@@ -2308,7 +2364,7 @@ class SNMPv3Fuzzer(BaseFuzzer):
                                         Static("MsgFlags_Tag", b"\x04\x01"),
                                         Byte(
                                             "MsgFlags",
-                                            0x01 if security_level >= 2 else 0x00,
+                                            _msg_flags(security_level, reportable=False),
                                             fuzzable=True,
                                         ),
                                         Static("SecurityModel_Tag", b"\x02\x01"),

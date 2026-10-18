@@ -510,12 +510,25 @@ class TestMMSMonitorSetup:
         assert isinstance(monitors, list)
 
     def test_monitor_uses_correct_port(self, mms_fuzzer):
-        """Monitor uses port 102 (ISO-TSAP)."""
+        """A SocketHealthMonitor targeting port 102 (ISO-TSAP) is present.
+
+        setup_custom_monitors() merges this socket-level check onto the
+        existing monitors (the MMSMonitor from DEFAULT_MONITORS) instead of
+        replacing them, so it is no longer guaranteed to be monitors[0].
+        """
         from oida.fuzz.monitors import SocketHealthMonitor
 
         monitors = mms_fuzzer.setup_custom_monitors()
-        assert len(monitors) > 0
-        assert isinstance(monitors[0], SocketHealthMonitor)
+        socket_monitors = [m for m in monitors if isinstance(m, SocketHealthMonitor)]
+        assert len(socket_monitors) == 1
+        assert socket_monitors[0].port == 102
+
+    def test_default_monitors_preserved(self, mms_fuzzer):
+        """setup_custom_monitors() keeps the MMSMonitor built from DEFAULT_MONITORS."""
+        from oida.fuzz.monitors.industrial import MMSMonitor
+
+        monitors = mms_fuzzer.setup_custom_monitors()
+        assert any(isinstance(m, MMSMonitor) for m in monitors)
 
 
 # =============================================================================

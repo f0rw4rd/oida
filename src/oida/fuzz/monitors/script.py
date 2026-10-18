@@ -70,6 +70,9 @@ class ScriptMonitor(ProtocolMonitor):
             **kwargs,
         )
         self.command = list(command)
+        # `timeout` is a network-latency knob that calibration / the RTO estimator
+        # rewrite; the script's runtime budget is the user's and must not follow it.
+        self.script_timeout = timeout
         self.expect_returncode = expect_returncode
         # ScriptMonitor's own command_runner is used both for the health check and
         # (inherited) for any restart command, so honour an injected one.
@@ -82,7 +85,7 @@ class ScriptMonitor(ProtocolMonitor):
         try:
             self.logger.debug(f"Running health command: {' '.join(self.command)}")
             result = self.command_runner.run(
-                self.command, capture_output=True, timeout=self.timeout
+                self.command, capture_output=True, timeout=self.script_timeout
             )
             rc = getattr(result, "returncode", None)
             if rc == self.expect_returncode:

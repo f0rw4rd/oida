@@ -150,6 +150,8 @@ class TCPStateTracker:
         self.fuzzer = fuzzer
         self.enforce_states = enforce_states
         self._connection_count = 0
+        # Request whose flags are inferred once the packet has been sent
+        self._pending_infer_request: Optional[str] = None
 
         # Track invalid transitions that were attempted (for attack reporting)
         self._invalid_transition_count = 0
@@ -188,15 +190,16 @@ class TCPStateTracker:
             self.fuzzer.log.debug("Standard TCP socket: auto-transitioned to ESTABLISHED")
 
         # Pre-send: Validate/update state before sending packet.
-        # boofuzz invokes this with positional (target, fuzz_data_logger, session, sock).
-        def pre_send_callback(_target, _fuzz_data_logger, session, _sock):
+        # boofuzz's CallbackMonitor invokes this with keyword arguments
+        # (target=, fuzz_data_logger=, session=, sock=), so names must match.
+        def pre_send_callback(target=None, fuzz_data_logger=None, session=None, sock=None, **_kw):
             self._on_pre_send(session)
 
         session._callback_monitor.on_pre_send.append(pre_send_callback)
 
         # Post-send: Parse response (if any) and update state.
-        # boofuzz invokes this with positional (target, fuzz_data_logger, session, ...).
-        def post_send_callback(_target, _fuzz_data_logger, session, *_args, **_kwargs):
+        # Same keyword-argument calling convention as the pre-send callback.
+        def post_send_callback(target=None, fuzz_data_logger=None, session=None, sock=None, **_kw):
             self._on_post_send(session)
 
         session.register_post_test_case_callback(post_send_callback)
@@ -286,15 +289,23 @@ class TCPStateTracker:
             if next_state is not None:
                 self._transition_to(next_state, f"sent_{request_name}")
         else:
-            # Unknown request - try to infer from packet flags
-            self._infer_state_from_packet(session, request_name)
+            # Unknown request - infer from packet flags after the send.
+            # boofuzz sets session.last_send only after transmitting, so in
+            # pre_send it still holds the previous case's bytes (or None).
+            self._pending_infer_request = request_name
 
     def _on_post_send(self, session) -> None:
         """
         Called after each packet is sent.
 
-        Parses response (if any) to update state.
+        Infers state from the packet just sent (session.last_send is current
+        here), then parses the response (if any) to update state.
         """
+        pending = self._pending_infer_request
+        self._pending_infer_request = None
+        if pending:
+            self._infer_state_from_packet(session, pending)
+
         # In raw socket mode, we might have a response to parse
         if hasattr(self.fuzzer, "use_raw_socket") and self.fuzzer.use_raw_socket:
             self._parse_response(session)

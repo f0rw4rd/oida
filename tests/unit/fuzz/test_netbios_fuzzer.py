@@ -116,8 +116,8 @@ def test_unterminated_name_has_no_null_terminator_before_qtype():
     idx = rendered.index(name_bytes)
     after_name = rendered[idx + len(name_bytes) : idx + len(name_bytes) + 2]
 
-    # QTYPE NB immediately follows the label -> no 0x00 terminator label present.
-    assert after_name == b"\x00\x20"
+    # QTYPE (non-zero bytes) immediately follows the label -> nothing terminates it.
+    assert after_name == b"\x20\x20"
     # And no stray 0x00 terminator byte sits between the label and QTYPE.
     assert rendered[idx + len(name_bytes) - 1] != 0x00
 

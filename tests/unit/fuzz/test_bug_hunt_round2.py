@@ -102,7 +102,10 @@ class TestEffectivenessEdgePaths:
             conn._reconnect = lambda **kw: True  # reconnect "succeeds"
             before = conn.effectiveness["resets"]
             try:
-                conn._reconnect_and_return_empty_recv(errno_reset(), "Connection reset")
+                try:
+                    raise BoofuzzTargetConnectionReset()
+                except BoofuzzTargetConnectionReset:
+                    conn._reconnect_and_return_empty_recv(errno_reset(), "Connection reset")
             except BoofuzzTargetConnectionReset:
                 pass
             assert conn.effectiveness["resets"] == before + 1

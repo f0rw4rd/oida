@@ -40,6 +40,7 @@ from oida.fuzz.protocols.snmp_common import (
     build_get_request,
     build_set_request,
     encode_oid,
+    oid_content,
 )
 
 
@@ -157,7 +158,7 @@ class SNMPv2cFuzzer(BaseFuzzer):
         ]
 
     def _encode_oid(self, oid_string):
-        """Encode OID string to BER format"""
+        """Encode OID string to full BER TLV (tag + length + content)"""
         return encode_oid(oid_string)
 
     def _define_protocol(self):
@@ -246,7 +247,7 @@ class SNMPv2cFuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID1_Value",
-                                                            self._encode_oid(f"{oid_prefix}.1"),
+                                                            oid_content(f"{oid_prefix}.1"),
                                                             fuzzable=True,
                                                         ),
                                                         Static("Value1", b"\x05\x00"),
@@ -269,7 +270,7 @@ class SNMPv2cFuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID2_Value",
-                                                            self._encode_oid(f"{oid_prefix}.2"),
+                                                            oid_content(f"{oid_prefix}.2"),
                                                             fuzzable=True,
                                                         ),
                                                         Static("Value2", b"\x05\x00"),
@@ -378,7 +379,7 @@ class SNMPv2cFuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID1_Value",
-                                                            self._encode_oid(f"{oid_prefix}.1"),
+                                                            oid_content(f"{oid_prefix}.1"),
                                                             fuzzable=True,
                                                         ),
                                                         Static("Value1", b"\x05\x00"),
@@ -530,7 +531,7 @@ class SNMPv2cFuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID1_Value",
-                                                            self._encode_oid(f"{oid_prefix}.1.1.0"),
+                                                            oid_content(f"{oid_prefix}.1.1.0"),
                                                             fuzzable=True,
                                                         ),
                                                         Static("Value1", b"\x05\x00"),
@@ -669,7 +670,7 @@ class SNMPv2cFuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID1_Value",
-                                                            self._encode_oid("1.3.6.1.2.1.1.3.0"),
+                                                            oid_content("1.3.6.1.2.1.1.3.0"),
                                                             fuzzable=True,
                                                         ),
                                                         # TimeTicks
@@ -705,9 +706,7 @@ class SNMPv2cFuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID2_Value",
-                                                            self._encode_oid(
-                                                                "1.3.6.1.6.3.1.1.4.1.0"
-                                                            ),
+                                                            oid_content("1.3.6.1.6.3.1.1.4.1.0"),
                                                             fuzzable=True,
                                                         ),
                                                         # OID value
@@ -719,7 +718,7 @@ class SNMPv2cFuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "Value2_Data",
-                                                            self._encode_oid(f"{oid_prefix}.0.1"),
+                                                            oid_content(f"{oid_prefix}.0.1"),
                                                             fuzzable=True,
                                                         ),
                                                     ),
@@ -808,7 +807,7 @@ class SNMPv2cFuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID1_Value",
-                                                            self._encode_oid("1.3.6.1.2.1.1.3.0"),
+                                                            oid_content("1.3.6.1.2.1.1.3.0"),
                                                             fuzzable=True,
                                                         ),
                                                         Static("Value1_Tag", b"\x43"),
@@ -843,9 +842,7 @@ class SNMPv2cFuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID2_Value",
-                                                            self._encode_oid(
-                                                                "1.3.6.1.6.3.1.1.4.1.0"
-                                                            ),
+                                                            oid_content("1.3.6.1.6.3.1.1.4.1.0"),
                                                             fuzzable=True,
                                                         ),
                                                         Static("Value2_Tag", b"\x06"),
@@ -856,7 +853,7 @@ class SNMPv2cFuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "Value2_Data",
-                                                            self._encode_oid(f"{oid_prefix}.0.2"),
+                                                            oid_content(f"{oid_prefix}.0.2"),
                                                             fuzzable=True,
                                                         ),
                                                     ),
@@ -879,7 +876,7 @@ class SNMPv2cFuzzer(BaseFuzzer):
                                                         ),
                                                         SmartBytes(
                                                             "OID3_Value",
-                                                            self._encode_oid(f"{oid_prefix}.1.5.0"),
+                                                            oid_content(f"{oid_prefix}.1.5.0"),
                                                             fuzzable=True,
                                                         ),
                                                         Static("Value3_Tag", b"\x04"),

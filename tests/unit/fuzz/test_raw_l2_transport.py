@@ -61,7 +61,10 @@ def test_l2_frame_never_uses_ip_sendto_path(fake_sock):
     conn.open()
     conn.send(FRAME)
     sock.sendto.assert_not_called()
-    sock.setsockopt.assert_not_called()  # no IP_HDRINCL on an L2 socket
+    # An L2 socket may set PACKET_IGNORE_OUTGOING, but never IP_HDRINCL: that
+    # sockopt belongs to the IPPROTO_RAW/IP_HDRINCL path this frame must avoid.
+    ip_hdrincl = (socket.IPPROTO_IP, socket.IP_HDRINCL)
+    assert all(call.args[:2] != ip_hdrincl for call in sock.setsockopt.call_args_list)
 
 
 def test_ip_raw_mode_still_uses_sendto(fake_sock):
@@ -183,3 +186,31 @@ def test_ipv4_transport_follows_include_ethernet(include_ethernet, expected):
     fuzzer = IPv4Fuzzer(config=config, connection_factory=MockConnectionFactory())
     assert fuzzer.config.protocol_type == expected
     assert IPv4Fuzzer.get_default_monitors() == "none"
+
+
+FRAME_ONLY = {"IPv4_Corrupted_Checksum", "IPv4_Incorrect_Length", "IPv4_IHL_Underflow"}
+
+
+def _ipv4_connected(include_ethernet=None):
+    config = _cfg()
+    if include_ethernet is not None:
+        config.protocol_options["include_ethernet"] = include_ethernet
+    fuzzer = IPv4Fuzzer(config=config, connection_factory=MockConnectionFactory())
+    root = fuzzer.session.root.name
+    return fuzzer, {n.name: n.render() for n in fuzzer.session.nodes.values() if n.name != root}
+
+
+def test_ipv4_defaults_to_framed_mode_with_every_request_framed():
+    """Default is AF_PACKET; every request (not just IPv4_Basic) is a frame."""
+    fuzzer, rendered = _ipv4_connected()
+    assert fuzzer.config.protocol_type == ProtocolType.RAW_L2
+    assert FRAME_ONLY <= set(rendered)
+    for name, data in rendered.items():
+        assert data[12:14] == b"\x08\x00", f"{name}: EtherType {data[12:14].hex()}"
+
+
+def test_ipv4_raw_mode_skips_requests_the_kernel_neuters():
+    """IP_HDRINCL rewrites Total Length/Checksum and rejects IHL < 5."""
+    _, rendered = _ipv4_connected(include_ethernet=False)
+    assert not FRAME_ONLY & set(rendered)
+    assert all(data[0] >> 4 in (0, 4) for data in rendered.values())

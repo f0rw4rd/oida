@@ -572,7 +572,13 @@ class StateMachine:
         return self.current_state.validate(self._context)
 
     def require_state(self, state_name: str):
-        """Ensure we're in the required state, transitioning if needed."""
+        """Ensure we're in the required state, transitioning if needed.
+
+        A target that is not a legal direct successor of the current state is
+        reached by walking the shortest legal path (traverse_to_state), so
+        multi-hop protocol states (TLS -> AUTH -> ...) work. Raises
+        StateTransitionError when no path exists.
+        """
         if self.current_state.name == state_name:
             # Already in required state, validate it
             if not self.validate_current_state():
@@ -583,13 +589,23 @@ class StateMachine:
             return
 
         # Need to transition
+        if (
+            state_name in self.states
+            and not self.allow_invalid_transitions
+            and not self.can_transition(self.current_state.name, state_name)
+        ):
+            if not self.traverse_to_state(state_name):
+                raise StateTransitionError(
+                    f"Failed to reach required state {state_name} from {self.current_state.name}"
+                )
+            return
         self.transition_to(state_name)
 
     def traverse_to_state(self, target_state: str) -> bool:
         """Traverse multiple states to reach target state.
 
         Unlike require_state() which only does single-hop transitions,
-        this finds the BFS path and transitions through each intermediate state.
+        this finds the BFS path from the current state and transitions through each intermediate state.
 
         Args:
             target_state: Name of the target state to reach
@@ -616,30 +632,15 @@ class StateMachine:
                         raise StateTransitionError(f"Failed to re-enter: {target_state}")
                 return True
 
-            path = self.get_path_to_state(target_state)
+            # Path is rooted at the CURRENT state (path[0]), so every hop is a
+            # legal transition from where the machine actually is.
+            path = self.get_path_to_state(target_state, start=self.current_state.name)
             if not path:
                 raise StateTransitionError(
                     f"No path from {self.current_state.name} to {target_state}"
                 )
 
-            # get_path_to_state() returns a path rooted at the INITIAL state, so
-            # the current state is not necessarily on it. When it is, resume from
-            # there; when it is not, walk the whole path (index -1) rather than
-            # skipping its first hop.
-            try:
-                current_idx = path.index(self.current_state.name)
-            except ValueError:
-                current_idx = -1
-
-            remaining = path[current_idx + 1 :]
-            if not remaining:
-                # Nothing left to walk, yet we are not in the target (the
-                # equality check above already returned). Never claim success.
-                _log.fail(
-                    f"No traversable steps from {self.current_state.name} to "
-                    f"{target_state} (path={path})"
-                )
-                return False
+            remaining = path[1:]
 
             for state_name in remaining:
                 if not self.transition_to(state_name):
@@ -814,22 +815,25 @@ class StateMachine:
         order.extend(sorted(name for name in self.states if name not in seen))
         return order
 
-    def get_path_to_state(self, target_state: str) -> List[str]:
-        """Find the path from initial state to target state.
+    def get_path_to_state(self, target_state: str, start: Optional[str] = None) -> List[str]:
+        """Find the path from ``start`` (default: the initial state) to target state.
 
         Uses BFS to find shortest path respecting 'requires' dependencies.
 
         Args:
             target_state: Name of the target state
+            start: State to begin from (default: the initial state)
 
         Returns:
-            List of state names forming the path (including target)
+            List of state names forming the path (including start and target)
             Empty list if no path exists
         """
         if target_state not in self.states:
             return []
 
-        initial_state = self._initial_state.name
+        initial_state = start if start is not None else self._initial_state.name
+        if initial_state not in self.states:
+            return []
         if target_state == initial_state:
             return [initial_state]
 

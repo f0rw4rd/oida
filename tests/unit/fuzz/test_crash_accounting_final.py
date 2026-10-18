@@ -138,11 +138,18 @@ def test_fuzz_node_flushes_final_checkpoint():
         _preflight_check=lambda: (True, None),
         _get_fuzz_logger=lambda: SimpleNamespace(success=lambda *a, **k: None),
         _apply_mutation_seed=lambda: None,
+        _calibrate_timeouts=lambda log: None,
+        _pre_fuzz_hook=lambda: None,
+        config=SimpleNamespace(distribution_total=None, distribution_id=None, log_session=False),
+        monitor=None,
         session=SimpleNamespace(fuzz=lambda node: None),
         _test_case_manager=SimpleNamespace(
-            save_session_progress=lambda final=False: saved.append(final)
+            save_session_progress=lambda final=False: saved.append(final),
+            get_progress=lambda: {"actual_sends": 1},
         ),
     )
+    # fuzz_node delegates the final flush to the shared _run_fuzz_loop.
+    stub._run_fuzz_loop = lambda log, run: BaseFuzzer._run_fuzz_loop(stub, log, run)
     BaseFuzzer.fuzz_node(stub, "node")
     assert saved == [True]
 

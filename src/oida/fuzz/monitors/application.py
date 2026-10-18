@@ -1,6 +1,7 @@
 """Application protocol monitors for fuzzing (HTTP, FTP, SMTP, DNS)."""
 
 import socket
+import ssl
 import struct
 from typing import Optional
 
@@ -239,6 +240,7 @@ class _BannerProtocolMonitor(ProtocolMonitor):
         check_interval: int = 1,
         retry_count: int = 2,
         failure_threshold: int = 2,
+        use_ssl: bool = False,
     ):
         super().__init__(
             host=host,
@@ -249,6 +251,8 @@ class _BannerProtocolMonitor(ProtocolMonitor):
             failure_threshold=failure_threshold,
         )
         self.baseline_code: Optional[str] = None
+        # Implicit TLS (FTPS 990 / SMTPS 465): wrap before reading the banner.
+        self.use_ssl = use_ssl
 
     def _send_command(self, command: str) -> Optional[bytes]:
         """Send command after reading 220 banner and get response."""
@@ -257,6 +261,11 @@ class _BannerProtocolMonitor(ProtocolMonitor):
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.settimeout(self.timeout)
             sock.connect((self.host, self.port))
+            if self.use_ssl:
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE  # nosec B501
+                sock = ctx.wrap_socket(sock, server_hostname=self.host)
             # Connected: a failure from here on is UNRESPONSIVE-class.
             self._set_probe_evidence("timeout")
 
@@ -368,6 +377,7 @@ class FTPCommandMonitor(_BannerProtocolMonitor):
         check_interval: Check every N test cases (default: 1)
         retry_count: Number of retries before failure (default: 2)
         failure_threshold: Consecutive failures before reporting down (default: 2)
+        use_ssl: Implicit TLS on connect (default: False)
     """
 
     protocol_label = "FTPCommand"
@@ -381,6 +391,7 @@ class FTPCommandMonitor(_BannerProtocolMonitor):
         check_interval: int = 1,
         retry_count: int = 2,
         failure_threshold: int = 2,
+        use_ssl: bool = False,
     ):
         super().__init__(
             host=host,
@@ -389,6 +400,7 @@ class FTPCommandMonitor(_BannerProtocolMonitor):
             check_interval=check_interval,
             retry_count=retry_count,
             failure_threshold=failure_threshold,
+            use_ssl=use_ssl,
         )
 
 
@@ -406,6 +418,7 @@ class SMTPCommandMonitor(_BannerProtocolMonitor):
         check_interval: Check every N test cases (default: 1)
         retry_count: Number of retries before failure (default: 2)
         failure_threshold: Consecutive failures before reporting down (default: 2)
+        use_ssl: Implicit TLS on connect (default: False)
     """
 
     protocol_label = "SMTPCommand"
@@ -419,6 +432,7 @@ class SMTPCommandMonitor(_BannerProtocolMonitor):
         check_interval: int = 1,
         retry_count: int = 2,
         failure_threshold: int = 2,
+        use_ssl: bool = False,
     ):
         super().__init__(
             host=host,
@@ -427,6 +441,7 @@ class SMTPCommandMonitor(_BannerProtocolMonitor):
             check_interval=check_interval,
             retry_count=retry_count,
             failure_threshold=failure_threshold,
+            use_ssl=use_ssl,
         )
 
 
@@ -444,6 +459,8 @@ class DNSQueryMonitor(ProtocolMonitor):
         check_interval: Check every N test cases (default: 1)
         retry_count: Number of retries before failure (default: 2)
         failure_threshold: Consecutive failures before reporting down (default: 2)
+        qtype: DNS QTYPE number (default: PTR for the DNS-SD enumeration
+            name, else A)
     """
 
     def __init__(
@@ -455,6 +472,7 @@ class DNSQueryMonitor(ProtocolMonitor):
         check_interval: int = 1,
         retry_count: int = 2,
         failure_threshold: int = 2,
+        qtype: Optional[int] = None,
     ):
         super().__init__(
             host=host,
@@ -466,6 +484,13 @@ class DNSQueryMonitor(ProtocolMonitor):
         )
 
         self.query_domain = query_domain
+        # The DNS-SD enumeration name only carries PTR records, and an mDNS
+        # responder stays silent on a question it has no record for
+        # (RFC 6762 s6), so an A query could never baseline.
+        if qtype is None:
+            is_dnssd = query_domain.lower().rstrip(".").startswith("_services._dns-sd._udp.")
+            qtype = 12 if is_dnssd else 1
+        self.qtype = qtype
 
         # DNS-specific baseline
         self.baseline_response_size: Optional[int] = None
@@ -485,8 +510,8 @@ class DNSQueryMonitor(ProtocolMonitor):
             query += part.encode()
         query += b"\x00"  # End of name
 
-        # Type A (1) and Class IN (1)
-        query += struct.pack(">HH", 1, 1)
+        # QTYPE (A=1, PTR=12, ...) and Class IN (1)
+        query += struct.pack(">HH", self.qtype, 1)
 
         return query
 

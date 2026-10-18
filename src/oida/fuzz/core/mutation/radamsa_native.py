@@ -149,6 +149,7 @@ class NativeRadamsaMutator:
             (self.line_replace, 4),
             # Fusion mutations
             (self.fuse_self, 5),
+            (self.fuse_samples, 3),
             # Special mutations
             (self.num_mutate, 8),
             (self.interesting_bytes, 10),
@@ -527,7 +528,8 @@ class NativeRadamsaMutator:
         """Mutate numeric values found in data."""
         # Try to find and mutate numbers in the data
         # Pattern matches decimal and hex numbers
-        pattern = rb"-?\d+|0x[0-9a-fA-F]+"
+        # (hex alternative first, otherwise \d+ matches the leading 0 of 0x..)
+        pattern = rb"0[xX][0-9a-fA-F]+|-?\d+"
 
         matches = list(re.finditer(pattern, data))
         if not matches:

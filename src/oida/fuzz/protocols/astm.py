@@ -40,10 +40,10 @@ Fuzzing categories (mirrors the HL7/MLLP framing fuzzer):
 
 from typing import List
 
-from boofuzz import Bytes, Group, Request
+from boofuzz import Block, Bytes, Checksum, Group, Request
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
-from oida.fuzz.core.connections import TCPSocketConnection
+from oida.fuzz.core.config import ProtocolType
 from oida.fuzz.primitives.dynamic import SmartString, StringContext
 
 # ASTM E1381 low-level control bytes
@@ -77,6 +77,13 @@ def astm_frame(frame_num: bytes, text: bytes, end: bytes = ETX) -> bytes:
     return STX + body + astm_checksum(body) + CR + LF
 
 
+def _checksum(block_name: str) -> Checksum:
+    """E1381 checksum recomputed over the named block for every mutation."""
+    return Checksum(
+        "Checksum", block_name=block_name, algorithm=astm_checksum, length=2, fuzzable=False
+    )
+
+
 class ASTMFuzzer(BaseFuzzer):
     """ASTM E1381/E1394 clinical-lab (LIS) protocol fuzzer.
 
@@ -87,10 +94,9 @@ class ASTMFuzzer(BaseFuzzer):
     ASTM-over-TCP instruments typically listen on port 12000.
     """
 
-    # ASTM E1381 is not HL7 MLLP (its ACK is a single 0x06), so HL7Monitor would
-    # fail every reply. ASTM is TCP: a connect probe is a correct basic liveness
-    # oracle until a dedicated ASTM monitor exists.
-    DEFAULT_MONITORS = "socket"
+    # TCP connect liveness only: HL7Monitor probes with MLLP and needs an MSA
+    # reply, which an ASTM peer never sends, so it would report a false crash.
+    DEFAULT_MONITORS = "socket:5"
 
     # A representative valid E1394 header record. Second field declares the
     # delimiters: repeat=\  component=^  escape=&  (field separator is '|').
@@ -137,16 +143,19 @@ class ASTMFuzzer(BaseFuzzer):
             ),
         ]
 
-    def _create_socket(self):
-        return TCPSocketConnection(
-            self.config.target_ip,
-            self.config.target_port or DEFAULT_PORT,
-            **self._timeout_overrides(),
-        )
+    def __init__(self, config, connection_factory=None):
+        # ASTM E1381 rides on a plain TCP stream; rely on the injected factory so
+        # --tls, -R reconnect handling and MockConnectionFactory all apply
+        # (do NOT override _create_socket).
+        config.protocol_type = ProtocolType.TCP
+        if not config.target_port:
+            config.target_port = DEFAULT_PORT
+        super().__init__(config, connection_factory)
 
     def _define_protocol(self) -> None:
         """Define the ASTM E1381/E1394 fuzzing structure."""
-        h_record = self.H_RECORD
+        # E1394 text must end with <CR> before ETX.
+        h_record = self.H_RECORD + CR
         # frame#..ETX body of the baseline H-record frame (STX excluded from sum).
         base_body = b"1" + h_record + ETX
 
@@ -168,6 +177,7 @@ class ASTMFuzzer(BaseFuzzer):
         checksum_corrupt = Request(
             "ASTM_Checksum_Corrupt",
             children=(
+                Bytes("ENQ", ENQ, fuzzable=False),
                 Bytes("STX", STX, fuzzable=False),
                 # frame# + text + ETX (a well-formed body; only the checksum lies)
                 Bytes("Body", base_body, fuzzable=False),
@@ -185,6 +195,7 @@ class ASTMFuzzer(BaseFuzzer):
                     ],
                 ),
                 Bytes("CRLF", CR + LF, fuzzable=False),
+                Bytes("EOT", EOT, fuzzable=False),
             ),
         )
 
@@ -194,27 +205,35 @@ class ASTMFuzzer(BaseFuzzer):
         oversized_record = Request(
             "ASTM_Oversized_Record",
             children=(
+                Bytes("ENQ", ENQ, fuzzable=False),
                 Bytes("STX", STX, fuzzable=False),
-                Bytes("Frame_Number", b"2", fuzzable=False),
-                Group("Record_Type", values=[b"H", b"O", b"R"]),
-                Bytes("Sep1", b"|", fuzzable=False),
-                # E1394 sender-name/ID record field: a VisibleString identifier.
-                # CREDENTIAL adds identifier-injection payloads (NULL truncation,
-                # homoglyph, control/whitespace) that confuse sender matching in
-                # the LIS record layer, on top of the SmartString length testing.
-                SmartString(
-                    "Sender",
-                    "OIDA_LIS",
-                    max_len=256,
-                    fuzzable=True,
-                    context=StringContext.CREDENTIAL,
+                Block(
+                    "Framed",
+                    children=(
+                        Bytes("Frame_Number", b"1", fuzzable=False),
+                        Group("Record_Type", values=[b"H", b"O", b"R"]),
+                        Bytes("Sep1", b"|", fuzzable=False),
+                        # E1394 sender-name/ID record field: a VisibleString identifier.
+                        # CREDENTIAL adds identifier-injection payloads (NULL truncation,
+                        # homoglyph, control/whitespace) that confuse sender matching in
+                        # the LIS record layer, on top of the SmartString length testing.
+                        SmartString(
+                            "Sender",
+                            "OIDA_LIS",
+                            max_len=256,
+                            fuzzable=True,
+                            context=StringContext.CREDENTIAL,
+                        ),
+                        Bytes("Sep2", b"|", fuzzable=False),
+                        # Oversized field overflowing fixed instrument parse buffers.
+                        Group("Oversized", values=[b"A" * 256, b"A" * 1024, b"A" * 4096]),
+                        Bytes("Record_End", CR, fuzzable=False),
+                        Bytes("ETX", ETX, fuzzable=False),
+                    ),
                 ),
-                Bytes("Sep2", b"|", fuzzable=False),
-                # Oversized field overflowing fixed instrument parse buffers.
-                Group("Oversized", values=[b"A" * 256, b"A" * 1024, b"A" * 4096]),
-                Bytes("ETX", ETX, fuzzable=False),
-                Bytes("Checksum", b"00", fuzzable=False),
+                _checksum("Framed"),
                 Bytes("CRLF", CR + LF, fuzzable=False),
+                Bytes("EOT", EOT, fuzzable=False),
             ),
         )
 
@@ -224,32 +243,39 @@ class ASTMFuzzer(BaseFuzzer):
         delimiter_injection = Request(
             "ASTM_Delimiter_Injection",
             children=(
+                Bytes("ENQ", ENQ, fuzzable=False),
                 Bytes("STX", STX, fuzzable=False),
-                Bytes("Prefix", b"3P|1|", fuzzable=False),
-                Group(
-                    "Injected_Field",
-                    values=[
-                        b"DOE^JOHN",  # well-formed component (control)
-                        b"DOE|JOHN",  # extra field separator
-                        b"DOE||JOHN",  # empty field
-                        b"DOE^^JOHN",  # extra component separator
-                        b"DOE\\JOHN",  # repeat delimiter
-                        b"DOE&JOHN",  # escape / subcomponent delimiter
-                        b"DOE^JOHN^\\&|",  # every delimiter at once
-                        b"|" * 64,  # field-separator flood
-                        b"^" * 64,  # component-separator flood
-                        b"\\" * 64,  # repeat-delimiter flood
-                        b"&" * 64,  # escape-delimiter flood
-                        b"DOE" + CR + b"H|\\^&",  # embedded CR -> premature record/frame break
-                        b"DOE" + STX + b"INJECT",  # embedded STX -> false frame start
-                        b"DOE\x00NULL",  # embedded NUL -> C-string truncation
-                        b"DOE" + ETX + b"00",  # embedded ETX + fake checksum
-                    ],
+                Block(
+                    "Framed",
+                    children=(
+                        Bytes("Prefix", b"1P|1|", fuzzable=False),
+                        Group(
+                            "Injected_Field",
+                            values=[
+                                b"DOE^JOHN",  # well-formed component (control)
+                                b"DOE|JOHN",  # extra field separator
+                                b"DOE||JOHN",  # empty field
+                                b"DOE^^JOHN",  # extra component separator
+                                b"DOE\\JOHN",  # repeat delimiter
+                                b"DOE&JOHN",  # escape / subcomponent delimiter
+                                b"DOE^JOHN^\\&|",  # every delimiter at once
+                                b"|" * 64,  # field-separator flood
+                                b"^" * 64,  # component-separator flood
+                                b"\\" * 64,  # repeat-delimiter flood
+                                b"&" * 64,  # escape-delimiter flood
+                                b"DOE" + CR + b"H|\\^&",  # embedded CR -> premature record break
+                                b"DOE" + STX + b"INJECT",  # embedded STX -> false frame start
+                                b"DOE\x00NULL",  # embedded NUL -> C-string truncation
+                                b"DOE" + ETX + b"00",  # embedded ETX + fake checksum
+                            ],
+                        ),
+                        Bytes("Rest", b"|||||" + CR, fuzzable=False),
+                        Bytes("ETX", ETX, fuzzable=False),
+                    ),
                 ),
-                Bytes("Rest", b"|||||", fuzzable=False),
-                Bytes("ETX", ETX, fuzzable=False),
-                Bytes("Checksum", b"00", fuzzable=False),
+                _checksum("Framed"),
                 Bytes("CRLF", CR + LF, fuzzable=False),
+                Bytes("EOT", EOT, fuzzable=False),
             ),
         )
 
@@ -259,22 +285,29 @@ class ASTMFuzzer(BaseFuzzer):
         frame_number_boundary = Request(
             "ASTM_Frame_Number_Boundary",
             children=(
+                Bytes("ENQ", ENQ, fuzzable=False),
                 Bytes("STX", STX, fuzzable=False),
-                Group(
-                    "Frame_Number",
-                    values=[str(d).encode("ascii") for d in range(10)]
-                    + [
-                        b"A",  # non-digit ASCII
-                        b" ",  # space
-                        b"\xff",  # high byte
-                        b"",  # missing frame number
-                        b"10",  # two digits
-                    ],
+                Block(
+                    "Framed",
+                    children=(
+                        Group(
+                            "Frame_Number",
+                            values=[str(d).encode("ascii") for d in range(10)]
+                            + [
+                                b"A",  # non-digit ASCII
+                                b" ",  # space
+                                b"\xff",  # high byte
+                                b"",  # missing frame number
+                                b"10",  # two digits
+                            ],
+                        ),
+                        Bytes("Record", h_record, fuzzable=False),
+                        Bytes("ETX", ETX, fuzzable=False),
+                    ),
                 ),
-                Bytes("Record", h_record, fuzzable=False),
-                Bytes("ETX", ETX, fuzzable=False),
-                Bytes("Checksum", b"00", fuzzable=False),
+                _checksum("Framed"),
                 Bytes("CRLF", CR + LF, fuzzable=False),
+                Bytes("EOT", EOT, fuzzable=False),
             ),
         )
 
@@ -284,8 +317,9 @@ class ASTMFuzzer(BaseFuzzer):
         missing_terminator = Request(
             "ASTM_Missing_Terminator",
             children=(
+                Bytes("ENQ", ENQ, fuzzable=False),
                 Bytes("STX", STX, fuzzable=False),
-                Bytes("Frame_Number", b"4", fuzzable=False),
+                Bytes("Frame_Number", b"1", fuzzable=False),
                 Bytes("Record", h_record, fuzzable=False),
                 Group(
                     "Truncation",
@@ -308,28 +342,35 @@ class ASTMFuzzer(BaseFuzzer):
         record_type_boundary = Request(
             "ASTM_Record_Type_Boundary",
             children=(
+                Bytes("ENQ", ENQ, fuzzable=False),
                 Bytes("STX", STX, fuzzable=False),
-                Bytes("Frame_Number", b"5", fuzzable=False),
-                Group(
-                    "Record_Type",
-                    values=[
-                        b"H",  # header
-                        b"P",  # patient
-                        b"O",  # order
-                        b"R",  # result
-                        b"C",  # comment
-                        b"Q",  # query
-                        b"L",  # terminator
-                        b"Z",  # invalid / vendor
-                        b"9",  # numeric
-                        b"",  # empty record type
-                        b"HH",  # two-char record type
-                    ],
+                Block(
+                    "Framed",
+                    children=(
+                        Bytes("Frame_Number", b"1", fuzzable=False),
+                        Group(
+                            "Record_Type",
+                            values=[
+                                b"H",  # header
+                                b"P",  # patient
+                                b"O",  # order
+                                b"R",  # result
+                                b"C",  # comment
+                                b"Q",  # query
+                                b"L",  # terminator
+                                b"Z",  # invalid / vendor
+                                b"9",  # numeric
+                                b"",  # empty record type
+                                b"HH",  # two-char record type
+                            ],
+                        ),
+                        Bytes("Rest", b"|\\^&|||" + CR, fuzzable=False),
+                        Bytes("ETX", ETX, fuzzable=False),
+                    ),
                 ),
-                Bytes("Rest", b"|\\^&|||", fuzzable=False),
-                Bytes("ETX", ETX, fuzzable=False),
-                Bytes("Checksum", b"00", fuzzable=False),
+                _checksum("Framed"),
                 Bytes("CRLF", CR + LF, fuzzable=False),
+                Bytes("EOT", EOT, fuzzable=False),
             ),
         )
 

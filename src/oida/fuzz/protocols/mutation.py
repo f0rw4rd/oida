@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from boofuzz import FromFile, Request, Simple
+from boofuzz import Request, Simple
 
 from typing import List
 
@@ -117,48 +117,35 @@ class MutationFuzzer(BaseFuzzer):
                 seed_data = seeds[seed_idx]
                 yield mutator.mutate(seed_data, seed=i)
 
-        # Option A: Save mutations to files and use FromFile
-        # (Better for replay, debugging, and crash analysis)
+        all_mutations = list(generate_mutations())
+
+        # Optionally save mutations to files (for replay and crash analysis).
+        # They are NOT fed back through boofuzz FromFile: that treats files as
+        # newline-separated word lists, so binary blobs would be split on
+        # 0x0a/0x0d and the baseline would be empty.
         if self.config.get_option("save_mutations", False):
             self.mutation_dir = Path(self.config.session_filename).with_suffix(".mutations")
             self.mutation_dir.mkdir(parents=True, exist_ok=True)
-            self.log.display(f"Generating {mutation_count} mutations to {self.mutation_dir}")
+            self.log.display(f"Saving {mutation_count} mutations to {self.mutation_dir}")
 
-            for i, mutated in enumerate(generate_mutations()):
+            for i, mutated in enumerate(all_mutations):
                 filepath = self.mutation_dir / f"mutation_{i:05d}.bin"
                 with open(filepath, "wb") as f:
                     f.write(mutated)
                 if (i + 1) % 100 == 0:
-                    self.log.display(f"Generated {i + 1}/{mutation_count} mutations...")
+                    self.log.display(f"Saved {i + 1}/{mutation_count} mutations...")
 
-            # Use FromFile to load mutations
-            mutation_pattern = str(self.mutation_dir / "mutation_*.bin")
-
-            mutation_req = Request(
-                "MutationTest",
-                children=(FromFile(name="RadamsaMutation", filename=mutation_pattern)),
-            )
-
-        # Option B: Use Simple primitive with pre-generated mutations
-        # (Faster, no disk I/O during fuzzing)
-        else:
-            self.log.display(f"Generating {mutation_count} mutations in memory")
-
-            # Pre-generate all mutations
-            all_mutations = list(generate_mutations())
-
-            # Use Simple primitive with fuzz_values
-            mutation_req = Request(
-                "MutationTest",
-                children=(
-                    Simple(
-                        name="RadamsaMutation",
-                        default_value=seeds[0],
-                        fuzz_values=all_mutations,
-                        fuzzable=True,
-                    )
-                ),
-            )
+        mutation_req = Request(
+            "MutationTest",
+            children=(
+                Simple(
+                    name="RadamsaMutation",
+                    default_value=seeds[0],
+                    fuzz_values=all_mutations,
+                    fuzzable=True,
+                )
+            ),
+        )
 
         self.session.connect(mutation_req)
         return self.session

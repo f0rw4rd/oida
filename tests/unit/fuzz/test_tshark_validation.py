@@ -290,9 +290,10 @@ BASELINE_INDICATORS = {
 # ---------------------------------------------------------------------------
 
 
-def _make_config(port: int = 9999) -> FuzzerConfig:
+def _make_config(port: int = 9999, protocol_options: dict | None = None) -> FuzzerConfig:
     """Create a FuzzerConfig for offline instantiation."""
     return FuzzerConfig(
+        protocol_options=dict(protocol_options or {}),
         target_ip="127.0.0.1",
         target_port=port,
         protocol_type=ProtocolType.TCP,
@@ -327,7 +328,7 @@ def _find_all_requests(session) -> List[Tuple[str, Request]]:
     return results
 
 
-def _instantiate_fuzzer(protocol_name: str):
+def _instantiate_fuzzer(protocol_name: str, protocol_options: dict | None = None):
     """Instantiate a fuzzer, returning its session. Skips on failure."""
     if protocol_name in SKIP_INSTANTIATE:
         require_service(f"{protocol_name} requires special environment")
@@ -337,7 +338,8 @@ def _instantiate_fuzzer(protocol_name: str):
         require_service(f"{protocol_name} not in PROTOCOL_FUZZERS registry")
 
     try:
-        fuzzer = cls(config=_make_config(), connection_factory=MockConnectionFactory())
+        config = _make_config(protocol_options=protocol_options)
+        fuzzer = cls(config=config, connection_factory=MockConnectionFactory())
         return fuzzer.session
     except ImportError as exc:
         require_service(f"Missing dependency: {exc}")
@@ -649,11 +651,32 @@ _INTENTIONAL_MALFORMED: set = {
     "dns/DNS_Pointer_Forward",  # NAME:WRECK forward compression pointer
     "dns/DNS_Pointer_Past_Packet",  # NAME:WRECK pointer beyond packet end
     "dhcp/DHCP_OPTION_CHAIN",  # option-chain parser overflow attack
-    "dhcp/DHCP_Option_Refcount",  # CVE-2022-2928 option refcount overflow
+    # dhcp/DHCP_Option_Refcount removed: 7705433e added the missing option-55
+    # length byte. CVE-2022-2928 is triggered by repeated/duplicate options
+    # (the 255x duplicate value is still sent), not by a malformed TLV, so the
+    # request is now well-formed and validated by the well-formed test.
     "ethernetip/EIP_Get_Attribute_List_OOB",  # CVE-2022-43604 OpENer attr-count OOB read
     "ethernetip/EIP_Set_Attribute_List_OOB",  # CVE-2022-43605 OpENer attr-count OOB write
     "mms/MMS_Presentation_NormalMode",  # CVE-2022-21159 malformed normal-mode-parameters
     "iec104/IEC104_APDU_Length_Lie",  # APDU length field deliberately lies about frame size
+    # The BVLC Length field itself is the fuzzed value here (declared >>/<<
+    # actual, 0x0000, 0xFFFF) on an otherwise spec-correct ReadProperty -- the
+    # mismatch IS the test case (see SELF_ADVERTISED_LIES in
+    # test_bacnet_review.py), not a structural bug. The fix to the confirmed-
+    # request APDU header (now 4 octets, matching every other request) let
+    # tshark decode far enough to report the length lie as Malformed, where a
+    # prior 3-octet-header bug had hidden it behind an unrelated decode
+    # failure.
+    "bacnet/BACnet_BVLL_Length_Desync",
+}
+
+# Entries whose request only exists when the fuzzer is built with write
+# enabled. EIP_Set_Attribute_List_OOB is a state-changing CIP service and is
+# gated behind enable_write by default (the safe default is a deliberate fix,
+# see the "[EIP] Skipped ... Set_Attribute_List" notice), so the guard must
+# build the session with enable_write=True to see it.
+_INTENTIONAL_MALFORMED_OPTIONS: dict = {
+    "ethernetip/EIP_Set_Attribute_List_OOB": {"enable_write": True},
 }
 
 # Raw L3 protocols excluded from the all-requests validator. ipv4 and icmp
@@ -777,7 +800,7 @@ def test_intentional_malformed_stays_malformed(entry, tmp_path):
     """Allowlisted intentionally-malformed requests must remain malformed."""
     protocol_name, req_name = entry.split("/", 1)
     cfg = TSHARK_PROTOCOLS[protocol_name]
-    session = _instantiate_fuzzer(protocol_name)
+    session = _instantiate_fuzzer(protocol_name, _INTENTIONAL_MALFORMED_OPTIONS.get(entry))
     node = dict(_find_all_requests(session)).get(req_name)
     assert node is not None, f"{entry}: request no longer exists in the session"
     pcap_path = str(tmp_path / f"intent_{protocol_name}_{req_name}.pcap")

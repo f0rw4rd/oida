@@ -65,7 +65,7 @@ def test_known_counts_match_expected_sections():
         "Quick_Coverage": (1, 8, 1, 1),
         "Multi_Answer_Response": (1, 3, 0, 0),
         "Mixed_Records_Response": (1, 2, 1, 3),
-        "Nested_Compression": (1, 0, 0, 0),
+        "Nested_Compression": (5, 0, 0, 0),
         "Multi_Question_Query": (3, 0, 0, 0),
         "Zero_Entry_Query": (0, 0, 0, 0),
         "Standard_Query": (1, 0, 0, 0),

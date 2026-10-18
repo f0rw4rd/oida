@@ -367,23 +367,23 @@ class ASN1Builder:
 
     def build_context_specific(self, tag_num: int, value: bytes, constructed: bool = True) -> bytes:
         """
-        Build an explicitly-tagged context-specific value.
+        Build a context-specific value: tag, length, then ``value`` verbatim.
 
-        ``value`` is wrapped verbatim as the content of the context tag
-        (explicit tagging), so the context tag is constructed -- the inner
-        bytes are themselves a complete TLV. The ``constructed`` flag is kept
-        for source compatibility but the tag is always constructed, matching
-        the established MMS/ASN.1 encoding the callers depend on.
+        ``constructed=True`` (default) sets the constructed bit, as needed for
+        explicit wrappers and IMPLICIT SEQUENCEs whose content is itself TLVs.
+        ``constructed=False`` emits a primitive tag (0x80 | n), as X.690
+        requires for IMPLICIT INTEGER / BOOLEAN / NULL / strings; ``value``
+        must then be the bare content octets.
 
         Args:
             tag_num: Context-specific tag number
-            value: Value bytes (a complete TLV)
-            constructed: Retained for API compatibility (always constructed)
+            value: Content bytes
+            constructed: Whether to set the constructed bit
 
         Returns:
             Context-specific tagged bytes
         """
-        tag = self.encode_tag(ASN1Tag.CLASS_CONTEXT, True, tag_num)
+        tag = self.encode_tag(ASN1Tag.CLASS_CONTEXT, constructed, tag_num)
         return tag + self.encode_length(len(value)) + value
 
     # =========================================================================

@@ -1,5 +1,6 @@
 """OPC UA Protocol Fuzzer"""
 
+import struct
 from typing import List
 
 from asyncua import ua
@@ -157,10 +158,10 @@ class OPCUAFuzzer(BaseFuzzer):
     def get_request_definitions(cls) -> List[RequestInfo]:
         """Get static request definitions for --list-requests"""
         return [
-            # Quick Coverage - touches all operations once
+            # Quick Coverage - single non-fuzzed Hello (connection layer only)
             RequestInfo(
                 "OPCUA_Quick_Coverage",
-                "Fast sweep of all OPC UA operations",
+                "Hello (connection layer) smoke test",
                 "quick",
                 requires_state="CONNECTED",
             ),
@@ -327,6 +328,8 @@ class OPCUAFuzzer(BaseFuzzer):
 
     def _create_socket(self):
         """Create TCP socket for OPC UA"""
+        if getattr(self.config, "tls_enabled", False):
+            return self._tls_socket(4840)
         from boofuzz import TCPSocketConnection
 
         return TCPSocketConnection(
@@ -418,6 +421,235 @@ class OPCUAFuzzer(BaseFuzzer):
         seq_mgr = self._state_context.get_sequence_manager("opcua")
         return seq_mgr.get_and_increment("request_id")
 
+    # ------------------------------------------------------------------
+    # Per-connection handshake
+    # ------------------------------------------------------------------
+
+    # Messages a server accepts before each handshake stage. boofuzz opens a
+    # fresh TCP connection per test case and sends only the Request, but a
+    # server answers MSG/OPN with ERR unless HEL (then OPN) came first.
+    _HANDSHAKE_NONE = 0  # HEL / RHE / ERR: first message on the connection
+    _HANDSHAKE_HELLO = 1  # OPN: needs HEL/ACK first
+    _HANDSHAKE_CHANNEL = 2  # MSG / CLO: needs HEL/ACK and OPN/OPN-response
+
+    def _handshake_level(self, request) -> int:
+        """Handshake a request needs, from the message type it renders by default."""
+        # Rendering advances the SequenceNumber/RequestId counters; restore them so
+        # probing a request's type does not skew the numbers of real cases.
+        seq_mgr = self._state_context.get_sequence_manager("opcua")
+        saved = {n: seq_mgr.get(n) for n in ("sequence_number", "request_id")}
+        try:
+            msg_type = bytes(request.render()[:3])
+        except Exception:
+            return self._HANDSHAKE_NONE
+        finally:
+            for n, v in saved.items():
+                seq_mgr.set(n, v)
+        if msg_type in (OPCUAMessageTypes.MESSAGE, OPCUAMessageTypes.CLOSE_SECURE_CHANNEL):
+            return self._HANDSHAKE_CHANNEL
+        if msg_type == OPCUAMessageTypes.OPEN_SECURE_CHANNEL:
+            return self._HANDSHAKE_HELLO
+        return self._HANDSHAKE_NONE
+
+    def _connect_request(self, request) -> None:
+        """Attach a request to the session graph, with its handshake as pre-send callback."""
+        level = self._handshake_level(request)
+        if level == self._HANDSHAKE_NONE:
+            self.session.connect(request)
+            return
+
+        def _pre_send(target, fuzz_data_logger=None, *args, **kwargs):
+            self._perform_handshake(target, level)
+
+        _pre_send.__name__ = "opcua_handshake"
+        self.session.connect(self.session.root, request, callback=_pre_send)
+
+    def _build_hello(self) -> bytes:
+        url = self._get_endpoint_url().encode("utf-8")
+        body = struct.pack(
+            "<IIIII",
+            0,
+            self.config.get_option("receive_buffer_size", 65535),
+            self.config.get_option("send_buffer_size", 65535),
+            self.config.get_option("max_message_size", 0),
+            self.config.get_option("max_chunk_count", 0),
+        )
+        body += struct.pack("<I", len(url)) + url
+        return OPCUAMessageTypes.HELLO + b"F" + struct.pack("<I", 8 + len(body)) + body
+
+    def _build_open_channel(self) -> bytes:
+        policy = OPCUASecurityPolicies.NONE.encode("utf-8")
+        body = struct.pack("<I", 0)  # SecureChannelId: new channel
+        body += struct.pack("<I", len(policy)) + policy
+        body += struct.pack("<II", 0xFFFFFFFF, 0xFFFFFFFF)  # no cert / thumbprint
+        body += struct.pack("<II", 1, 1)  # SequenceNumber, RequestId
+        body += bytes([OPCUANodeIdTypes.FOUR_BYTE, 0x00])
+        body += struct.pack("<H", OPCUAServiceIds.OPEN_SECURE_CHANNEL_REQUEST)
+        # RequestHeader: null AuthToken, timestamp, handle, diagnostics,
+        # null AuditEntryId, timeout, null AdditionalHeader
+        body += bytes([OPCUANodeIdTypes.TWO_BYTE, 0]) + struct.pack("<QIII", 0, 1, 0, 0xFFFFFFFF)
+        body += struct.pack("<I", 1000) + bytes([OPCUANodeIdTypes.TWO_BYTE, 0, 0])
+        body += struct.pack(
+            "<IIIII",
+            0,  # ClientProtocolVersion
+            OPCUASecurityTokenRequestType.ISSUE,
+            OPCUAMessageSecurityMode.NONE,
+            0xFFFFFFFF,  # null ClientNonce
+            3600000,
+        )
+        return (
+            OPCUAMessageTypes.OPEN_SECURE_CHANNEL + b"F" + struct.pack("<I", 8 + len(body)) + body
+        )
+
+    @staticmethod
+    def _parse_open_channel_response(data: bytes):
+        """Return (SecureChannelId, TokenId) from an OPN response, or None."""
+        try:
+            if data[:3] != OPCUAMessageTypes.OPEN_SECURE_CHANNEL:
+                return None
+            channel_id = struct.unpack_from("<I", data, 8)[0]
+            pos = 12
+
+            def skip_bytes(pos):
+                (n,) = struct.unpack_from("<i", data, pos)
+                return pos + 4 + max(n, 0)
+
+            pos = skip_bytes(pos)  # SecurityPolicyUri
+            pos = skip_bytes(pos)  # SenderCertificate
+            pos = skip_bytes(pos)  # ReceiverCertificateThumbprint
+            pos += 8  # SequenceNumber, RequestId
+            pos += 4  # TypeId (four-byte NodeId)
+            pos += 8 + 4 + 4  # ResponseHeader: Timestamp, RequestHandle, ServiceResult
+            pos += 1  # ServiceDiagnostics (empty mask)
+            (count,) = struct.unpack_from("<i", data, pos)
+            pos += 4
+            for _ in range(max(count, 0)):
+                pos = skip_bytes(pos)  # StringTable entries
+            pos += 3  # AdditionalHeader (null ExtensionObject)
+            pos += 4  # ServerProtocolVersion
+            token_channel, token_id = struct.unpack_from("<II", data, pos)
+            return token_channel or channel_id, token_id
+        except (struct.error, IndexError):
+            return None
+
+    def _perform_handshake(self, target, level: int) -> None:
+        """Run HEL/ACK (and OPN) on the connection the next fuzz case goes out on.
+
+        Records the SecureChannelId/TokenId the server issued so the MSG that
+        follows carries values valid on this very connection.
+        """
+        conn = getattr(target, "_target_connection", None)
+        sock = getattr(conn, "_sock", None)
+        if self.config.reuse_target_connection and sock is not None:
+            if getattr(self, "_handshake_sock", None) is sock:
+                return  # already handshaken; HEL again would be a protocol error
+            self._handshake_sock = sock
+        try:
+            target.send(self._build_hello())
+            ack = target.recv(65536)
+            if not ack or bytes(ack[:3]) != OPCUAMessageTypes.ACKNOWLEDGE:
+                self.log.debug("OPC UA handshake: no ACK to Hello")
+                return
+            if level < self._HANDSHAKE_CHANNEL:
+                return
+            target.send(self._build_open_channel())
+            ids = self._parse_open_channel_response(bytes(target.recv(65536) or b""))
+            if ids is None:
+                self.log.debug("OPC UA handshake: no usable OPN response")
+                return
+            self.secure_channel_id, self.token_id = ids
+            # The OPN above used SequenceNumber/RequestId 1; the next chunk on
+            # this channel must be 2 or strict servers (asyncua, open62541)
+            # close the connection before parsing the service body.
+            seq_mgr = self._state_context.get_sequence_manager("opcua")
+            seq_mgr.set("sequence_number", 2)
+            seq_mgr.set("request_id", 2)
+            if self.use_session and self.auth_token is not None:
+                self._establish_session(target)
+        except Exception as e:
+            self.log.debug(f"OPC UA handshake failed: {e}")
+
+    @staticmethod
+    def _parse_nodeid(data: bytes, pos: int):
+        """Return (raw NodeId bytes, next position) for the NodeId at pos."""
+        enc = data[pos] & 0x3F
+        if enc == OPCUANodeIdTypes.TWO_BYTE:
+            end = pos + 2
+        elif enc == OPCUANodeIdTypes.FOUR_BYTE:
+            end = pos + 4
+        elif enc == 0x02:  # Numeric
+            end = pos + 7
+        elif enc in (0x03, 0x05):  # String / ByteString
+            (n,) = struct.unpack_from("<i", data, pos + 3)
+            end = pos + 7 + max(n, 0)
+        elif enc == 0x04:  # Guid
+            end = pos + 19
+        else:
+            raise ValueError(f"unknown NodeId encoding {enc:#x}")
+        if end > len(data):
+            raise ValueError("truncated NodeId")
+        return bytes(data[pos:end]), end
+
+    def _find_request(self, name: str):
+        for node in self.session.nodes.values():
+            if getattr(node, "name", None) == name:
+                return node
+        return None
+
+    def _establish_session(self, target) -> None:
+        """CreateSession + ActivateSession on the channel just opened.
+
+        In use_session mode the asyncua AuthenticationToken belongs to a session
+        bound to asyncua's own channel; replayed on the fuzz connection's fresh
+        channel the server answers BadUserAccessDenied before any service
+        handler runs. A session created here is valid on this connection.
+        """
+        create = self._find_request("OPCUA_CreateSession")
+        activate = self._find_request("OPCUA_ActivateSession")
+        if create is None or activate is None:
+            return
+        target.send(bytes(create.render()))
+        resp = bytes(target.recv(65536) or b"")
+        # MSG hdr(8) chan token seq reqid(16) TypeId(4) ResponseHeader(8+4+4+1+4+3)
+        # then StringTable entries, SessionId, AuthenticationToken
+        if resp[:3] != OPCUAMessageTypes.MESSAGE:
+            self.log.debug("OPC UA handshake: no CreateSession response")
+            return
+        try:
+            (result,) = struct.unpack_from("<I", resp, 24 + 4 + 8 + 4)
+            if result != 0:
+                self.log.debug(f"OPC UA CreateSession failed: {result:#x}")
+                return
+            pos = 24 + 4 + 8 + 4 + 4 + 1
+            (count,) = struct.unpack_from("<i", resp, pos)
+            pos += 4
+            for _ in range(max(count, 0)):
+                (n,) = struct.unpack_from("<i", resp, pos)
+                pos += 4 + max(n, 0)
+            pos += 3  # AdditionalHeader
+            _, pos = self._parse_nodeid(resp, pos)  # SessionId
+            token, _ = self._parse_nodeid(resp, pos)  # AuthenticationToken
+        except (struct.error, ValueError, IndexError):
+            self.log.debug("OPC UA handshake: unparseable CreateSession response")
+            return
+        self.auth_token = token
+        target.send(bytes(activate.render()))
+        target.recv(65536)
+
+    def _create_msg_header_prefix(self) -> tuple:
+        """SecureChannelId, TokenId, SequenceNumber, RequestId (16 bytes)."""
+        return (
+            DynamicDWord("SecureChannelId", lambda: self.secure_channel_id, endian="<"),
+            DynamicDWord("TokenId", lambda: self.token_id, endian="<"),
+            DynamicDWord("SequenceNumber", lambda: self._next_sequence_number(), endian="<"),
+            DynamicDWord("RequestId", lambda: self._next_request_id(), endian="<"),
+        )
+
+    @staticmethod
+    def _service_type_id(service_id: int) -> bytes:
+        """Four-byte NodeId (ns 0) for a service Encoding_DefaultBinary id."""
+        return bytes([OPCUANodeIdTypes.FOUR_BYTE, 0x00]) + service_id.to_bytes(2, "little")
+
     def _create_msg_header(self, service_id, authenticated=False):
         """Create the common MSG body prefix: security header + sequence + TypeId + RequestHeader.
 
@@ -426,10 +658,7 @@ class OPCUAFuzzer(BaseFuzzer):
         so live state values propagate into fuzzed messages.
         """
         return (
-            DynamicDWord("SecureChannelId", lambda: self.secure_channel_id, endian="<"),
-            DynamicDWord("TokenId", lambda: self.token_id, endian="<"),
-            DynamicDWord("SequenceNumber", lambda: self._next_sequence_number(), endian="<"),
-            DynamicDWord("RequestId", lambda: self._next_request_id(), endian="<"),
+            *self._create_msg_header_prefix(),
             Static("TypeId_Encoding", bytes([OPCUANodeIdTypes.FOUR_BYTE])),
             Byte("TypeId_Namespace", 0x00),
             Word("TypeId_Identifier", service_id, endian="<"),
@@ -476,14 +705,15 @@ class OPCUAFuzzer(BaseFuzzer):
 
         Returns a tuple of boofuzz children for either:
         - AnonymousIdentityToken (TypeId 321) when no credentials configured
-        - UsernameIdentityToken (TypeId 322) when username/password are set
+        - UsernameIdentityToken (TypeId 324) when username/password are set
 
         Args:
             fuzzable: When True, use SmartString with CREDENTIAL context for
                 username/password fields to enable auth fuzzing.
 
         OPC UA UsernameIdentityToken structure (Part 4, Section 7.36.4):
-            TypeId: NodeId (322 for binary encoding)
+            TypeId: NodeId (324 = UserNameIdentityToken_Encoding_DefaultBinary;
+                322 is the DataType id, not valid in an ExtensionObject)
             Encoding: Byte (0x01 = has body)
             Body:
                 PolicyId: String (references UserTokenPolicy from CreateSession)
@@ -506,19 +736,19 @@ class OPCUAFuzzer(BaseFuzzer):
                 DWord("PolicyId_Length", 0xFFFFFFFF, endian="<"),
             )
         else:
-            # Username/Password authentication - TypeId 322
+            # Username/Password authentication - TypeId 324
             username = self.opcua_username or ""
             password = self.opcua_password or ""
 
             if fuzzable:
                 # Fuzzable version with SmartString CREDENTIAL context
                 return (
-                    # TypeId for UsernameIdentityToken (322)
+                    # TypeId for UsernameIdentityToken (324, Encoding_DefaultBinary)
                     Static(
                         "UserIdentityToken_TypeId_Encoding", bytes([OPCUANodeIdTypes.FOUR_BYTE])
                     ),
                     Byte("UserIdentityToken_TypeId_Namespace", 0x00),
-                    Word("UserIdentityToken_TypeId_Identifier", 322, endian="<"),
+                    Word("UserIdentityToken_TypeId_Identifier", 324, endian="<"),
                     # Encoding (has body)
                     Byte("UserIdentityToken_Encoding", 0x01),
                     # Body length - calculated by Size primitive
@@ -584,12 +814,12 @@ class OPCUAFuzzer(BaseFuzzer):
                 # Calculate body length: PolicyId(4) + UserName(4+len) + Password(4+len) + EncAlgo(4)
                 body_length = 4 + 4 + len(username_bytes) + 4 + len(password_bytes) + 4
                 return (
-                    # TypeId for UsernameIdentityToken (322)
+                    # TypeId for UsernameIdentityToken (324, Encoding_DefaultBinary)
                     Static(
                         "UserIdentityToken_TypeId_Encoding", bytes([OPCUANodeIdTypes.FOUR_BYTE])
                     ),
                     Byte("UserIdentityToken_TypeId_Namespace", 0x00),
-                    Word("UserIdentityToken_TypeId_Identifier", 322, endian="<"),
+                    Word("UserIdentityToken_TypeId_Identifier", 324, endian="<"),
                     # Encoding (has body)
                     Byte("UserIdentityToken_Encoding", 0x01),
                     # Body length
@@ -980,7 +1210,27 @@ class OPCUAFuzzer(BaseFuzzer):
         # OPEN SECURE CHANNEL (OPN)
         # ============================================================
 
-        security_policy = OPCUASecurityPolicies.NONE
+        # Honour --security-policy / --security-mode in the OPN. The OPN is still
+        # built without certificates, signing or encryption (the fuzzer holds no
+        # keys), so a secured selection exercises the server's secured-policy OPN
+        # parser rather than a real secured channel.
+        security_policy = {
+            "None": OPCUASecurityPolicies.NONE,
+            "Basic256Sha256": OPCUASecurityPolicies.BASIC256SHA256,
+        }.get(self.config.get_option("security_policy", "None"), OPCUASecurityPolicies.NONE)
+        security_mode = {
+            "None": OPCUAMessageSecurityMode.NONE,
+            "Sign": OPCUAMessageSecurityMode.SIGN,
+            "SignAndEncrypt": OPCUAMessageSecurityMode.SIGN_AND_ENCRYPT,
+        }.get(self.config.get_option("security_mode", "None"), OPCUAMessageSecurityMode.NONE)
+        if (
+            security_policy != OPCUASecurityPolicies.NONE
+            or security_mode != OPCUAMessageSecurityMode.NONE
+        ):
+            self.log.warning(
+                "OPC UA security policy/mode applies to the OpenSecureChannel request only; "
+                "no certificates are presented and MSG chunks are not signed or encrypted"
+            )
 
         # 5. OpenSecureChannel - Policy None (baseline)
         open_channel_baseline = Request(
@@ -1056,7 +1306,7 @@ class OPCUAFuzzer(BaseFuzzer):
                         # SecurityMode (None=1, Sign=2, SignAndEncrypt=3)
                         DWord(
                             "SecurityMode",
-                            OPCUAMessageSecurityMode.NONE,
+                            security_mode,
                             endian="<",
                             fuzzable=False,
                         ),
@@ -1462,7 +1712,7 @@ class OPCUAFuzzer(BaseFuzzer):
                             inclusive=False,
                         ),
                         Block("LocaleId_0_Data", children=(Static("LocaleId_0", b"en"),)),
-                        # UserIdentityToken - Anonymous (321) or Username (322) based on config
+                        # UserIdentityToken - Anonymous (321) or Username (324) based on config
                         *self._create_user_identity_token(fuzzable=False),
                         # UserTokenSignature - null for anonymous/Policy None
                         DWord("UserTokenSignature_Algorithm_Length", 0xFFFFFFFF, endian="<"),
@@ -1828,13 +2078,13 @@ class OPCUAFuzzer(BaseFuzzer):
                             OPCUAServiceIds.HISTORY_READ_REQUEST, authenticated=True
                         ),
                         # HistoryReadDetails (ReadRawModifiedDetails)
-                        # TypeId for ReadRawModifiedDetails (641)
+                        # TypeId for ReadRawModifiedDetails (649, Encoding_DefaultBinary)
                         Static(
                             "HistoryReadDetails_TypeId_Encoding",
                             bytes([OPCUANodeIdTypes.FOUR_BYTE]),
                         ),
                         Byte("HistoryReadDetails_TypeId_Namespace", 0x00),
-                        Word("HistoryReadDetails_TypeId_Identifier", 641, endian="<"),
+                        Word("HistoryReadDetails_TypeId_Identifier", 649, endian="<"),
                         Byte("HistoryReadDetails_Encoding", 0x01),
                         # Body length: IsReadModified(1) + StartTime(8) + EndTime(8) +
                         # NumValuesPerNode(4) + ReturnBounds(1) = 22
@@ -2951,12 +3201,12 @@ class OPCUAFuzzer(BaseFuzzer):
                         Byte("IsOnline", 0x01),
                         # DiscoveryConfiguration array (extension over RegisterServer)
                         DWord("DiscoveryConfiguration_Length", 1, endian="<"),
-                        # ExtensionObject - MdnsDiscoveryConfiguration (12891)
+                        # ExtensionObject - MdnsDiscoveryConfiguration (12901, Encoding_DefaultBinary)
                         Static(
                             "DiscoveryConfig_TypeId_Encoding", bytes([OPCUANodeIdTypes.FOUR_BYTE])
                         ),
                         Byte("DiscoveryConfig_TypeId_Namespace", 0x00),
-                        Word("DiscoveryConfig_TypeId_Identifier", 12891, endian="<"),
+                        Word("DiscoveryConfig_TypeId_Identifier", 12901, endian="<"),
                         Byte("DiscoveryConfig_Encoding", 0x01),  # Has body
                         # Body: MdnsServerName + ServerCapabilities
                         DWord("DiscoveryConfig_Body_Length", 12, endian="<"),
@@ -3160,12 +3410,12 @@ class OPCUAFuzzer(BaseFuzzer):
                         ),
                         # HistoryUpdateDetails array (ExtensionObject)
                         DWord("HistoryUpdateDetails_Length", 1, endian="<"),
-                        # ExtensionObject - UpdateDataDetails (680)
+                        # ExtensionObject - UpdateDataDetails (682, Encoding_DefaultBinary)
                         Static(
                             "UpdateDetails_TypeId_Encoding", bytes([OPCUANodeIdTypes.FOUR_BYTE])
                         ),
                         Byte("UpdateDetails_TypeId_Namespace", 0x00),
-                        Word("UpdateDetails_TypeId_Identifier", 680, endian="<"),
+                        Word("UpdateDetails_TypeId_Identifier", 682, endian="<"),
                         Byte("UpdateDetails_Encoding", 0x01),  # Has body
                         # Body: NodeId(4) + PerformInsertReplace(4) + ArrayLen(4) +
                         # EncodingMask(1) + VariantType(1) + Value(4) +
@@ -4071,21 +4321,22 @@ class OPCUAFuzzer(BaseFuzzer):
                         # session-required catalog. Each one issued
                         # WITHOUT an authenticated session in the boofuzz
                         # session graph below.
+                        # SecureChannelId/TokenId/SequenceNumber/RequestId, as
+                        # every other MSG carries before the service TypeId.
+                        *self._create_msg_header_prefix(),
                         Group(
                             "Service_Id",
                             values=[
-                                # 631 = ReadRequest (needs session)
-                                bytes([OPCUANodeIdTypes.FOUR_BYTE, 0x00, 0x77, 0x02]),
-                                # 525 = BrowseRequest
-                                bytes([OPCUANodeIdTypes.FOUR_BYTE, 0x00, 0x0D, 0x02]),
-                                # 671 = WriteRequest
-                                bytes([OPCUANodeIdTypes.FOUR_BYTE, 0x00, 0x9F, 0x02]),
-                                # 712 = CallRequest
-                                bytes([OPCUANodeIdTypes.FOUR_BYTE, 0x00, 0xC8, 0x02]),
-                                # 793 = CreateSubscriptionRequest
-                                bytes([OPCUANodeIdTypes.FOUR_BYTE, 0x00, 0x19, 0x03]),
-                                # 473 = CloseSessionRequest (with no session)
-                                bytes([OPCUANodeIdTypes.FOUR_BYTE, 0x00, 0xD9, 0x01]),
+                                self._service_type_id(sid)
+                                for sid in (
+                                    OPCUAServiceIds.READ_REQUEST,
+                                    OPCUAServiceIds.BROWSE_REQUEST,
+                                    OPCUAServiceIds.WRITE_REQUEST,
+                                    OPCUAServiceIds.CALL_REQUEST,
+                                    OPCUAServiceIds.CREATE_SUBSCRIPTION_REQUEST,
+                                    # CloseSession with no session
+                                    OPCUAServiceIds.CLOSE_SESSION_REQUEST,
+                                )
                             ],
                         ),
                         # Request header with null AuthenticationToken
@@ -4107,9 +4358,17 @@ class OPCUAFuzzer(BaseFuzzer):
                         # AdditionalHeader null ExtensionObject
                         Static("AdditionalHeader_TypeId", bytes([OPCUANodeIdTypes.TWO_BYTE, 0])),
                         Byte("AdditionalHeader_Encoding", 0x00),
-                        # Minimal payload - empty arrays
-                        DWord("Empty_Array_1", 0xFFFFFFFF, endian="<"),
-                        DWord("Empty_Array_2", 0xFFFFFFFF, endian="<"),
+                        # ReadRequest body (the Service_Id Group's default/
+                        # first value is READ_REQUEST, so the rendered
+                        # baseline must match its wire layout: MaxAge
+                        # (Double), TimestampsToReturn (enum), then the
+                        # NodesToRead array count). An empty array (count
+                        # 0) is spec-legal and needs no NodeId entries,
+                        # keeping the no-session attack intent without
+                        # requiring a full ReadValueId per rotated service.
+                        QWord("MaxAge", 0, endian="<"),
+                        DWord("TimestampsToReturn", OPCUATimestampsToReturn.NEITHER, endian="<"),
+                        DWord("NodesToRead_Length", 0, endian="<"),
                     ),
                 ),
             ),
@@ -4117,11 +4376,9 @@ class OPCUAFuzzer(BaseFuzzer):
 
         # ============================================================
         # 35. QUICK COVERAGE REQUEST
-        # Touches all major OPC UA service categories in a single sweep
-        # Non-fuzzable fields for fast execution (~30 seconds total)
-        # Service IDs tested: Hello, OpenSecureChannel, GetEndpoints,
-        # FindServers, CreateSession, Read, Browse, Write, Call,
-        # CreateSubscription, CreateMonitoredItems, AddNodes
+        # Single Hello with a non-fuzzable, correctly sized body: a fast
+        # connection-layer smoke test. It does not touch the MSG services;
+        # those are covered by the per-service requests below.
         # ============================================================
         quick_coverage = Request(
             "OPCUA_Quick_Coverage",
@@ -4132,13 +4389,24 @@ class OPCUAFuzzer(BaseFuzzer):
                     children=(
                         Static("HelloMsgType", OPCUAMessageTypes.HELLO),
                         Static("HelloIsFinal", b"F"),
-                        DWord("HelloMsgSize", 56, endian="<", fuzzable=False),
+                        DWord(
+                            "HelloMsgSize",
+                            # 8 header + 5 DWords + 4 url length + url
+                            32 + len(endpoint_url.encode("utf-8")),
+                            endian="<",
+                            fuzzable=False,
+                        ),
                         DWord("HelloProtocolVersion", 0, endian="<", fuzzable=False),
                         DWord("HelloReceiveBuffer", receive_buffer, endian="<", fuzzable=False),
                         DWord("HelloSendBuffer", send_buffer, endian="<", fuzzable=False),
                         DWord("HelloMaxMessage", max_message, endian="<", fuzzable=False),
                         DWord("HelloMaxChunk", max_chunk, endian="<", fuzzable=False),
-                        DWord("HelloEndpointLen", len(endpoint_url), endian="<", fuzzable=False),
+                        DWord(
+                            "HelloEndpointLen",
+                            len(endpoint_url.encode("utf-8")),
+                            endian="<",
+                            fuzzable=False,
+                        ),
                         Static("HelloEndpoint", endpoint_url.encode("utf-8")),
                     ),
                 ),
@@ -4162,10 +4430,10 @@ class OPCUAFuzzer(BaseFuzzer):
 
         # ============================================================
         # PHASE 0: QUICK COVERAGE (single request, ~30 seconds)
-        # Fast sweep of all OPC UA operations for immediate coverage
+        # Single Hello smoke test for immediate connection-layer coverage
         # ============================================================
         if self.is_request_enabled("OPCUA_Quick_Coverage"):
-            self.session.connect(quick_coverage)
+            self._connect_request(quick_coverage)
 
         # ============================================================
         # PHASE 1: QUICK COVERAGE SWEEP (~30 seconds)
@@ -4174,46 +4442,46 @@ class OPCUAFuzzer(BaseFuzzer):
 
         # Baseline connectivity - validates target is reachable
         if self.is_request_enabled("OPCUA_Baseline"):
-            self.session.connect(hello_baseline)
+            self._connect_request(hello_baseline)
 
         # Secure channel baseline - required for most services
         if self.is_request_enabled("OPCUA_SecureChannel"):
-            self.session.connect(open_channel_baseline)
+            self._connect_request(open_channel_baseline)
 
         # Discovery - safe, fast, validates MSG handling
         if self.is_request_enabled("OPCUA_Discovery"):
-            self.session.connect(get_endpoints)
-            self.session.connect(find_servers)
-            self.session.connect(register_server)
+            self._connect_request(get_endpoints)
+            self._connect_request(find_servers)
+            self._connect_request(register_server)
 
         # Session - validates session state machine
         if self.is_request_enabled("OPCUA_Session"):
-            self.session.connect(create_session)
-            self.session.connect(cancel_request)
+            self._connect_request(create_session)
+            self._connect_request(cancel_request)
 
         # Read - validates attribute service
         if self.is_request_enabled("OPCUA_Read"):
-            self.session.connect(read_request)
+            self._connect_request(read_request)
 
         # Browse - validates view service
         if self.is_request_enabled("OPCUA_Browse"):
-            self.session.connect(browse_request)
+            self._connect_request(browse_request)
 
         # Write - validates write path (CVE-2024-42512 target)
         if self.is_request_enabled("OPCUA_Write"):
-            self.session.connect(write_request)
+            self._connect_request(write_request)
 
         # History update - validates history write path
         if self.is_request_enabled("OPCUA_History_Update"):
-            self.session.connect(history_update)
+            self._connect_request(history_update)
 
         # Call - validates method invocation
         if self.is_request_enabled("OPCUA_Call"):
-            self.session.connect(call_request)
+            self._connect_request(call_request)
 
         # Subscription - validates subscription service
         if self.is_request_enabled("OPCUA_Subscription"):
-            self.session.connect(create_subscription)
+            self._connect_request(create_subscription)
 
         # ============================================================
         # PHASE 2: HIGH-CRASH TESTS (~90 seconds)
@@ -4224,49 +4492,49 @@ class OPCUAFuzzer(BaseFuzzer):
         # Large array allocation attack - CVE-2024-42513 pattern
         # Claims massive array size, triggers memory allocation bugs
         if self.is_request_enabled("OPCUA_Malformed"):
-            self.session.connect(large_array)
+            self._connect_request(large_array)
 
         # Chunk flooding - resource exhaustion DoS
         # Sends incomplete chunks to exhaust server resources
         if self.is_request_enabled("OPCUA_ChunkFlood"):
-            self.session.connect(chunk_flood)
+            self._connect_request(chunk_flood)
 
         # Nested extension objects - stack overflow attack
         # Deeply nested structures crash recursive parsers
         if self.is_request_enabled("OPCUA_NestedMessage"):
-            self.session.connect(nested_extension)
+            self._connect_request(nested_extension)
 
         # Malformed NodeId encoding - CVE-2025-1468 pattern
         # Invalid type bytes cause parser crashes
         if self.is_request_enabled("OPCUA_Malformed"):
-            self.session.connect(malformed_nodeid)
+            self._connect_request(malformed_nodeid)
 
         # ExtensionObject TypeId fuzzing - vendor-reserved 0x6XXX range
         # Targets vendor-specific extension parsers (see cve_patterns.json)
         if self.is_request_enabled("OPCUA_ExtensionObject"):
-            self.session.connect(extension_object)
+            self._connect_request(extension_object)
 
         # UTF-8 malformed strings - encoding vulnerabilities
         # Invalid UTF-8 sequences crash string handlers
         if self.is_request_enabled("OPCUA_Malformed"):
-            self.session.connect(utf8_fuzz)
+            self._connect_request(utf8_fuzz)
 
         # Hello boundary testing - message size/field limits
         # Tests boundary conditions in Hello/ACK exchange
         if self.is_request_enabled("OPCUA_Boundary"):
-            self.session.connect(hello_boundary)
-            self.session.connect(security_token_confusion)
+            self._connect_request(hello_boundary)
+            self._connect_request(security_token_confusion)
 
         # CVE-targeted certificate attack - CVE-2022-37013
         if self.is_request_enabled("OPCUA_CertAttack"):
-            self.session.connect(cert_chain_loop)
+            self._connect_request(cert_chain_loop)
 
         if self.is_request_enabled("OPCUA_CertBERAttack"):
-            self.session.connect(cert_ber_mutation)
+            self._connect_request(cert_ber_mutation)
 
         # Deep browse path - CVE-2023-32172 stack overflow
         if self.is_request_enabled("OPCUA_Malformed"):
-            self.session.connect(browse_path_depth)
+            self._connect_request(browse_path_depth)
 
         # ============================================================
         # PHASE 3: CVE-TARGETED OPERATIONS (~3 minutes)
@@ -4275,21 +4543,21 @@ class OPCUAFuzzer(BaseFuzzer):
 
         # Node management - AddNodes/DeleteNodes/References (write path)
         if self.is_request_enabled("OPCUA_NodeManagement"):
-            self.session.connect(add_nodes)
-            self.session.connect(delete_nodes)
-            self.session.connect(add_references)
-            self.session.connect(delete_references)
+            self._connect_request(add_nodes)
+            self._connect_request(delete_nodes)
+            self._connect_request(add_references)
+            self._connect_request(delete_references)
 
         # History read
         if self.is_request_enabled("OPCUA_History_Read"):
-            self.session.connect(history_read)
+            self._connect_request(history_read)
 
         # Monitored items - resource allocation attacks
         # CVE pattern: Flooding with monitored items causes DoS
         if self.is_request_enabled("OPCUA_MonitoredItems"):
-            self.session.connect(create_monitored_items)
-            self.session.connect(modify_monitored_items)
-            self.session.connect(set_triggering)
+            self._connect_request(create_monitored_items)
+            self._connect_request(modify_monitored_items)
+            self._connect_request(set_triggering)
 
         # ============================================================
         # PHASE 4: BOUNDARY ATTACKS (~5 minutes)
@@ -4298,13 +4566,13 @@ class OPCUAFuzzer(BaseFuzzer):
 
         # OpenSecureChannel with fuzzable fields
         if self.is_request_enabled("OPCUA_SecureChannel"):
-            self.session.connect(open_channel_fuzz)
+            self._connect_request(open_channel_fuzz)
 
         # Hello with fuzzable fields (after baseline)
         if self.is_request_enabled("OPCUA_Discovery"):
-            self.session.connect(hello_fuzz)
-            self.session.connect(reverse_hello)
-            self.session.connect(find_servers_on_network)
+            self._connect_request(hello_fuzz)
+            self._connect_request(reverse_hello)
+            self._connect_request(find_servers_on_network)
 
         # ============================================================
         # PHASE 5: COMPREHENSIVE COVERAGE (~remaining time)
@@ -4313,51 +4581,51 @@ class OPCUAFuzzer(BaseFuzzer):
 
         # Session management completion
         if self.is_request_enabled("OPCUA_Session"):
-            self.session.connect(activate_session)
-            self.session.connect(close_session)
+            self._connect_request(activate_session)
+            self._connect_request(close_session)
 
         # Authentication fuzzing - username/password token attacks
         # Uses SmartString with CREDENTIAL context for targeted credential fuzzing
         if self.is_request_enabled("OPCUA_Auth"):
-            self.session.connect(activate_session_auth_fuzz)
+            self._connect_request(activate_session_auth_fuzz)
 
         # Discovery completion
         if self.is_request_enabled("OPCUA_Discovery"):
-            self.session.connect(register_server2)
+            self._connect_request(register_server2)
 
         # Browse operations completion
         if self.is_request_enabled("OPCUA_Browse"):
-            self.session.connect(browse_next)
-            self.session.connect(translate_browse_paths)
-            self.session.connect(register_nodes)
-            self.session.connect(unregister_nodes)
+            self._connect_request(browse_next)
+            self._connect_request(translate_browse_paths)
+            self._connect_request(register_nodes)
+            self._connect_request(unregister_nodes)
 
         # Subscription operations completion
         if self.is_request_enabled("OPCUA_Subscription"):
-            self.session.connect(modify_subscription)
-            self.session.connect(delete_subscriptions)
-            self.session.connect(set_publishing_mode)
-            self.session.connect(transfer_subscriptions)
+            self._connect_request(modify_subscription)
+            self._connect_request(delete_subscriptions)
+            self._connect_request(set_publishing_mode)
+            self._connect_request(transfer_subscriptions)
 
         if self.is_request_enabled("OPCUA_Publish"):
-            self.session.connect(publish_request)
-            self.session.connect(republish_request)
+            self._connect_request(publish_request)
+            self._connect_request(republish_request)
 
         # MonitoredItems completion
         if self.is_request_enabled("OPCUA_MonitoredItems"):
-            self.session.connect(set_monitoring_mode)
-            self.session.connect(delete_monitored_items)
+            self._connect_request(set_monitoring_mode)
+            self._connect_request(delete_monitored_items)
 
         # Channel cleanup
         if self.is_request_enabled("OPCUA_SecureChannel"):
-            self.session.connect(close_channel)
+            self._connect_request(close_channel)
 
         # Three new request groups from §4 sweep (2026-06-03):
         if self.is_request_enabled("OPCUA_NodeIdEncodingOverflow"):
-            self.session.connect(nodeid_encoding_overflow)
+            self._connect_request(nodeid_encoding_overflow)
         if self.is_request_enabled("OPCUA_MalformedCert"):
-            self.session.connect(malformed_cert)
+            self._connect_request(malformed_cert)
         if self.is_request_enabled("OPCUA_State_Confusion"):
-            self.session.connect(state_confusion_read)
+            self._connect_request(state_confusion_read)
 
         return self.session

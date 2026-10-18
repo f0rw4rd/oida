@@ -11,6 +11,7 @@ Reduction summary:
 - Total per field: ~1,789 -> ~507 test cases (72% reduction)
 """
 
+import codecs
 import logging
 from typing import Any, Dict, List
 
@@ -200,6 +201,13 @@ class ReducedString(String):
             "total_per_field": fuzz_count + long_count,
         }
 
+    def _raw_byte_encoding(self) -> bool:
+        """True when ``self.encoding`` is utf-8 or ascii under any spelling."""
+        try:
+            return codecs.lookup(self.encoding).name in ("utf-8", "ascii")
+        except (LookupError, TypeError):
+            return False
+
     def encode(self, value, mutation_context=None):
         """Encode a mutation to bytes.
 
@@ -212,14 +220,13 @@ class ReducedString(String):
         intended byte sequence and silently doubles every non-ASCII long-string
         boundary length.
 
-        Only the *default* ``"utf-8"`` encoding is affected: this is what silently
-        mangles the raw-byte payloads above with no explicit opt-in from the field
-        author. If a field explicitly configures a non-default ``encoding`` (e.g.
-        ``encoding="ascii"``, which some callers rely on to collapse non-ASCII
-        payloads to ``"?"`` on purpose), that configured encoding is an intentional
-        choice and must still be honored via the boofuzz base implementation.
+        The affected encodings are utf-8 (any spelling) and ascii (any spelling): the
+        ``SmartString`` factory defaults to ``"ascii"``, which would otherwise collapse
+        every such payload to ``"?"`` bytes. Any other explicitly configured
+        ``encoding`` (e.g. ``"utf-16"``) is an intentional choice and is honored via
+        the boofuzz base implementation.
 
-        For the default-utf-8 case, render any ``str`` payload whose characters are
+        For those encodings, render any ``str`` payload whose characters are
         all <= U+00FF via latin-1, which maps codepoints 0x00-0xFF onto bytes
         0x00-0xFF one-to-one and therefore reproduces the intended bytes exactly.
         Payloads containing genuine Unicode (any character > U+00FF, e.g.
@@ -235,7 +242,7 @@ class ReducedString(String):
 
         if (
             isinstance(value, str)
-            and self.encoding.lower() == "utf-8"
+            and self._raw_byte_encoding()
             and all(ord(ch) <= 0xFF for ch in value)
         ):
             encoded = value.encode("latin-1")

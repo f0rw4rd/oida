@@ -92,7 +92,7 @@ def test_rcode_requests_question_then_opt(request_name):
 
 
 def test_edns0_options_rdlength_matches_rdata():
-    """RDLENGTH must equal the actual option RDATA bytes (Bug C: was 16, real 12)."""
+    """RDLENGTH must equal the actual option RDATA bytes (Bug C); ECS /24 carries 3 address octets."""
     data = _build_dns_request("DNS_EDNS0_OPTIONS").render()
 
     qd, an, ns, ar = struct.unpack(">HHHH", data[4:12])
@@ -104,10 +104,10 @@ def test_edns0_options_rdlength_matches_rdata():
     rdlength, rdata, _ = parse_opt_rr(data, offset)
     assert offset + 1 + 10 + rdlength == len(data)
     # The trailing RDATA must be exactly what RDLENGTH claims...
-    assert rdlength == len(rdata) == 12
-    # ...and must be a well-formed ECS option: code 8, length 8, family 1.
+    assert rdlength == len(rdata) == 11
+    # ...and must be a well-formed ECS option: code 8, length 7, family 1.
     option_code, option_length = struct.unpack(">HH", rdata[:4])
     assert option_code == 8
-    assert option_length == 8
+    assert option_length == 7
     assert len(rdata[4:]) == option_length
     assert struct.unpack(">H", rdata[4:6])[0] == 1  # family IPv4

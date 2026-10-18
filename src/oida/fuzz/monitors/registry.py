@@ -80,6 +80,7 @@ def create_monitor(
     interval: Optional[int] = None,
     interface: Optional[str] = None,
     target_mac: Optional[str] = None,
+    tls: bool = False,
 ) -> Optional[BaseMonitor]:
     """Create a monitor instance by name.
 
@@ -91,6 +92,8 @@ def create_monitor(
         interface: NIC for Layer-2 probe monitors; forwarded only to the
             monitors whose constructor takes it
         target_mac: DUT MAC for Layer-2 probe monitors; forwarded likewise
+        tls: The fuzz target speaks TLS; forwarded as use_ssl to the http, ftp
+            and smtp monitors so they do not probe a TLS port in plaintext
 
     Returns:
         Monitor instance if found and created, None otherwise
@@ -117,6 +120,23 @@ def create_monitor(
             if actual_port is None:
                 return None  # Socket monitor requires port
             return info.cls(host=host, port=actual_port)
+
+        # The agent listens on its own control port, not on the fuzzed
+        # service's port; the caller's port is the fuzz target's.
+        if name.lower() == "agent":
+            return info.cls(host=host, port=info.default_port, check_interval=actual_interval)
+
+        # Needs an operator command the name-based path cannot carry
+        if name.lower() == "script":
+            logger.warning(
+                "Monitor 'script' needs a command and cannot be selected by name; "
+                "use --script-monitor-command"
+            )
+            return None
+
+        if name.lower() == "h2c" and actual_port is None:
+            logger.warning("Monitor 'h2c' needs a target port")
+            return None
 
         # Layer-2 probe monitors: need the NIC, not a port
         if name.lower() == "arp":
@@ -146,6 +166,8 @@ def create_monitor(
             monitor_kwargs: Dict[str, Any] = {"host": host, "check_interval": actual_interval}
             if actual_port is not None:
                 monitor_kwargs["port"] = actual_port
+            if name.lower() in ("http", "ftp", "smtp"):
+                monitor_kwargs["use_ssl"] = tls
             return info.cls(**monitor_kwargs)
 
         # Fallback: try with host and port

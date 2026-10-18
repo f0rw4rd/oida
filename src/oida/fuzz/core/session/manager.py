@@ -279,9 +279,9 @@ class TestCaseManager:
             "seed": (
                 str(self.fuzzer.config.seed) if self.fuzzer.config.seed is not None else "none"
             ),
-            "config_options": json.dumps(self.fuzzer.config.options)
-            if hasattr(self.fuzzer.config, "options")
-            else "{}",
+            "config_options": json.dumps(
+                getattr(self.fuzzer.config, "protocol_options", None) or {}, default=str
+            ),
             "created_at": datetime.now().isoformat(),
             "lightweight_mode": str(not self.store_all_payloads),
         }
@@ -322,6 +322,27 @@ class TestCaseManager:
         bucket = self._effectiveness.setdefault(node_name, {})
         for k, v in delta.items():
             bucket[k] = bucket.get(k, 0) + v
+
+    def _report_zero_delivery(self, cases: int) -> bool:
+        """Fail loudly when cases ran but the transport delivered none of them.
+
+        Connections that count send errors (``send_errors``) map each failed
+        send to a per-case abort that boofuzz skips, so a transport rejecting
+        every frame (e.g. an Ethernet frame on an IP raw socket) otherwise
+        ends as a clean, crash-free session. Returns True when reported.
+        """
+        conn = self._data_connection()
+        counters = getattr(conn, "effectiveness", None)
+        if not cases or not isinstance(counters, dict) or "send_errors" not in counters:
+            return False
+        if counters.get("sent", 0) or not counters["send_errors"]:
+            return False
+        last = getattr(conn, "last_send_error", None) or "unknown error"
+        self._log.fail(
+            f"No test case reached the target: {counters['send_errors']:,} sends failed, "
+            f"0 succeeded (last error: {last}). Results of this session are meaningless."
+        )
+        return True
 
     def _data_connection(self):
         """The session's live data connection, or None."""
@@ -747,6 +768,7 @@ class TestCaseManager:
                 if resume_base:
                     line += f" (resumed past {resume_base:,} earlier cases)"
                 self._log.display(line)
+                self._report_zero_delivery(sent)
             self._log.debug("Session progress saved to database")
         except Exception as e:
             self._log.fail(f"Failed to save session progress: {e}")
@@ -759,6 +781,7 @@ class TestCaseManager:
         """
         # Track actual sends (callback invocations with non-empty payload)
         self._actual_sends = 0
+        self._last_seen_send = None
 
         def record_callback(target, fuzz_data_logger, session, *args, **kwargs):
             """Callback to record each test case"""
@@ -777,6 +800,19 @@ class TestCaseManager:
                     if hasattr(session, "last_send") and session.last_send
                     else b""
                 )
+
+                # boofuzz assigns last_send only AFTER a successful send, and
+                # swallows connection reset/abort on the fuzz write. A rejected
+                # send therefore leaves the PREVIOUS case's bytes in last_send;
+                # recording them would store the wrong payload/CRC and count a
+                # send that never happened. Every sent payload is a fresh bytes
+                # object, so the same object seen twice is stale. (Objects of
+                # length <= 1 are interpreter singletons and cannot be told
+                # apart, so they are taken at face value.)
+                if payload and len(payload) > 1 and payload is self._last_seen_send:
+                    payload = b""
+                elif payload:
+                    self._last_seen_send = payload
 
                 # Track actual sends (when callback is invoked with a payload)
                 # This counts every test case where data was actually sent
@@ -958,7 +994,17 @@ class TestCaseManager:
             case = self.database.get_test_case(test_case_id)
 
             if not case:
-                self._log.display(f"Test case {test_case_id} not found")
+                # Lightweight mode persists passing cases only for the final
+                # rolling-buffer window, so an evicted pass case has no row.
+                # Its payload is still regenerable by index (boofuzz is
+                # deterministic), there is just no recorded name/CRC to show.
+                self._log.display(
+                    f"Test case {test_case_id} has no recorded metadata "
+                    "(lightweight mode only keeps crash context and the final window)"
+                )
+                self._log.display(
+                    f"To replay this test case, the fuzzer will regenerate the payload using index={test_case_id}"
+                )
                 return
 
             self._log.display("\nTest Case Details")
@@ -1035,12 +1081,17 @@ class TestCaseManager:
         try:
             # Get test case metadata
             case = self.database.get_test_case(test_case_id)
-            if not case:
-                self._log.display(f"Test case {test_case_id} not found")
-                return False
-
-            self._log.display(f"\nReplaying test case {test_case_id}: {case.name}")
-            self._log.display(f"Result: {case.result} | CRC32: {case.crc32:08x}")
+            if case:
+                self._log.display(f"\nReplaying test case {test_case_id}: {case.name}")
+                self._log.display(f"Result: {case.result} | CRC32: {case.crc32:08x}")
+            else:
+                # Passing cases outside the final rolling-buffer window have no
+                # row in lightweight mode; they regenerate by index, but there
+                # is no recorded CRC32 to validate against.
+                self._log.display(
+                    f"\nReplaying test case {test_case_id}: no recorded metadata, "
+                    "regenerating by index"
+                )
 
             # Check if payload is stored (crash or full storage)
             crash = self.database.get_crash(test_case_id)
@@ -1081,7 +1132,7 @@ class TestCaseManager:
                         return False
 
                     # Validate CRC32 matches
-                    if validate_crc:
+                    if validate_crc and case:
                         regenerated_crc = binascii.crc32(payload) & 0xFFFFFFFF
 
                         if regenerated_crc != case.crc32:

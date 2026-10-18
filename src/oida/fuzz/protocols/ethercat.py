@@ -27,7 +27,7 @@ EtherType stays network byte order):
         Data[LenBits]
         WKC(2, LE)   - working counter
     Mailbox (CoE/FoE) carried in an LRW datagram's Data:
-        Length(2, LE) | Address(2, LE) | Prio/Type(1) | ...
+        Length(2, LE) | Address(2, LE) | Channel(6)+Prio(2) | Type(4)+Cnt(3)+Rsv(1)
 
 CVE coverage (server-side EtherCAT parsing, OOB write / read classes):
 - CVE-2023-7242 / CVE-2023-7243 / CVE-2023-7244: out-of-bounds write in
@@ -46,6 +46,17 @@ from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.config import FuzzerConfig, ProtocolType
 from oida.fuzz.monitors import BaseMonitor
 from oida.fuzz.primitives.dynamic import SmartBytes
+
+
+def _send_all(name, values):
+    """Group whose every value is transmitted.
+
+    boofuzz Group renders values[0] only as the default and mutates values[1:];
+    with the Group as the sole fuzzable child the first value would never be
+    sent. Repeating it keeps one copy in the mutation list.
+    """
+    values = list(values)
+    return Group(name, values=[values[0]] + values)
 
 
 class EtherCATFuzzer(BaseFuzzer):
@@ -153,7 +164,7 @@ class EtherCATFuzzer(BaseFuzzer):
             self.src_mac = self._get_interface_mac()
 
     # ------------------------------------------------------------------ #
-    # MAC / socket helpers (raw-L2 ProtocolType.RAW connection)
+    # MAC / socket helpers (ProtocolType.RAW_L2 AF_PACKET connection)
     # ------------------------------------------------------------------ #
     def _get_interface_mac(self) -> str:
         """Get MAC address of the network interface (fallback on failure)."""
@@ -289,7 +300,7 @@ class EtherCATFuzzer(BaseFuzzer):
             "EtherCAT_Header_Length_Lie",
             children=(
                 Static("eth", eth),
-                Group(
+                _send_all(
                     "ecat_hdr_len",
                     values=[
                         self._ecat_header(0x000),  # claims empty
@@ -319,8 +330,8 @@ class EtherCATFuzzer(BaseFuzzer):
         mbx_full = (
             struct.pack("<H", 0x0004)  # placeholder length (overwritten by group render)
             + struct.pack("<H", 0x0000)
-            + struct.pack("<B", 0x03)
-            + struct.pack("<B", 0x00)
+            + struct.pack("<B", 0x00)  # channel/priority
+            + struct.pack("<B", 0x03)  # type 3 (CoE) in the low nibble, cnt 0
             + mbx_payload
         )
         mailbox_overflow = Request(
@@ -337,8 +348,8 @@ class EtherCATFuzzer(BaseFuzzer):
                 # Mailbox header with the mutable Length word first.
                 mbx_len_group,
                 Static("mbx_address", struct.pack("<H", 0x0000)),
-                Static("mbx_type", struct.pack("<B", 0x03)),  # CoE
-                Static("mbx_counter", struct.pack("<B", 0x00)),
+                Static("mbx_chan_prio", struct.pack("<B", 0x00)),
+                Static("mbx_type_cnt", struct.pack("<B", 0x03)),  # Type=3 CoE, Cnt=0
                 Static("mbx_payload", mbx_payload),
                 Word("wkc", 0x0000, endian="<"),
             ),
@@ -359,7 +370,7 @@ class EtherCATFuzzer(BaseFuzzer):
             children=(
                 Static("eth", eth),
                 Static("ecat_hdr", self._ecat_header(1 + len(cmd_dgram_tail))),
-                Group(
+                _send_all(
                     "cmd",
                     values=[
                         b"\x00",  # NOP
@@ -443,7 +454,34 @@ class EtherCATFuzzer(BaseFuzzer):
             self.session.connect(zero_len)
 
     def _get_monitors(self) -> List[BaseMonitor]:
-        return []
+        """Raw L2 EtherCAT has no request/response oracle, so fall back to an ARP
+        liveness probe. Coarse: an ARP reply proves the box answers ARP, not that
+        its EtherCAT stack is up. Needs the DUT's management IP (--monitor-host)
+        and root/CAP_NET_RAW; without either, run with no crash oracle rather than
+        a fake one (a monitor that cannot probe must never report alive)."""
+        from oida.fuzz.monitors.layer2 import ARPProbeMonitor, MonitorSetupError
+
+        host = self.config.monitor_host or ""
+        # _get_monitors runs during super().__init__, before self.interface is
+        # set, so resolve from config rather than the attribute.
+        interface = (
+            self.config.monitor_interface
+            or getattr(self, "interface", None)
+            or self.config.get_option("interface", "eth0")
+        )
+        if not host:
+            self.log.warning(
+                "No management IP (--monitor-host): raw-L2 EtherCAT fuzzing runs without "
+                "a crash oracle; pass the DUT's IP to enable the ARP liveness probe"
+            )
+            return []
+        try:
+            return [ARPProbeMonitor(host=host, interface=interface)]
+        except MonitorSetupError as e:
+            self.log.warning(
+                f"ARP liveness probe unavailable ({e}); running without a crash oracle"
+            )
+            return []
 
     def setup_custom_monitors(self) -> Optional[List[BaseMonitor]]:
         return self._get_monitors()

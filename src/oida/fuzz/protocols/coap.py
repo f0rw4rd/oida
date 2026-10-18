@@ -28,6 +28,17 @@ from oida.fuzz.monitors import BaseMonitor
 from oida.fuzz.primitives.dynamic import SmartString
 
 
+def _send_all(name, values):
+    """Group whose every value is transmitted.
+
+    boofuzz Group renders values[0] only as the default and mutates values[1:];
+    with the Group as the sole fuzzable child the first value would never be
+    sent. Repeating it keeps one copy in the mutation list.
+    """
+    values = list(values)
+    return Group(name, values=[values[0]] + values)
+
+
 def coap_header_byte(version: int = 1, msg_type: int = 0, token_length: int = 0) -> int:
     """Build CoAP header byte from version, type, and token length.
 
@@ -248,9 +259,9 @@ class CoAPFuzzer(BaseFuzzer):
                         b"\x40\x01\x00\x20" + self._build_uri_path_option(".well-known/core"),
                         # Observe subscribe/unsubscribe
                         b"\x44\x01\x00\x30\xde\xad\xbe\xef\x60"
-                        + self._build_uri_path_option("sensor"),  # Observe=0
+                        + self._build_uri_path_option("sensor", prev_option=6),  # Observe=0
                         b"\x44\x01\x00\x31\xde\xad\xbe\xef\x61\x01"
-                        + self._build_uri_path_option("sensor"),  # Observe=1
+                        + self._build_uri_path_option("sensor", prev_option=6),  # Observe=1
                         # Block-wise transfer (Block1 and Block2)
                         b"\x42\x01\x00\x40\x11\x22"
                         + self._build_uri_path_option("large")
@@ -276,7 +287,7 @@ class CoAPFuzzer(BaseFuzzer):
         high_crash_malformed = Request(
             "CoAP_High_Crash_Malformed",
             children=(
-                Group(
+                _send_all(
                     name="crash_vectors",
                     values=[
                         # Token length overflow (TKL > 8, causes buffer overflow)
@@ -460,7 +471,7 @@ class CoAPFuzzer(BaseFuzzer):
         oscore_option_malformed = Request(
             "CoAP_OSCORE_Option_Malformed",
             children=(
-                Group(
+                _send_all(
                     name="oscore_flag_vectors",
                     values=[
                         # flag 0x1f (n=7,k=1,h=1) in a 1-byte value: claims 7-byte

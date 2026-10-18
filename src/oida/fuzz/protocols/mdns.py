@@ -2,7 +2,7 @@
 
 from enum import IntEnum
 
-from boofuzz import BitField, Block, DWord, Group, Request, Size, Static, Word
+from boofuzz import Block, DWord, Group, Request, Size, Static, Word
 from oida.fuzz.core.connections import CountingUDPConnection as UDPSocketConnection
 
 from typing import List
@@ -114,6 +114,7 @@ class MDNSFuzzer(BaseFuzzer):
             host=self.config.target_ip,
             port=self.config.target_port,
             query_domain="_services._dns-sd._udp.local",  # mDNS service discovery
+            qtype=12,  # PTR: the DNS-SD enumeration name has no A record (RFC 6763 s9)
             timeout=2,
             check_interval=3,  # Check every 3 test cases
         )
@@ -264,85 +265,26 @@ class MDNSFuzzer(BaseFuzzer):
                 Block(
                     f"{name}_RDATA",
                     children=(
-                        # Different data formats based on record type
+                        # TYPE is PTR, so RDATA is exactly one wire-format domain name:
+                        # a fuzzable first label, then fixed remaining labels and root.
+                        Size(
+                            f"{name}_PTR_Length",
+                            block_name=f"{name}_PTR_Name",
+                            length=1,
+                            inclusive=False,
+                        ),
                         Block(
-                            f"{name}_PTR_Data",
+                            f"{name}_PTR_Name",
                             children=(
-                                Size(
-                                    f"{name}_PTR_Length",
-                                    block_name=f"{name}_PTR_Name",
-                                    length=1,
-                                    inclusive=False,
-                                ),
-                                Block(
-                                    f"{name}_PTR_Name",
-                                    children=(
-                                        SmartString(
-                                            f"{name}_Service_Name",
-                                            "_http._tcp.local",
-                                            max_len=128,
-                                            context=StringContext.HOSTNAME,
-                                        ),
-                                        Static(f"{name}_Terminator", b"\x00"),
-                                    ),
+                                SmartString(
+                                    f"{name}_Service_Name",
+                                    "_http",
+                                    max_len=63,
+                                    context=StringContext.HOSTNAME,
                                 ),
                             ),
                         ),
-                        Block(
-                            f"{name}_SRV_Data",
-                            children=(
-                                Word(f"{name}_Priority", 0, output_format="binary", endian=">"),
-                                Word(f"{name}_Weight", 0, output_format="binary", endian=">"),
-                                Word(f"{name}_Port", 80, output_format="binary", endian=">"),
-                                Size(
-                                    f"{name}_Target_Length",
-                                    block_name=f"{name}_Target",
-                                    length=1,
-                                    inclusive=False,
-                                ),
-                                Block(
-                                    f"{name}_Target",
-                                    children=(
-                                        SmartString(
-                                            f"{name}_Hostname",
-                                            "device",
-                                            max_len=63,
-                                            context=StringContext.HOSTNAME,
-                                        ),
-                                        Static(f"{name}_Domain", b"\x05local\x00"),
-                                    ),
-                                ),
-                            ),
-                        ),
-                        Block(
-                            f"{name}_TXT_Data",
-                            children=(
-                                Size(
-                                    f"{name}_TXT_Length",
-                                    block_name=f"{name}_TXT_Value",
-                                    length=1,
-                                    inclusive=False,
-                                ),
-                                Block(
-                                    f"{name}_TXT_Value",
-                                    children=(
-                                        SmartString(
-                                            f"{name}_TXT_Attribute", "name=value", max_len=255
-                                        )
-                                    ),
-                                ),
-                            ),
-                        ),
-                        Block(
-                            f"{name}_A_Data",
-                            children=(
-                                SmartString(f"{name}_IPv4_Address", "192.168.1.1", max_len=4)
-                            ),
-                        ),
-                        Block(
-                            f"{name}_AAAA_Data",
-                            children=(SmartString(f"{name}_IPv6_Address", "fe80::1", max_len=16)),
-                        ),
+                        Static(f"{name}_PTR_Suffix", b"\x04_tcp\x05local\x00"),
                     ),
                 ),
             ),
@@ -543,19 +485,10 @@ class MDNSFuzzer(BaseFuzzer):
                     "Bad_Header",
                     children=(
                         Word("ID", 0xFFFF, output_format="binary", endian=">"),
-                        BitField(
-                            "QR", default_value=2, width=1
-                        ),  # Invalid value (should be 0 or 1)
-                        BitField("Opcode", default_value=15, width=4),  # Invalid opcode
-                        BitField("AA", default_value=1, width=1),
-                        BitField("TC", default_value=1, width=1),
-                        BitField("RD", default_value=1, width=1),
-                        BitField("RA", default_value=1, width=1),
-                        BitField("Z", default_value=7, width=3),  # Reserved bits set
-                        BitField("Rcode", default_value=15, width=4),  # Invalid response code
-                        Word(
-                            "QDCount", 65535, output_format="binary", endian=">"
-                        ),  # Excessive count
+                        # One packed flags word (separate BitFields render a byte each):
+                        # opcode 15, AA/TC/RD/RA set, Z=7, rcode 15
+                        Word("Flags", 0x7FFF, output_format="binary", endian=">"),
+                        Word("QDCount", 65535, output_format="binary", endian=">"),
                         Word("ANCount", 65535, output_format="binary", endian=">"),
                         Word("NSCount", 65535, output_format="binary", endian=">"),
                         Word("ARCount", 65535, output_format="binary", endian=">"),
@@ -675,22 +608,32 @@ class MDNSFuzzer(BaseFuzzer):
                     children=(
                         Word("ID", 0x1234, output_format="binary", endian=">"),
                         Word("Flags", 0x0000, output_format="binary", endian=">"),
-                        Static("QDCount", b"\x00\x01"),
+                        Static("QDCount", b"\x00\x05"),
                         Static("ANCount", b"\x00\x00"),
                         Static("NSCount", b"\x00\x00"),
                         Static("ARCount", b"\x00\x00"),
                     ),
                 ),
-                # Chain of compression pointers: ptr1->ptr2->ptr3->actual_name
+                # Five questions so each QNAME is a pointer the parser must follow:
+                # Q5->Q4->Q3->Q2->Q1->actual name (every QTYPE/QCLASS stays in place).
                 Block(
                     "Nested_Question",
                     children=(
                         Static("NQ_Name", b"\x05local\x00"),  # Offset 12: actual name
-                        Static("NQ_Ptr1", b"\xc0\x0c"),  # Offset 19: points to 12
-                        Static("NQ_Ptr2", b"\xc0\x13"),  # Offset 21: points to 19
-                        Static("NQ_Ptr3", b"\xc0\x15"),  # Offset 23: points to 21
                         Static("NQ_Type", b"\x00\x01"),
                         Static("NQ_Class", b"\x00\x01"),
+                        Static("NQ_Ptr1", b"\xc0\x0c"),  # Offset 23: points to 12
+                        Static("NQ_Type1", b"\x00\x01"),
+                        Static("NQ_Class1", b"\x00\x01"),
+                        Static("NQ_Ptr2", b"\xc0\x17"),  # Offset 29: points to 23
+                        Static("NQ_Type2", b"\x00\x01"),
+                        Static("NQ_Class2", b"\x00\x01"),
+                        Static("NQ_Ptr3", b"\xc0\x1d"),  # Offset 35: points to 29
+                        Static("NQ_Type3", b"\x00\x01"),
+                        Static("NQ_Class3", b"\x00\x01"),
+                        Static("NQ_Ptr4", b"\xc0\x23"),  # Offset 41: points to 35
+                        Static("NQ_Type4", b"\x00\x01"),
+                        Static("NQ_Class4", b"\x00\x01"),
                     ),
                 ),
             ),

@@ -265,7 +265,7 @@ class TestMQTTAuthenticatorAuthenticate:
         auth = MQTTAuthenticator()
         conn = Mock()
         # CONNACK: type=0x20, remaining_length=2, session_present=0, return_code=0
-        conn.recv.return_value = b"\x20\x02\x00\x00"
+        conn.recv.side_effect = [b"\x20\x02", b"\x00\x00"]
         result = auth.authenticate(conn)
         assert result is True
 
@@ -276,7 +276,7 @@ class TestMQTTAuthenticatorAuthenticate:
         auth = MQTTAuthenticator()
         conn = Mock()
         # Return code 0x04 = bad username or password
-        conn.recv.return_value = b"\x20\x02\x00\x04"
+        conn.recv.side_effect = [b"\x20\x02", b"\x00\x04"]
         result = auth.authenticate(conn)
         assert result is False
 
@@ -286,7 +286,7 @@ class TestMQTTAuthenticatorAuthenticate:
 
         auth = MQTTAuthenticator()
         conn = Mock()
-        conn.recv.return_value = b"\x30\x02\x00\x00"  # PUBLISH, not CONNACK
+        conn.recv.side_effect = [b"\x30\x02", b"\x00\x00"]  # PUBLISH, not CONNACK
         result = auth.authenticate(conn)
         assert result is False
 
@@ -296,7 +296,7 @@ class TestMQTTAuthenticatorAuthenticate:
 
         auth = MQTTAuthenticator()
         conn = Mock()
-        conn.recv.return_value = b"\x20\x02"  # Only 2 bytes
+        conn.recv.side_effect = [b"\x20\x02", b""]  # header only
         result = auth.authenticate(conn)
         assert result is False
 

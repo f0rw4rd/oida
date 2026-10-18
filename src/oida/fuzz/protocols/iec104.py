@@ -515,15 +515,24 @@ def create_apci_i_format_header(name: str = "apci"):
         name,
         children=(
             Static("start", b"\x68"),
-            Size("length", block_name="asdu_block", length=1, math=lambda x: x + 4),
+            # APCI length is one octet; clamp so an oversize ASDU does not wrap
+            # modulo 256 into a short, misframed APDU.
+            Size("length", block_name="asdu_block", length=1, math=lambda x: min(x + 4, 0xFF)),
             Word("send_seq", 0, endian="<", fuzzable=True),
             Word("recv_seq", 0, endian="<", fuzzable=True),
         ),
     )
 
 
-def create_asdu_header(type_id: int, cot: int = 3, ca: int = 1):
+# Common address used by ASDUs that do not pass one explicitly. The fuzzer sets
+# it from the ``common_address`` option while it builds its requests.
+_default_ca = 1
+
+
+def create_asdu_header(type_id: int, cot: int = 3, ca: Optional[int] = None):
     """Create ASDU header Block"""
+    if ca is None:
+        ca = _default_ca
     return Block(
         "asdu_header",
         children=(
@@ -767,7 +776,9 @@ def create_info_object_read_command(ioa: int):
     )
 
 
-def create_complete_asdu_message(name: str, type_id: int, info_object, cot: int = 3, ca: int = 1):
+def create_complete_asdu_message(
+    name: str, type_id: int, info_object, cot: int = 3, ca: Optional[int] = None
+):
     """Create a complete IEC 104 message with APCI + ASDU + information object"""
     return Request(
         name,
@@ -824,35 +835,60 @@ def create_info_object_parameter(ioa: int, value: int, quality: int, kind: int, 
     )
 
 
-def create_info_object_file_ready(ioa: int, file_id: int, filename: str):
-    """Create file ready information object"""
+def create_info_object_file_ready(ioa: int, file_id: int, filename: str = ""):
+    """Create file ready (F_FR_NA_1) information object: NOF + LOF(3) + FRQ.
+
+    ``filename`` is accepted for call-site compatibility; IEC 104 carries no name.
+    """
     return Block(
         "info_object",
         children=(
             Bytes("ioa", ioa.to_bytes(3, "little"), size=3, fuzzable=True),
-            Word("file_id", file_id, endian="<", fuzzable=True),
-            Byte("name_length", 0x01, fuzzable=True),
-            Byte("file_length", 0x02, fuzzable=True),
-            Byte("ready", 0x03, fuzzable=True),
-            Byte("checksum", 0x04, fuzzable=True),
-            Byte("reserved", 0x05, fuzzable=True),
-            Word("length", 1024, endian="<", fuzzable=True),
-            SmartBytes("filename", filename.encode() + b"\x00", max_len=255, fuzzable=True),
+            Word("nof", file_id, endian="<", fuzzable=True),
+            Bytes("lof", (1024).to_bytes(3, "little"), size=3, fuzzable=True),
+            Byte("frq", 0x00, fuzzable=True),
         ),
     )
 
 
-def create_info_object_file_section(ioa: int, file_id: int, section: int, status: int):
-    """Create file section information object"""
-    return Block(
-        "info_object",
-        children=(
-            Bytes("ioa", ioa.to_bytes(3, "little"), size=3, fuzzable=True),
-            Word("file_id", file_id, endian="<", fuzzable=True),
-            Byte("section", section, fuzzable=True),
-            Byte("status", status, fuzzable=True),
-        ),
-    )
+def create_info_object_file_section(
+    ioa: int, file_id: int, section: int, status: int, kind: str = "AF"
+):
+    """Create a file section information object.
+
+    kind selects the element layout: "SR" (F_SR_NA_1: NOF+NOS+LOF(3)+SRQ),
+    "LS" (F_LS_NA_1: NOF+NOS+LSQ+CHS) or "AF" (F_AF_NA_1: NOF+NOS+AFQ).
+    """
+    children = [
+        Bytes("ioa", ioa.to_bytes(3, "little"), size=3, fuzzable=True),
+        Word("nof", file_id, endian="<", fuzzable=True),
+        Byte("nos", section, fuzzable=True),
+    ]
+    if kind == "SR":
+        children.append(Bytes("lof", (1024).to_bytes(3, "little"), size=3, fuzzable=True))
+        children.append(Byte("srq", status, fuzzable=True))
+    elif kind == "LS":
+        children.append(Byte("lsq", status, fuzzable=True))
+        children.append(Byte("chs", 0x00, fuzzable=True))
+    else:
+        children.append(Byte("afq", status, fuzzable=True))
+    return Block("info_object", children=tuple(children))
+
+
+def create_info_object_call_file(ioa: int, file_id: int, section: int, scq: int, trailing=b""):
+    """Create call/select (F_SC_NA_1) information object: NOF + NOS + SCQ.
+
+    ``trailing`` appends extra octets past the defined element (oversize attacks).
+    """
+    children = [
+        Bytes("ioa", ioa.to_bytes(3, "little"), size=3, fuzzable=True),
+        Word("nof", file_id, endian="<", fuzzable=True),
+        Byte("nos", section, fuzzable=True),
+        Byte("scq", scq, fuzzable=True),
+    ]
+    if trailing:
+        children.append(SmartBytes("trailing", trailing, max_len=len(trailing), fuzzable=True))
+    return Block("info_object", children=tuple(children))
 
 
 def create_info_object_file_segment(
@@ -891,6 +927,47 @@ class IEC104Fuzzer(StatefulFuzzer):
     # Protocol-specific monitor: IEC104 TESTFR check every 5 tests
     # Lower interval for faster crash detection in industrial protocols
     DEFAULT_MONITORS = "iec104:5"
+
+    # Requests whose I-frame N(S)/N(R) are the attack itself. Every other
+    # request gets valid sequence numbers stamped on the wire by
+    # IEC104SocketConnection.send; these go out exactly as rendered.
+    SEQUENCE_FUZZ_REQUESTS = frozenset(
+        {
+            "ATTACK_InvalidSeqNum",
+            # The control octets are the fuzz target; stamping would turn a
+            # mutated U/S control field (bit 0 == 0) into an I-frame header.
+            "STARTDT_Fuzz",
+            "TESTFR_Fuzz",
+            "STOPDT",
+            "S_Frame_Fuzz",
+            "ATTACK_MalformedAPCI",
+        }
+    )
+    SEQUENCE_FUZZ_PREFIXES = ("ATTACK_ResetFlood_",)
+    # Mutating either of these primitives also means "the sequence is fuzzed".
+    SEQUENCE_FIELD_NAMES = frozenset({"send_seq", "recv_seq"})
+
+    def _pre_fuzz_hook(self) -> None:
+        super()._pre_fuzz_hook()
+
+        def sequence_pre_send(target, fuzz_data_logger, session, sock):
+            conn = getattr(target, "_target_connection", None)
+            if conn is None or not hasattr(conn, "sequence_rewrite"):
+                return
+            conn.sequence_rewrite = not self._request_fuzzes_sequence(session)
+
+        self.session._callback_monitor.on_pre_send.append(sequence_pre_send)
+
+    def _request_fuzzes_sequence(self, session) -> bool:
+        """True when the current case deliberately sends its own N(S)/N(R)."""
+        node = getattr(session, "fuzz_node", None)
+        name = getattr(node, "name", None)
+        if name in self.SEQUENCE_FUZZ_REQUESTS:
+            return True
+        if isinstance(name, str) and name.startswith(self.SEQUENCE_FUZZ_PREFIXES):
+            return True
+        mutant = getattr(node, "mutant", None)
+        return getattr(mutant, "name", None) in self.SEQUENCE_FIELD_NAMES
 
     PROTOCOL_OPTIONS = {
         "common_address": {
@@ -1164,6 +1241,14 @@ class IEC104Fuzzer(StatefulFuzzer):
     def _define_protocol(self):
         """Define IEC 104 protocol using Block hierarchy"""
 
+        global _default_ca
+        _default_ca = int(self.config.get_option("common_address", 1)) & 0xFFFF
+        try:
+            self._define_requests()
+        finally:
+            _default_ca = 1
+
+    def _define_requests(self):
         # Connection establishment
         self._create_connection_sequence()
 
@@ -1206,7 +1291,7 @@ class IEC104Fuzzer(StatefulFuzzer):
     def _create_connection_sequence(self):
         """Create connection establishment sequence.
 
-        Note: The actual STARTDT handshake is performed in the pre_send callback.
+        Note: The STARTDT handshake is performed in IEC104SocketConnection.open().
         These requests are for testing U-format frame fuzzing after connection is established.
 
         Requests are gated by the advertised request groups (see
@@ -1539,6 +1624,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                 "C_SE_NA_1",
                 ASDU_Types.C_SE_NA_1,
                 create_info_object_setpoint_normalized(0x002001, 16384, 0x00, 0x81),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1548,6 +1634,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                 "C_SE_NB_1",
                 ASDU_Types.C_SE_NB_1,
                 create_info_object_setpoint_scaled(0x002002, 1000, 0x00, 0x81),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1557,6 +1644,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                 "C_SE_NC_1",
                 ASDU_Types.C_SE_NC_1,
                 create_info_object_setpoint_float(0x002003, 100.0, 0x00, 0x81),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1566,6 +1654,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                 "C_BO_NA_1",
                 ASDU_Types.C_BO_NA_1,
                 create_info_object_bitstring_command(0x003001, 0x12345678, 0x81),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1626,6 +1715,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                         create_cp56time2a("time_tag"),
                     ),
                 ),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1640,6 +1730,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                         create_cp56time2a("time_tag"),
                     ),
                 ),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1654,6 +1745,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                         create_cp56time2a("time_tag"),
                     ),
                 ),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1668,6 +1760,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                         create_cp56time2a("time_tag"),
                     ),
                 ),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1710,6 +1803,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                 "C_CS_NA_1",
                 ASDU_Types.C_CS_NA_1,
                 create_info_object_clock_sync(0x000000),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1786,6 +1880,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                 "P_ME_NA_1",
                 ASDU_Types.P_ME_NA_1,
                 create_info_object_parameter(0x004001, 16384, 0x00, 0x01, 0x01),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1795,6 +1890,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                 "P_ME_NB_1",
                 ASDU_Types.P_ME_NB_1,
                 create_info_object_parameter(0x004002, 1000, 0x00, 0x01, 0x01),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1822,6 +1918,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                         Byte("qpm", (0x01 & 0x3F) | (0x01 << 6), fuzzable=True),
                     ),
                 ),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1893,6 +1990,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                 "ATTACK_UnauthorizedCommand",
                 ASDU_Types.C_SC_NA_1,
                 create_info_object_single_command(0x001001, 0x81),
+                cot=CauseOfTransmission.ACTIVATION,
             )
         )
 
@@ -1903,6 +2001,7 @@ class IEC104Fuzzer(StatefulFuzzer):
                     f"ATTACK_RapidCmd_{i}",
                     ASDU_Types.C_SC_NA_1,
                     create_info_object_single_command(0x001001, 0x81 if i % 2 else 0x82),
+                    cot=CauseOfTransmission.ACTIVATION,
                 )
             )
 
@@ -2000,8 +2099,8 @@ class IEC104Fuzzer(StatefulFuzzer):
                                     ),
                                     SmartBytes(
                                         "large_payload",
-                                        b"X" * 245,
-                                        max_len=250,
+                                        b"X" * 240,
+                                        max_len=240,
                                         fuzzable=True,
                                     ),
                                 ),
@@ -2055,14 +2154,26 @@ class IEC104Fuzzer(StatefulFuzzer):
                 "ATTACK_InvalidSeqNum",
                 children=(
                     Static("start", b"\x68"),
-                    Byte("length", 10),
-                    Word("send_seq", 0xFFFF, endian="<", fuzzable=True),
-                    Word("recv_seq", 0xFFFF, endian="<", fuzzable=True),
-                    SmartBytes(
-                        "payload",
-                        b"\x01\x01\x06\x00\x01\x00\x01\x00\x00\x01",
-                        max_len=250,
-                        fuzzable=True,
+                    Size(
+                        "length",
+                        block_name="asdu_block",
+                        length=1,
+                        math=lambda x: min(x + 4, 0xFF),
+                    ),
+                    # Bit 0 of the first control octet must be 0 (I-format); the
+                    # 15-bit N(S)/N(R) are far outside any window.
+                    Word("send_seq", 0xFFFE, endian="<", fuzzable=True),
+                    Word("recv_seq", 0xFFFE, endian="<", fuzzable=True),
+                    Block(
+                        "asdu_block",
+                        children=(
+                            SmartBytes(
+                                "payload",
+                                b"\x01\x01\x06\x00\x01\x00\x01\x00\x00\x01",
+                                max_len=245,
+                                fuzzable=True,
+                            ),
+                        ),
                     ),
                 ),
             )
@@ -2202,9 +2313,14 @@ class IEC104Fuzzer(StatefulFuzzer):
         if not self.is_request_enabled("IEC104_File_Transfer"):
             return
 
+        def file_msg(name, type_id, info_object):
+            return create_complete_asdu_message(
+                name, type_id, info_object, cot=CauseOfTransmission.FILE_TRANSFER
+            )
+
         # File ready
         self.session.connect(
-            create_complete_asdu_message(
+            file_msg(
                 "FILE_Ready",
                 ASDU_Types.F_FR_NA_1,
                 create_info_object_file_ready(0x000000, 0x1234, "testfile.txt"),
@@ -2213,48 +2329,34 @@ class IEC104Fuzzer(StatefulFuzzer):
 
         # Section ready
         self.session.connect(
-            create_complete_asdu_message(
+            file_msg(
                 "FILE_SectionReady",
                 ASDU_Types.F_SR_NA_1,
-                create_info_object_file_section(0x000000, 0x1234, 0x01, 0x01),
+                create_info_object_file_section(0x000000, 0x1234, 0x01, 0x01, "SR"),
             )
         )
 
         # Call file
         self.session.connect(
-            create_complete_asdu_message(
+            file_msg(
                 "FILE_CallFile",
                 ASDU_Types.F_SC_NA_1,
-                Block(
-                    "info_object",
-                    children=(
-                        Bytes(
-                            "ioa",
-                            (0x000000).to_bytes(3, "little"),
-                            size=3,
-                            fuzzable=True,
-                        ),
-                        Word("file_id", 0x1234, endian="<", fuzzable=True),
-                        Byte("section", 0x01, fuzzable=True),
-                        Byte("status", 0x02, fuzzable=True),
-                        SmartBytes("filename", b"config.ini\x00", max_len=255, fuzzable=True),
-                    ),
-                ),
+                create_info_object_call_file(0x000000, 0x1234, 0x01, 0x02),
             )
         )
 
         # Last section
         self.session.connect(
-            create_complete_asdu_message(
+            file_msg(
                 "FILE_LastSection",
                 ASDU_Types.F_LS_NA_1,
-                create_info_object_file_section(0x000000, 0x1234, 0x01, 0x03),
+                create_info_object_file_section(0x000000, 0x1234, 0x01, 0x03, "LS"),
             )
         )
 
         # ACK file/section
         self.session.connect(
-            create_complete_asdu_message(
+            file_msg(
                 "FILE_Ack",
                 ASDU_Types.F_AF_NA_1,
                 create_info_object_file_section(0x000000, 0x1234, 0x01, 0x00),
@@ -2263,7 +2365,7 @@ class IEC104Fuzzer(StatefulFuzzer):
 
         # File segment
         self.session.connect(
-            create_complete_asdu_message(
+            file_msg(
                 "FILE_Segment",
                 ASDU_Types.F_SG_NA_1,
                 create_info_object_file_segment(0x000000, 0x1234, 0x01, 0x01, b"X" * 100),
@@ -2272,25 +2374,17 @@ class IEC104Fuzzer(StatefulFuzzer):
 
         # Directory
         self.session.connect(
-            create_complete_asdu_message(
+            file_msg(
                 "FILE_Directory",
                 ASDU_Types.F_DR_TA_1,
                 Block(
                     "info_object",
                     children=(
-                        Bytes(
-                            "ioa",
-                            (0x000000).to_bytes(3, "little"),
-                            size=3,
-                            fuzzable=True,
-                        ),
+                        Bytes("ioa", (0x000000).to_bytes(3, "little"), size=3, fuzzable=True),
+                        Word("nof", 0x1234, endian="<", fuzzable=True),
+                        Bytes("lof", (1024).to_bytes(3, "little"), size=3, fuzzable=True),
+                        Byte("sof", 0x00, fuzzable=True),
                         create_cp56time2a("time_tag"),
-                        SmartBytes(
-                            "file_list",
-                            b"file1.txt\x00file2.log\x00file3.cfg\x00",
-                            max_len=250,
-                            fuzzable=True,
-                        ),
                     ),
                 ),
             )
@@ -2298,7 +2392,7 @@ class IEC104Fuzzer(StatefulFuzzer):
 
         # Query log - Request archive file
         self.session.connect(
-            create_complete_asdu_message(
+            file_msg(
                 "FILE_QueryLog",
                 ASDU_Types.F_SC_NB_1,
                 Block(
@@ -2320,67 +2414,36 @@ class IEC104Fuzzer(StatefulFuzzer):
 
         # File attack - Oversized filename
         self.session.connect(
-            create_complete_asdu_message(
+            file_msg(
                 "FILE_ATTACK_OversizedName",
                 ASDU_Types.F_SC_NA_1,
-                Block(
-                    "info_object",
-                    children=(
-                        Bytes(
-                            "ioa",
-                            (0x000000).to_bytes(3, "little"),
-                            size=3,
-                            fuzzable=True,
-                        ),
-                        Word("file_id", 0x1234, endian="<", fuzzable=True),
-                        Byte("section", 0x01, fuzzable=True),
-                        Byte("status", 0x02, fuzzable=True),
-                        SmartBytes("filename", b"A" * 255, max_len=255, fuzzable=True),
-                    ),
-                ),
+                create_info_object_call_file(0x000000, 0x1234, 0x01, 0x02, b"A" * 200),
             )
         )
 
         # File attack - Invalid operations
         self.session.connect(
-            create_complete_asdu_message(
+            file_msg(
                 "FILE_ATTACK_InvalidOp",
                 ASDU_Types.F_SG_NA_1,
-                create_info_object_file_segment(0x000000, 0xFFFF, 0xFF, 0xFF, b"\xff" * 250),
+                create_info_object_file_segment(0x000000, 0xFFFF, 0xFF, 0xFF, b"\xff" * 230),
             )
         )
 
         # File attack - Path traversal
         self.session.connect(
-            create_complete_asdu_message(
+            file_msg(
                 "FILE_ATTACK_PathTraversal",
                 ASDU_Types.F_SC_NA_1,
-                Block(
-                    "info_object",
-                    children=(
-                        Bytes(
-                            "ioa",
-                            (0x000000).to_bytes(3, "little"),
-                            size=3,
-                            fuzzable=True,
-                        ),
-                        Word("file_id", 0x1234, endian="<", fuzzable=True),
-                        Byte("section", 0x01, fuzzable=True),
-                        Byte("status", 0x02, fuzzable=True),
-                        SmartBytes(
-                            "filename",
-                            b"../" * 100 + b"testfile\x00",
-                            max_len=255,
-                            fuzzable=True,
-                        ),
-                    ),
+                create_info_object_call_file(
+                    0x000000, 0x1234, 0x01, 0x02, b"../" * 60 + b"testfile\x00"
                 ),
             )
         )
 
         # File attack - Malformed segment (zero-length)
         self.session.connect(
-            create_complete_asdu_message(
+            file_msg(
                 "FILE_ATTACK_ZeroLength",
                 ASDU_Types.F_SG_NA_1,
                 create_info_object_file_segment(0x000000, 0x0000, 0x00, 0x00, b""),
@@ -2390,7 +2453,7 @@ class IEC104Fuzzer(StatefulFuzzer):
         # File attack - Operation flood
         for i in range(10):
             self.session.connect(
-                create_complete_asdu_message(
+                file_msg(
                     f"FILE_ATTACK_Flood_{i}",
                     ASDU_Types.F_FR_NA_1,
                     create_info_object_file_ready(0x000000, i, f"file{i}.tmp"),

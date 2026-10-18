@@ -96,8 +96,8 @@ class TestOptionOverloadRendering:
             connection_factory=MockConnectionFactory(),
         )
         rendered = _render(fuzzer, "DHCP_Option_Overload")
-        # option 52, length 1, overload flag default (first Group value = 1/file)
-        assert bytes([52, 1, 1]) in rendered
+        # option 52, length 1, overload flag default (first Group value = 3/both)
+        assert bytes([52, 1, 3]) in rendered
 
     def test_default_render_embeds_options_in_sname_and_file(self):
         fuzzer = DHCPFuzzer(

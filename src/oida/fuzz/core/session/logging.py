@@ -103,10 +103,3 @@ def set_level(level: str):
     logger.setLevel(log_level)
     for handler in logger.handlers:
         handler.setLevel(log_level)
-
-
-# Initialize default logging on module import
-# This ensures logging is available even if setup_logging() isn't called explicitly
-_default_logger = logging.getLogger("oida.fuzz")
-if not _default_logger.handlers:
-    setup_logging()

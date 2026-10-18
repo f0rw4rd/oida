@@ -52,9 +52,10 @@ from boofuzz import Block, Byte, Group, Request, Size, Static, Word
 from boofuzz.monitors import BaseMonitor
 
 from oida.fuzz.core.base_fuzzer import CommonState, RequestInfo
-from oida.fuzz.core.stateful_fuzzer import StatefulFuzzer
+from oida.fuzz.core.stateful_fuzzer import StatefulFuzzer, _connection_uid
 from oida.fuzz.core.auth import MQTTAuthenticator, ProtocolAuthenticator
 from oida.fuzz.core.config import FuzzerConfig
+from oida.fuzz.core.connections.stateful import StatefulConnection
 from oida.fuzz.core.session import StateContext, ResponseData
 from oida.fuzz.core.session.sequence import SequenceConfig, SequenceDirection
 from oida.fuzz.core.session.state_machine import StateTransitionError
@@ -113,6 +114,37 @@ class MQTTRemainingLength(Size):
         return b"\x00"
 
 
+def _user_properties_block(count: int) -> bytes:
+    """MQTT 5.0 properties section: length varint + ``count`` User Properties."""
+    props = b"\x26\x00\x04key1\x00\x04val1" * count
+    length = len(props)
+    varint = bytearray()
+    while True:
+        byte = length & 0x7F
+        length >>= 7
+        if length:
+            byte |= 0x80
+        varint.append(byte)
+        if not length:
+            break
+    return bytes(varint) + props
+
+
+class MQTTConnection(StatefulConnection):
+    """Plain MQTT TCP connection that tracks connection generations.
+
+    MQTT has no banner, so there is no handshake here. The CONNECT is sent by
+    MQTTAuthenticator before each request that needs a session; what this class
+    adds is the per-open generation counter, so the stateful pre-send callback
+    sees every fresh socket as a new connection that needs its own CONNECT
+    (without it the campaign authenticates once and every later case opens on
+    a broker that closes on any first packet that is not CONNECT).
+    """
+
+    def _perform_handshake(self) -> None:
+        pass
+
+
 class MQTTFuzzer(StatefulFuzzer):
     """MQTT Protocol Fuzzer for IoT/IIoT messaging protocol testing.
 
@@ -134,7 +166,7 @@ class MQTTFuzzer(StatefulFuzzer):
 
     # StatefulFuzzer configuration
     PROTOCOL_NAME = "mqtt"
-    CONNECTION_CLASS = None  # MQTT uses plain TCP (no banner/handshake)
+    CONNECTION_CLASS = MQTTConnection  # plain TCP, but one CONNECT per connection
     AUTHENTICATOR_CLASS = MQTTAuthenticator
 
     # The MQTT state machine's connected/authenticated state is named "READY"
@@ -206,8 +238,9 @@ class MQTTFuzzer(StatefulFuzzer):
         },
         "use_auth": {
             "type": bool,
-            "default": False,
-            "description": "Enable MQTT authentication and state validation",
+            "default": True,
+            "description": "Send CONNECT/CONNACK on each connection and validate state "
+            "(use_auth=false sends raw packets with no CONNECT)",
         },
         "mqtt_protocol_version": {
             "type": int,
@@ -227,7 +260,8 @@ class MQTTFuzzer(StatefulFuzzer):
         self.client_id = (
             config.get_option("mqtt_client_id", "fuzzclient") if config else "fuzzclient"
         )
-        self.use_auth = config.get_option("use_auth", False) if config else False
+        self.use_auth = config.get_option("use_auth", True) if config else True
+        self._v5_authenticator = None
         self.protocol_version = config.get_option("mqtt_protocol_version", 4) if config else 4
 
         # State Machine V2: Create shared StateContext for MQTT protocol
@@ -290,6 +324,72 @@ class MQTTFuzzer(StatefulFuzzer):
         )
         self._state_context.set("mqtt_connected", return_code == 0)
         self._state_context.set("session_present", session_present)
+
+    _V5_SESSION_REQUESTS = frozenset(
+        {
+            "MQTT_Reason_Code_Sweep",
+            "MQTT_V5_Property_Length_Lie",
+            "MQTT_V5_Property_Malformed",
+        }
+    )
+
+    def _needs_fresh_connect(self, request_info: RequestInfo) -> bool:
+        """True if the request needs a CONNECT that this connection has not sent.
+
+        "Session established" (AUTHENTICATED, or READY which is also the
+        default for unregistered nodes) holds only on the socket that sent
+        the CONNECT. The base matcher trusts ``_current_state`` / the state
+        machine once a CONNECT succeeded, but every test case runs on a fresh
+        socket the broker has not seen a CONNECT on, so a new connection
+        identity means "no session yet".
+        """
+        if not self.authenticator:
+            return False
+        required = request_info.requires_state
+        if required is None:
+            required = self.DEFAULT_REQUEST_STATE
+        if isinstance(required, CommonState):
+            required = required.value
+        if required not in (CommonState.AUTHENTICATED.value, "READY"):
+            return False
+        try:
+            conn = self.session.targets[0]._target_connection
+            identity = (_connection_uid(conn), getattr(conn, "_connection_generation", 0))
+        except Exception:
+            return False
+        return identity != self._authenticated_conn_id
+
+    def _request_state_matches(self, request_info: RequestInfo) -> bool:
+        if self._needs_fresh_connect(request_info):
+            return False
+        return super()._request_state_matches(request_info)
+
+    def _ensure_state_for_request(self, request_info: RequestInfo) -> bool:
+        if not self._needs_fresh_connect(request_info):
+            return super()._ensure_state_for_request(request_info)
+        conn = self.session.targets[0]._target_connection
+        authenticator = self.authenticator
+        if request_info.name in self._V5_SESSION_REQUESTS:
+            # The v5 property/reason-code bytes are only parsed as such on a
+            # session whose CONNECT said protocol level 5.
+            if self._v5_authenticator is None:
+                self._v5_authenticator = MQTTAuthenticator(
+                    client_id=self.client_id,
+                    username=self.username,
+                    password=self.password,
+                    protocol_version=5,
+                    clean_session=True,
+                    protocol_name="MQTT",
+                )
+            authenticator = self._v5_authenticator
+        try:
+            ok = authenticator.authenticate(conn)
+        except Exception as e:
+            self.log.fail(f"MQTT CONNECT on new connection failed: {e}")
+            return False
+        if ok:
+            self._current_state = CommonState.AUTHENTICATED.value
+        return ok
 
     def _create_authenticator(self, config: FuzzerConfig) -> Optional[ProtocolAuthenticator]:
         """Create MQTT authenticator from config options."""
@@ -402,6 +502,12 @@ class MQTTFuzzer(StatefulFuzzer):
                 requires_state=CommonState.AUTHENTICATED,
             ),
             RequestInfo(
+                "MQTT_Standard_Connect",
+                "Standard CONNECT with fuzzed fields (sent as the first packet)",
+                "standard",
+                requires_state=CommonState.PRE_AUTH,
+            ),
+            RequestInfo(
                 "MQTT_Control_Packets",
                 "Control packets (PING, DISCONNECT)",
                 "standard",
@@ -419,7 +525,7 @@ class MQTTFuzzer(StatefulFuzzer):
                 "MQTT_Reason_Code_Sweep",
                 "MQTT 5.0 reason code sweep (all 256 byte values)",
                 "protocol",
-                requires_state=CommonState.ANY,
+                requires_state=CommonState.AUTHENTICATED,
             ),
             # MQTT 5.0 property parser attacks (CVE-2026-8686 coreMQTT OOB read,
             # CVE-2026-44248 Netty unbounded alloc, CVE-2023-3592 mosquitto will-prop)
@@ -428,7 +534,7 @@ class MQTTFuzzer(StatefulFuzzer):
                 "MQTT 5.0 property-length varint lies (0x00/max/over/under) "
                 "vs properties present (CVE-2026-8686 OOB read, CVE-2026-44248 alloc)",
                 "boundary",
-                requires_state=CommonState.ANY,
+                requires_state=CommonState.AUTHENTICATED,
             ),
             RequestInfo(
                 "MQTT_V5_Property_Malformed",
@@ -436,7 +542,15 @@ class MQTTFuzzer(StatefulFuzzer):
                 "User-Property (0x26) string-length over-read, truncated/duplicate, "
                 "oversized allocation vector (CVE-2026-44248, CVE-2023-3592)",
                 "protocol",
-                requires_state=CommonState.ANY,
+                requires_state=CommonState.AUTHENTICATED,
+            ),
+            RequestInfo(
+                "MQTT_V5_Connect_Malformed_Properties",
+                "MQTT 5.0 CONNECT property-block lies (max-varint property length, "
+                "oversized User-Property) sent as the first packet "
+                "(CVE-2026-8686, CVE-2026-44248)",
+                "boundary",
+                requires_state=CommonState.PRE_AUTH,
             ),
         ]
 
@@ -766,12 +880,13 @@ class MQTTFuzzer(StatefulFuzzer):
                         Group(
                             "Properties",
                             values=[
-                                # 10 user properties
-                                b"\x50" + (b"\x26\x00\x04key1\x00\x04val1" * 10),
-                                # 50 user properties
-                                b"\x96\x02" + (b"\x26\x00\x04key1\x00\x04val1" * 50),
-                                # 100 user properties (triggers CPU exhaustion)
-                                b"\xac\x05" + (b"\x26\x00\x04key1\x00\x04val1" * 100),
+                                # 10 / 50 / 100 user properties (100 triggers CPU
+                                # exhaustion); the properties-length varint is
+                                # computed from the property bytes so the broker
+                                # really parses every property.
+                                _user_properties_block(10),
+                                _user_properties_block(50),
+                                _user_properties_block(100),
                             ],
                         ),
                         Word("client_id_length", 6, endian=">"),
@@ -1256,10 +1371,6 @@ class MQTTFuzzer(StatefulFuzzer):
                         # PUBLISH v5, declared property-length (0x01=1) < actual
                         # (2 bytes present) -> trailing property byte mis-parsed.
                         b"\x30\x0b\x00\x04test\x01\x01\x01hi",
-                        # CONNECT v5, property-length = max varint but only a
-                        # 5-byte Session-Expiry (0x11) property present.
-                        b"\x10\x1b\x00\x04MQTT\x05\x02\x00\x3c"
-                        b"\xff\xff\xff\x7f\x11\x00\x00\x00\x3c\x00\x06fuzz01",
                     ],
                 ),
             ),
@@ -1284,6 +1395,24 @@ class MQTTFuzzer(StatefulFuzzer):
                         # PUBLISH v5, duplicate Payload-Format-Indicator (0x01)
                         # -> some parsers reject/leak on duplicate scalar props.
                         b"\x30\x0c\x00\x04test\x04\x01\x01\x01\x01hi",
+                    ],
+                ),
+            ),
+        )
+
+        # The CONNECT-carried v5 property lies must be the first packet on the
+        # socket, so they cannot share a request with the PUBLISH variants
+        # (which need an established v5 session).
+        mqtt_v5_connect_properties = Request(
+            "MQTT_V5_Connect_Malformed_Properties",
+            children=(
+                Group(
+                    "Connect_Properties",
+                    values=[
+                        # CONNECT v5, property-length = max varint but only a
+                        # 5-byte Session-Expiry (0x11) property present.
+                        b"\x10\x1b\x00\x04MQTT\x05\x02\x00\x3c"
+                        b"\xff\xff\xff\x7f\x11\x00\x00\x00\x3c\x00\x06fuzz01",
                         # CONNECT v5, oversized allocation vector: property-length
                         # 0xff 0xff 0xff 0x7f then a User-Property (0x26) whose
                         # value string-length is the 64-bit-ish max the encoder
@@ -1298,58 +1427,97 @@ class MQTTFuzzer(StatefulFuzzer):
         # ==================== OPTIMIZED REQUEST ORDERING ====================
         # Phase 1: Quick Coverage (~30 sec)
         if self.is_request_enabled("MQTT_Quick_Coverage"):
+            self._register_request_nodes(
+                "MQTT_Quick_Coverage", "Quick_Packet_Coverage", "MQTT_Baseline"
+            )
             self.session.connect(quick_coverage)
             self.session.connect(baseline_connect)
 
         # Phase 2: High-crash tests (~3 min)
         if self.is_request_enabled("MQTT_Malformed_Length"):
+            self._register_request_nodes(
+                "MQTT_Malformed_Length",
+                "Malformed_Length_1Byte",
+                "Malformed_Length_Max",
+                "Malformed_Length_Overflow",
+            )
             self.session.connect(malformed_length_1byte)
             self.session.connect(malformed_length_max)
             self.session.connect(malformed_length_overflow)
 
         if self.is_request_enabled("MQTT_Buffer_Overflow"):
+            self._register_request_nodes(
+                "MQTT_Buffer_Overflow", "Large_Payload_Overflow", "Large_Topic_Overflow"
+            )
             self.session.connect(large_payload_overflow)
             self.session.connect(large_topic_overflow)
 
         if self.is_request_enabled("MQTT_Protocol_Errors"):
+            self._register_request_nodes(
+                "MQTT_Protocol_Errors", "Invalid_Packet_Types", "Zero_Length_Fields"
+            )
             self.session.connect(invalid_packet_types)
             self.session.connect(zero_length_fields)
 
         # Phase 3: CVE-targeted operations (~3 min)
         if self.is_request_enabled("MQTT_QoS2_Memory"):
+            self._register_request_nodes(
+                "MQTT_QoS2_Memory", "QoS2_Memory_Leak", "QoS2_Incomplete_Handshake"
+            )
             self.session.connect(qos2_memory_leak)
             self.session.connect(qos2_incomplete)
 
         if self.is_request_enabled("MQTT_Large_Properties"):
+            self._register_request_nodes("MQTT_Large_Properties", "Large_User_Properties")
             self.session.connect(large_properties)
 
         if self.is_request_enabled("MQTT_Auth_Bypass"):
+            self._register_request_nodes("MQTT_Auth_Bypass", "Auth_Bypass")
             self.session.connect(auth_bypass)
 
         # Phase 4: Boundary attacks (~4 min)
         if self.is_request_enabled("MQTT_Connect_Boundary"):
+            self._register_request_nodes(
+                "MQTT_Connect_Boundary", "Connect_Field_Boundaries", "Client_ID_Boundaries"
+            )
             self.session.connect(connect_boundary)
             self.session.connect(client_id_boundary)
 
         if self.is_request_enabled("MQTT_Topic_Boundary"):
+            self._register_request_nodes(
+                "MQTT_Topic_Boundary", "Topic_Boundaries", "Packet_ID_Boundaries"
+            )
             self.session.connect(topic_boundary)
             self.session.connect(packet_id_boundary)
 
         if self.is_request_enabled("MQTT_Will_Message"):
+            self._register_request_nodes("MQTT_Will_Message", "Will_Message_Fuzzing")
             self.session.connect(will_message)
 
         if self.is_request_enabled("MQTT_Reserved_Topic"):
+            self._register_request_nodes(
+                "MQTT_Reserved_Topic", "Dollar_Topic_Publish", "Subscribe_Slash_Overflow"
+            )
             self.session.connect(dollar_topic_publish)
             self.session.connect(subscribe_slash_overflow)
 
         # Phase 5: Standard operations
         if self.is_request_enabled("MQTT_Standard_Ops"):
-            self.session.connect(mqtt_connect)
+            self._register_request_nodes(
+                "MQTT_Standard_Ops", "mqtt_publish", "mqtt_subscribe", "mqtt_unsubscribe"
+            )
             self.session.connect(mqtt_publish)
             self.session.connect(mqtt_subscribe)
             self.session.connect(mqtt_unsubscribe)
 
+        if self.is_request_enabled("MQTT_Standard_Connect"):
+            self._register_request_nodes("MQTT_Standard_Connect", "mqtt_connect")
+            self.session.connect(mqtt_connect)
+
         if self.is_request_enabled("MQTT_Control_Packets"):
+            self._register_request_nodes(
+                "MQTT_Control_Packets", "mqtt_pingreq", "mqtt_disconnect", "mqtt_auth"
+            )
             self.session.connect(mqtt_pingreq)
             self.session.connect(mqtt_disconnect)
             self.session.connect(mqtt_auth)
@@ -1368,6 +1536,12 @@ class MQTTFuzzer(StatefulFuzzer):
 
         if self.is_request_enabled("MQTT_V5_Property_Malformed"):
             self.session.connect(mqtt_v5_property_malformed)
+
+        if self.is_request_enabled("MQTT_V5_Connect_Malformed_Properties"):
+            self._register_request_nodes(
+                "MQTT_V5_Connect_Malformed_Properties", "MQTT_V5_Connect_Malformed_Properties"
+            )
+            self.session.connect(mqtt_v5_connect_properties)
 
     def _define_state_machine(self) -> None:
         """
@@ -1482,18 +1656,20 @@ class MQTTFuzzer(StatefulFuzzer):
 
     class _SocketWrapper:
         """Adapt a raw socket to the authenticator's send/recv interface
-        while capturing the CONNACK bytes returned by recv()."""
+        while capturing everything recv() returned since the last send()
+        (the authenticator may read the CONNACK in several recv calls)."""
 
         def __init__(self, s):
             self._sock = s
             self.last_recv = b""
 
         def send(self, data):
+            self.last_recv = b""
             return self._sock.send(data)
 
         def recv(self, n):
             data = self._sock.recv(n)
-            self.last_recv = data
+            self.last_recv += data
             return data
 
     def _send_mqtt_connect(self) -> bool:

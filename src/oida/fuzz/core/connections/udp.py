@@ -138,6 +138,7 @@ class CountingUDPConnection(UDPSocketConnection):
         self._last_send_expected_reply = not self._skip_next_recv_wait
         self._eff_send(data_len, not self._skip_next_recv_wait)
 
+        self._drain_stale()
         try:
             return super().send(data)
         except boofuzz_exception.BoofuzzError:
@@ -146,6 +147,35 @@ class CountingUDPConnection(UDPSocketConnection):
             # boofuzz's UDP send maps only ECONNABORTED/ECONNRESET/ENETRESET/
             # ETIMEDOUT/EPIPE; EHOSTUNREACH, EPERM, EMSGSIZE... would escape.
             raise map_io_error(e, "udp send") from e
+
+    def _drain_stale(self, max_datagrams: int = 1024) -> None:
+        """Discard datagrams queued from an earlier send on a reused socket.
+
+        A reply that arrived after the previous recv gave up would otherwise
+        be returned by the next recv and scored as that case's reply, hiding
+        a timeout. Uncounted: these are not replies to the current send.
+        """
+        sock = getattr(self, "_sock", None)
+        if sock is None:
+            return
+        try:
+            original_timeout = sock.gettimeout()
+            sock.settimeout(0)
+        except Exception:
+            return
+        try:
+            for _ in range(max_datagrams):
+                sock.recv(65535)
+        except BlockingIOError:
+            return  # nothing (more) queued: drained (finally restores timeout)
+        except OSError as e:
+            # A queued ICMP error surfaces here; the queue is done either way.
+            self._log.debug(f"drain stopped on socket error: {e}")
+        finally:
+            try:
+                sock.settimeout(original_timeout)
+            except Exception as e:
+                self._log.debug(f"Failed to restore socket timeout: {e}")
 
     def recv(self, max_bytes):
         """Receive a datagram with the policy-driven wait discipline.
