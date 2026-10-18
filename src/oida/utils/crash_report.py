@@ -175,22 +175,41 @@ def is_suppressed(args=None) -> bool:
 
 
 # Global (pre-subcommand) flags that consume the next token as a value.
-_GLOBAL_VALUE_FLAGS = frozenset(
-    {"-t", "--threads", "-c", "--config", "-o", "--output", "--format", "--json-log"}
-)
+_GLOBAL_VALUE_LONG = ("--threads", "--config", "--output", "--format", "--json-log")
+_GLOBAL_VALUE_SHORT = frozenset("tco")  # -t / -c / -o take a value
+
+
+def _skips_value(tok: str) -> bool:
+    """Does this global flag token consume the NEXT token as its value?
+
+    argparse accepts unambiguous long-option prefixes (``--thr`` -> ``--threads``)
+    and short clusters (``-vt`` is ``-v -t``), so matching exact spellings misses
+    them and lets a flag's value be mistaken for the subcommand (leaking a later
+    per-protocol credential flag). Match long options by prefix and short options
+    by the cluster's trailing char.
+    """
+    if tok.startswith("--"):
+        if "=" in tok:  # value is attached; nothing further is consumed
+            return False
+        return any(f.startswith(tok) for f in _GLOBAL_VALUE_LONG)
+    if tok.startswith("-") and len(tok) > 1:
+        # A value-taking short option consumes the next token only when it is the
+        # trailing char with no inline value (-t, -vt, -o); "-t4" attaches its own.
+        return tok[-1] in _GLOBAL_VALUE_SHORT
+    return False
 
 
 def _detect_protocol(argv: List[str]) -> str:
     """Return the subcommand: the first positional token, skipping global
     flags and the values of the value-taking ones. A protocol name that is
-    merely a flag value (``-o fhir``) is not the subcommand."""
+    merely a flag value (``-o fhir``, ``--out fhir``) is not the subcommand."""
     skip = False
     for tok in argv:
         if skip:
             skip = False
             continue
         if tok.startswith("-"):
-            skip = tok in _GLOBAL_VALUE_FLAGS
+            skip = _skips_value(tok)
             continue
         return tok
     return ""

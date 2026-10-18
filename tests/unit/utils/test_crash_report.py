@@ -414,3 +414,17 @@ class TestProtocolIsSubcommand:
     def test_leading_global_flags_still_work(self):
         out = crash_report.sanitize_argv(["-v", "--debug", "-t", "4", "snmp", "h", "-C", "pub"])
         assert out == ["-v", "--debug", "-t", "4", "snmp", "h", "-C", "***"]
+
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            ["--thr", "4", "snmp", "h", "-A", "sek"],  # abbreviated --threads
+            ["--out", "o", "snmp", "h", "-A", "sek"],  # abbreviated --output
+            ["-vt", "4", "snmp", "h", "-A", "sek"],  # -v -t cluster, -t takes value
+        ],
+    )
+    def test_abbreviated_or_clustered_global_flags_do_not_leak(self, argv):
+        # argparse accepts prefix/cluster spellings; the value (4/o) must not be
+        # mistaken for the subcommand, which would skip snmp's -A redaction.
+        out = crash_report.sanitize_argv(argv)
+        assert out[-2:] == ["-A", "***"], out
