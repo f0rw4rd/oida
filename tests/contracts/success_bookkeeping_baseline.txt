@@ -1,8 +1,8 @@
-# OIDA success-bookkeeping baseline - 99 sites locked.
+# OIDA success-bookkeeping baseline - 110 sites locked.
 #
 # Each line is a runner path (cli_runner.py / mixins/*.py under
-# src/oida/protocols/) that calls `logger.fail(...)` and immediately
-# `return`s without stamping `results["success"] = False`. run() maps
+# src/oida/protocols/) that calls `logger.fail(...)` and later
+# `return`s (possibly after other statements) without stamping `results["success"] = False`. run() maps
 # success=None -> True, so each is a potential false-positive success (or a
 # helper whose caller stamps, or an informational display). This baseline
 # may only shrink. When you fix one, delete its line AND stamp
@@ -39,6 +39,7 @@ dicom/mixins/reporting.py:enum_host_info#1
 dicom/mixins/worklist.py:_worklist_query#1
 discovery/cli_runner.py:connect#1
 discovery/cli_runner.py:connect#2
+discovery/cli_runner.py:discover#1
 ethernetip/mixins/attacks.py:_send_attack_command#1
 ethernetip/mixins/class_explorer.py:_explore_classes#1
 ethernetip/mixins/discovery.py:_broadcast_discovery#1
@@ -63,11 +64,14 @@ knx/mixins/memory.py:_parse_group_write#1
 knx/mixins/memory.py:_parse_memory_range#1
 knx/mixins/memory.py:_parse_memory_write#1
 knx/mixins/memory.py:_write_group_value#1
+knx/mixins/memory.py:_write_memory#1
 knx/mixins/properties.py:_parse_property_arg#1
 knx/mixins/security.py:_write_bcu_key#1
 knx/mixins/security.py:_write_bcu_key#2
 knx/mixins/security.py:_write_bcu_key#3
+modbus/mixins/sunspec.py:_handle_sunspec#1
 mqtt/cli_runner.py:_handle_fuzz#1
+ocpp/mixins/security.py:_brute_force_http_auth#1
 ocpp/mixins/security.py:_brute_force_id_tags#1
 opcua/cli_runner.py:_async_proto_flow#1
 opcua/mixins/browse.py:_read_node#1
@@ -83,22 +87,28 @@ opcua/mixins/writes.py:_write_value#1
 opcua/mixins/writes.py:_write_value#2
 profinet/mixins/cyclic.py:_build_io_slots_from_specs#1
 profinet/mixins/cyclic.py:_cyclic_io_test#1
+profinet/mixins/cyclic.py:_cyclic_io_test#10
+profinet/mixins/cyclic.py:_cyclic_io_test#11
 profinet/mixins/cyclic.py:_cyclic_io_test#2
 profinet/mixins/cyclic.py:_cyclic_io_test#3
 profinet/mixins/cyclic.py:_cyclic_io_test#4
 profinet/mixins/cyclic.py:_cyclic_io_test#5
 profinet/mixins/cyclic.py:_cyclic_io_test#6
 profinet/mixins/cyclic.py:_cyclic_io_test#7
+profinet/mixins/cyclic.py:_cyclic_io_test#8
+profinet/mixins/cyclic.py:_cyclic_io_test#9
 profinet/mixins/enumeration.py:_build_probe_list#1
 profinet/mixins/enumeration.py:_build_probe_list#2
 profinet/mixins/enumeration.py:_enumerate_indices#1
 profinet/mixins/enumeration.py:_enumerate_indices#2
 profinet/mixins/fuzz.py:_parse_fuzz_indices#1
 profinet/mixins/rpc.py:_read_single_index#1
+profinet/mixins/rpc.py:_rpc_operations#1
 profinet/mixins/rpc.py:_write_im1#1
 profinet/mixins/rpc.py:_write_single_index#1
 profinet/mixins/rpc.py:_write_single_index#2
 profinet/mixins/rpc.py:_write_single_index#3
+profinet/mixins/rpc.py:_write_single_index#4
 secs/cli_runner.py:_survey_read#1
 snap7/cli_runner.py:_fuzz_db#1
 snap7/cli_runner.py:_fuzz_db#2
@@ -106,6 +116,7 @@ snap7/cli_runner.py:create_conn_obj#1
 snap7/mixins/device_info.py:_get_cpu_info#1
 snap7/mixins/device_info.py:_get_plc_status#1
 snap7/mixins/security.py:bruteforce_password#1
+snmp/mixins/raw_queries.py:_async_raw_queries#1
 tase2/mixins/control.py:set_tag#1
 tase2/mixins/enumeration.py:create_data_set#1
 tase2/mixins/enumeration.py:delete_data_set#1

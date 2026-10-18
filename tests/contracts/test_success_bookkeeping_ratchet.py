@@ -9,10 +9,13 @@ Detector scope (deliberately narrow to stay low-false-positive):
 
 * files: ``src/oida/protocols/*/cli_runner.py`` and ``*/mixins/*.py`` (the
   Layer-2 runner, where ``self.results`` is in scope);
-* a finding is a statement-level ``<...logger>.fail(...)`` whose NEXT
-  statement in the same block is ``return`` (a failure that ends the path);
+* a finding is a statement-level ``logger.fail(...)`` / ``self.logger.fail``
+  / ``self.log.fail`` that is followed, later in the SAME block, by a
+  ``return`` (a failure that ends the path), even if other statements such
+  as ``results["error"] = ...`` sit in between: setting only an error is
+  the commonest partial fix and still reports success;
 * it is NOT a finding when any statement in that block up to and including
-  the ``return`` stamps failure: an assignment/update mentioning
+  that ``return`` stamps failure: an assignment/update mentioning
   ``success`` and ``False``, or a call whose name contains ``stamp``,
   starts with ``_fail`` / ``record_``, contains ``refuse``, or is
   ``require_confirm`` (the central helpers: ``stamp_failure``,
@@ -44,13 +47,19 @@ PROTO_ROOT = REPO_ROOT / "src" / "oida" / "protocols"
 BASELINE = pathlib.Path(__file__).resolve().parent / "success_bookkeeping_baseline.txt"
 
 
+def _is_log_expr(expr: ast.expr) -> bool:
+    """``logger`` / ``self.logger`` / ``log`` / ``self.log`` (the receiver of ``.fail``)."""
+    name = expr.attr if isinstance(expr, ast.Attribute) else getattr(expr, "id", "")
+    return name in {"logger", "log"}
+
+
 def _is_logger_fail(stmt: ast.stmt) -> bool:
     return (
         isinstance(stmt, ast.Expr)
         and isinstance(stmt.value, ast.Call)
         and isinstance(stmt.value.func, ast.Attribute)
         and stmt.value.func.attr == "fail"
-        and "logger" in ast.unparse(stmt.value.func.value)
+        and _is_log_expr(stmt.value.func.value)
     )
 
 
@@ -88,9 +97,13 @@ def find_unstamped_failures(source: str, rel: str) -> set[str]:
                 for i, st in enumerate(stmts):
                     if not _is_logger_fail(st):
                         continue
-                    if not (i + 1 < len(stmts) and isinstance(stmts[i + 1], ast.Return)):
+                    ret = next(
+                        (j for j in range(i + 1, len(stmts)) if isinstance(stmts[j], ast.Return)),
+                        None,
+                    )
+                    if ret is None:
                         continue
-                    if any(_stamps_failure(x) for x in stmts[: i + 2]):
+                    if any(_stamps_failure(x) for x in stmts[: ret + 1]):
                         continue
                     hits.append(st.lineno)
         for n, _ in enumerate(sorted(set(hits)), 1):
@@ -159,4 +172,12 @@ def test_detector_flags_unstamped_and_accepts_stamped():
     )
     assert not find_unstamped_failures(helper, "p")
     cont = _BAD.replace("            return", "            print(1)\n            return")
-    assert not find_unstamped_failures(cont, "p")  # fail not immediately followed by return
+    assert find_unstamped_failures(cont, "p")  # fail, other code, return: still a gap
+    err_only = _BAD.replace(
+        "            return", "            self.results['error'] = 'b'\n            return"
+    )
+    assert find_unstamped_failures(err_only, "p")  # error without success=False
+    log_alias = _BAD.replace("self.logger.fail", "self.log.fail")
+    assert find_unstamped_failures(log_alias, "p")
+    no_ret = _BAD.replace("            return\n", "            pass\n")
+    assert not find_unstamped_failures(no_ret, "p")  # no return in the block
