@@ -6,7 +6,7 @@ Handles file enumeration and AtomicReadFile operations.
 
 import asyncio
 
-from oida.protocols.bacnet.constants import guarded_request, _load_bacpypes3
+from oida.protocols.bacnet.constants import BACnetDeviceError, guarded_request, _load_bacpypes3
 
 
 # Hard ceiling on bytes accumulated by a single AtomicReadFile run. The
@@ -161,7 +161,7 @@ class FilesMixin:
                     except Exception as e:
                         self.logger.debug(f"bacpypes3 read file size decode failed: {e}")
                 self.logger.display(f"  File size: {file_size} bytes")
-            except (AbortPDU, ErrorPDU, RejectPDU, Error) as e:
+            except (BACnetDeviceError, AbortPDU, ErrorPDU, RejectPDU, Error) as e:
                 self.logger.warning(f"  File:{file_instance} fileSize read error: {e}")
                 file_size = 1024  # Try default
             except Exception as e:
