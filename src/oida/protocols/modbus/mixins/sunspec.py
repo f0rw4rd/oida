@@ -22,7 +22,7 @@ import math
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
-from oida.protocols.modbus.decoder import REGISTERS_PER_TYPE, ModbusDecoder
+from oida.protocols.modbus.decoder import ModbusDecoder, register_count
 
 import logging
 
@@ -379,6 +379,7 @@ class SunSpecMixin(_ScannerBase):
         raw_data = self._sunspec_read_block(data_address, model_length, unit_id)
         if raw_data is None:
             self.logger.warning(f"[SunSpec] Failed to read model {model_id} ({name}) data")
+            result_data["error"] = "block read failed"
             return result_data
 
         if reg_map:
@@ -487,13 +488,20 @@ class SunSpecMixin(_ScannerBase):
 
         # First pass: read all scale factor values from the raw data
         # Scale factor registers are relative offsets within the model data
+        # A register is a scale factor if it is typed sunssf or some register
+        # binds to it via scale_factor_register (upstream names are not
+        # guaranteed to contain "_sf").
+        sf_targets = {
+            v["scale_factor_register"]
+            for v in registers_def.values()
+            if v.get("scale_factor_register") is not None
+        }
         sf_values = {}
         for reg_name, reg_def in data_regs.items():
             addr_offset = reg_def.get("address", 0) - data_offset
             dtype = reg_def.get("type", "u16")
-            # Scale factor registers are typically i16 (sunssf)
-            if dtype in ("i16", "sunssf") and "_sf" in reg_name.lower():
-                regs_needed = REGISTERS_PER_TYPE.get(dtype, 1) or 1
+            if dtype == "sunssf" or reg_def.get("address", 0) in sf_targets:
+                regs_needed = 1
                 if addr_offset + regs_needed <= len(raw_data):
                     sf_raw = raw_data[addr_offset : addr_offset + regs_needed]
                     sf_val = _raw_regs_to_value(sf_raw, "i16")
@@ -536,13 +544,16 @@ class SunSpecMixin(_ScannerBase):
             description = reg_def.get("description", "")
             sf_register = reg_def.get("scale_factor_register")
             enum_map = reg_def.get("enum")
+            num_scale = reg_def.get("scale")
+            if not isinstance(num_scale, (int, float)) or isinstance(num_scale, bool):
+                num_scale = None
 
             # Determine register count
             if dtype in ("str", "string"):
                 char_length = reg_def.get("length", 2)
                 regs_needed = (char_length + 1) // 2
             else:
-                regs_needed = REGISTERS_PER_TYPE.get(dtype, 1) or 1
+                regs_needed = register_count(dtype, reg_def)
 
             # Skip if data not available for this register
             if raw_idx < 0 or raw_idx + regs_needed > len(raw_data):
@@ -589,6 +600,8 @@ class SunSpecMixin(_ScannerBase):
                 if sf_register is not None and sf_register in sf_values:
                     sf = sf_values[sf_register]
                     scaled_value = raw_value * (10**sf)
+                elif sf_register is None and num_scale not in (None, 1):
+                    scaled_value = raw_value * num_scale
 
                 # Format the number
                 if isinstance(scaled_value, float) and not math.isfinite(scaled_value):
@@ -617,7 +630,7 @@ class SunSpecMixin(_ScannerBase):
                 access = reg_def.get("access", "r")
                 reg_entry: Dict[str, Any] = {
                     "raw": raw_value,
-                    "value": scaled_value if sf_register else raw_value,
+                    "value": scaled_value,
                     "unit": unit,
                     "access": access,
                 }
