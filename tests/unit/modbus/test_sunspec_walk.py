@@ -389,3 +389,91 @@ class TestHandleSunspec:
         # find_base probed with device_id=1
         _, kwargs = fs.conn.read_holding_registers.call_args
         assert kwargs["device_id"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Characterization of the walk result schema and the success path (these hold
+# before and after the map generation; only the register-name keys change)
+# ---------------------------------------------------------------------------
+
+from tests.unit.modbus._sunspec_support import (  # noqa: E402
+    FakeConn,
+    Harness,
+    build_space,
+    load_fixture,
+    make_runner,
+    model_data,
+)
+
+# Register key of "AC Total Current" in model 103. The hand-written map calls
+# it "ac_current"; the generated maps use the upstream point name "a".
+AC_CURRENT_KEY = "a"
+
+
+def _common_data():
+    return model_data(load_fixture(1), {"Mn": "OIDA", "Md": "Test", "SN": "0001"})
+
+
+def _inverter_data(**values):
+    return model_data(load_fixture(103), values)
+
+
+def test_walk_result_schema_and_103_decode_characterization():
+    space = build_space(
+        [(1, _common_data()), (103, _inverter_data(A=105, A_SF=-1, St=4, W=4500, W_SF=0))]
+    )
+    h = Harness(space)
+    models = h.walk()
+    sunspec = h.results["data"]["sunspec"]
+    assert set(sunspec) == {"found", "base_address", "models"}
+    assert sunspec["found"] is True
+    assert sunspec["base_address"] == 40000
+    assert [m["model_id"] for m in models] == [1, 103]
+    for model in models:
+        assert {"model_id", "name", "length", "address", "registers"} <= set(model)
+    reg = models[1]["registers"][AC_CURRENT_KEY]
+    assert {"raw", "value", "unit", "access"} <= set(reg)
+    assert reg["raw"] == 105
+    assert reg["value"] == pytest.approx(10.5)
+    assert reg["unit"] == "A"
+    assert reg["access"] == "r"
+
+
+def test_success_path_with_marker_ends_success_true_error_none(monkeypatch):
+    space = build_space([(1, _common_data()), (103, _inverter_data(A=1, A_SF=0))])
+    runner = make_runner(monkeypatch, space)
+    runner.run()
+    assert runner.results["success"] is True
+    assert runner.results.get("error") is None
+    assert runner.results["data"]["sunspec"]["found"] is True
+
+
+def test_no_marker_records_not_found_and_stays_success(monkeypatch):
+    runner = make_runner(monkeypatch, {})
+    runner.run()
+    assert runner.results["data"]["sunspec"] == {"found": False}
+    assert runner.results["success"] is True
+    assert runner.results.get("error") is None
+
+
+def test_unknown_and_vendor_models_fall_back_to_raw_and_walk_continues():
+    space = build_space(
+        [
+            (1, _common_data()),
+            (63999, [0x1111, 0x2222, 0x3333, 0x4444]),
+            (64999, [0xAAAA, 0xBBBB, 0xCCCC]),
+            (103, _inverter_data(A=7, A_SF=0)),
+        ]
+    )
+    h = Harness(space)
+    models = h.walk()
+    assert [m["model_id"] for m in models] == [1, 63999, 64999, 103]
+    for model, raws in (
+        (models[1], [0x1111, 0x2222, 0x3333, 0x4444]),
+        (models[2], [0xAAAA, 0xBBBB, 0xCCCC]),
+    ):
+        assert model["name"] == "Unknown"
+        assert model["has_map"] is False
+        assert [model["registers"][f"reg_{i}"]["raw"] for i in range(len(raws))] == raws
+    assert models[3]["has_map"] is True
+    assert models[3]["registers"], "the walk must continue past unknown models"

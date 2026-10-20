@@ -152,3 +152,107 @@ class TestSunspecDisplayMappedModelFlagsNotImplementedSunssf:
         entry = result_data["registers"]["SF"]
         assert "not_implemented" not in entry
         assert entry["raw"] == -4
+
+
+# ---------------------------------------------------------------------------
+# Failure paths must not read as false positives (decoded values). They hold
+# before and after the map generation; offsets come from the loaded map, so
+# the tests do not depend on register names.
+# ---------------------------------------------------------------------------
+
+import pytest  # noqa: E402
+
+from oida.protocols.modbus.mixins.sunspec import _load_sunspec_maps  # noqa: E402
+from tests.unit.modbus._sunspec_support import (  # noqa: E402
+    Harness,
+    build_space,
+    make_runner,
+    name_at,
+    reg_at,
+)
+
+_MODEL_103_INFO = {"model_id": 103, "length": 50, "header_address": 40002, "data_address": 40004}
+
+
+def _map_103():
+    return _load_sunspec_maps()[103]
+
+
+def _block_103(**by_addr):
+    block = [0] * 50
+    for addr, word in by_addr.items():
+        block[int(addr.lstrip("a")) - 2] = word
+    return block
+
+
+def test_read_block_failure_is_not_decoded_values(monkeypatch):
+    h = Harness(build_space([]))
+    monkeypatch.setattr(h, "_sunspec_read_block", lambda *a, **k: None)
+    entry = h._sunspec_read_model(_MODEL_103_INFO, {103: _map_103()}, 1, 0)
+    assert "error" in entry or entry["registers"] == {}
+    assert not any(
+        isinstance(r, dict) and r.get("value") is not None for r in entry["registers"].values()
+    )
+
+
+def test_short_block_gives_na_rows_without_indexerror(monkeypatch):
+    import oida.utils.export_utils as eu
+
+    tables = []
+    monkeypatch.setattr(eu, "print_table", lambda rows, headers, **k: tables.append(rows))
+    h = Harness(build_space([]))
+    result = h.display_mapped(103, _map_103(), [105, 106, 107])
+    assert len(result["registers"]) == 3
+    rows = [row for table in tables for row in table]
+    assert any(row[2] == "N/A" for row in rows)
+    assert len([row for row in rows if row[2] != "N/A"]) == 3
+
+
+@pytest.mark.parametrize("bad_sf", [11, 0xFFF5, 0x7FFF])
+def test_out_of_range_scale_factor_is_ignored(bad_sf, monkeypatch):
+    import oida.utils.export_utils as eu
+
+    monkeypatch.setattr(eu, "print_table", lambda *a, **k: None)
+    reg_map = _map_103()
+    name, reg = reg_at(reg_map, 2)
+    sf_addr = reg["scale_factor_register"]
+    block = _block_103(**{"a2": 105, f"a{sf_addr}": bad_sf})
+    result = Harness().display_mapped(103, reg_map, block)
+    assert result["registers"][name]["value"] == 105
+
+
+def test_not_implemented_sentinels_are_flagged(monkeypatch):
+    import oida.utils.export_utils as eu
+
+    monkeypatch.setattr(eu, "print_table", lambda *a, **k: None)
+    reg_map = _map_103()
+    a_name, a_reg = reg_at(reg_map, 2)
+    sf_addr = a_reg["scale_factor_register"]
+    sf_name = name_at(reg_map, sf_addr)
+    block = _block_103(**{"a2": 0xFFFF, f"a{sf_addr}": 0x8000})
+    regs = Harness().display_mapped(103, reg_map, block)["registers"]
+    assert regs[a_name]["not_implemented"] is True
+    assert regs[sf_name]["not_implemented"] is True
+
+    inline = {
+        "registers": {
+            "model_id": {"address": 0, "type": "u16"},
+            "model_length": {"address": 1, "type": "u16"},
+            "energy": {"address": 2, "type": "acc16"},
+            "energy_ok": {"address": 3, "type": "acc16"},
+        }
+    }
+    regs = Harness().display_mapped(9998, inline, [0, 5])["registers"]
+    assert regs["energy"]["not_implemented"] is True
+    assert "not_implemented" not in regs["energy_ok"]
+
+
+def test_connect_failure_leaves_success_false(monkeypatch):
+    monkeypatch.setattr(
+        "oida.utils.protocol_helpers.probe_connect_failure_cause", lambda *a, **k: "refused"
+    )
+    runner = make_runner(monkeypatch, None)
+    runner.run()
+    assert runner.results["success"] is False
+    assert runner.results["error"]
+    assert "sunspec" not in runner.results["data"]
