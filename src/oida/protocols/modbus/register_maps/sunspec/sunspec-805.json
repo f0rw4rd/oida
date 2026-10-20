@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_805.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group lithium-ion-module-cell skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group lithium-ion-module-cell: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -197,6 +197,31 @@
       "type": "i16",
       "access": "r",
       "description": "Scale factor for module temperature."
+    },
+    "lithium_ion_module_cell_cell_v": {
+      "address": 44,
+      "type": "u16",
+      "access": "r",
+      "description": "Cell terminal voltage.",
+      "unit": "V",
+      "scale_factor_register": 42
+    },
+    "lithium_ion_module_cell_cell_tmp": {
+      "address": 45,
+      "type": "i16",
+      "access": "r",
+      "description": "Cell temperature.",
+      "unit": "C",
+      "scale_factor_register": 43
+    },
+    "lithium_ion_module_cell_cell_st": {
+      "address": 46,
+      "type": "u32",
+      "access": "r",
+      "description": "Status of the cell.",
+      "bits": {
+        "0": "CELL_IS_BALANCING"
+      }
     }
   }
 }

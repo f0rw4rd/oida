@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_64410.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group Prof skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group Prof: first instance expanded, rest not decoded; repeating group Pt: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -274,6 +274,64 @@
       "type": "i16",
       "access": "rw",
       "description": "Scale factor for percentages."
+    },
+    "prof_act_pt": {
+      "address": 70,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of active points."
+    },
+    "prof_dept_ref": {
+      "address": 71,
+      "type": "u32",
+      "access": "rw",
+      "description": "Profile references.",
+      "bits": {
+        "0": "VOLTAGE",
+        "1": "POWER",
+        "2": "CURRENT",
+        "3": "IRRADIANCE"
+      }
+    },
+    "prof_pt_tms": {
+      "address": 73,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile time.",
+      "unit": "Sec",
+      "scale_factor_register": 65
+    },
+    "prof_pt_v": {
+      "address": 74,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile voltage point in Volts.",
+      "unit": "V",
+      "scale_factor_register": 62
+    },
+    "prof_pt_p": {
+      "address": 75,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile power point in Watts.",
+      "unit": "W",
+      "scale_factor_register": 61
+    },
+    "prof_pt_i": {
+      "address": 76,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile current point in Amps.",
+      "unit": "A",
+      "scale_factor_register": 63
+    },
+    "prof_pt_g": {
+      "address": 77,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile irradiance point as percentage.",
+      "unit": "Pct",
+      "scale_factor_register": 69
     }
   }
 }

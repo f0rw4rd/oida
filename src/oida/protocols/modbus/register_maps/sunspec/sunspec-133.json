@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_133.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group repeating skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group repeating: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -86,6 +86,255 @@
       "type": "u16",
       "access": "r",
       "description": "Pad register."
+    },
+    "repeating_act_pts": {
+      "address": 8,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of active entries in schedule."
+    },
+    "repeating_str_tms": {
+      "address": 9,
+      "type": "u32",
+      "access": "rw",
+      "description": "Schedule start in seconds since 2000 JAN 01 00:00:00 UTC.",
+      "unit": "Secs"
+    },
+    "repeating_rep_per": {
+      "address": 11,
+      "type": "u16",
+      "access": "rw",
+      "description": "The repetition count for time-based schedules (0=repeat forever)"
+    },
+    "repeating_intv_typ": {
+      "address": 12,
+      "type": "u16",
+      "access": "rw",
+      "description": "The repetition frequency for time-based schedules: no repeat=0",
+      "enum": {
+        "0": "ONETIME",
+        "1": "DAILY",
+        "2": "WEEKLY",
+        "3": "MONTHLY",
+        "4": "WEEKDAY",
+        "5": "HOLIDAY",
+        "6": "WEEKEND",
+        "7": "YEARLY"
+      }
+    },
+    "repeating_x_typ": {
+      "address": 13,
+      "type": "u16",
+      "access": "rw",
+      "description": "The meaning of the X-values in the array.",
+      "enum": {
+        "0": "UNSET",
+        "1": "TIME",
+        "2": "TEMP",
+        "3": "PRICE",
+        "99": "OTHER"
+      }
+    },
+    "repeating_x_sf": {
+      "address": 14,
+      "type": "i16",
+      "access": "rw",
+      "description": "Scale factor for schedule range values."
+    },
+    "repeating_y_typ": {
+      "address": 15,
+      "type": "u16",
+      "access": "rw",
+      "description": "The meaning of the Y-values in the array.",
+      "enum": {
+        "0": "UNSET",
+        "1": "WMax",
+        "2": "RSRVD2",
+        "3": "PF",
+        "4": "RSRVD4",
+        "5": "WATT_PRICE",
+        "6": "VAR_PRICE",
+        "7": "RSRVD7",
+        "8": "VOLT_VAR_ARRAY",
+        "9": "WChaGra",
+        "10": "WDisChaGra",
+        "11": "VArAval",
+        "12": "Schedule",
+        "99": "OTHER"
+      }
+    },
+    "repeating_y_sf": {
+      "address": 16,
+      "type": "i16",
+      "access": "rw",
+      "description": "Scale factor for schedule target values."
+    },
+    "repeating_x1": {
+      "address": 17,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 1 range.",
+      "scale_factor_register": 14
+    },
+    "repeating_y1": {
+      "address": 19,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 1 target.",
+      "scale_factor_register": 16
+    },
+    "repeating_x2": {
+      "address": 21,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 2 range.",
+      "scale_factor_register": 14
+    },
+    "repeating_y2": {
+      "address": 23,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 2 target.",
+      "scale_factor_register": 16
+    },
+    "repeating_x3": {
+      "address": 25,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 3 range.",
+      "scale_factor_register": 14
+    },
+    "repeating_y3": {
+      "address": 27,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 3 target.",
+      "scale_factor_register": 16
+    },
+    "repeating_x4": {
+      "address": 29,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 4 range.",
+      "scale_factor_register": 14
+    },
+    "repeating_y4": {
+      "address": 31,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 4 target.",
+      "scale_factor_register": 16
+    },
+    "repeating_x5": {
+      "address": 33,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 15range.",
+      "scale_factor_register": 14
+    },
+    "repeating_y5": {
+      "address": 35,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 5 target.",
+      "scale_factor_register": 16
+    },
+    "repeating_x6": {
+      "address": 37,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 6 range.",
+      "scale_factor_register": 14
+    },
+    "repeating_y6": {
+      "address": 39,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 6 target.",
+      "scale_factor_register": 16
+    },
+    "repeating_x7": {
+      "address": 41,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 7 range.",
+      "scale_factor_register": 14
+    },
+    "repeating_y7": {
+      "address": 43,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 7 target.",
+      "scale_factor_register": 16
+    },
+    "repeating_x8": {
+      "address": 45,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 8 range.",
+      "scale_factor_register": 14
+    },
+    "repeating_y8": {
+      "address": 47,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 8 target.",
+      "scale_factor_register": 16
+    },
+    "repeating_x9": {
+      "address": 49,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 9 range.",
+      "scale_factor_register": 14
+    },
+    "repeating_y9": {
+      "address": 51,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 9 target.",
+      "scale_factor_register": 16
+    },
+    "repeating_x10": {
+      "address": 53,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 10 range.",
+      "scale_factor_register": 14
+    },
+    "repeating_y10": {
+      "address": 55,
+      "type": "i32",
+      "access": "rw",
+      "description": "Entry 10 target.",
+      "scale_factor_register": 16
+    },
+    "repeating_nam": {
+      "address": 57,
+      "type": "str",
+      "length": 16,
+      "access": "rw",
+      "description": "Optional description for schedule."
+    },
+    "repeating_win_tms": {
+      "address": 65,
+      "type": "u16",
+      "access": "rw",
+      "description": "Time window for schedule entry change.",
+      "unit": "Secs"
+    },
+    "repeating_rmp_tms": {
+      "address": 66,
+      "type": "u16",
+      "access": "rw",
+      "description": "Ramp time for moving from current target to new target.",
+      "unit": "Secs"
+    },
+    "repeating_act_indx": {
+      "address": 67,
+      "type": "u16",
+      "access": "r",
+      "description": "Index of active entry in the active schedule."
     }
   }
 }

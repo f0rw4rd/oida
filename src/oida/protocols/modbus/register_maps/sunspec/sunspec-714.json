@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_714.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group Prt skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group Prt: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -94,6 +94,116 @@
       "type": "i16",
       "access": "r",
       "description": "Temperature Scale Factor."
+    },
+    "prt_prt_typ": {
+      "address": 20,
+      "type": "u16",
+      "access": "r",
+      "description": "Port type.",
+      "enum": {
+        "0": "PV",
+        "1": "ESS",
+        "2": "EV",
+        "3": "INJ",
+        "4": "ABS",
+        "5": "BIDIR",
+        "6": "DC_DC"
+      }
+    },
+    "prt_id": {
+      "address": 21,
+      "type": "u16",
+      "access": "r",
+      "description": "Port ID."
+    },
+    "prt_id_str": {
+      "address": 22,
+      "type": "str",
+      "length": 16,
+      "access": "r",
+      "description": "Port ID string."
+    },
+    "prt_dca": {
+      "address": 30,
+      "type": "i16",
+      "access": "r",
+      "description": "DC current for the port.",
+      "unit": "A",
+      "scale_factor_register": 15
+    },
+    "prt_dcv": {
+      "address": 31,
+      "type": "u16",
+      "access": "r",
+      "description": "DC voltage for the port.",
+      "unit": "V",
+      "scale_factor_register": 16
+    },
+    "prt_dcw": {
+      "address": 32,
+      "type": "i16",
+      "access": "r",
+      "description": "DC power for the port.",
+      "unit": "W",
+      "scale_factor_register": 17
+    },
+    "prt_dc_wh_inj": {
+      "address": 33,
+      "type": "u64",
+      "access": "r",
+      "description": "Total cumulative DC energy injected for the port.",
+      "unit": "Wh",
+      "scale_factor_register": 18
+    },
+    "prt_dc_wh_abs": {
+      "address": 37,
+      "type": "u64",
+      "access": "r",
+      "description": "Total cumulative DC energy absorbed for the port.",
+      "unit": "Wh",
+      "scale_factor_register": 18
+    },
+    "prt_tmp": {
+      "address": 41,
+      "type": "i16",
+      "access": "r",
+      "description": "DC port temperature.",
+      "unit": "C",
+      "scale_factor_register": 19
+    },
+    "prt_dc_sta": {
+      "address": 42,
+      "type": "u16",
+      "access": "r",
+      "description": "DC port status.",
+      "enum": {
+        "0": "OFF",
+        "1": "ON",
+        "2": "WARNING",
+        "3": "ERROR"
+      }
+    },
+    "prt_dc_alrm": {
+      "address": 43,
+      "type": "u32",
+      "access": "r",
+      "description": "DC port alarm.",
+      "bits": {
+        "0": "GROUND_FAULT",
+        "1": "INPUT_OVER_VOLTAGE",
+        "3": "DC_DISCONNECT",
+        "5": "CABINET_OPEN",
+        "6": "MANUAL_SHUTDOWN",
+        "7": "OVER_TEMP",
+        "12": "BLOWN_FUSE",
+        "13": "UNDER_TEMP",
+        "14": "MEMORY_LOSS",
+        "15": "ARC_DETECTION",
+        "19": "RESERVED",
+        "20": "TEST_FAILED",
+        "21": "INPUT_UNDER_VOLTAGE",
+        "22": "INPUT_OVER_CURRENT"
+      }
     }
   }
 }

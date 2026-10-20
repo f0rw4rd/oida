@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_804.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group lithium_ion_string_module skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group lithium_ion_string_module: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -357,6 +357,118 @@
     },
     "pad4": {
       "address": 47,
+      "type": "u16",
+      "access": "r",
+      "description": "Pad register."
+    },
+    "lithium_ion_string_module_mod_n_cell": {
+      "address": 48,
+      "type": "u16",
+      "access": "r",
+      "description": "Count of all cells in the module."
+    },
+    "lithium_ion_string_module_mod_so_c": {
+      "address": 49,
+      "type": "u16",
+      "access": "r",
+      "description": "Module state of charge, expressed as a percentage.",
+      "unit": "%",
+      "scale_factor_register": 38
+    },
+    "lithium_ion_string_module_mod_so_h": {
+      "address": 50,
+      "type": "u16",
+      "access": "r",
+      "description": "Module state of health, expressed as a percentage.",
+      "unit": "%",
+      "scale_factor_register": 39
+    },
+    "lithium_ion_string_module_mod_cell_v_max": {
+      "address": 51,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum voltage for all cells in the module.",
+      "unit": "V",
+      "scale_factor_register": 43
+    },
+    "lithium_ion_string_module_mod_cell_v_max_cell": {
+      "address": 52,
+      "type": "u16",
+      "access": "r",
+      "description": "Cell with maximum voltage."
+    },
+    "lithium_ion_string_module_mod_cell_v_min": {
+      "address": 53,
+      "type": "u16",
+      "access": "r",
+      "description": "Minimum voltage for all cells in the module.",
+      "unit": "V",
+      "scale_factor_register": 43
+    },
+    "lithium_ion_string_module_mod_cell_v_min_cell": {
+      "address": 54,
+      "type": "u16",
+      "access": "r",
+      "description": "Cell with minimum voltage."
+    },
+    "lithium_ion_string_module_mod_cell_v_avg": {
+      "address": 55,
+      "type": "u16",
+      "access": "r",
+      "description": "Average voltage for all cells in the module.",
+      "unit": "V",
+      "scale_factor_register": 43
+    },
+    "lithium_ion_string_module_mod_cell_tmp_max": {
+      "address": 56,
+      "type": "i16",
+      "access": "r",
+      "description": "Maximum temperature for all cells in the module.",
+      "unit": "C",
+      "scale_factor_register": 44
+    },
+    "lithium_ion_string_module_mod_cell_tmp_max_cell": {
+      "address": 57,
+      "type": "u16",
+      "access": "r",
+      "description": "Cell with maximum temperature."
+    },
+    "lithium_ion_string_module_mod_cell_tmp_min": {
+      "address": 58,
+      "type": "i16",
+      "access": "r",
+      "description": "Minimum temperature for all cells in the module.",
+      "unit": "C",
+      "scale_factor_register": 44
+    },
+    "lithium_ion_string_module_mod_cell_tmp_min_cell": {
+      "address": 59,
+      "type": "u16",
+      "access": "r",
+      "description": "Cell with minimum temperature."
+    },
+    "lithium_ion_string_module_mod_cell_tmp_avg": {
+      "address": 60,
+      "type": "i16",
+      "access": "r",
+      "description": "Average temperature for all cells in the module.",
+      "unit": "C",
+      "scale_factor_register": 44
+    },
+    "lithium_ion_string_module_pad5": {
+      "address": 61,
+      "type": "u16",
+      "access": "r",
+      "description": "Pad register."
+    },
+    "lithium_ion_string_module_pad6": {
+      "address": 62,
+      "type": "u16",
+      "access": "r",
+      "description": "Pad register."
+    },
+    "lithium_ion_string_module_pad7": {
+      "address": 63,
       "type": "u16",
       "access": "r",
       "description": "Pad register."

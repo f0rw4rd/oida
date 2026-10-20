@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_160.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group module skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group module: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -87,6 +87,114 @@
       "type": "u16",
       "access": "r",
       "description": "Timestamp Period"
+    },
+    "module_id": {
+      "address": 10,
+      "type": "u16",
+      "access": "r",
+      "description": "Input ID"
+    },
+    "module_id_str": {
+      "address": 11,
+      "type": "str",
+      "length": 16,
+      "access": "r",
+      "description": "Input ID String"
+    },
+    "module_dca": {
+      "address": 19,
+      "type": "u16",
+      "access": "r",
+      "description": "DC Current",
+      "unit": "A",
+      "scale_factor_register": 2
+    },
+    "module_dcv": {
+      "address": 20,
+      "type": "u16",
+      "access": "r",
+      "description": "DC Voltage",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "module_dcw": {
+      "address": 21,
+      "type": "u16",
+      "access": "r",
+      "description": "DC Power",
+      "unit": "W",
+      "scale_factor_register": 4
+    },
+    "module_dcwh": {
+      "address": 22,
+      "type": "u32",
+      "access": "r",
+      "description": "Lifetime Energy",
+      "unit": "Wh",
+      "scale_factor_register": 5
+    },
+    "module_tms": {
+      "address": 24,
+      "type": "u32",
+      "access": "r",
+      "description": "Timestamp",
+      "unit": "Secs"
+    },
+    "module_tmp": {
+      "address": 26,
+      "type": "i16",
+      "access": "r",
+      "description": "Temperature",
+      "unit": "C"
+    },
+    "module_dc_st": {
+      "address": 27,
+      "type": "u16",
+      "access": "r",
+      "description": "Operating State",
+      "enum": {
+        "1": "OFF",
+        "2": "SLEEPING",
+        "3": "STARTING",
+        "4": "MPPT",
+        "5": "THROTTLED",
+        "6": "SHUTTING_DOWN",
+        "7": "FAULT",
+        "8": "STANDBY",
+        "9": "TEST",
+        "10": "RESERVED_10"
+      }
+    },
+    "module_dc_evt": {
+      "address": 28,
+      "type": "u32",
+      "access": "r",
+      "description": "Module Events",
+      "bits": {
+        "0": "GROUND_FAULT",
+        "1": "INPUT_OVER_VOLTAGE",
+        "2": "RESERVED_2",
+        "3": "DC_DISCONNECT",
+        "4": "RESERVED_4",
+        "5": "CABINET_OPEN",
+        "6": "MANUAL_SHUTDOWN",
+        "7": "OVER_TEMP",
+        "8": "RESERVED_8",
+        "9": "RESERVED_9",
+        "10": "RESERVED_10",
+        "11": "RESERVED_11",
+        "12": "BLOWN_FUSE",
+        "13": "UNDER_TEMP",
+        "14": "MEMORY_LOSS",
+        "15": "ARC_DETECTION",
+        "16": "RESERVED_16",
+        "17": "RESERVED_17",
+        "18": "RESERVED_18",
+        "19": "RESERVED_19",
+        "20": "TEST_FAILED",
+        "21": "INPUT_UNDER_VOLTAGE",
+        "22": "INPUT_OVER_CURRENT"
+      }
     }
   }
 }

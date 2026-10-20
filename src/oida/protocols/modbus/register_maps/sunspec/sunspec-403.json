@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_403.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group string skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group string: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -128,6 +128,61 @@
       "type": "i16",
       "access": "r",
       "description": "Amp-hour scale factor for inputs"
+    },
+    "string_in_id": {
+      "address": 18,
+      "type": "u16",
+      "access": "r",
+      "description": "Uniquely identifies this input set"
+    },
+    "string_in_evt": {
+      "address": 19,
+      "type": "u32",
+      "access": "r",
+      "description": "String Input Event Flags",
+      "bits": {
+        "0": "LOW_VOLTAGE",
+        "1": "LOW_POWER",
+        "2": "LOW_EFFICIENCY",
+        "3": "CURRENT",
+        "4": "VOLTAGE",
+        "5": "POWER",
+        "6": "PR",
+        "7": "DISCONNECTED",
+        "8": "FUSE_FAULT",
+        "9": "COMBINER_FUSE_FAULT",
+        "10": "COMBINER_CABINET_OPEN",
+        "11": "TEMP",
+        "12": "GROUNDFAULT",
+        "13": "REVERSED_POLARITY",
+        "14": "INCOMPATIBLE",
+        "15": "COMM_ERROR",
+        "16": "INTERNAL_ERROR",
+        "17": "THEFT",
+        "18": "ARC_DETECTED"
+      }
+    },
+    "string_in_evt_vnd": {
+      "address": 21,
+      "type": "u32",
+      "access": "r",
+      "description": "String Input Vendor Event Flags"
+    },
+    "string_in_dca": {
+      "address": 23,
+      "type": "i16",
+      "access": "r",
+      "description": "String Input Current",
+      "unit": "A",
+      "scale_factor_register": 16
+    },
+    "string_in_dc_ahr": {
+      "address": 24,
+      "type": "u32",
+      "access": "r",
+      "description": "String Input Amp-Hours",
+      "unit": "Ah",
+      "scale_factor_register": 17
     }
   }
 }

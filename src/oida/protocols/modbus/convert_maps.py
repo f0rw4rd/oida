@@ -41,12 +41,15 @@ SunSpec model JSON:
     becomes <output>/sunspec/sunspec-<id>.json, stamped with the pinned upstream
     revision (SUNSPEC_MODELS_SHA). Addresses are header-inclusive (ID at 0,
     L at 1, data from 2; model 1 keeps the 'SunS' marker at 0-1 so its ID is at 2).
-    Only the fixed block of a model is converted: repeating groups (a group with
-    'count' of 0, an integer above 1, or naming a count point) are skipped, and
-    because nothing after a repeating group has a fixed offset, every later
-    sibling group is skipped too. Each skip is recorded in the map's 'notes' as
-    "repeating group <name> skipped". Models whose length is variable (for
-    example 701-715 and 64410-64415) still convert to a map of the fixed block.
+    The fixed block of a model is converted, plus the FIRST instance of a
+    repeating group (a group with 'count' of 0, an integer above 1, or naming a
+    count point), so per-module data (for example the MPPT inputs of model 160)
+    is decoded for instance 0. Later instances are not expanded: their count is
+    a run-time value, and because nothing after a repeating group has a fixed
+    offset, every later sibling group is skipped. Each such group is recorded in
+    the map's 'notes' as "repeating group <name>: first instance expanded, rest
+    not decoded", and skipped siblings as "group <name> skipped". Models whose
+    length is variable (for example 701-715 and 64410-64415) still convert.
     Unmapped upstream point types raise ValueError and the model is reported as
     failed, never silently dropped. Access: R or absent -> 'r', RW -> 'rw',
     a lone W -> 'rw'. acc16/32/64 become u16/u32/u64, eui48 (4 registers
@@ -578,7 +581,8 @@ def convert_sunspec_model(filepath: Path, warnings: Optional[List[str]] = None) 
         for idx, sub in enumerate(subs):
             sname = sub.get("name", f"group{idx}")
             if _sunspec_group_is_repeating(sub):
-                notes.append(f"repeating group {sname} skipped")
+                notes.append(f"repeating group {sname}: first instance expanded, rest not decoded")
+                walk(sub, offset, f"{prefix}{sname}_", _SunSpecScope(scope), False)
                 for later in subs[idx + 1 :]:
                     notes.append(
                         f"group {later.get('name', '?')} skipped (follows repeating group {sname})"
@@ -609,7 +613,7 @@ def convert_sunspec_model(filepath: Path, warnings: Optional[List[str]] = None) 
     label = root.get("label") or root.get("desc") or f"Model {model_id}"
     header_note = (
         f"Generated from upstream sunspec/models json at {SUNSPEC_MODELS_SHA}; "
-        "fixed block only, repeating groups are skipped"
+        "fixed block plus the first instance of each repeating group"
     )
     result: Dict[str, Any] = {
         "vendor": "SunSpec",

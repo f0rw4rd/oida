@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_601.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group tracker skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group tracker: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -114,6 +114,83 @@
       "type": "u16",
       "access": "r",
       "description": "Number of trackers being controlled. Size of repeating block."
+    },
+    "tracker_id": {
+      "address": 28,
+      "type": "str",
+      "length": 16,
+      "access": "r",
+      "description": "Descriptive name for this tracker unit"
+    },
+    "tracker_el_trgt": {
+      "address": 36,
+      "type": "i32",
+      "access": "r",
+      "description": "Auto target elevation in degrees from horizontal. Unimplemented for single axis azimuth tracker type",
+      "unit": "Degrees",
+      "scale_factor_register": 26
+    },
+    "tracker_az_trgt": {
+      "address": 38,
+      "type": "i32",
+      "access": "r",
+      "description": "Auto target azimuth in degrees from true north towards east. Unimplemented for single axis horizontal tracker type",
+      "unit": "Degrees",
+      "scale_factor_register": 26
+    },
+    "tracker_el_pos": {
+      "address": 40,
+      "type": "i32",
+      "access": "r",
+      "description": "Actual elevation position in degrees from horizontal. Unimplemented for single axis azimuth tracker type",
+      "unit": "Degrees",
+      "scale_factor_register": 26
+    },
+    "tracker_az_pos": {
+      "address": 42,
+      "type": "i32",
+      "access": "r",
+      "description": "Actual azimuth position in degrees from true north towards east. Unimplemented for single axis horizontal tracker type",
+      "unit": "Degrees",
+      "scale_factor_register": 26
+    },
+    "tracker_el_ctl": {
+      "address": 44,
+      "type": "i32",
+      "access": "rw",
+      "description": "Manual override target position of elevation in degrees from horizontal. Unimplemented for single axis azimuth tracker type",
+      "unit": "Degrees",
+      "scale_factor_register": 26
+    },
+    "tracker_az_ctl": {
+      "address": 46,
+      "type": "i32",
+      "access": "rw",
+      "description": "Manual override target position of azimuth in degrees from true north towards east. Unimplemented for single axis azimuth tracker type",
+      "unit": "Degrees",
+      "scale_factor_register": 26
+    },
+    "tracker_ctl": {
+      "address": 48,
+      "type": "u16",
+      "access": "rw",
+      "description": "Control register. Normal operation is automatic. Operator can override the position by setting the ElCtl, AzCtl and enabling Manual operation. Entering calibration mode will revert to automatic operation after calibration is complete.",
+      "enum": {
+        "0": "Automatic",
+        "1": "Manual",
+        "2": "Calibrate"
+      }
+    },
+    "tracker_alm": {
+      "address": 49,
+      "type": "u16",
+      "access": "r",
+      "description": "Tracker alarm conditions",
+      "bits": {
+        "0": "SetPoint",
+        "1": "ObsEl",
+        "2": "ObsAz"
+      }
     }
   }
 }

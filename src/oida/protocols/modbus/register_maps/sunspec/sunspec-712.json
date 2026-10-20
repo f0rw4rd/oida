@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_712.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group Crv skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group Crv: first instance expanded, rest not decoded; repeating group Pt: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -91,6 +91,60 @@
       "type": "i16",
       "access": "r",
       "description": "Scale factor for curve var points."
+    },
+    "crv_act_pt": {
+      "address": 14,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of active points."
+    },
+    "crv_dept_ref": {
+      "address": 15,
+      "type": "u16",
+      "access": "rw",
+      "description": "Curve dependent reference.",
+      "enum": {
+        "0": "W_MAX_PCT",
+        "1": "VAR_MAX_PCT",
+        "2": "VAR_AVAL_PCT",
+        "3": "VA_MAX_PCT"
+      }
+    },
+    "crv_pri": {
+      "address": 16,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power priority.",
+      "enum": {
+        "0": "ACTIVE",
+        "1": "REACTIVE"
+      }
+    },
+    "crv_read_only": {
+      "address": 17,
+      "type": "u16",
+      "access": "r",
+      "description": "Curve read-write access.",
+      "enum": {
+        "0": "RW",
+        "1": "R"
+      }
+    },
+    "crv_pt_w": {
+      "address": 18,
+      "type": "i16",
+      "access": "rw",
+      "description": "Curve active power point as percentage.",
+      "unit": "WMaxPct",
+      "scale_factor_register": 12
+    },
+    "crv_pt_var": {
+      "address": 19,
+      "type": "i16",
+      "access": "rw",
+      "description": "Curve reactive power point as set in DeptRef point.",
+      "unit": "VarPct",
+      "scale_factor_register": 13
     }
   }
 }

@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_135.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group curve skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group curve: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -85,6 +85,349 @@
       "address": 11,
       "type": "u16",
       "access": "r"
+    },
+    "curve_act_pt": {
+      "address": 12,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of active points in array."
+    },
+    "curve_tms1": {
+      "address": 13,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 1 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz1": {
+      "address": 14,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 1 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms2": {
+      "address": 15,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 2 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz2": {
+      "address": 16,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 2 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms3": {
+      "address": 17,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 3 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz3": {
+      "address": 18,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 3 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms4": {
+      "address": 19,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 4 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz4": {
+      "address": 20,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 4 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms5": {
+      "address": 21,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 5 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz5": {
+      "address": 22,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 5 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms6": {
+      "address": 23,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 6 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz6": {
+      "address": 24,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 6 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms7": {
+      "address": 25,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 7 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz7": {
+      "address": 26,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 7 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms8": {
+      "address": 27,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 8 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz8": {
+      "address": 28,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 8 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms9": {
+      "address": 29,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 9 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz9": {
+      "address": 30,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 9 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms10": {
+      "address": 31,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 10 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz10": {
+      "address": 32,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 10 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms11": {
+      "address": 33,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 11 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz11": {
+      "address": 34,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 11 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms12": {
+      "address": 35,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 12 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz12": {
+      "address": 36,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 12 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms13": {
+      "address": 37,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 13 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz13": {
+      "address": 38,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 13 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms14": {
+      "address": 39,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 14 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz14": {
+      "address": 40,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 14 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms15": {
+      "address": 41,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 15 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz15": {
+      "address": 42,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 15 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms16": {
+      "address": 43,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 16 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz16": {
+      "address": 44,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 16 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms17": {
+      "address": 45,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 17 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz17": {
+      "address": 46,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 17 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms18": {
+      "address": 47,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 18 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz18": {
+      "address": 48,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 18 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms19": {
+      "address": 49,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 19 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz19": {
+      "address": 50,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 19 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_tms20": {
+      "address": 51,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 20 must disconnect duration.",
+      "unit": "Secs",
+      "scale_factor_register": 9
+    },
+    "curve_hz20": {
+      "address": 52,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 20 must disconnect frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 10
+    },
+    "curve_crv_nam": {
+      "address": 53,
+      "type": "str",
+      "length": 16,
+      "access": "rw",
+      "description": "Optional description for curve."
+    },
+    "curve_read_only": {
+      "address": 61,
+      "type": "u16",
+      "access": "r",
+      "description": "Curve is read-only or can be modified.",
+      "enum": {
+        "0": "READWRITE",
+        "1": "READONLY"
+      }
     }
   }
 }

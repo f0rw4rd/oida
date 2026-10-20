@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_132.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group curve skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group curve: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -86,6 +86,382 @@
       "type": "i16",
       "access": "r",
       "description": "Scale factor for increment and decrement ramps."
+    },
+    "curve_act_pt": {
+      "address": 12,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of active points in array."
+    },
+    "curve_dept_ref": {
+      "address": 13,
+      "type": "u16",
+      "access": "rw",
+      "description": "Defines the meaning of the Watts DeptRef. 1=% WMax 2=% WAvail",
+      "enum": {
+        "1": "%WMax",
+        "2": "%WAval"
+      }
+    },
+    "curve_v1": {
+      "address": 14,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 1 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w1": {
+      "address": 15,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 1 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v2": {
+      "address": 16,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 2 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w2": {
+      "address": 17,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 2 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v3": {
+      "address": 18,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 3 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w3": {
+      "address": 19,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 3 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v4": {
+      "address": 20,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 4 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w4": {
+      "address": 21,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 4 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v5": {
+      "address": 22,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 5 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w5": {
+      "address": 23,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 5 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v6": {
+      "address": 24,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 6 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w6": {
+      "address": 25,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 6 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v7": {
+      "address": 26,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 7 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w7": {
+      "address": 27,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 7 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v8": {
+      "address": 28,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 8 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w8": {
+      "address": 29,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 8 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v9": {
+      "address": 30,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 9 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w9": {
+      "address": 31,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 9 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v10": {
+      "address": 32,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 10 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w10": {
+      "address": 33,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 10 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v11": {
+      "address": 34,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 11 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w11": {
+      "address": 35,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 11 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v12": {
+      "address": 36,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 12 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w12": {
+      "address": 37,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 12 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v13": {
+      "address": 38,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 13 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w13": {
+      "address": 39,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 13 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v14": {
+      "address": 40,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 14 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w14": {
+      "address": 41,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 14 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v15": {
+      "address": 42,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 15 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w15": {
+      "address": 43,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 15 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v16": {
+      "address": 44,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 16 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w16": {
+      "address": 45,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 16 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v17": {
+      "address": 46,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 17 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w17": {
+      "address": 47,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 17 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v18": {
+      "address": 48,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 18 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w18": {
+      "address": 49,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 18 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v19": {
+      "address": 50,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 19 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w19": {
+      "address": 51,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 19 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_v20": {
+      "address": 52,
+      "type": "u16",
+      "access": "rw",
+      "description": "Point 20 Volts.",
+      "unit": "% VRef",
+      "scale_factor_register": 9
+    },
+    "curve_w20": {
+      "address": 53,
+      "type": "i16",
+      "access": "rw",
+      "description": "Point 20 Watts.",
+      "unit": "% VRef",
+      "scale_factor_register": 10
+    },
+    "curve_crv_nam": {
+      "address": 54,
+      "type": "str",
+      "length": 16,
+      "access": "rw",
+      "description": "Optional description for curve."
+    },
+    "curve_rmp_pt1_tms": {
+      "address": 62,
+      "type": "u16",
+      "access": "rw",
+      "description": "The time of the PT1 in seconds (time to accomplish a change of 95%).",
+      "unit": "Secs"
+    },
+    "curve_rmp_dec_tmm": {
+      "address": 63,
+      "type": "u16",
+      "access": "rw",
+      "description": "The maximum rate at which the watt value may be reduced in response to changes in the voltage value.",
+      "unit": "% WMax/min",
+      "scale_factor_register": 11
+    },
+    "curve_rmp_inc_tmm": {
+      "address": 64,
+      "type": "u16",
+      "access": "rw",
+      "description": "The maximum rate at which the watt value may be increased in response to changes in the voltage value.",
+      "unit": "% WMax/min",
+      "scale_factor_register": 11
+    },
+    "curve_read_only": {
+      "address": 65,
+      "type": "u16",
+      "access": "r",
+      "description": "Curve is read-only or can be modified.",
+      "enum": {
+        "0": "READWRITE",
+        "1": "READONLY"
+      }
     }
   }
 }

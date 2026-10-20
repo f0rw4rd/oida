@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_302.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group repeating skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group repeating: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -20,6 +20,41 @@
       "type": "u16",
       "access": "r",
       "description": "Model length"
+    },
+    "repeating_ghi": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Global Horizontal Irradiance",
+      "unit": "W/m2"
+    },
+    "repeating_poai": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Plane-of-Array Irradiance",
+      "unit": "W/m2"
+    },
+    "repeating_dfi": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Diffuse Irradiance",
+      "unit": "W/m2"
+    },
+    "repeating_dni": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Direct Normal Irradiance",
+      "unit": "W/m2"
+    },
+    "repeating_oti": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Other Irradiance",
+      "unit": "W/m2"
     }
   }
 }

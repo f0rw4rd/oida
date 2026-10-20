@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_708.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group Crv skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group Crv: first instance expanded, rest not decoded; repeating group Pt: first instance expanded, rest not decoded; group MayTrip skipped (offset unknown after MustTrip); group MomCess skipped (offset unknown after MustTrip)",
   "registers": {
     "model_id": {
       "address": 0,
@@ -71,6 +71,38 @@
       "type": "i16",
       "access": "r",
       "description": "Scale factor for curve time points."
+    },
+    "crv_read_only": {
+      "address": 9,
+      "type": "u16",
+      "access": "r",
+      "description": "Curve read-write access.",
+      "enum": {
+        "0": "RW",
+        "1": "R"
+      }
+    },
+    "crv_must_trip_act_pt": {
+      "address": 10,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of active points in must trip curve."
+    },
+    "crv_must_trip_pt_v": {
+      "address": 11,
+      "type": "u16",
+      "access": "rw",
+      "description": "Curve voltage point as percentage.",
+      "unit": "VNomPct",
+      "scale_factor_register": 7
+    },
+    "crv_must_trip_pt_tms": {
+      "address": 12,
+      "type": "u32",
+      "access": "rw",
+      "description": "Curve time point in seconds.",
+      "unit": "Secs",
+      "scale_factor_register": 8
     }
   }
 }

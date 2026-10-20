@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_63001.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group repeating skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group repeating: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -315,6 +315,82 @@
     },
     "pad_1": {
       "address": 135,
+      "type": "u16",
+      "access": "r"
+    },
+    "repeating_sunssf_8": {
+      "address": 136,
+      "type": "i16",
+      "access": "r"
+    },
+    "repeating_int16_11": {
+      "address": 137,
+      "type": "i16",
+      "access": "rw",
+      "scale_factor_register": 136
+    },
+    "repeating_int16_12": {
+      "address": 138,
+      "type": "i16",
+      "access": "r",
+      "scale_factor_register": 152
+    },
+    "repeating_int16_u": {
+      "address": 139,
+      "type": "i16",
+      "access": "r"
+    },
+    "repeating_uint16_11": {
+      "address": 140,
+      "type": "u16",
+      "access": "rw",
+      "scale_factor_register": 136
+    },
+    "repeating_uint16_12": {
+      "address": 141,
+      "type": "u16",
+      "access": "r",
+      "scale_factor_register": 152
+    },
+    "repeating_uint16_13": {
+      "address": 142,
+      "type": "u16",
+      "access": "r"
+    },
+    "repeating_uint16_u": {
+      "address": 143,
+      "type": "u16",
+      "access": "r"
+    },
+    "repeating_int32": {
+      "address": 144,
+      "type": "i32",
+      "access": "rw",
+      "scale_factor_register": 2
+    },
+    "repeating_int32_u": {
+      "address": 146,
+      "type": "i32",
+      "access": "r"
+    },
+    "repeating_uint32": {
+      "address": 148,
+      "type": "u32",
+      "access": "rw",
+      "scale_factor_register": 152
+    },
+    "repeating_uint32_u": {
+      "address": 150,
+      "type": "u32",
+      "access": "r"
+    },
+    "repeating_sunssf_9": {
+      "address": 152,
+      "type": "i16",
+      "access": "r"
+    },
+    "repeating_pad_2": {
+      "address": 153,
       "type": "u16",
       "access": "r"
     }

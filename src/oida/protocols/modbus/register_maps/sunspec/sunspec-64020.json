@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_64020.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group repeating skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group repeating: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -237,6 +237,26 @@
       "type": "u16",
       "access": "r",
       "description": "always 0 in reading, used the code 0xC0DA during the writing for resetting the system"
+    },
+    "repeating_serial_number": {
+      "address": 32,
+      "type": "str",
+      "length": 18,
+      "access": "r",
+      "description": "strings of 16 characters"
+    },
+    "repeating_firmware": {
+      "address": 41,
+      "type": "str",
+      "length": 12,
+      "access": "r",
+      "description": "string of 11 characters"
+    },
+    "repeating_hardware": {
+      "address": 47,
+      "type": "u16",
+      "access": "r",
+      "description": "Hardware version"
     }
   }
 }

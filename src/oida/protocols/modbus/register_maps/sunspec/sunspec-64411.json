@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_64411.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group Prof skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group Prof: first instance expanded, rest not decoded; repeating group Pt: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -394,6 +394,80 @@
       "type": "i16",
       "access": "r",
       "description": "Scale factor for THD values."
+    },
+    "prof_name": {
+      "address": 1398,
+      "type": "str",
+      "length": 64,
+      "access": "rw",
+      "description": "Profile name."
+    },
+    "prof_act_pt": {
+      "address": 1430,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of active points."
+    },
+    "prof_pt_tms": {
+      "address": 1431,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile time.",
+      "unit": "Sec",
+      "scale_factor_register": 1393
+    },
+    "prof_pt_va": {
+      "address": 1432,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile voltage phase A point in Volts.",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "prof_pt_vb": {
+      "address": 1433,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile voltage phase B point in Volts.",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "prof_pt_vc": {
+      "address": 1434,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile voltage phase C point in Volts.",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "prof_pt_hz": {
+      "address": 1435,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile frequency point in Hz.",
+      "unit": "Hz",
+      "scale_factor_register": 1394
+    },
+    "prof_pt_phase_angle_a": {
+      "address": 1436,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile phase A angle in degrees.",
+      "unit": "Degrees"
+    },
+    "prof_pt_phase_angle_b": {
+      "address": 1437,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile phase B angle in degrees.",
+      "unit": "Degrees"
+    },
+    "prof_pt_phase_angle_c": {
+      "address": 1438,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile phase C angle in degrees.",
+      "unit": "Degrees"
     }
   }
 }

@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_705.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group Crv skipped",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group Crv: first instance expanded, rest not decoded; repeating group Pt: first instance expanded, rest not decoded",
   "registers": {
     "model_id": {
       "address": 0,
@@ -97,6 +97,102 @@
       "type": "i16",
       "access": "r",
       "description": "Open loop response time scale factor."
+    },
+    "crv_act_pt": {
+      "address": 15,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of active points."
+    },
+    "crv_dept_ref": {
+      "address": 16,
+      "type": "u16",
+      "access": "rw",
+      "description": "Curve dependent reference.",
+      "enum": {
+        "0": "W_MAX_PCT",
+        "1": "VAR_MAX_PCT",
+        "2": "VAR_AVAL_PCT",
+        "3": "VA_MAX_PCT"
+      }
+    },
+    "crv_pri": {
+      "address": 17,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power priority.",
+      "enum": {
+        "0": "ACTIVE",
+        "1": "REACTIVE",
+        "2": "VENDOR"
+      }
+    },
+    "crv_v_ref": {
+      "address": 18,
+      "type": "u16",
+      "access": "rw",
+      "description": "Vref adjustment as percentage of nominal voltage.",
+      "unit": "VNomPct",
+      "scale_factor_register": 12
+    },
+    "crv_v_ref_auto": {
+      "address": 19,
+      "type": "u16",
+      "access": "r",
+      "description": "Autonomous vref value as a percentage of nominal voltage.",
+      "unit": "VNomPct",
+      "scale_factor_register": 12
+    },
+    "crv_v_ref_auto_ena": {
+      "address": 20,
+      "type": "u16",
+      "access": "rw",
+      "description": "Enable autonomous vref.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "crv_v_ref_auto_tms": {
+      "address": 21,
+      "type": "u16",
+      "access": "rw",
+      "description": "Autonomous vref time constant.",
+      "unit": "Secs"
+    },
+    "crv_rsp_tms": {
+      "address": 22,
+      "type": "u32",
+      "access": "rw",
+      "description": "Open loop response time.",
+      "unit": "Secs",
+      "scale_factor_register": 14
+    },
+    "crv_read_only": {
+      "address": 24,
+      "type": "u16",
+      "access": "r",
+      "description": "Curve read-write access.",
+      "enum": {
+        "0": "RW",
+        "1": "R"
+      }
+    },
+    "crv_pt_v": {
+      "address": 25,
+      "type": "u16",
+      "access": "rw",
+      "description": "Curve voltage point as percentage.",
+      "unit": "VNomPct",
+      "scale_factor_register": 12
+    },
+    "crv_pt_var": {
+      "address": 26,
+      "type": "i16",
+      "access": "rw",
+      "description": "Curve reactive power point as set in DeptRef point.",
+      "unit": "DeptRef",
+      "scale_factor_register": 13
     }
   }
 }
