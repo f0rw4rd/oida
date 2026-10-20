@@ -19,6 +19,18 @@ SUNSPEC_END_MODEL_ID = 0xFFFF
 # SunSpec security models (Secure Dataset protocol)
 SUNSPEC_SECURITY_MODELS = {3, 4, 5, 6, 7, 8, 9}
 
+# Register names the security assessor looks up in decoded model results.
+# Keys are roles, values are the register names in the model maps.
+SUNSPEC_ASSESS_REGISTERS: Dict[str, str] = {
+    "operating_state": "operating_state",  # inverter models 101-113
+    "ac_power": "ac_power",  # inverter models 101-113
+    "conn": "conn",  # model 123
+    "set_op": "set_op",  # model 802
+    "stor_ctl_mod": "stor_ctl_mod",  # model 124
+    "loc_rem_ctl": "loc_rem_ctl",  # model 802
+    "w_rtg": "w_rtg",  # model 120
+}
+
 # Security-critical control models with their writable registers that have
 # direct operational impact on DER devices. Keys are model IDs, values are
 # dicts mapping register names to an impact description. (These are all
