@@ -1,0 +1,262 @@
+{
+  "vendor": "SunSpec",
+  "model": "Flow Battery String Model",
+  "sunspec_model_name": "Flow Battery String Model",
+  "standard": "sunspec",
+  "sunspec_model_id": 807,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_807.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group module skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "idx": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Index of the string within the bank."
+    },
+    "n_mod": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of modules in this string."
+    },
+    "n_mod_con": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of electrically connected modules in this string."
+    },
+    "mod_v_max": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum voltage for all modules in the string.",
+      "unit": "V",
+      "scale_factor_register": 30
+    },
+    "mod_v_max_mod": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Module with the maximum voltage."
+    },
+    "mod_v_min": {
+      "address": 7,
+      "type": "u16",
+      "access": "r",
+      "description": "Minimum voltage for all modules in the string.",
+      "unit": "V",
+      "scale_factor_register": 30
+    },
+    "mod_v_min_mod": {
+      "address": 8,
+      "type": "u16",
+      "access": "r",
+      "description": "Module with the minimum voltage."
+    },
+    "mod_v_avg": {
+      "address": 9,
+      "type": "u16",
+      "access": "r",
+      "description": "Average voltage for all modules in the string.",
+      "unit": "V",
+      "scale_factor_register": 30
+    },
+    "cell_v_max": {
+      "address": 10,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum voltage for all cells in the string.",
+      "unit": "V",
+      "scale_factor_register": 31
+    },
+    "cell_v_max_mod": {
+      "address": 11,
+      "type": "u16",
+      "access": "r",
+      "description": "Module containing the cell with the maximum voltage."
+    },
+    "cell_v_max_stk": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "description": "Stack containing the cell with the maximum voltage."
+    },
+    "cell_v_min": {
+      "address": 13,
+      "type": "u16",
+      "access": "r",
+      "description": "Minimum voltage for all cells in the string.",
+      "unit": "V",
+      "scale_factor_register": 31
+    },
+    "cell_v_min_mod": {
+      "address": 14,
+      "type": "u16",
+      "access": "r",
+      "description": "Module containing the cell with the minimum voltage."
+    },
+    "cell_v_min_stk": {
+      "address": 15,
+      "type": "u16",
+      "access": "r",
+      "description": "Stack containing the cell with the minimum voltage."
+    },
+    "cell_v_avg": {
+      "address": 16,
+      "type": "u16",
+      "access": "r",
+      "description": "Average voltage for all cells in the string.",
+      "unit": "V",
+      "scale_factor_register": 31
+    },
+    "tmp_max": {
+      "address": 17,
+      "type": "i16",
+      "access": "r",
+      "description": "Maximum electrolyte temperature for all modules in the string.",
+      "unit": "C",
+      "scale_factor_register": 32
+    },
+    "tmp_max_mod": {
+      "address": 18,
+      "type": "u16",
+      "access": "r",
+      "description": "Module with the maximum temperature."
+    },
+    "tmp_min": {
+      "address": 19,
+      "type": "i16",
+      "access": "r",
+      "description": "Minimum electrolyte temperature for all modules in the string.",
+      "unit": "C",
+      "scale_factor_register": 32
+    },
+    "tmp_min_mod": {
+      "address": 20,
+      "type": "u16",
+      "access": "r",
+      "description": "Module with the minimum temperature."
+    },
+    "tmp_avg": {
+      "address": 21,
+      "type": "i16",
+      "access": "r",
+      "description": "Average electrolyte temperature for all modules in the string.",
+      "unit": "C",
+      "scale_factor_register": 32
+    },
+    "evt1": {
+      "address": 22,
+      "type": "u32",
+      "access": "r",
+      "description": "Alarms, warnings and status values.",
+      "bits": {
+        "0": "COMMUNICATION_ERROR",
+        "1": "OVER_TEMP_ALARM",
+        "2": "OVER_TEMP_WARNING",
+        "3": "UNDER_TEMP_ALARM",
+        "4": "UNDER_TEMP_WARNING",
+        "5": "OVER_CHARGE_CURRENT_ALARM",
+        "6": "OVER_CHARGE_CURRENT_WARNING",
+        "7": "OVER_DISCHARGE_CURRENT_ALARM",
+        "8": "OVER_DISCHARGE_CURRENT_WARNING",
+        "9": "OVER_VOLT_ALARM",
+        "10": "OVER_VOLT_WARNING",
+        "11": "UNDER_VOLT_ALARM",
+        "12": "UNDER_VOLT_WARNING",
+        "13": "UNDER_SOC_MIN_ALARM",
+        "14": "UNDER_SOC_MIN_WARNING",
+        "15": "OVER_SOC_MAX_ALARM",
+        "16": "OVER_SOC_MAX_WARNING",
+        "17": "VOLTAGE_IMBALANCE_WARNING",
+        "18": "RESERVED_1",
+        "19": "RESERVED_2",
+        "20": "CONTACTOR_ERROR",
+        "21": "FAN_ERROR",
+        "22": "GROUND_FAULT",
+        "23": "OPEN_DOOR_ERROR",
+        "24": "RESERVED_3",
+        "25": "OTHER_ALARM",
+        "26": "OTHER_WARNING",
+        "27": "FIRE_ALARM",
+        "28": "CONFIGURATION_ALARM",
+        "29": "CONFIGURATION_WARNING"
+      }
+    },
+    "evt2": {
+      "address": 24,
+      "type": "u32",
+      "access": "r",
+      "description": "Alarms, warnings and status values.",
+      "bits": {
+        "0": "LEAK_ALARM",
+        "1": "PUMP_ALARM",
+        "2": "HIGH_PRESSURE_ALARM",
+        "3": "HIGH_PRESSURE_WARNING",
+        "4": "LOW_FLOW_ALARM",
+        "5": "LOW_FLOW_WARNING"
+      }
+    },
+    "evt_vnd1": {
+      "address": 26,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events."
+    },
+    "evt_vnd2": {
+      "address": 28,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events."
+    },
+    "mod_v_sf": {
+      "address": 30,
+      "type": "i16",
+      "access": "r"
+    },
+    "cell_v_sf": {
+      "address": 31,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for voltage."
+    },
+    "tmp_sf": {
+      "address": 32,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for temperature."
+    },
+    "so_c_sf": {
+      "address": 33,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for state of charge."
+    },
+    "ocv_sf": {
+      "address": 34,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for open circuit voltage."
+    },
+    "pad1": {
+      "address": 35,
+      "type": "u16",
+      "access": "r",
+      "description": "Pad register."
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "vendor": "SunSpec",
+  "model": "Pricing",
+  "sunspec_model_name": "Pricing",
+  "standard": "sunspec",
+  "sunspec_model_id": 125,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_125.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "mod_ena": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Is price-based charge/discharge mode active?",
+      "bits": {
+        "0": "ENABLE"
+      }
+    },
+    "sig_type": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Meaning of the pricing signal. When a Price schedule is used, type must match the schedule range variable description.",
+      "enum": {
+        "0": "UNKNOWN",
+        "1": "ABSOLUTE",
+        "2": "RELATIVE",
+        "3": "MULTIPLIER",
+        "4": "LEVEL"
+      }
+    },
+    "sig": {
+      "address": 4,
+      "type": "i16",
+      "access": "rw",
+      "description": "Utility/ESP specific pricing signal. Content depends on pricing signal type. When H/M/L type is specified. Low=0; Med=1; High=2.",
+      "scale_factor_register": 8
+    },
+    "win_tms": {
+      "address": 5,
+      "type": "u16",
+      "access": "rw",
+      "description": "Time window for charge/discharge pricing change.",
+      "unit": "Secs"
+    },
+    "rvt_tms": {
+      "address": 6,
+      "type": "u16",
+      "access": "rw",
+      "description": "Timeout period for charge/discharge pricing change.",
+      "unit": "Secs"
+    },
+    "rmp_tms": {
+      "address": 7,
+      "type": "u16",
+      "access": "rw",
+      "description": "Ramp time for moving from current charge or discharge level to new level.",
+      "unit": "Secs"
+    },
+    "sig_sf": {
+      "address": 8,
+      "type": "i16",
+      "access": "r",
+      "description": "Pricing signal scale factor."
+    },
+    "pad": {
+      "address": 9,
+      "type": "u16",
+      "access": "r"
+    }
+  }
+}

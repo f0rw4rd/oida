@@ -1,0 +1,59 @@
+{
+  "vendor": "SunSpec",
+  "model": "Cellular Link",
+  "sunspec_model_name": "Cellular Link",
+  "standard": "sunspec",
+  "sunspec_model_id": 18,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_18.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "nam": {
+      "address": 2,
+      "type": "str",
+      "length": 8,
+      "access": "rw",
+      "description": "Interface name"
+    },
+    "imei": {
+      "address": 6,
+      "type": "u32",
+      "access": "rw",
+      "description": "International Mobile Equipment Identifier for the interface"
+    },
+    "apn": {
+      "address": 8,
+      "type": "str",
+      "length": 8,
+      "access": "rw",
+      "description": "Access Point Name for the interface"
+    },
+    "num": {
+      "address": 12,
+      "type": "str",
+      "length": 12,
+      "access": "rw",
+      "description": "Phone number for the interface"
+    },
+    "pin": {
+      "address": 18,
+      "type": "str",
+      "length": 12,
+      "access": "rw",
+      "description": "Personal Identification Number for the interface"
+    }
+  }
+}

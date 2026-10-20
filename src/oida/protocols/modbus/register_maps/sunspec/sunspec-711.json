@@ -1,0 +1,96 @@
+{
+  "vendor": "SunSpec",
+  "model": "DER Frequency Droop",
+  "sunspec_model_name": "DER Frequency Droop",
+  "standard": "sunspec",
+  "sunspec_model_id": 711,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_711.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group Ctl skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "DER Frequency Droop model ID."
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "DER Frequency Droop model length."
+    },
+    "ena": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "DER Frequency-Watt (Frequency-Droop) control enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "adpt_ctl_req": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Set active control. 0 = No active control."
+    },
+    "adpt_ctl_rslt": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Result of last set active control operation.",
+      "enum": {
+        "0": "IN_PROGRESS",
+        "1": "COMPLETED",
+        "2": "FAILED"
+      }
+    },
+    "n_ctl": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of stored controls supported."
+    },
+    "rvrt_tms": {
+      "address": 6,
+      "type": "u32",
+      "access": "rw",
+      "description": "Reversion time in seconds. 0 = No reversion time.",
+      "unit": "Secs"
+    },
+    "rvrt_rem": {
+      "address": 8,
+      "type": "u32",
+      "access": "r",
+      "description": "Reversion time remaining in seconds.",
+      "unit": "Secs"
+    },
+    "rvrt_ctl": {
+      "address": 10,
+      "type": "u16",
+      "access": "rw",
+      "description": "Default control after reversion timeout."
+    },
+    "db_sf": {
+      "address": 11,
+      "type": "i16",
+      "access": "r",
+      "description": "Deadband scale factor."
+    },
+    "k_sf": {
+      "address": 12,
+      "type": "i16",
+      "access": "r",
+      "description": "Frequency change scale factor."
+    },
+    "rsp_tms_sf": {
+      "address": 13,
+      "type": "i16",
+      "access": "r",
+      "description": "Open loop response time scale factor."
+    }
+  }
+}

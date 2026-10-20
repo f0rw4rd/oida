@@ -1,0 +1,121 @@
+{
+  "vendor": "SunSpec",
+  "model": "Basic Aggregator",
+  "sunspec_model_name": "Basic Aggregator",
+  "standard": "sunspec",
+  "sunspec_model_id": 2,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_2.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "aid": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Aggregated model id"
+    },
+    "n": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of aggregated models"
+    },
+    "un": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Update Number. Incrementing number each time the mapping is changed. If the number is not changed from the last reading the direct access to a specific offset will result in reading the same logical model as before. Otherwise the entire model must be read to refresh the changes"
+    },
+    "st": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Enumerated status code",
+      "enum": {
+        "1": "OFF",
+        "2": "ON",
+        "3": "FULL",
+        "4": "FAULT"
+      }
+    },
+    "st_vnd": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Vendor specific status code"
+    },
+    "evt": {
+      "address": 7,
+      "type": "u32",
+      "access": "r",
+      "description": "Bitmask event code",
+      "bits": {
+        "0": "GROUND_FAULT",
+        "1": "INPUT_OVER_VOLTAGE",
+        "2": "RESERVED_2",
+        "3": "DC_DISCONNECT",
+        "4": "RESERVED_4",
+        "5": "RESERVED_5",
+        "6": "MANUAL_SHUTDOWN",
+        "7": "OVER_TEMPERATURE",
+        "8": "RESERVED_8",
+        "9": "RESERVED_9",
+        "10": "RESERVED_10",
+        "11": "RESERVED_11",
+        "12": "BLOWN_FUSE",
+        "13": "UNDER_TEMPERATURE",
+        "14": "MEMORY_LOSS",
+        "15": "ARC_DETECTION",
+        "16": "THEFT_DETECTION",
+        "17": "OUTPUT_OVER_CURRENT",
+        "18": "OUTPUT_OVER_VOLTAGE",
+        "19": "OUTPUT_UNDER_VOLTAGE",
+        "20": "TEST_FAILED"
+      }
+    },
+    "evt_vnd": {
+      "address": 9,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor specific event code"
+    },
+    "ctl": {
+      "address": 11,
+      "type": "u16",
+      "access": "r",
+      "description": "Control register for all aggregated devices",
+      "enum": {
+        "0": "NONE",
+        "1": "AUTOMATIC",
+        "2": "FORCE_OFF",
+        "3": "TEST",
+        "4": "THROTTLE"
+      }
+    },
+    "ctl_vnd": {
+      "address": 12,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor control register for all aggregated devices"
+    },
+    "ctl_vl": {
+      "address": 14,
+      "type": "u32",
+      "access": "r",
+      "description": "Numerical value used as a parameter to the control"
+    }
+  }
+}

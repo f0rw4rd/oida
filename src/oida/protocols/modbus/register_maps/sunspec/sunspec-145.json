@@ -1,0 +1,87 @@
+{
+  "vendor": "SunSpec",
+  "model": "Extended Settings",
+  "sunspec_model_name": "Extended Settings",
+  "standard": "sunspec",
+  "sunspec_model_id": 145,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_145.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "nom_rmp_up_rte": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Ramp up rate as a percentage of max current.",
+      "unit": "Pct",
+      "scale_factor_register": 9
+    },
+    "nom_rmp_dn_rte": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Ramp down rate as a percentage of max current.",
+      "unit": "Pct",
+      "scale_factor_register": 9
+    },
+    "emg_rmp_up_rte": {
+      "address": 4,
+      "type": "u16",
+      "access": "rw",
+      "description": "Emergency ramp up rate as a percentage of max current.",
+      "unit": "Pct",
+      "scale_factor_register": 9
+    },
+    "emg_rmp_dn_rte": {
+      "address": 5,
+      "type": "u16",
+      "access": "rw",
+      "description": "Emergency ramp down rate as a percentage of max current.",
+      "unit": "Pct",
+      "scale_factor_register": 9
+    },
+    "conn_rmp_up_rte": {
+      "address": 6,
+      "type": "u16",
+      "access": "rw",
+      "description": "Connect ramp up rate as a percentage of max current.",
+      "unit": "Pct",
+      "scale_factor_register": 9
+    },
+    "conn_rmp_dn_rte": {
+      "address": 7,
+      "type": "u16",
+      "access": "rw",
+      "description": "Connect ramp down rate as a percentage of max current.",
+      "unit": "Pct",
+      "scale_factor_register": 9
+    },
+    "a_gra": {
+      "address": 8,
+      "type": "u16",
+      "access": "rw",
+      "description": "Ramp rate specified in percent of max current.",
+      "unit": "Pct",
+      "scale_factor_register": 9
+    },
+    "rmp_sf": {
+      "address": 9,
+      "type": "i16",
+      "access": "r",
+      "description": "Ramp Rate Scale Factor"
+    }
+  }
+}

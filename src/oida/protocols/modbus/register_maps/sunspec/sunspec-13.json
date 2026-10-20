@@ -1,0 +1,158 @@
+{
+  "vendor": "SunSpec",
+  "model": "IPv6",
+  "sunspec_model_name": "IPv6",
+  "standard": "sunspec",
+  "sunspec_model_id": 13,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_13.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "nam": {
+      "address": 2,
+      "type": "str",
+      "length": 8,
+      "access": "rw",
+      "description": "Interface name"
+    },
+    "cfg_st": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Configuration status",
+      "enum": {
+        "0": "NOT_CONFIGURED",
+        "1": "VALID_SETTING",
+        "2": "VALID_HW"
+      }
+    },
+    "chg_st": {
+      "address": 7,
+      "type": "u16",
+      "access": "r",
+      "description": "A configuration change is pending",
+      "bits": {
+        "0": "PENDING"
+      }
+    },
+    "cap": {
+      "address": 8,
+      "type": "u16",
+      "access": "r",
+      "description": "Identify capable sources of configuration",
+      "bits": {
+        "0": "DHCP",
+        "1": "BOOTP",
+        "2": "ZEROCONF",
+        "3": "DNS",
+        "4": "CFG_SETTABLE",
+        "5": "HW_CONFIG",
+        "6": "NTP_CLIENT",
+        "7": "RESET_REQUIRED"
+      }
+    },
+    "cfg": {
+      "address": 9,
+      "type": "u16",
+      "access": "rw",
+      "description": "Configuration method used.",
+      "enum": {
+        "0": "STATIC",
+        "1": "DHCP",
+        "2": "BOOTP",
+        "3": "ZEROCONF"
+      }
+    },
+    "ctl": {
+      "address": 10,
+      "type": "u16",
+      "access": "rw",
+      "description": "Configure use of services",
+      "enum": {
+        "0": "ENABLE_DNS",
+        "1": "ENABLE_NTP"
+      }
+    },
+    "addr": {
+      "address": 11,
+      "type": "str",
+      "length": 40,
+      "access": "rw",
+      "description": "IPv6 numeric address as a dotted string xxxx.xxxx.xxxx.xxxx"
+    },
+    "cidr": {
+      "address": 31,
+      "type": "str",
+      "length": 40,
+      "access": "rw",
+      "description": "Classless Inter-Domain Routing Number"
+    },
+    "gw": {
+      "address": 51,
+      "type": "str",
+      "length": 40,
+      "access": "rw",
+      "description": "IPv6 numeric address as a dotted string xxxx.xxxx.xxxx.xxxx"
+    },
+    "dns1": {
+      "address": 71,
+      "type": "str",
+      "length": 40,
+      "access": "rw",
+      "description": "IPv6 numeric DNS address as a dotted string xxxx.xxxx.xxxx.xxxx"
+    },
+    "dns2": {
+      "address": 91,
+      "type": "str",
+      "length": 40,
+      "access": "rw",
+      "description": "IPv6 numeric DNS address as a dotted string xxxx.xxxx.xxxx.xxxx"
+    },
+    "ntp1": {
+      "address": 111,
+      "type": "str",
+      "length": 40,
+      "access": "rw",
+      "description": "IPv6 numeric NTP address as a name or dotted string xxxx.xxxx.xxxx.xxxx"
+    },
+    "ntp2": {
+      "address": 131,
+      "type": "str",
+      "length": 40,
+      "access": "rw",
+      "description": "IPv6 numeric NTP address as a name or dotted string xxxx.xxxx.xxxx.xxxx"
+    },
+    "dom_nam": {
+      "address": 151,
+      "type": "str",
+      "length": 24,
+      "access": "rw",
+      "description": "Domain name (24 chars max)"
+    },
+    "host_nam": {
+      "address": 163,
+      "type": "str",
+      "length": 24,
+      "access": "rw",
+      "description": "Host name (24 chars max)"
+    },
+    "pad": {
+      "address": 175,
+      "type": "u16",
+      "access": "r"
+    }
+  }
+}

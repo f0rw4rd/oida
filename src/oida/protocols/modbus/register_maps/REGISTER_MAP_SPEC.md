@@ -345,7 +345,7 @@ oida modbus --list-maps
 oida modbus 192.168.1.100 --register-map solar/huawei-sun2000
 
 # Combine with other options
-oida modbus 192.168.1.100 --register-map sunspec-common -v --unit-id 2
+oida modbus 192.168.1.100 --register-map sunspec/sunspec-1 -v --unit-id 2
 ```
 
 ---

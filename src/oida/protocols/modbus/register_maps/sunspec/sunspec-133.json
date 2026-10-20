@@ -1,0 +1,91 @@
+{
+  "vendor": "SunSpec",
+  "model": "Basic Scheduling",
+  "sunspec_model_name": "Basic Scheduling",
+  "standard": "sunspec",
+  "sunspec_model_id": 133,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_133.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group repeating skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "act_schd": {
+      "address": 2,
+      "type": "u32",
+      "access": "rw",
+      "description": "Bitfield of active schedules",
+      "bits": {
+        "0": "SCHED1",
+        "1": "SCHED2",
+        "2": "SCHED3",
+        "3": "SCHED4",
+        "4": "SCHED5",
+        "5": "SCHED6",
+        "6": "SCHED7",
+        "7": "SCHED8",
+        "8": "SCHED9",
+        "9": "SCHED10",
+        "10": "SCHED12",
+        "11": "SCHED13",
+        "12": "SCHED14",
+        "13": "SCHED15",
+        "14": "SCHED16",
+        "15": "SCHED17",
+        "16": "SCHED18",
+        "17": "SCHED19",
+        "18": "SCHED20",
+        "19": "SCHED21",
+        "21": "SCHED22",
+        "22": "SCHED23",
+        "23": "SCHED24",
+        "24": "SCHED25",
+        "25": "SCHED26",
+        "26": "SCHED27",
+        "27": "SCHED28",
+        "28": "SCHED29",
+        "29": "SCHED30",
+        "30": "SCHED31",
+        "31": "SCHED32"
+      }
+    },
+    "mod_ena": {
+      "address": 4,
+      "type": "u16",
+      "access": "rw",
+      "description": "Is basic scheduling active.",
+      "bits": {
+        "0": "ENABLED"
+      }
+    },
+    "n_schd": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of schedules supported (recommend min. 4, max 32)"
+    },
+    "n_pts": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of schedule entries supported (maximum of 10)."
+    },
+    "pad": {
+      "address": 7,
+      "type": "u16",
+      "access": "r",
+      "description": "Pad register."
+    }
+  }
+}

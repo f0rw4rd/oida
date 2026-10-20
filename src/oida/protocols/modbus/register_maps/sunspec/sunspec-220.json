@@ -1,0 +1,274 @@
+{
+  "vendor": "SunSpec",
+  "model": "Secure AC Meter Selected Readings",
+  "sunspec_model_name": "Secure AC Meter Selected Readings",
+  "standard": "sunspec",
+  "sunspec_model_id": 220,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_220.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group repeating skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "a": {
+      "address": 2,
+      "type": "i16",
+      "access": "r",
+      "description": "Total AC Current",
+      "unit": "A",
+      "scale_factor_register": 3
+    },
+    "a_sf": {
+      "address": 3,
+      "type": "i16",
+      "access": "r",
+      "description": "Current scale factor"
+    },
+    "ph_v": {
+      "address": 4,
+      "type": "i16",
+      "access": "r",
+      "description": "Average phase or line voltage",
+      "unit": "V",
+      "scale_factor_register": 5
+    },
+    "v_sf": {
+      "address": 5,
+      "type": "i16",
+      "access": "r",
+      "description": "Voltage scale factor"
+    },
+    "hz": {
+      "address": 6,
+      "type": "i16",
+      "access": "r",
+      "description": "Frequency",
+      "unit": "Hz",
+      "scale_factor_register": 7
+    },
+    "hz_sf": {
+      "address": 7,
+      "type": "i16",
+      "access": "r",
+      "description": "Frequency scale factor"
+    },
+    "w": {
+      "address": 8,
+      "type": "i16",
+      "access": "r",
+      "description": "Total Real Power",
+      "unit": "W",
+      "scale_factor_register": 9
+    },
+    "w_sf": {
+      "address": 9,
+      "type": "i16",
+      "access": "r",
+      "description": "Real Power scale factor"
+    },
+    "va": {
+      "address": 10,
+      "type": "i16",
+      "access": "r",
+      "description": "AC Apparent Power",
+      "unit": "VA",
+      "scale_factor_register": 11
+    },
+    "va_sf": {
+      "address": 11,
+      "type": "i16",
+      "access": "r",
+      "description": "Apparent Power scale factor"
+    },
+    "var": {
+      "address": 12,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive Power",
+      "unit": "var",
+      "scale_factor_register": 13
+    },
+    "var_sf": {
+      "address": 13,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive Power scale factor"
+    },
+    "pf": {
+      "address": 14,
+      "type": "i16",
+      "access": "r",
+      "description": "Power Factor",
+      "unit": "Pct",
+      "scale_factor_register": 15
+    },
+    "pf_sf": {
+      "address": 15,
+      "type": "i16",
+      "access": "r",
+      "description": "Power Factor scale factor"
+    },
+    "tot_wh_exp": {
+      "address": 16,
+      "type": "u32",
+      "access": "r",
+      "description": "Total Real Energy Exported",
+      "unit": "Wh",
+      "scale_factor_register": 20
+    },
+    "tot_wh_imp": {
+      "address": 18,
+      "type": "u32",
+      "access": "r",
+      "description": "Total Real Energy Imported",
+      "unit": "Wh",
+      "scale_factor_register": 20
+    },
+    "tot_wh_sf": {
+      "address": 20,
+      "type": "i16",
+      "access": "r",
+      "description": "Real Energy scale factor"
+    },
+    "tot_v_ah_exp": {
+      "address": 21,
+      "type": "u32",
+      "access": "r",
+      "description": "Total Apparent Energy Exported",
+      "unit": "VAh",
+      "scale_factor_register": 25
+    },
+    "tot_v_ah_imp": {
+      "address": 23,
+      "type": "u32",
+      "access": "r",
+      "description": "Total Apparent Energy Imported",
+      "unit": "VAh",
+      "scale_factor_register": 25
+    },
+    "tot_v_ah_sf": {
+      "address": 25,
+      "type": "i16",
+      "access": "r",
+      "description": "Apparent Energy scale factor"
+    },
+    "tot_v_arh_imp_q1": {
+      "address": 26,
+      "type": "u32",
+      "access": "r",
+      "description": "Total Reactive Energy Imported Quadrant 1",
+      "unit": "varh",
+      "scale_factor_register": 34
+    },
+    "tot_v_arh_imp_q2": {
+      "address": 28,
+      "type": "u32",
+      "access": "r",
+      "description": "Total Reactive Power Imported Quadrant 2",
+      "unit": "varh",
+      "scale_factor_register": 34
+    },
+    "tot_v_arh_exp_q3": {
+      "address": 30,
+      "type": "u32",
+      "access": "r",
+      "description": "Total Reactive Power Exported Quadrant 3",
+      "unit": "varh",
+      "scale_factor_register": 34
+    },
+    "tot_v_arh_exp_q4": {
+      "address": 32,
+      "type": "u32",
+      "access": "r",
+      "description": "Total Reactive Power Exported Quadrant 4",
+      "unit": "varh",
+      "scale_factor_register": 34
+    },
+    "tot_v_arh_sf": {
+      "address": 34,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive Energy scale factor"
+    },
+    "evt": {
+      "address": 35,
+      "type": "u32",
+      "access": "r",
+      "description": "Meter Event Flags",
+      "bits": {
+        "2": "Power_Failure",
+        "3": "Under_Voltage",
+        "4": "Low_PF",
+        "5": "Over_Current",
+        "6": "Over_Voltage",
+        "7": "Missing_Sensor",
+        "16": "OEM01",
+        "17": "OEM02",
+        "18": "OEM03",
+        "19": "OEM04",
+        "20": "OEM05",
+        "21": "OEM06",
+        "22": "OEM07",
+        "23": "OEM08",
+        "24": "OEM09",
+        "25": "OEM10",
+        "26": "OEM11",
+        "27": "OEM12",
+        "28": "OEM13",
+        "29": "OEM14",
+        "30": "OEM15"
+      }
+    },
+    "rsrvd": {
+      "address": 37,
+      "type": "u16",
+      "access": "r"
+    },
+    "ts": {
+      "address": 38,
+      "type": "u32",
+      "access": "r",
+      "description": "Timestamp value is the number of seconds since January 1, 2000"
+    },
+    "ms": {
+      "address": 40,
+      "type": "u16",
+      "access": "r",
+      "description": "Millisecond counter 0-999"
+    },
+    "seq": {
+      "address": 41,
+      "type": "u16",
+      "access": "r",
+      "description": "Sequence number of request"
+    },
+    "alg": {
+      "address": 42,
+      "type": "u16",
+      "access": "r",
+      "description": "Algorithm used to compute the digital signature",
+      "enum": {
+        "0": "NONE",
+        "1": "AES-GMAC-64",
+        "2": "ECC-256"
+      }
+    },
+    "n": {
+      "address": 43,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of registers comprising the digital signature."
+    }
+  }
+}

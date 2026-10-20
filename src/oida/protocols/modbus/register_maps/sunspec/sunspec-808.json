@@ -1,0 +1,31 @@
+{
+  "vendor": "SunSpec",
+  "model": "Flow Battery Module Model",
+  "sunspec_model_name": "Flow Battery Module Model",
+  "standard": "sunspec",
+  "sunspec_model_id": 808,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_808.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group stack skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "module_tbd": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Module Points To Be Determined"
+    }
+  }
+}

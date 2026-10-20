@@ -1,0 +1,204 @@
+{
+  "vendor": "SunSpec",
+  "model": "Solar Module",
+  "sunspec_model_name": "Solar Module",
+  "standard": "sunspec",
+  "sunspec_model_id": 502,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_502.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "a_sf": {
+      "address": 2,
+      "type": "i16",
+      "access": "r",
+      "description": "Current scale factor"
+    },
+    "v_sf": {
+      "address": 3,
+      "type": "i16",
+      "access": "r",
+      "description": "Voltage scale factor"
+    },
+    "w_sf": {
+      "address": 4,
+      "type": "i16",
+      "access": "r",
+      "description": "Power scale factor"
+    },
+    "wh_sf": {
+      "address": 5,
+      "type": "i16",
+      "access": "r",
+      "description": "Energy scale factor"
+    },
+    "stat": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Module Status Code",
+      "enum": {
+        "1": "OFF",
+        "2": "SLEEPING",
+        "3": "STARTING",
+        "4": "MPPT",
+        "5": "THROTTLED",
+        "6": "SHUTTING_DOWN",
+        "7": "FAULT",
+        "8": "STANDBY",
+        "9": "TEST",
+        "10": "OTHER"
+      }
+    },
+    "stat_vend": {
+      "address": 7,
+      "type": "u16",
+      "access": "r",
+      "description": "Module Vendor Status Code"
+    },
+    "evt": {
+      "address": 8,
+      "type": "u32",
+      "access": "r",
+      "description": "Module Event Flags",
+      "bits": {
+        "0": "GROUND_FAULT",
+        "1": "INPUT_OVER_VOLTAGE",
+        "2": "RESERVED_2",
+        "3": "DC_DISCONNECT",
+        "4": "RESERVED_4",
+        "5": "RESERVED_5",
+        "6": "MANUAL_SHUTDOWN",
+        "7": "OVER_TEMPERATURE",
+        "8": "RESERVED_8",
+        "9": "RESERVED_9",
+        "10": "RESERVED_10",
+        "11": "RESERVED_11",
+        "12": "BLOWN_FUSE",
+        "13": "UNDER_TEMPERATURE",
+        "14": "MEMORY_LOSS",
+        "15": "ARC_DETECTION",
+        "16": "THEFT_DETECTION",
+        "17": "OUTPUT_OVER_CURRENT",
+        "18": "OUTPUT_OVER_VOLTAGE",
+        "19": "OUTPUT_UNDER_VOLTAGE",
+        "20": "TEST_FAILED"
+      }
+    },
+    "evt_vend": {
+      "address": 10,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor specific flags"
+    },
+    "ctl": {
+      "address": 12,
+      "type": "u16",
+      "access": "rw",
+      "description": "Module Control"
+    },
+    "ctl_vend": {
+      "address": 13,
+      "type": "u32",
+      "access": "rw",
+      "description": "Vendor Module Control"
+    },
+    "ctl_val": {
+      "address": 15,
+      "type": "i32",
+      "access": "rw",
+      "description": "Module Control Value"
+    },
+    "tms": {
+      "address": 17,
+      "type": "u32",
+      "access": "r",
+      "description": "Time in seconds since 2000 epoch",
+      "unit": "Secs"
+    },
+    "out_a": {
+      "address": 19,
+      "type": "i16",
+      "access": "r",
+      "description": "Output Current",
+      "unit": "A",
+      "scale_factor_register": 2
+    },
+    "out_v": {
+      "address": 20,
+      "type": "i16",
+      "access": "r",
+      "description": "Output Voltage",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "out_wh": {
+      "address": 21,
+      "type": "u32",
+      "access": "r",
+      "description": "Output Energy",
+      "unit": "Wh",
+      "scale_factor_register": 5
+    },
+    "out_pw": {
+      "address": 23,
+      "type": "i16",
+      "access": "r",
+      "description": "Output Power",
+      "unit": "W",
+      "scale_factor_register": 4
+    },
+    "tmp": {
+      "address": 24,
+      "type": "i16",
+      "access": "r",
+      "description": "Module Temperature",
+      "unit": "C"
+    },
+    "in_a": {
+      "address": 25,
+      "type": "i16",
+      "access": "r",
+      "description": "Input Current",
+      "unit": "A",
+      "scale_factor_register": 2
+    },
+    "in_v": {
+      "address": 26,
+      "type": "i16",
+      "access": "r",
+      "description": "Input Voltage",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "in_wh": {
+      "address": 27,
+      "type": "u32",
+      "access": "r",
+      "description": "Input Energy",
+      "unit": "Wh",
+      "scale_factor_register": 5
+    },
+    "in_w": {
+      "address": 29,
+      "type": "i16",
+      "access": "r",
+      "description": "Input Power",
+      "unit": "W",
+      "scale_factor_register": 4
+    }
+  }
+}

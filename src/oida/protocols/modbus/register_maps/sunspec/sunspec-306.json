@@ -1,0 +1,53 @@
+{
+  "vendor": "SunSpec",
+  "model": "Reference Point Model",
+  "sunspec_model_name": "Reference Point Model",
+  "standard": "sunspec",
+  "sunspec_model_id": 306,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_306.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "ghi": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Global Horizontal Irradiance",
+      "unit": "W/m2"
+    },
+    "a": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Current measurement at reference point",
+      "unit": "W/m2"
+    },
+    "v": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Voltage measurement at reference point",
+      "unit": "W/m2"
+    },
+    "tmp": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Temperature measurement at reference point",
+      "unit": "W/m2"
+    }
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "vendor": "SunSpec",
+  "model": "Simple IP Network",
+  "sunspec_model_name": "Simple IP Network",
+  "standard": "sunspec",
+  "sunspec_model_id": 16,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_16.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "nam": {
+      "address": 2,
+      "type": "str",
+      "length": 8,
+      "access": "rw",
+      "description": "Interface name. (8 chars)"
+    },
+    "cfg": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Force IPv4 configuration method",
+      "enum": {
+        "0": "STATIC",
+        "1": "DHCP"
+      }
+    },
+    "ctl": {
+      "address": 7,
+      "type": "u16",
+      "access": "rw",
+      "description": "Configure use of services",
+      "bits": {
+        "0": "ENABLE_DNS",
+        "1": "ENABLE_NTP"
+      }
+    },
+    "addr": {
+      "address": 8,
+      "type": "str",
+      "length": 16,
+      "access": "rw",
+      "description": "IP address"
+    },
+    "msk": {
+      "address": 16,
+      "type": "str",
+      "length": 16,
+      "access": "rw",
+      "description": "Netmask"
+    },
+    "gw": {
+      "address": 24,
+      "type": "str",
+      "length": 16,
+      "access": "rw",
+      "description": "Gateway IP address"
+    },
+    "dns1": {
+      "address": 32,
+      "type": "str",
+      "length": 16,
+      "access": "rw",
+      "description": "32 bit IP address of DNS server"
+    },
+    "dns2": {
+      "address": 40,
+      "type": "str",
+      "length": 16,
+      "access": "rw",
+      "description": "32 bit IP address of DNS server"
+    },
+    "mac": {
+      "address": 48,
+      "type": "u64",
+      "access": "r",
+      "description": "IEEE MAC address of this interface"
+    },
+    "lnk_ctl": {
+      "address": 52,
+      "type": "u16",
+      "access": "rw",
+      "description": "Link control flags",
+      "bits": {
+        "0": "AUTONEGOTIATE",
+        "1": "FULL_DUPLEX",
+        "2": "FORCE_10MB",
+        "3": "FORCE_100MB",
+        "4": "FORCE_1GB"
+      }
+    },
+    "pad": {
+      "address": 53,
+      "type": "u16",
+      "access": "r"
+    }
+  }
+}

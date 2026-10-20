@@ -1,0 +1,345 @@
+{
+  "vendor": "SunSpec",
+  "model": "Inverter (Single Phase)",
+  "sunspec_model_name": "Inverter (Single Phase)",
+  "standard": "sunspec",
+  "sunspec_model_id": 101,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_101.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "a": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "AC Current",
+      "unit": "A",
+      "scale_factor_register": 6
+    },
+    "aph_a": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase A Current",
+      "unit": "A",
+      "scale_factor_register": 6
+    },
+    "aph_b": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase B Current",
+      "unit": "A",
+      "scale_factor_register": 6
+    },
+    "aph_c": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase C Current",
+      "unit": "A",
+      "scale_factor_register": 6
+    },
+    "a_sf": {
+      "address": 6,
+      "type": "i16",
+      "access": "r"
+    },
+    "pp_vph_ab": {
+      "address": 7,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase Voltage AB",
+      "unit": "V",
+      "scale_factor_register": 13
+    },
+    "pp_vph_bc": {
+      "address": 8,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase Voltage BC",
+      "unit": "V",
+      "scale_factor_register": 13
+    },
+    "pp_vph_ca": {
+      "address": 9,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase Voltage CA",
+      "unit": "V",
+      "scale_factor_register": 13
+    },
+    "ph_vph_a": {
+      "address": 10,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase Voltage AN",
+      "unit": "V",
+      "scale_factor_register": 13
+    },
+    "ph_vph_b": {
+      "address": 11,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase Voltage BN",
+      "unit": "V",
+      "scale_factor_register": 13
+    },
+    "ph_vph_c": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase Voltage CN",
+      "unit": "V",
+      "scale_factor_register": 13
+    },
+    "v_sf": {
+      "address": 13,
+      "type": "i16",
+      "access": "r"
+    },
+    "w": {
+      "address": 14,
+      "type": "i16",
+      "access": "r",
+      "description": "AC Power",
+      "unit": "W",
+      "scale_factor_register": 15
+    },
+    "w_sf": {
+      "address": 15,
+      "type": "i16",
+      "access": "r"
+    },
+    "hz": {
+      "address": 16,
+      "type": "u16",
+      "access": "r",
+      "description": "Line Frequency",
+      "unit": "Hz",
+      "scale_factor_register": 17
+    },
+    "hz_sf": {
+      "address": 17,
+      "type": "i16",
+      "access": "r"
+    },
+    "va": {
+      "address": 18,
+      "type": "i16",
+      "access": "r",
+      "description": "AC Apparent Power",
+      "unit": "VA",
+      "scale_factor_register": 19
+    },
+    "va_sf": {
+      "address": 19,
+      "type": "i16",
+      "access": "r"
+    },
+    "v_ar": {
+      "address": 20,
+      "type": "i16",
+      "access": "r",
+      "description": "AC Reactive Power",
+      "unit": "var",
+      "scale_factor_register": 21
+    },
+    "v_ar_sf": {
+      "address": 21,
+      "type": "i16",
+      "access": "r"
+    },
+    "pf": {
+      "address": 22,
+      "type": "i16",
+      "access": "r",
+      "description": "AC Power Factor",
+      "unit": "Pct",
+      "scale_factor_register": 23
+    },
+    "pf_sf": {
+      "address": 23,
+      "type": "i16",
+      "access": "r"
+    },
+    "wh": {
+      "address": 24,
+      "type": "u32",
+      "access": "r",
+      "description": "AC Energy",
+      "unit": "Wh",
+      "scale_factor_register": 26
+    },
+    "wh_sf": {
+      "address": 26,
+      "type": "i16",
+      "access": "r"
+    },
+    "dca": {
+      "address": 27,
+      "type": "u16",
+      "access": "r",
+      "description": "DC Current",
+      "unit": "A",
+      "scale_factor_register": 28
+    },
+    "dca_sf": {
+      "address": 28,
+      "type": "i16",
+      "access": "r"
+    },
+    "dcv": {
+      "address": 29,
+      "type": "u16",
+      "access": "r",
+      "description": "DC Voltage",
+      "unit": "V",
+      "scale_factor_register": 30
+    },
+    "dcv_sf": {
+      "address": 30,
+      "type": "i16",
+      "access": "r"
+    },
+    "dcw": {
+      "address": 31,
+      "type": "i16",
+      "access": "r",
+      "description": "DC Power",
+      "unit": "W",
+      "scale_factor_register": 32
+    },
+    "dcw_sf": {
+      "address": 32,
+      "type": "i16",
+      "access": "r"
+    },
+    "tmp_cab": {
+      "address": 33,
+      "type": "i16",
+      "access": "r",
+      "description": "Cabinet Temperature",
+      "unit": "C",
+      "scale_factor_register": 37
+    },
+    "tmp_snk": {
+      "address": 34,
+      "type": "i16",
+      "access": "r",
+      "description": "Heat Sink Temperature",
+      "unit": "C",
+      "scale_factor_register": 37
+    },
+    "tmp_trns": {
+      "address": 35,
+      "type": "i16",
+      "access": "r",
+      "description": "Transformer Temperature",
+      "unit": "C",
+      "scale_factor_register": 37
+    },
+    "tmp_ot": {
+      "address": 36,
+      "type": "i16",
+      "access": "r",
+      "description": "Other Temperature",
+      "unit": "C",
+      "scale_factor_register": 37
+    },
+    "tmp_sf": {
+      "address": 37,
+      "type": "i16",
+      "access": "r"
+    },
+    "st": {
+      "address": 38,
+      "type": "u16",
+      "access": "r",
+      "description": "Operating state",
+      "enum": {
+        "1": "OFF",
+        "2": "SLEEPING",
+        "3": "STARTING",
+        "4": "MPPT",
+        "5": "THROTTLED",
+        "6": "SHUTTING_DOWN",
+        "7": "FAULT",
+        "8": "STANDBY"
+      }
+    },
+    "st_vnd": {
+      "address": 39,
+      "type": "u16",
+      "access": "r",
+      "description": "Vendor specific operating state code"
+    },
+    "evt1": {
+      "address": 40,
+      "type": "u32",
+      "access": "r",
+      "description": "Event fields",
+      "bits": {
+        "0": "GROUND_FAULT",
+        "1": "DC_OVER_VOLT",
+        "2": "AC_DISCONNECT",
+        "3": "DC_DISCONNECT",
+        "4": "GRID_DISCONNECT",
+        "5": "CABINET_OPEN",
+        "6": "MANUAL_SHUTDOWN",
+        "7": "OVER_TEMP",
+        "8": "OVER_FREQUENCY",
+        "9": "UNDER_FREQUENCY",
+        "10": "AC_OVER_VOLT",
+        "11": "AC_UNDER_VOLT",
+        "12": "BLOWN_STRING_FUSE",
+        "13": "UNDER_TEMP",
+        "14": "MEMORY_LOSS",
+        "15": "HW_TEST_FAILURE"
+      }
+    },
+    "evt2": {
+      "address": 42,
+      "type": "u32",
+      "access": "r",
+      "description": "Reserved for future use"
+    },
+    "evt_vnd1": {
+      "address": 44,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events"
+    },
+    "evt_vnd2": {
+      "address": 46,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events"
+    },
+    "evt_vnd3": {
+      "address": 48,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events"
+    },
+    "evt_vnd4": {
+      "address": 50,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events"
+    }
+  }
+}

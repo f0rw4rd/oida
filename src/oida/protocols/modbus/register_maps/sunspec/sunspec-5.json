@@ -1,0 +1,474 @@
+{
+  "vendor": "SunSpec",
+  "model": "Secure Write Request",
+  "sunspec_model_name": "Secure Write Request",
+  "standard": "sunspec",
+  "sunspec_model_id": 5,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_5.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group repeating skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "x": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of (offset, value) pairs being written"
+    },
+    "off1": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Offset of control register to write value to"
+    },
+    "val1": {
+      "address": 4,
+      "type": "u16",
+      "access": "rw",
+      "description": "Value to write to control register at offset"
+    },
+    "off2": {
+      "address": 5,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val2": {
+      "address": 6,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off3": {
+      "address": 7,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val3": {
+      "address": 8,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off4": {
+      "address": 9,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val4": {
+      "address": 10,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off5": {
+      "address": 11,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val5": {
+      "address": 12,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off6": {
+      "address": 13,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val6": {
+      "address": 14,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off7": {
+      "address": 15,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val7": {
+      "address": 16,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off8": {
+      "address": 17,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val8": {
+      "address": 18,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off9": {
+      "address": 19,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val9": {
+      "address": 20,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off10": {
+      "address": 21,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val10": {
+      "address": 22,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off11": {
+      "address": 23,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val11": {
+      "address": 24,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off12": {
+      "address": 25,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val12": {
+      "address": 26,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off13": {
+      "address": 27,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val13": {
+      "address": 28,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off14": {
+      "address": 29,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val14": {
+      "address": 30,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off15": {
+      "address": 31,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val15": {
+      "address": 32,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off16": {
+      "address": 33,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val16": {
+      "address": 34,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off17": {
+      "address": 35,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val17": {
+      "address": 36,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off18": {
+      "address": 37,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val18": {
+      "address": 38,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off19": {
+      "address": 39,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val19": {
+      "address": 40,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off20": {
+      "address": 41,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val20": {
+      "address": 42,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off21": {
+      "address": 43,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val21": {
+      "address": 44,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off22": {
+      "address": 45,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val22": {
+      "address": 46,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off23": {
+      "address": 47,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val23": {
+      "address": 48,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off24": {
+      "address": 49,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val24": {
+      "address": 50,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off25": {
+      "address": 51,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val25": {
+      "address": 52,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off26": {
+      "address": 53,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val26": {
+      "address": 54,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off27": {
+      "address": 55,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val27": {
+      "address": 56,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off28": {
+      "address": 57,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val28": {
+      "address": 58,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off29": {
+      "address": 59,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val29": {
+      "address": 60,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off30": {
+      "address": 61,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val30": {
+      "address": 62,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off31": {
+      "address": 63,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val31": {
+      "address": 64,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off32": {
+      "address": 65,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val32": {
+      "address": 66,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off33": {
+      "address": 67,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val33": {
+      "address": 68,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off34": {
+      "address": 69,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val34": {
+      "address": 70,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off35": {
+      "address": 71,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val35": {
+      "address": 72,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off36": {
+      "address": 73,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val36": {
+      "address": 74,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off37": {
+      "address": 75,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val37": {
+      "address": 76,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off38": {
+      "address": 77,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val38": {
+      "address": 78,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off39": {
+      "address": 79,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val39": {
+      "address": 80,
+      "type": "u16",
+      "access": "rw"
+    },
+    "off40": {
+      "address": 81,
+      "type": "u16",
+      "access": "rw"
+    },
+    "val40": {
+      "address": 82,
+      "type": "u16",
+      "access": "rw"
+    },
+    "ts": {
+      "address": 83,
+      "type": "u32",
+      "access": "rw",
+      "description": "Timestamp value is the number of seconds since January 1, 2000"
+    },
+    "ms": {
+      "address": 85,
+      "type": "u16",
+      "access": "rw",
+      "description": "Millisecond counter 0-999"
+    },
+    "seq": {
+      "address": 86,
+      "type": "u16",
+      "access": "rw",
+      "description": "Sequence number of request"
+    },
+    "role": {
+      "address": 87,
+      "type": "u16",
+      "access": "rw",
+      "description": "Signing key used 0-5"
+    },
+    "alg": {
+      "address": 88,
+      "type": "u16",
+      "access": "rw",
+      "description": "Algorithm used to compute the digital signature",
+      "enum": {
+        "0": "NONE",
+        "1": "AES-GMAC-64",
+        "2": "ECC-256"
+      }
+    },
+    "n": {
+      "address": 89,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of registers comprising the digital signature."
+    }
+  }
+}

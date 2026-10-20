@@ -1,0 +1,199 @@
+{
+  "vendor": "SunSpec",
+  "model": "Lithium-Ion Battery Bank Model",
+  "sunspec_model_name": "Lithium-Ion Battery Bank Model",
+  "standard": "sunspec",
+  "sunspec_model_id": 803,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_803.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group string skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "n_str": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of strings in the bank."
+    },
+    "n_str_con": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of strings with contactor closed."
+    },
+    "mod_tmp_max": {
+      "address": 4,
+      "type": "i16",
+      "access": "r",
+      "description": "Maximum temperature for all modules in the bank.",
+      "unit": "C",
+      "scale_factor_register": 23
+    },
+    "mod_tmp_max_str": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "String containing the module with maximum temperature."
+    },
+    "mod_tmp_max_mod": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Module with maximum temperature."
+    },
+    "mod_tmp_min": {
+      "address": 7,
+      "type": "i16",
+      "access": "r",
+      "description": "Minimum temperature for all modules in the bank.",
+      "unit": "C",
+      "scale_factor_register": 23
+    },
+    "mod_tmp_min_str": {
+      "address": 8,
+      "type": "u16",
+      "access": "r",
+      "description": "String containing the module with minimum temperature."
+    },
+    "mod_tmp_min_mod": {
+      "address": 9,
+      "type": "u16",
+      "access": "r",
+      "description": "Module with minimum temperature."
+    },
+    "mod_tmp_avg": {
+      "address": 10,
+      "type": "i16",
+      "access": "r",
+      "description": "Average temperature for all modules in the bank.",
+      "unit": "C",
+      "scale_factor_register": 23
+    },
+    "str_v_max": {
+      "address": 11,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum string voltage for all strings in the bank.",
+      "unit": "V",
+      "scale_factor_register": 27
+    },
+    "str_v_max_str": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "description": "String with maximum voltage."
+    },
+    "str_v_min": {
+      "address": 13,
+      "type": "u16",
+      "access": "r",
+      "description": "Minimum string voltage for all strings in the bank.",
+      "unit": "V",
+      "scale_factor_register": 27
+    },
+    "str_v_min_str": {
+      "address": 14,
+      "type": "u16",
+      "access": "r",
+      "description": "String with minimum voltage."
+    },
+    "str_v_avg": {
+      "address": 15,
+      "type": "u16",
+      "access": "r",
+      "description": "Average string voltage for all strings in the bank.",
+      "unit": "V",
+      "scale_factor_register": 27
+    },
+    "str_a_max": {
+      "address": 16,
+      "type": "i16",
+      "access": "r",
+      "description": "Maximum current of any string in the bank.",
+      "unit": "A",
+      "scale_factor_register": 24
+    },
+    "str_a_max_str": {
+      "address": 17,
+      "type": "u16",
+      "access": "r",
+      "description": "String with the maximum current."
+    },
+    "str_a_min": {
+      "address": 18,
+      "type": "i16",
+      "access": "r",
+      "description": "Minimum current of any string in the bank.",
+      "unit": "A",
+      "scale_factor_register": 24
+    },
+    "str_a_min_str": {
+      "address": 19,
+      "type": "u16",
+      "access": "r",
+      "description": "String with the minimum current."
+    },
+    "str_a_avg": {
+      "address": 20,
+      "type": "i16",
+      "access": "r",
+      "description": "Average string current for all strings in the bank.",
+      "unit": "A",
+      "scale_factor_register": 24
+    },
+    "n_cell_bal": {
+      "address": 21,
+      "type": "u16",
+      "access": "r",
+      "description": "Total number of cells that are currently being balanced."
+    },
+    "cell_v_sf": {
+      "address": 22,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for cell voltage."
+    },
+    "mod_tmp_sf": {
+      "address": 23,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for module temperatures."
+    },
+    "a_sf": {
+      "address": 24,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for string currents."
+    },
+    "so_h_sf": {
+      "address": 25,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for string state of health."
+    },
+    "so_c_sf": {
+      "address": 26,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for string state of charge."
+    },
+    "v_sf": {
+      "address": 27,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for string voltage."
+    }
+  }
+}

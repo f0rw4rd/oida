@@ -1,0 +1,202 @@
+{
+  "vendor": "SunSpec",
+  "model": "Lithium-Ion Module Model",
+  "sunspec_model_name": "Lithium-Ion Module Model",
+  "standard": "sunspec",
+  "sunspec_model_id": 805,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_805.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group lithium-ion-module-cell skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "str_idx": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Index of the string containing the module."
+    },
+    "mod_idx": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Index of the module within the string."
+    },
+    "n_cell": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Count of all cells in the module."
+    },
+    "so_c": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Module state of charge, expressed as a percentage.",
+      "unit": "%",
+      "scale_factor_register": 38
+    },
+    "do_d": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Depth of discharge for the module.",
+      "unit": "%",
+      "scale_factor_register": 40
+    },
+    "so_h": {
+      "address": 7,
+      "type": "u16",
+      "access": "r",
+      "description": "Module state of health, expressed as a percentage.",
+      "unit": "%",
+      "scale_factor_register": 39
+    },
+    "n_cyc": {
+      "address": 8,
+      "type": "u32",
+      "access": "r",
+      "description": "Count of cycles executed."
+    },
+    "v": {
+      "address": 10,
+      "type": "u16",
+      "access": "r",
+      "description": "Voltage of the module.",
+      "unit": "V",
+      "scale_factor_register": 41
+    },
+    "cell_v_max": {
+      "address": 11,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum voltage for all cells in the module.",
+      "unit": "V",
+      "scale_factor_register": 42
+    },
+    "cell_v_max_cell": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "description": "Cell with the maximum voltage."
+    },
+    "cell_v_min": {
+      "address": 13,
+      "type": "u16",
+      "access": "r",
+      "description": "Minimum voltage for all cells in the module.",
+      "unit": "V",
+      "scale_factor_register": 42
+    },
+    "cell_v_min_cell": {
+      "address": 14,
+      "type": "u16",
+      "access": "r",
+      "description": "Cell with the minimum voltage."
+    },
+    "cell_v_avg": {
+      "address": 15,
+      "type": "u16",
+      "access": "r",
+      "description": "Average voltage for all cells in the module.",
+      "unit": "V",
+      "scale_factor_register": 42
+    },
+    "cell_tmp_max": {
+      "address": 16,
+      "type": "i16",
+      "access": "r",
+      "description": "Maximum temperature for all cells in the module.",
+      "unit": "C",
+      "scale_factor_register": 43
+    },
+    "cell_tmp_max_cell": {
+      "address": 17,
+      "type": "u16",
+      "access": "r",
+      "description": "Cell with the maximum cell temperature."
+    },
+    "cell_tmp_min": {
+      "address": 18,
+      "type": "i16",
+      "access": "r",
+      "description": "Minimum temperature for all cells in the module.",
+      "unit": "C",
+      "scale_factor_register": 43
+    },
+    "cell_tmp_min_cell": {
+      "address": 19,
+      "type": "u16",
+      "access": "r",
+      "description": "Cell with the minimum cell temperature."
+    },
+    "cell_tmp_avg": {
+      "address": 20,
+      "type": "i16",
+      "access": "r",
+      "description": "Average temperature for all cells in the module.",
+      "unit": "C",
+      "scale_factor_register": 43
+    },
+    "n_cell_bal": {
+      "address": 21,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of cells currently being balanced in the module."
+    },
+    "sn": {
+      "address": 22,
+      "type": "str",
+      "length": 32,
+      "access": "r",
+      "description": "Serial number for the module."
+    },
+    "so_c_sf": {
+      "address": 38,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for module state of charge."
+    },
+    "so_h_sf": {
+      "address": 39,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for module state of health."
+    },
+    "do_d_sf": {
+      "address": 40,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for module depth of discharge."
+    },
+    "v_sf": {
+      "address": 41,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for module voltage."
+    },
+    "cell_v_sf": {
+      "address": 42,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for cell voltage."
+    },
+    "tmp_sf": {
+      "address": 43,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for module temperature."
+    }
+  }
+}

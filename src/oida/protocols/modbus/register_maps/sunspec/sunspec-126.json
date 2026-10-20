@@ -1,0 +1,90 @@
+{
+  "vendor": "SunSpec",
+  "model": "Static Volt-VAR",
+  "sunspec_model_name": "Static Volt-VAR",
+  "standard": "sunspec",
+  "sunspec_model_id": 126,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_126.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group curve skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "act_crv": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Index of active curve. 0=no active curve."
+    },
+    "mod_ena": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Is Volt-VAR control active.",
+      "bits": {
+        "0": "ENABLED"
+      }
+    },
+    "win_tms": {
+      "address": 4,
+      "type": "u16",
+      "access": "rw",
+      "description": "Time window for volt-VAR change.",
+      "unit": "Secs"
+    },
+    "rvrt_tms": {
+      "address": 5,
+      "type": "u16",
+      "access": "rw",
+      "description": "Timeout period for volt-VAR curve selection.",
+      "unit": "Secs"
+    },
+    "rmp_tms": {
+      "address": 6,
+      "type": "u16",
+      "access": "rw",
+      "description": "The time of the PT1 in seconds (time to accomplish a change of 95%).",
+      "unit": "Secs"
+    },
+    "n_crv": {
+      "address": 7,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of curves supported (recommend 4)."
+    },
+    "n_pt": {
+      "address": 8,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of curve points supported (maximum of 20)."
+    },
+    "v_sf": {
+      "address": 9,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for percent VRef."
+    },
+    "dept_ref_sf": {
+      "address": 10,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for dependent variable."
+    },
+    "rmp_inc_dec_sf": {
+      "address": 11,
+      "type": "i16",
+      "access": "r"
+    }
+  }
+}

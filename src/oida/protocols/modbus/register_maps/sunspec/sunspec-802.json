@@ -1,0 +1,489 @@
+{
+  "vendor": "SunSpec",
+  "model": "Battery Base Model",
+  "sunspec_model_name": "Battery Base Model",
+  "standard": "sunspec",
+  "sunspec_model_id": 802,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_802.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "ah_rtg": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Nameplate charge capacity in amp-hours.",
+      "unit": "Ah",
+      "scale_factor_register": 52
+    },
+    "wh_rtg": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Nameplate energy capacity in DC watt-hours.",
+      "unit": "Wh",
+      "scale_factor_register": 53
+    },
+    "w_cha_rte_max": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum rate of energy transfer into the storage device in DC watts.",
+      "unit": "W",
+      "scale_factor_register": 54
+    },
+    "w_dis_cha_rte_max": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum rate of energy transfer out of the storage device in DC watts.",
+      "unit": "W",
+      "scale_factor_register": 54
+    },
+    "dis_cha_rte": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Self discharge rate. Percentage of capacity (WHRtg) discharged per day.",
+      "unit": "%WHRtg",
+      "scale_factor_register": 55
+    },
+    "so_c_max": {
+      "address": 7,
+      "type": "u16",
+      "access": "r",
+      "description": "Manufacturer maximum state of charge, expressed as a percentage.",
+      "unit": "%WHRtg",
+      "scale_factor_register": 56
+    },
+    "so_c_min": {
+      "address": 8,
+      "type": "u16",
+      "access": "r",
+      "description": "Manufacturer minimum state of charge, expressed as a percentage.",
+      "unit": "%WHRtg",
+      "scale_factor_register": 56
+    },
+    "soc_rsv_max": {
+      "address": 9,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setpoint for maximum reserve for storage as a percentage of the nominal maximum storage.",
+      "unit": "%WHRtg",
+      "scale_factor_register": 56
+    },
+    "so_c_rsv_min": {
+      "address": 10,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setpoint for minimum reserve for storage as a percentage of the nominal maximum storage.",
+      "unit": "%WHRtg",
+      "scale_factor_register": 56
+    },
+    "so_c": {
+      "address": 11,
+      "type": "u16",
+      "access": "r",
+      "description": "State of charge, expressed as a percentage.",
+      "unit": "%WHRtg",
+      "scale_factor_register": 56
+    },
+    "do_d": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "description": "Depth of discharge, expressed as a percentage.",
+      "unit": "%",
+      "scale_factor_register": 57
+    },
+    "so_h": {
+      "address": 13,
+      "type": "u16",
+      "access": "r",
+      "description": "Percentage of battery life remaining.",
+      "unit": "%",
+      "scale_factor_register": 58
+    },
+    "n_cyc": {
+      "address": 14,
+      "type": "u32",
+      "access": "r",
+      "description": "Number of cycles executed in the battery."
+    },
+    "cha_st": {
+      "address": 16,
+      "type": "u16",
+      "access": "r",
+      "description": "Charge status of storage device. Enumeration.",
+      "enum": {
+        "1": "OFF",
+        "2": "EMPTY",
+        "3": "DISCHARGING",
+        "4": "CHARGING",
+        "5": "FULL",
+        "6": "HOLDING",
+        "7": "TESTING"
+      }
+    },
+    "loc_rem_ctl": {
+      "address": 17,
+      "type": "u16",
+      "access": "r",
+      "description": "Battery control mode. Enumeration.",
+      "enum": {
+        "0": "REMOTE",
+        "1": "LOCAL"
+      }
+    },
+    "hb": {
+      "address": 18,
+      "type": "u16",
+      "access": "r",
+      "description": "Value is incremented every second with periodic resets to zero."
+    },
+    "ctrl_hb": {
+      "address": 19,
+      "type": "u16",
+      "access": "rw",
+      "description": "Value is incremented every second with periodic resets to zero."
+    },
+    "alm_rst": {
+      "address": 20,
+      "type": "u16",
+      "access": "rw",
+      "description": "Used to reset any latched alarms. 1 = Reset."
+    },
+    "typ": {
+      "address": 21,
+      "type": "u16",
+      "access": "r",
+      "description": "Type of battery. Enumeration.",
+      "enum": {
+        "0": "NOT APPLICABLE_UNKNOWN",
+        "1": "LEAD_ACID",
+        "2": "NICKEL_METAL_HYDRATE",
+        "3": "NICKEL_CADMIUM",
+        "4": "LITHIUM_ION",
+        "5": "CARBON_ZINC",
+        "6": "ZINC_CHLORIDE",
+        "7": "ALKALINE",
+        "8": "RECHARGEABLE_ALKALINE",
+        "9": "SODIUM_SULFUR",
+        "10": "FLOW",
+        "99": "OTHER"
+      }
+    },
+    "state": {
+      "address": 22,
+      "type": "u16",
+      "access": "r",
+      "description": "State of the battery bank. Enumeration.",
+      "enum": {
+        "1": "DISCONNECTED",
+        "2": "INITIALIZING",
+        "3": "CONNECTED",
+        "4": "STANDBY",
+        "5": "SOC PROTECTION",
+        "6": "SUSPENDING",
+        "99": "FAULT"
+      }
+    },
+    "state_vnd": {
+      "address": 23,
+      "type": "u16",
+      "access": "r",
+      "description": "Vendor specific battery bank state. Enumeration."
+    },
+    "warr_dt": {
+      "address": 24,
+      "type": "u32",
+      "access": "r",
+      "description": "Date the device warranty expires."
+    },
+    "evt1": {
+      "address": 26,
+      "type": "u32",
+      "access": "r",
+      "description": "Alarms and warnings.",
+      "bits": {
+        "0": "COMMUNICATION_ERROR",
+        "1": "OVER_TEMP_ALARM",
+        "2": "OVER_TEMP_WARNING",
+        "3": "UNDER_TEMP_ALARM",
+        "4": "UNDER_TEMP_WARNING",
+        "5": "OVER_CHARGE_CURRENT_ALARM",
+        "6": "OVER_CHARGE_CURRENT_WARNING",
+        "7": "OVER_DISCHARGE_CURRENT_ALARM",
+        "8": "OVER_DISCHARGE_CURRENT_WARNING",
+        "9": "OVER_VOLT_ALARM",
+        "10": "OVER_VOLT_WARNING",
+        "11": "UNDER_VOLT_ALARM",
+        "12": "UNDER_VOLT_WARNING",
+        "13": "UNDER_SOC_MIN_ALARM",
+        "14": "UNDER_SOC_MIN_WARNING",
+        "15": "OVER_SOC_MAX_ALARM",
+        "16": "OVER_SOC_MAX_WARNING",
+        "17": "VOLTAGE_IMBALANCE_WARNING",
+        "18": "TEMPERATURE_IMBALANCE_ALARM",
+        "19": "TEMPERATURE_IMBALANCE_WARNING",
+        "20": "CONTACTOR_ERROR",
+        "21": "FAN_ERROR",
+        "22": "GROUND_FAULT",
+        "23": "OPEN_DOOR_ERROR",
+        "24": "CURRENT_IMBALANCE_WARNING",
+        "25": "OTHER_ALARM",
+        "26": "OTHER_WARNING",
+        "27": "RESERVED_1",
+        "28": "CONFIGURATION_ALARM",
+        "29": "CONFIGURATION_WARNING"
+      }
+    },
+    "evt2": {
+      "address": 28,
+      "type": "u32",
+      "access": "r",
+      "description": "Alarms and warnings."
+    },
+    "evt_vnd1": {
+      "address": 30,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events."
+    },
+    "evt_vnd2": {
+      "address": 32,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events."
+    },
+    "v": {
+      "address": 34,
+      "type": "u16",
+      "access": "r",
+      "description": "DC Bus Voltage.",
+      "unit": "V",
+      "scale_factor_register": 59
+    },
+    "v_max": {
+      "address": 35,
+      "type": "u16",
+      "access": "r",
+      "description": "Instantaneous maximum battery voltage.",
+      "unit": "V",
+      "scale_factor_register": 59
+    },
+    "v_min": {
+      "address": 36,
+      "type": "u16",
+      "access": "r",
+      "description": "Instantaneous minimum battery voltage.",
+      "unit": "V",
+      "scale_factor_register": 59
+    },
+    "cell_v_max": {
+      "address": 37,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum voltage for all cells in the bank.",
+      "unit": "V",
+      "scale_factor_register": 60
+    },
+    "cell_v_max_str": {
+      "address": 38,
+      "type": "u16",
+      "access": "r",
+      "description": "String containing the cell with maximum voltage."
+    },
+    "cell_v_max_mod": {
+      "address": 39,
+      "type": "u16",
+      "access": "r",
+      "description": "Module containing the cell with maximum voltage."
+    },
+    "cell_v_min": {
+      "address": 40,
+      "type": "u16",
+      "access": "r",
+      "description": "Minimum voltage for all cells in the bank.",
+      "unit": "V",
+      "scale_factor_register": 60
+    },
+    "cell_v_min_str": {
+      "address": 41,
+      "type": "u16",
+      "access": "r",
+      "description": "String containing the cell with minimum voltage."
+    },
+    "cell_v_min_mod": {
+      "address": 42,
+      "type": "u16",
+      "access": "r",
+      "description": "Module containing the cell with minimum voltage."
+    },
+    "cell_v_avg": {
+      "address": 43,
+      "type": "u16",
+      "access": "r",
+      "description": "Average cell voltage for all cells in the bank.",
+      "unit": "V",
+      "scale_factor_register": 60
+    },
+    "a": {
+      "address": 44,
+      "type": "i16",
+      "access": "r",
+      "description": "Total DC current flowing to/from the battery bank.",
+      "unit": "A",
+      "scale_factor_register": 61
+    },
+    "a_cha_max": {
+      "address": 45,
+      "type": "u16",
+      "access": "r",
+      "description": "Instantaneous maximum DC charge current.",
+      "unit": "A",
+      "scale_factor_register": 62
+    },
+    "a_dis_cha_max": {
+      "address": 46,
+      "type": "u16",
+      "access": "r",
+      "description": "Instantaneous maximum DC discharge current.",
+      "unit": "A",
+      "scale_factor_register": 62
+    },
+    "w": {
+      "address": 47,
+      "type": "i16",
+      "access": "r",
+      "description": "Total power flowing to/from the battery bank.",
+      "unit": "W",
+      "scale_factor_register": 63
+    },
+    "req_inv_state": {
+      "address": 48,
+      "type": "u16",
+      "access": "r",
+      "description": "Request from battery to start or stop the inverter. Enumeration.",
+      "enum": {
+        "0": "NO REQUEST",
+        "1": "START",
+        "2": "STOP"
+      }
+    },
+    "req_w": {
+      "address": 49,
+      "type": "i16",
+      "access": "r",
+      "description": "AC Power requested by battery.",
+      "unit": "W",
+      "scale_factor_register": 63
+    },
+    "set_op": {
+      "address": 50,
+      "type": "u16",
+      "access": "rw",
+      "description": "Instruct the battery bank to perform an operation such as connecting. Enumeration.",
+      "enum": {
+        "1": "CONNECT",
+        "2": "DISCONNECT"
+      }
+    },
+    "set_inv_state": {
+      "address": 51,
+      "type": "u16",
+      "access": "rw",
+      "description": "Set the current state of the inverter.",
+      "enum": {
+        "1": "INVERTER_STOPPED",
+        "2": "INVERTER_STANDBY",
+        "3": "INVERTER_STARTED"
+      }
+    },
+    "ah_rtg_sf": {
+      "address": 52,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for charge capacity."
+    },
+    "wh_rtg_sf": {
+      "address": 53,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for energy capacity."
+    },
+    "w_cha_dis_cha_max_sf": {
+      "address": 54,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for maximum charge and discharge rate."
+    },
+    "dis_cha_rte_sf": {
+      "address": 55,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for self discharge rate."
+    },
+    "so_c_sf": {
+      "address": 56,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for state of charge values."
+    },
+    "do_d_sf": {
+      "address": 57,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for depth of discharge."
+    },
+    "so_h_sf": {
+      "address": 58,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for state of health."
+    },
+    "v_sf": {
+      "address": 59,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for DC bus voltage."
+    },
+    "cell_v_sf": {
+      "address": 60,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for cell voltage."
+    },
+    "a_sf": {
+      "address": 61,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for DC current."
+    },
+    "a_max_sf": {
+      "address": 62,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for instantaneous DC charge/discharge current."
+    },
+    "w_sf": {
+      "address": 63,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for AC power request."
+    }
+  }
+}

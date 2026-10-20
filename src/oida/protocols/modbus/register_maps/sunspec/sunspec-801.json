@@ -1,0 +1,31 @@
+{
+  "vendor": "SunSpec",
+  "model": "Energy Storage Base Model (DEPRECATED)",
+  "sunspec_model_name": "Energy Storage Base Model (DEPRECATED)",
+  "standard": "sunspec",
+  "sunspec_model_id": 801,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_801.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "deprecated": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "This model has been deprecated."
+    }
+  }
+}

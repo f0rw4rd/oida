@@ -1,0 +1,365 @@
+{
+  "vendor": "SunSpec",
+  "model": "Lithium-Ion String Model",
+  "sunspec_model_name": "Lithium-Ion String Model",
+  "standard": "sunspec",
+  "sunspec_model_id": 804,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_804.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group lithium_ion_string_module skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "idx": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Index of the string within the bank."
+    },
+    "n_mod": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Count of modules in the string."
+    },
+    "st": {
+      "address": 4,
+      "type": "u32",
+      "access": "r",
+      "description": "Current status of the string.",
+      "bits": {
+        "0": "STRING_ENABLED",
+        "1": "CONTACTOR_STATUS"
+      }
+    },
+    "con_fail": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Connection Failure Reason",
+      "enum": {
+        "0": "NO_FAILURE",
+        "1": "BUTTON_PUSHED",
+        "2": "STR_GROUND_FAULT",
+        "3": "OUTSIDE_VOLTAGE_RANGE",
+        "4": "STRING_NOT_ENABLED",
+        "5": "FUSE_OPEN",
+        "6": "CONTACTOR_FAILURE",
+        "7": "PRECHARGE_FAILURE",
+        "8": "STRING_FAULT"
+      }
+    },
+    "n_cell_bal": {
+      "address": 7,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of cells currently being balanced in the string."
+    },
+    "so_c": {
+      "address": 8,
+      "type": "u16",
+      "access": "r",
+      "description": "Battery string state of charge, expressed as a percentage.",
+      "unit": "%",
+      "scale_factor_register": 38
+    },
+    "do_d": {
+      "address": 9,
+      "type": "u16",
+      "access": "r",
+      "description": "Depth of discharge for the string, expressed as a percentage.",
+      "unit": "%",
+      "scale_factor_register": 40
+    },
+    "n_cyc": {
+      "address": 10,
+      "type": "u32",
+      "access": "r",
+      "description": "Number of discharge cycles executed upon the string."
+    },
+    "so_h": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "description": "Battery string state of health, expressed as a percentage.",
+      "unit": "%",
+      "scale_factor_register": 39
+    },
+    "a": {
+      "address": 13,
+      "type": "i16",
+      "access": "r",
+      "description": "String current measurement.",
+      "unit": "A",
+      "scale_factor_register": 41
+    },
+    "v": {
+      "address": 14,
+      "type": "u16",
+      "access": "r",
+      "description": "String voltage measurement.",
+      "unit": "V",
+      "scale_factor_register": 42
+    },
+    "cell_v_max": {
+      "address": 15,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum voltage for all cells in the string.",
+      "unit": "V",
+      "scale_factor_register": 43
+    },
+    "cell_v_max_mod": {
+      "address": 16,
+      "type": "u16",
+      "access": "r",
+      "description": "Module containing the cell with maximum cell voltage."
+    },
+    "cell_v_min": {
+      "address": 17,
+      "type": "u16",
+      "access": "r",
+      "description": "Minimum voltage for all cells in the string.",
+      "unit": "V",
+      "scale_factor_register": 43
+    },
+    "cell_v_min_mod": {
+      "address": 18,
+      "type": "u16",
+      "access": "r",
+      "description": "Module containing the cell with minimum cell voltage."
+    },
+    "cell_v_avg": {
+      "address": 19,
+      "type": "u16",
+      "access": "r",
+      "description": "Average voltage for all cells in the string.",
+      "unit": "V",
+      "scale_factor_register": 43
+    },
+    "mod_tmp_max": {
+      "address": 20,
+      "type": "i16",
+      "access": "r",
+      "description": "Maximum temperature for all modules in the string.",
+      "unit": "C",
+      "scale_factor_register": 44
+    },
+    "mod_tmp_max_mod": {
+      "address": 21,
+      "type": "u16",
+      "access": "r",
+      "description": "Module with the maximum temperature."
+    },
+    "mod_tmp_min": {
+      "address": 22,
+      "type": "i16",
+      "access": "r",
+      "description": "Minimum temperature for all modules in the string.",
+      "unit": "C",
+      "scale_factor_register": 44
+    },
+    "mod_tmp_min_mod": {
+      "address": 23,
+      "type": "u16",
+      "access": "r",
+      "description": "Module with the minimum temperature."
+    },
+    "mod_tmp_avg": {
+      "address": 24,
+      "type": "i16",
+      "access": "r",
+      "description": "Average temperature for all modules in the string.",
+      "unit": "C",
+      "scale_factor_register": 44
+    },
+    "pad1": {
+      "address": 25,
+      "type": "u16",
+      "access": "r",
+      "description": "Pad register."
+    },
+    "con_st": {
+      "address": 26,
+      "type": "u32",
+      "access": "r",
+      "description": "Status of the contactor(s) for the string.",
+      "bits": {
+        "0": "CONTACTOR_0",
+        "1": "CONTACTOR_1",
+        "2": "CONTACTOR_2",
+        "3": "CONTACTOR_3",
+        "4": "CONTACTOR_4",
+        "5": "CONTACTOR_5",
+        "6": "CONTACTOR_6",
+        "7": "CONTACTOR_7",
+        "8": "CONTACTOR_8",
+        "9": "CONTACTOR_9",
+        "10": "CONTACTOR_10",
+        "11": "CONTACTOR_11",
+        "12": "CONTACTOR_12",
+        "13": "CONTACTOR_13",
+        "14": "CONTACTOR_14",
+        "15": "CONTACTOR_15",
+        "16": "CONTACTOR_16",
+        "17": "CONTACTOR_17",
+        "18": "CONTACTOR_18",
+        "19": "CONTACTOR_19",
+        "20": "CONTACTOR_20",
+        "21": "CONTACTOR_21",
+        "22": "CONTACTOR_22",
+        "23": "CONTACTOR_23",
+        "24": "CONTACTOR_24",
+        "25": "CONTACTOR_25",
+        "26": "CONTACTOR_26",
+        "27": "CONTACTOR_27",
+        "28": "CONTACTOR_28",
+        "29": "CONTACTOR_29",
+        "30": "CONTACTOR_30"
+      }
+    },
+    "evt1": {
+      "address": 28,
+      "type": "u32",
+      "access": "r",
+      "description": "Alarms, warnings and status values.",
+      "bits": {
+        "0": "COMMUNICATION_ERROR",
+        "1": "OVER_TEMP_ALARM",
+        "2": "OVER_TEMP_WARNING",
+        "3": "UNDER_TEMP_ALARM",
+        "4": "UNDER_TEMP_WARNING",
+        "5": "OVER_CHARGE_CURRENT_ALARM",
+        "6": "OVER_CHARGE_CURRENT_WARNING",
+        "7": "OVER_DISCHARGE_CURRENT_ALARM",
+        "8": "OVER_DISCHARGE_CURRENT_WARNING",
+        "9": "OVER_VOLT_ALARM",
+        "10": "OVER_VOLT_WARNING",
+        "11": "UNDER_VOLT_ALARM",
+        "12": "UNDER_VOLT_WARNING",
+        "13": "UNDER_SOC_MIN_ALARM",
+        "14": "UNDER_SOC_MIN_WARNING",
+        "15": "OVER_SOC_MAX_ALARM",
+        "16": "OVER_SOC_MAX_WARNING",
+        "17": "VOLTAGE_IMBALANCE_WARNING",
+        "18": "TEMPERATURE_IMBALANCE_ALARM",
+        "19": "TEMPERATURE_IMBALANCE_WARNING",
+        "20": "CONTACTOR_ERROR",
+        "21": "FAN_ERROR",
+        "22": "GROUND_FAULT",
+        "23": "OPEN_DOOR_ERROR",
+        "24": "RESERVED_1",
+        "25": "OTHER_ALARM",
+        "26": "OTHER_WARNING",
+        "27": "RESERVED_2",
+        "28": "CONFIGURATION_ALARM",
+        "29": "CONFIGURATION_WARNING"
+      }
+    },
+    "evt2": {
+      "address": 30,
+      "type": "u32",
+      "access": "r",
+      "description": "Alarms, warnings and status values."
+    },
+    "evt_vnd1": {
+      "address": 32,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events."
+    },
+    "evt_vnd2": {
+      "address": 34,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events."
+    },
+    "set_ena": {
+      "address": 36,
+      "type": "u16",
+      "access": "rw",
+      "description": "Enables and disables the string. Should reset to 0 upon completion."
+    },
+    "set_con": {
+      "address": 37,
+      "type": "u16",
+      "access": "rw",
+      "description": "Connects and disconnects the string.",
+      "enum": {
+        "1": "CONNECT_STRING",
+        "2": "DISCONNECT_STRING"
+      }
+    },
+    "so_c_sf": {
+      "address": 38,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for string state of charge."
+    },
+    "so_h_sf": {
+      "address": 39,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for string state of health."
+    },
+    "do_d_sf": {
+      "address": 40,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for string depth of discharge."
+    },
+    "a_sf": {
+      "address": 41,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for string current."
+    },
+    "v_sf": {
+      "address": 42,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for string voltage."
+    },
+    "cell_v_sf": {
+      "address": 43,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for cell voltage."
+    },
+    "mod_tmp_sf": {
+      "address": 44,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for module temperature."
+    },
+    "pad2": {
+      "address": 45,
+      "type": "u16",
+      "access": "r",
+      "description": "Pad register."
+    },
+    "pad3": {
+      "address": 46,
+      "type": "u16",
+      "access": "r",
+      "description": "Pad register."
+    },
+    "pad4": {
+      "address": 47,
+      "type": "u16",
+      "access": "r",
+      "description": "Pad register."
+    }
+  }
+}

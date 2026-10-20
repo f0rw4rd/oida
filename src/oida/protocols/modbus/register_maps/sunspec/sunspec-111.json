@@ -1,0 +1,262 @@
+{
+  "vendor": "SunSpec",
+  "model": "Inverter (Single Phase) FLOAT",
+  "sunspec_model_name": "Inverter (Single Phase) FLOAT",
+  "standard": "sunspec",
+  "sunspec_model_id": 111,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_111.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "a": {
+      "address": 2,
+      "type": "f32",
+      "access": "r",
+      "description": "AC Current",
+      "unit": "A"
+    },
+    "aph_a": {
+      "address": 4,
+      "type": "f32",
+      "access": "r",
+      "description": "Phase A Current",
+      "unit": "A"
+    },
+    "aph_b": {
+      "address": 6,
+      "type": "f32",
+      "access": "r",
+      "description": "Phase B Current",
+      "unit": "A"
+    },
+    "aph_c": {
+      "address": 8,
+      "type": "f32",
+      "access": "r",
+      "description": "Phase C Current",
+      "unit": "A"
+    },
+    "pp_vph_ab": {
+      "address": 10,
+      "type": "f32",
+      "access": "r",
+      "description": "Phase Voltage AB",
+      "unit": "V"
+    },
+    "pp_vph_bc": {
+      "address": 12,
+      "type": "f32",
+      "access": "r",
+      "description": "Phase Voltage BC",
+      "unit": "V"
+    },
+    "pp_vph_ca": {
+      "address": 14,
+      "type": "f32",
+      "access": "r",
+      "description": "Phase Voltage CA",
+      "unit": "V"
+    },
+    "ph_vph_a": {
+      "address": 16,
+      "type": "f32",
+      "access": "r",
+      "description": "Phase Voltage AN",
+      "unit": "V"
+    },
+    "ph_vph_b": {
+      "address": 18,
+      "type": "f32",
+      "access": "r",
+      "description": "Phase Voltage BN",
+      "unit": "V"
+    },
+    "ph_vph_c": {
+      "address": 20,
+      "type": "f32",
+      "access": "r",
+      "description": "Phase Voltage CN",
+      "unit": "V"
+    },
+    "w": {
+      "address": 22,
+      "type": "f32",
+      "access": "r",
+      "description": "AC Power",
+      "unit": "W"
+    },
+    "hz": {
+      "address": 24,
+      "type": "f32",
+      "access": "r",
+      "description": "Line Frequency",
+      "unit": "Hz"
+    },
+    "va": {
+      "address": 26,
+      "type": "f32",
+      "access": "r",
+      "description": "AC Apparent Power",
+      "unit": "VA"
+    },
+    "v_ar": {
+      "address": 28,
+      "type": "f32",
+      "access": "r",
+      "description": "AC Reactive Power",
+      "unit": "var"
+    },
+    "pf": {
+      "address": 30,
+      "type": "f32",
+      "access": "r",
+      "description": "AC Power Factor",
+      "unit": "Pct"
+    },
+    "wh": {
+      "address": 32,
+      "type": "f32",
+      "access": "r",
+      "description": "AC Energy",
+      "unit": "Wh"
+    },
+    "dca": {
+      "address": 34,
+      "type": "f32",
+      "access": "r",
+      "description": "DC Current",
+      "unit": "A"
+    },
+    "dcv": {
+      "address": 36,
+      "type": "f32",
+      "access": "r",
+      "description": "DC Voltage",
+      "unit": "V"
+    },
+    "dcw": {
+      "address": 38,
+      "type": "f32",
+      "access": "r",
+      "description": "DC Power",
+      "unit": "W"
+    },
+    "tmp_cab": {
+      "address": 40,
+      "type": "f32",
+      "access": "r",
+      "description": "Cabinet Temperature",
+      "unit": "C"
+    },
+    "tmp_snk": {
+      "address": 42,
+      "type": "f32",
+      "access": "r",
+      "description": "Heat Sink Temperature",
+      "unit": "C"
+    },
+    "tmp_trns": {
+      "address": 44,
+      "type": "f32",
+      "access": "r",
+      "description": "Transformer Temperature",
+      "unit": "C"
+    },
+    "tmp_ot": {
+      "address": 46,
+      "type": "f32",
+      "access": "r",
+      "description": "Other Temperature",
+      "unit": "C"
+    },
+    "st": {
+      "address": 48,
+      "type": "u16",
+      "access": "r",
+      "description": "Operating state",
+      "enum": {
+        "1": "ggOFF",
+        "2": "ggSLEEPING",
+        "3": "ggSTARTING",
+        "4": "ggMPPT",
+        "5": "ggTHROTTLED",
+        "6": "ggSHUTTING_DOWN",
+        "7": "ggFAULT",
+        "8": "ggSTANDBY"
+      }
+    },
+    "st_vnd": {
+      "address": 49,
+      "type": "u16",
+      "access": "r",
+      "description": "Vendor specific operating state code"
+    },
+    "evt1": {
+      "address": 50,
+      "type": "u32",
+      "access": "r",
+      "description": "Event fields",
+      "bits": {
+        "0": "GROUND_FAULT",
+        "1": "DC_OVER_VOLT",
+        "2": "AC_DISCONNECT",
+        "3": "DC_DISCONNECT",
+        "4": "GRID_DISCONNECT",
+        "5": "CABINET_OPEN",
+        "6": "MANUAL_SHUTDOWN",
+        "7": "OVER_TEMP",
+        "8": "OVER_FREQUENCY",
+        "9": "UNDER_FREQUENCY",
+        "10": "AC_OVER_VOLT",
+        "11": "AC_UNDER_VOLT",
+        "12": "BLOWN_STRING_FUSE",
+        "13": "UNDER_TEMP",
+        "14": "MEMORY_LOSS",
+        "15": "HW_TEST_FAILURE"
+      }
+    },
+    "evt2": {
+      "address": 52,
+      "type": "u32",
+      "access": "r",
+      "description": "Reserved for future use"
+    },
+    "evt_vnd1": {
+      "address": 54,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events"
+    },
+    "evt_vnd2": {
+      "address": 56,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events"
+    },
+    "evt_vnd3": {
+      "address": 58,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events"
+    },
+    "evt_vnd4": {
+      "address": 60,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events"
+    }
+  }
+}

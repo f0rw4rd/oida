@@ -1,0 +1,345 @@
+{
+  "vendor": "SunSpec",
+  "model": "Secure Dataset Read Response",
+  "sunspec_model_name": "Secure Dataset Read Response",
+  "standard": "sunspec",
+  "sunspec_model_id": 4,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_4.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group repeating skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "rq_seq": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Sequence number from the request"
+    },
+    "sts": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Status of last read operation",
+      "enum": {
+        "0": "SUCCESS",
+        "1": "DS",
+        "2": "ACL",
+        "3": "OFF"
+      }
+    },
+    "x": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of values from the request"
+    },
+    "val1": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Copy of value from register Off1."
+    },
+    "val2": {
+      "address": 6,
+      "type": "u16",
+      "access": "r"
+    },
+    "val3": {
+      "address": 7,
+      "type": "u16",
+      "access": "r"
+    },
+    "val4": {
+      "address": 8,
+      "type": "u16",
+      "access": "r"
+    },
+    "val5": {
+      "address": 9,
+      "type": "u16",
+      "access": "r"
+    },
+    "val6": {
+      "address": 10,
+      "type": "u16",
+      "access": "r"
+    },
+    "val7": {
+      "address": 11,
+      "type": "u16",
+      "access": "r"
+    },
+    "val8": {
+      "address": 12,
+      "type": "u16",
+      "access": "r"
+    },
+    "val9": {
+      "address": 13,
+      "type": "u16",
+      "access": "r"
+    },
+    "val10": {
+      "address": 14,
+      "type": "u16",
+      "access": "r"
+    },
+    "val11": {
+      "address": 15,
+      "type": "u16",
+      "access": "r"
+    },
+    "val12": {
+      "address": 16,
+      "type": "u16",
+      "access": "r"
+    },
+    "val13": {
+      "address": 17,
+      "type": "u16",
+      "access": "r"
+    },
+    "val14": {
+      "address": 18,
+      "type": "u16",
+      "access": "r"
+    },
+    "val15": {
+      "address": 19,
+      "type": "u16",
+      "access": "r"
+    },
+    "val16": {
+      "address": 20,
+      "type": "u16",
+      "access": "r"
+    },
+    "val17": {
+      "address": 21,
+      "type": "u16",
+      "access": "r"
+    },
+    "val18": {
+      "address": 22,
+      "type": "u16",
+      "access": "r"
+    },
+    "val19": {
+      "address": 23,
+      "type": "u16",
+      "access": "r"
+    },
+    "val20": {
+      "address": 24,
+      "type": "u16",
+      "access": "r"
+    },
+    "val21": {
+      "address": 25,
+      "type": "u16",
+      "access": "r"
+    },
+    "val22": {
+      "address": 26,
+      "type": "u16",
+      "access": "r"
+    },
+    "val23": {
+      "address": 27,
+      "type": "u16",
+      "access": "r"
+    },
+    "val24": {
+      "address": 28,
+      "type": "u16",
+      "access": "r"
+    },
+    "val25": {
+      "address": 29,
+      "type": "u16",
+      "access": "r"
+    },
+    "val26": {
+      "address": 30,
+      "type": "u16",
+      "access": "r"
+    },
+    "val27": {
+      "address": 31,
+      "type": "u16",
+      "access": "r"
+    },
+    "val28": {
+      "address": 32,
+      "type": "u16",
+      "access": "r"
+    },
+    "val29": {
+      "address": 33,
+      "type": "u16",
+      "access": "r"
+    },
+    "val30": {
+      "address": 34,
+      "type": "u16",
+      "access": "r"
+    },
+    "val31": {
+      "address": 35,
+      "type": "u16",
+      "access": "r"
+    },
+    "val32": {
+      "address": 36,
+      "type": "u16",
+      "access": "r"
+    },
+    "val33": {
+      "address": 37,
+      "type": "u16",
+      "access": "r"
+    },
+    "val34": {
+      "address": 38,
+      "type": "u16",
+      "access": "r"
+    },
+    "val35": {
+      "address": 39,
+      "type": "u16",
+      "access": "r"
+    },
+    "val36": {
+      "address": 40,
+      "type": "u16",
+      "access": "r"
+    },
+    "val37": {
+      "address": 41,
+      "type": "u16",
+      "access": "r"
+    },
+    "val38": {
+      "address": 42,
+      "type": "u16",
+      "access": "r"
+    },
+    "val39": {
+      "address": 43,
+      "type": "u16",
+      "access": "r"
+    },
+    "val40": {
+      "address": 44,
+      "type": "u16",
+      "access": "r"
+    },
+    "val41": {
+      "address": 45,
+      "type": "u16",
+      "access": "r"
+    },
+    "val42": {
+      "address": 46,
+      "type": "u16",
+      "access": "r"
+    },
+    "val43": {
+      "address": 47,
+      "type": "u16",
+      "access": "r"
+    },
+    "val44": {
+      "address": 48,
+      "type": "u16",
+      "access": "r"
+    },
+    "val45": {
+      "address": 49,
+      "type": "u16",
+      "access": "r"
+    },
+    "val46": {
+      "address": 50,
+      "type": "u16",
+      "access": "r"
+    },
+    "val47": {
+      "address": 51,
+      "type": "u16",
+      "access": "r"
+    },
+    "val48": {
+      "address": 52,
+      "type": "u16",
+      "access": "r"
+    },
+    "val49": {
+      "address": 53,
+      "type": "u16",
+      "access": "r"
+    },
+    "val50": {
+      "address": 54,
+      "type": "u16",
+      "access": "r"
+    },
+    "ts": {
+      "address": 55,
+      "type": "u32",
+      "access": "r",
+      "description": "Timestamp value is the number of seconds since January 1, 2000"
+    },
+    "ms": {
+      "address": 57,
+      "type": "u16",
+      "access": "r",
+      "description": "Millisecond counter 0-999"
+    },
+    "seq": {
+      "address": 58,
+      "type": "u16",
+      "access": "r",
+      "description": "Sequence number of response"
+    },
+    "alm": {
+      "address": 59,
+      "type": "u16",
+      "access": "r",
+      "description": "Bitmask alarm code",
+      "enum": {
+        "0": "NONE",
+        "1": "ALM"
+      }
+    },
+    "alg": {
+      "address": 60,
+      "type": "u16",
+      "access": "r",
+      "description": "Algorithm used to compute the digital signature",
+      "enum": {
+        "0": "NONE",
+        "1": "AES-GMAC-64",
+        "2": "ECC-256"
+      }
+    },
+    "n": {
+      "address": 61,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of registers comprising the digital signature."
+    }
+  }
+}

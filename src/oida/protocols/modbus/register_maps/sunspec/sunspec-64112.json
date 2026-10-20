@@ -1,0 +1,524 @@
+{
+  "vendor": "SunSpec",
+  "model": "OutBack FM Charge Controller",
+  "sunspec_model_name": "OutBack FM Charge Controller",
+  "standard": "sunspec",
+  "sunspec_model_id": 64112,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_64112.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "port": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Port Number"
+    },
+    "v_sf": {
+      "address": 3,
+      "type": "i16",
+      "access": "r"
+    },
+    "c_sf": {
+      "address": 4,
+      "type": "i16",
+      "access": "r"
+    },
+    "h_sf": {
+      "address": 5,
+      "type": "i16",
+      "access": "r"
+    },
+    "p_sf": {
+      "address": 6,
+      "type": "i16",
+      "access": "r"
+    },
+    "ah_sf": {
+      "address": 7,
+      "type": "i16",
+      "access": "r"
+    },
+    "kwh_sf": {
+      "address": 8,
+      "type": "i16",
+      "access": "r"
+    },
+    "cc_config_fault": {
+      "address": 9,
+      "type": "u16",
+      "access": "r",
+      "description": "Faults"
+    },
+    "cc_config_absorb_v": {
+      "address": 10,
+      "type": "u16",
+      "access": "r",
+      "description": "Absorb",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_absorb_hr": {
+      "address": 11,
+      "type": "u16",
+      "access": "r",
+      "description": "Absorb Time",
+      "unit": "Tmh",
+      "scale_factor_register": 5
+    },
+    "cc_config_absorb_end_a": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "description": "Absorb End",
+      "unit": "A",
+      "scale_factor_register": 3
+    },
+    "cc_config_rebulk_v": {
+      "address": 13,
+      "type": "u16",
+      "access": "r",
+      "description": "Rebulk",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_float_v": {
+      "address": 14,
+      "type": "u16",
+      "access": "r",
+      "description": "Float",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_max_chg_a": {
+      "address": 15,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum Charge",
+      "unit": "A",
+      "scale_factor_register": 3
+    },
+    "cc_config_equalize_v": {
+      "address": 16,
+      "type": "u16",
+      "access": "r",
+      "description": "Equalize",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_equalize_hr": {
+      "address": 17,
+      "type": "u16",
+      "access": "r",
+      "description": "Equalize Time",
+      "unit": "Tmh"
+    },
+    "cc_config_auto_equalize": {
+      "address": 18,
+      "type": "u16",
+      "access": "r",
+      "description": "Auto Equalize Interval",
+      "unit": "Tmd"
+    },
+    "cc_config_mppt_mode": {
+      "address": 19,
+      "type": "u16",
+      "access": "r",
+      "description": "MPPT mode",
+      "enum": {
+        "0": "Auto",
+        "1": "U_Pick",
+        "2": "Wind"
+      }
+    },
+    "cc_config_sweep_width": {
+      "address": 20,
+      "type": "u16",
+      "access": "r",
+      "description": "Sweep Width",
+      "enum": {
+        "0": "Half",
+        "1": "Full"
+      }
+    },
+    "cc_config_sweep_max": {
+      "address": 21,
+      "type": "u16",
+      "access": "r",
+      "description": "Sweep Maximum",
+      "enum": {
+        "0": "Eighty_Percent",
+        "1": "Eighty_Five_Percent",
+        "2": "Ninty_Percent",
+        "3": "Ninty_Nine_Percent"
+      }
+    },
+    "cc_config_u_pick_duty_cyc": {
+      "address": 22,
+      "type": "u16",
+      "access": "r",
+      "description": "U-Pick PWM Duty Cycle",
+      "unit": "Pct",
+      "scale_factor_register": 3
+    },
+    "cc_config_grid_tie": {
+      "address": 23,
+      "type": "u16",
+      "access": "r",
+      "description": "Grid Tie Mode",
+      "enum": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    "cc_config_temp_comp": {
+      "address": 24,
+      "type": "u16",
+      "access": "r",
+      "description": "Temp Comp Mode",
+      "enum": {
+        "0": "Wide",
+        "1": "Limited"
+      }
+    },
+    "cc_config_temp_comp_llimt": {
+      "address": 25,
+      "type": "u16",
+      "access": "r",
+      "description": "Temp Comp Lower Limit",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_temp_comp_hlimt": {
+      "address": 26,
+      "type": "u16",
+      "access": "r",
+      "description": "Temp Comp Upper Limit",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_auto_restart": {
+      "address": 27,
+      "type": "u16",
+      "access": "r",
+      "description": "Auto Restart Mode",
+      "enum": {
+        "0": "Off",
+        "1": "Every_90_Minutes",
+        "2": "Every_90_Minutes_if_Absorb_or_Float"
+      }
+    },
+    "cc_config_wakeup_voc": {
+      "address": 28,
+      "type": "u16",
+      "access": "r",
+      "description": "Wakeup VOC Change",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_snooze_mode_a": {
+      "address": 29,
+      "type": "u16",
+      "access": "r",
+      "description": "Snooze Mode",
+      "unit": "A",
+      "scale_factor_register": 3
+    },
+    "cc_config_wakeup_interval": {
+      "address": 30,
+      "type": "u16",
+      "access": "r",
+      "description": "Wakeup Interval",
+      "unit": "Tms"
+    },
+    "cc_config_aux_mode": {
+      "address": 31,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Output Mode",
+      "enum": {
+        "0": "Float",
+        "1": "Diversion_Relay",
+        "2": "Diversion_Solid_St",
+        "3": "Low_Batt_Disconnect",
+        "4": "Remote",
+        "5": "Vent_Fan",
+        "6": "PV_Trigger",
+        "7": "Error_Output",
+        "8": "Night_Light"
+      }
+    },
+    "cc_config_aux_control": {
+      "address": 32,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Output Control",
+      "enum": {
+        "0": "Off",
+        "1": "Auto",
+        "2": "On"
+      }
+    },
+    "cc_config_aux_state": {
+      "address": 33,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Output State",
+      "enum": {
+        "0": "Disabled",
+        "1": "Enabled"
+      }
+    },
+    "cc_config_aux_polarity": {
+      "address": 34,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Output Polarity",
+      "enum": {
+        "0": "Low",
+        "1": "High"
+      }
+    },
+    "cc_config_aux_l_batt_disc": {
+      "address": 35,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Low Battery Disconnect",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_aux_l_batt_rcon": {
+      "address": 36,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Low Battery Reconnect",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_aux_l_batt_dly": {
+      "address": 37,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Low Battery Disconnect Delay",
+      "unit": "Tms"
+    },
+    "cc_config_aux_vent_fan_v": {
+      "address": 38,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Vent Fan",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_aux_pv_trigger_v": {
+      "address": 39,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX PV Trigger",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_aux_pv_trg_h_tm": {
+      "address": 40,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX PV Trigger Hold Time",
+      "unit": "Tms"
+    },
+    "cc_config_aux_nlite_thrs_v": {
+      "address": 41,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Night Light Threshold",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_aux_nlite_on_tm": {
+      "address": 42,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Night Light On Time",
+      "unit": "Tmh",
+      "scale_factor_register": 5
+    },
+    "cc_config_aux_nlite_on_hist": {
+      "address": 43,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Night Light On Hysteresis",
+      "unit": "Tms"
+    },
+    "cc_config_aux_nlite_off_hist": {
+      "address": 44,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Night Light Off Hysteresis",
+      "unit": "Tms"
+    },
+    "cc_config_aux_error_batt_v": {
+      "address": 45,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Error Output Low Battery",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_aux_divert_h_time": {
+      "address": 46,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Divert Hold Time",
+      "unit": "Tms",
+      "scale_factor_register": 3
+    },
+    "cc_config_aux_divert_dly_time": {
+      "address": 47,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Divert Delay Time",
+      "unit": "Tms"
+    },
+    "cc_config_aux_divert_rel_v": {
+      "address": 48,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Divert Relative",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_aux_divert_hyst_v": {
+      "address": 49,
+      "type": "u16",
+      "access": "r",
+      "description": "AUX Divert Hysteresis",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_major_fw_rev": {
+      "address": 50,
+      "type": "u16",
+      "access": "r",
+      "description": "FM CC Major Firmware Number"
+    },
+    "cc_config_mid_fw_rev": {
+      "address": 51,
+      "type": "u16",
+      "access": "r",
+      "description": "FM CC Mid Firmware Number"
+    },
+    "cc_config_minor_fw_rev": {
+      "address": 52,
+      "type": "u16",
+      "access": "r",
+      "description": "FM CC Minor Firmware Number"
+    },
+    "cc_config_data_log_day_offset": {
+      "address": 53,
+      "type": "u16",
+      "access": "r",
+      "description": "Set Data Log Day Offset",
+      "unit": "Tmd"
+    },
+    "cc_config_data_log_cur_day_off": {
+      "address": 54,
+      "type": "u16",
+      "access": "r",
+      "description": "Current Data Log Day Offset",
+      "unit": "Tmd"
+    },
+    "cc_config_data_log_daily_ah": {
+      "address": 55,
+      "type": "u16",
+      "access": "r",
+      "description": "Data Log Daily (Ah)",
+      "unit": "Ah"
+    },
+    "cc_config_data_log_daily_kwh": {
+      "address": 56,
+      "type": "u16",
+      "access": "r",
+      "description": "Data Log Daily (kWh)",
+      "unit": "kWh",
+      "scale_factor_register": 8
+    },
+    "cc_config_data_log_max_out_a": {
+      "address": 57,
+      "type": "u16",
+      "access": "r",
+      "description": "Data Log Daily Maximum Output (A)",
+      "unit": "A",
+      "scale_factor_register": 3
+    },
+    "cc_config_data_log_max_out_w": {
+      "address": 58,
+      "type": "u16",
+      "access": "r",
+      "description": "Data Log Daily Maximum Output (W)",
+      "unit": "W",
+      "scale_factor_register": 3
+    },
+    "cc_config_data_log_absorb_t": {
+      "address": 59,
+      "type": "u16",
+      "access": "r",
+      "description": "Data Log Daily Absorb Time",
+      "unit": "Tms"
+    },
+    "cc_config_data_log_float_t": {
+      "address": 60,
+      "type": "u16",
+      "access": "r",
+      "description": "Data Log Daily Float Time",
+      "unit": "Tms"
+    },
+    "cc_config_data_log_min_batt_v": {
+      "address": 61,
+      "type": "u16",
+      "access": "r",
+      "description": "Data Log Daily Minimum Battery",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_data_log_max_batt_v": {
+      "address": 62,
+      "type": "u16",
+      "access": "r",
+      "description": "Data Log Daily Maximum Battery",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_data_log_max_input_v": {
+      "address": 63,
+      "type": "u16",
+      "access": "r",
+      "description": "Data Log Daily Maximum Input",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "cc_config_data_log_clear": {
+      "address": 64,
+      "type": "u16",
+      "access": "r",
+      "description": "Data Log Clear"
+    },
+    "cc_config_data_log_clr_comp": {
+      "address": 65,
+      "type": "u16",
+      "access": "r",
+      "description": "Data Log Clear Complement"
+    }
+  }
+}

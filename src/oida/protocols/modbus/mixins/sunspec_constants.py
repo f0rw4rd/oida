@@ -5,7 +5,11 @@ Contains model names, sentinel values, security-critical control register
 definitions, and protocol markers used by SunSpecMixin.
 """
 
-from typing import Dict
+import json
+from pathlib import Path
+from typing import Dict, Optional
+
+from oida.protocols.modbus.mixins.sunspec_maps import SUNSPEC_MAPS_DIR, load_sunspec_maps
 
 # SunSpec magic marker: "SunS" = 0x53756E53
 SUNSPEC_MARKER = 0x53756E53
@@ -22,8 +26,8 @@ SUNSPEC_SECURITY_MODELS = {3, 4, 5, 6, 7, 8, 9}
 # Register names the security assessor looks up in decoded model results.
 # Keys are roles, values are the register names in the model maps.
 SUNSPEC_ASSESS_REGISTERS: Dict[str, str] = {
-    "operating_state": "operating_state",  # inverter models 101-113
-    "ac_power": "ac_power",  # inverter models 101-113
+    "operating_state": "st",  # inverter models 101-113
+    "ac_power": "w",  # inverter models 101-113
     "conn": "conn",  # model 123
     "set_op": "set_op",  # model 802
     "stor_ctl_mod": "stor_ctl_mod",  # model 124
@@ -31,46 +35,73 @@ SUNSPEC_ASSESS_REGISTERS: Dict[str, str] = {
     "w_rtg": "w_rtg",  # model 120
 }
 
-# Security-critical control models with their writable registers that have
-# direct operational impact on DER devices. Keys are model IDs, values are
-# dicts mapping register names to an impact description. (These are all
-# "rw" control-class registers per the SunSpec spec, but the actual access
-# is read from each device's register map at scan time.)
-SUNSPEC_CRITICAL_CONTROLS: Dict[int, Dict[str, str]] = {
+# Security-critical control registers with direct operational impact on DER
+# devices: {model: {header-inclusive register address: impact}}. Addresses are
+# stable across the upstream-generated maps; the register names are resolved
+# from the maps below so a regeneration cannot silently desync the table. All
+# are "rw" control-class registers (access is read from the map at scan time).
+SUNSPEC_CRITICAL_CONTROL_OFFSETS: Dict[int, Dict[int, str]] = {
     123: {
-        "conn": "Connect/disconnect inverter from grid",
-        "w_max_lim_pct": "Active power curtailment (% of WMax)",
-        "w_max_lim_ena": "Enable/disable power limiting",
-        "out_pf_set": "Output power factor setpoint",
-        "out_pf_set_ena": "Enable/disable PF control",
-        "var_pct_ena": "Enable/disable reactive power control",
-        "var_w_max_pct": "Reactive power as % of WMax",
-        "var_max_pct": "Reactive power as % of VArMax",
-        "var_aval_pct": "Reactive power as % of available",
+        4: "Connect/disconnect inverter from grid",
+        5: "Active power curtailment (% of WMax)",
+        9: "Enable/disable power limiting",
+        10: "Output power factor setpoint",
+        14: "Enable/disable PF control",
+        22: "Enable/disable reactive power control",
+        15: "Reactive power as % of WMax",
+        16: "Reactive power as % of VArMax",
+        17: "Reactive power as % of available",
     },
     124: {
-        "stor_ctl_mod": "Storage charge/discharge control mode",
-        "wcha_max": "Maximum charge power setpoint",
-        "out_w_rte": "Discharge rate (% of max)",
-        "in_w_rte": "Charge rate (% of max)",
-        "cha_gri_set": "Charging source (PV vs grid)",
-        "min_rsv_pct": "Minimum reserve percentage",
-        "vacha_max": "Maximum charging VA",
+        5: "Storage charge/discharge control mode",
+        2: "Maximum charge power setpoint",
+        12: "Discharge rate (% of max)",
+        13: "Charge rate (% of max)",
+        17: "Charging source (PV vs grid)",
+        7: "Minimum reserve percentage",
+        6: "Maximum charging VA",
     },
     121: {
-        "w_max": "Maximum active power setting",
-        "v_ref": "Voltage reference setpoint",
-        "v_ref_ofs": "Voltage reference offset",
+        2: "Maximum active power setting",
+        3: "Voltage reference setpoint",
+        4: "Voltage reference offset",
     },
     802: {
-        "set_op": "Battery connect/disconnect command",
-        "set_inv_state": "Set inverter state (stop/standby/start)",
-        "soc_rsv_max": "Max operational reserve setpoint",
-        "soc_rsv_min": "Min operational reserve setpoint",
-        "ctrl_hb": "Controller heartbeat",
-        "alm_rst": "Alarm reset",
+        50: "Battery connect/disconnect command",
+        51: "Set inverter state (stop/standby/start)",
+        9: "Max operational reserve setpoint",
+        10: "Min operational reserve setpoint",
+        19: "Controller heartbeat",
+        20: "Alarm reset",
     },
 }
+
+
+def _resolve_critical_controls(
+    maps: Dict[int, dict],
+) -> Dict[int, Dict[str, str]]:
+    """Resolve the address-keyed control table to register names via the maps."""
+    table: Dict[int, Dict[str, str]] = {}
+    for model, offsets in SUNSPEC_CRITICAL_CONTROL_OFFSETS.items():
+        by_addr = {
+            reg.get("address"): (name, reg)
+            for name, reg in maps.get(model, {}).get("registers", {}).items()
+        }
+        table[model] = {}
+        for addr, impact in offsets.items():
+            found = by_addr.get(addr)
+            if found is None:
+                raise RuntimeError(f"SunSpec model {model}: no register at offset {addr}")
+            name, reg = found
+            if reg.get("access") != "rw":
+                raise RuntimeError(f"SunSpec model {model} register {name} is not rw")
+            table[model][name] = impact
+    return table
+
+
+SUNSPEC_CRITICAL_CONTROLS: Dict[int, Dict[str, str]] = _resolve_critical_controls(
+    load_sunspec_maps(strict=True)
+)
 
 # Inverter operating states indicating active production
 SUNSPEC_ACTIVE_STATES = {4, 5}  # MPPT, THROTTLED
@@ -97,77 +128,40 @@ SUNSPEC_NOT_IMPLEMENTED = {
     "acc64": 0x0000000000000000,
 }
 
-# Well-known SunSpec model names (for models without a JSON map)
-SUNSPEC_MODEL_NAMES = {
-    1: "Common",
-    2: "Basic Aggregator",
-    3: "Secure Dataset Read Request",
-    4: "Secure Dataset Read Response",
-    5: "Secure Dataset Write Request",
-    6: "Secure Dataset Write Response",
-    7: "Secure Dataset Read Request (Sequenced)",
-    8: "Secure Dataset Read Response (Sequenced)",
-    9: "Secure Dataset Write Request (Sequenced)",
-    11: "Ethernet Link Layer",
-    12: "IPv4",
-    13: "IPv6",
-    14: "Proxy Server",
-    17: "Serial Interface",
-    101: "Single Phase Inverter (Integer)",
-    102: "Split Phase Inverter (Integer)",
-    103: "Three Phase Inverter (Integer)",
-    111: "Single Phase Inverter (Float)",
-    112: "Split Phase Inverter (Float)",
-    113: "Three Phase Inverter (Float)",
-    120: "Nameplate Ratings",
-    121: "Basic Settings",
-    122: "Extended Measurements and Status",
-    123: "Immediate Controls",
-    124: "Basic Storage Control",
-    126: "Static Volt-VAR",
-    127: "Freq-Watt Param",
-    128: "Dynamic Reactive Current",
-    129: "LVRT",
-    130: "HVRT",
-    131: "Watt-PF",
-    132: "Volt-Watt",
-    133: "Basic Scheduling",
-    134: "Freq-Watt Curve",
-    135: "LF Trip",
-    136: "HF Trip",
-    137: "LV Trip",
-    138: "HV Trip",
-    141: "String Combiner (Integer)",
-    142: "String Combiner (Float)",
-    143: "String Combiner (Advanced)",
-    160: "Multiple MPPT Inverter Extension",
-    201: "Single Phase Meter (Integer)",
-    202: "Split Phase Meter (Integer)",
-    203: "Three Phase Meter (Integer)",
-    204: "Three Phase Meter (Delta) (Integer)",
-    211: "Single Phase Meter (Float)",
-    212: "Split Phase Meter (Float)",
-    213: "Three Phase Meter (Float)",
-    214: "Three Phase Meter (Delta) (Float)",
-    220: "Autoconfiguration",
-    302: "Irradiance",
-    303: "Back of Module Temperature",
-    304: "Inclinometer",
-    305: "GPS",
-    306: "Reference Point",
-    307: "Base Met",
-    308: "Mini Met",
-    401: "String Combiner",
-    402: "String Combiner (Advanced)",
-    403: "String Combiner (Current)",
-    404: "String Combiner (Current + Voltage)",
-    501: "Solar Module",
-    502: "Solar Module (Two)",
-    601: "Tracker Controller",
-    63001: "SunSpec Test Model 1",
-    63002: "SunSpec Test Model 2",
+# Model ids the upstream sunspec/models set lacks (vendor ids). Ratcheted by
+# tests/contracts/test_sunspec_generated_maps.py.
+SUNSPEC_MODEL_NAMES_SUPPLEMENT: Dict[int, str] = {
     64110: "SolarEdge Inverter",
-    64111: "SolarEdge Meter",
-    64112: "SolarEdge Battery",
-    802: "Battery Base Model",
+}
+
+
+def load_sunspec_model_names(maps_dir: Optional[Path] = None) -> Dict[int, str]:
+    """Return {model id: name} from the generated maps' ``model`` field.
+
+    Strict: a missing/empty directory, an unparsable map or a map without an
+    integer ``sunspec_model_id`` or a non-empty ``model`` raises ValueError, so
+    a corrupt install cannot silently produce an empty name table.
+    """
+    directory = Path(maps_dir) if maps_dir is not None else SUNSPEC_MAPS_DIR
+    files = sorted(directory.glob("sunspec-*.json")) if directory.is_dir() else []
+    if not files:
+        raise ValueError(f"no SunSpec maps in {directory}")
+    names: Dict[int, str] = {}
+    for path in files:
+        try:
+            data = json.loads(path.read_text())
+            model_id = data["sunspec_model_id"]
+            name = data["model"]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise ValueError(f"unreadable SunSpec map {path.name}: {exc}") from exc
+        if not isinstance(model_id, int) or not isinstance(name, str) or not name.strip():
+            raise ValueError(f"invalid SunSpec map {path.name}")
+        names[model_id] = name
+    return names
+
+
+# Model names derived from the generated maps plus the vendor supplement.
+SUNSPEC_MODEL_NAMES: Dict[int, str] = {
+    **load_sunspec_model_names(),
+    **SUNSPEC_MODEL_NAMES_SUPPLEMENT,
 }

@@ -1,0 +1,242 @@
+{
+  "vendor": "SunSpec",
+  "model": "Mersen GreenString",
+  "sunspec_model_name": "Mersen GreenString",
+  "standard": "sunspec",
+  "sunspec_model_id": 64020,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_64020.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group repeating skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "aux0_tmp": {
+      "address": 2,
+      "type": "i16",
+      "access": "r",
+      "description": "Aux 0 temperature",
+      "unit": "C"
+    },
+    "aux1_tmp": {
+      "address": 3,
+      "type": "i16",
+      "access": "r",
+      "description": "Aux 1 temperature",
+      "unit": "C"
+    },
+    "aux2_tmp": {
+      "address": 4,
+      "type": "i16",
+      "access": "r",
+      "description": "Aux 2 temperature",
+      "unit": "C"
+    },
+    "aux3_tmp": {
+      "address": 5,
+      "type": "i16",
+      "access": "r",
+      "description": "Aux 3 temperature",
+      "unit": "C"
+    },
+    "aux4_tmp": {
+      "address": 6,
+      "type": "i16",
+      "access": "r",
+      "description": "Aux 4 temperature",
+      "unit": "C"
+    },
+    "probe_tmp": {
+      "address": 7,
+      "type": "i16",
+      "access": "r",
+      "description": "Probe Temperature",
+      "unit": "C"
+    },
+    "main_tmp": {
+      "address": 8,
+      "type": "i16",
+      "access": "r",
+      "description": "Main Temperature",
+      "unit": "C"
+    },
+    "sensor_v_sf": {
+      "address": 9,
+      "type": "i16",
+      "access": "r",
+      "description": "Voltage scale factor for the sensors"
+    },
+    "sensor_a_sf": {
+      "address": 10,
+      "type": "i16",
+      "access": "r",
+      "description": "Current scale factor for the sensors"
+    },
+    "sensor_hz_sf": {
+      "address": 11,
+      "type": "i16",
+      "access": "r",
+      "description": "Frequency scale factor for the sensors"
+    },
+    "sensor1_voltage": {
+      "address": 12,
+      "type": "i16",
+      "access": "r",
+      "description": "scale of 0-10V",
+      "unit": "V",
+      "scale_factor_register": 9
+    },
+    "sensor2_voltage": {
+      "address": 13,
+      "type": "i16",
+      "access": "r",
+      "description": "scale of 0-10V",
+      "unit": "V",
+      "scale_factor_register": 9
+    },
+    "sensor3_voltage": {
+      "address": 14,
+      "type": "i16",
+      "access": "r",
+      "description": "scale of 0-10V",
+      "unit": "V",
+      "scale_factor_register": 9
+    },
+    "sensor4_voltage": {
+      "address": 15,
+      "type": "i16",
+      "access": "r",
+      "description": "scale of 0-10V",
+      "unit": "V",
+      "scale_factor_register": 9
+    },
+    "sensor5_voltage": {
+      "address": 16,
+      "type": "i16",
+      "access": "r",
+      "description": "scale of 0-10V",
+      "unit": "V",
+      "scale_factor_register": 9
+    },
+    "sensor6_voltage": {
+      "address": 17,
+      "type": "i16",
+      "access": "r",
+      "description": "scale of 0-10V",
+      "unit": "V",
+      "scale_factor_register": 9
+    },
+    "sensor7_voltage": {
+      "address": 18,
+      "type": "i16",
+      "access": "r",
+      "description": "scale of 0-10V",
+      "unit": "V",
+      "scale_factor_register": 9
+    },
+    "sensor1_current": {
+      "address": 19,
+      "type": "i16",
+      "access": "r",
+      "description": "scale of 4-20mA",
+      "unit": "A",
+      "scale_factor_register": 10
+    },
+    "sensor2_current": {
+      "address": 20,
+      "type": "i16",
+      "access": "r",
+      "description": "in 4-20mA or 4-20mA",
+      "unit": "A",
+      "scale_factor_register": 10
+    },
+    "sensor3_current": {
+      "address": 21,
+      "type": "i16",
+      "access": "r",
+      "description": "in 4-20mA or 4-20mA",
+      "unit": "A",
+      "scale_factor_register": 10
+    },
+    "sensor4_current": {
+      "address": 22,
+      "type": "i16",
+      "access": "r",
+      "description": "in 4-20mA or 4-20mA",
+      "unit": "A",
+      "scale_factor_register": 10
+    },
+    "sensor5_current": {
+      "address": 23,
+      "type": "i16",
+      "access": "r",
+      "description": "in 4-20mA or 4-20mA",
+      "unit": "A",
+      "scale_factor_register": 10
+    },
+    "sensor6_current": {
+      "address": 24,
+      "type": "i16",
+      "access": "r",
+      "description": "in 4-20mA or 4-20mA",
+      "unit": "A",
+      "scale_factor_register": 10
+    },
+    "sensor7_current": {
+      "address": 25,
+      "type": "i16",
+      "access": "r",
+      "description": "in 4-20mA or 4-20mA",
+      "unit": "A",
+      "scale_factor_register": 10
+    },
+    "sensor8": {
+      "address": 26,
+      "type": "u16",
+      "access": "r",
+      "description": "frequency in Hz",
+      "unit": "Hz",
+      "scale_factor_register": 11
+    },
+    "relay1": {
+      "address": 27,
+      "type": "u16",
+      "access": "r",
+      "description": "Relay 1 state"
+    },
+    "relay2": {
+      "address": 28,
+      "type": "u16",
+      "access": "r",
+      "description": "Relay 2 state"
+    },
+    "relay3": {
+      "address": 29,
+      "type": "u16",
+      "access": "r",
+      "description": "Relay 3 state"
+    },
+    "reset_accumulators": {
+      "address": 30,
+      "type": "u16",
+      "access": "r",
+      "description": "always 0 in reading, used the code 0xC0DA during the writing for resetting them"
+    },
+    "reset": {
+      "address": 31,
+      "type": "u16",
+      "access": "r",
+      "description": "always 0 in reading, used the code 0xC0DA during the writing for resetting the system"
+    }
+  }
+}

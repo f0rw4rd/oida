@@ -1,0 +1,55 @@
+{
+  "vendor": "SunSpec",
+  "model": "Mini Met Model",
+  "sunspec_model_name": "Mini Met Model",
+  "standard": "sunspec",
+  "sunspec_model_id": 308,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_308.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "ghi": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Global Horizontal Irradiance",
+      "unit": "W/m2"
+    },
+    "tmp_bom": {
+      "address": 3,
+      "type": "i16",
+      "access": "r",
+      "description": "Back of module temperature measurement",
+      "unit": "C",
+      "scale": 0.1
+    },
+    "tmp_amb": {
+      "address": 4,
+      "type": "i16",
+      "access": "r",
+      "description": "Ambient Temperature",
+      "unit": "C",
+      "scale": 0.1
+    },
+    "wnd_spd": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Wind Speed",
+      "unit": "m/s"
+    }
+  }
+}

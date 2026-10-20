@@ -1,0 +1,212 @@
+{
+  "vendor": "SunSpec",
+  "model": "Immediate Controls",
+  "sunspec_model_name": "Immediate Controls",
+  "standard": "sunspec",
+  "sunspec_model_id": 123,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_123.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "conn_win_tms": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Time window for connect/disconnect.",
+      "unit": "Secs"
+    },
+    "conn_rvrt_tms": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Timeout period for connect/disconnect.",
+      "unit": "Secs"
+    },
+    "conn": {
+      "address": 4,
+      "type": "u16",
+      "access": "rw",
+      "description": "Connection control.",
+      "enum": {
+        "0": "DISCONNECT",
+        "1": "CONNECT"
+      }
+    },
+    "w_max_lim_pct": {
+      "address": 5,
+      "type": "u16",
+      "access": "rw",
+      "description": "Set power output to specified level.",
+      "unit": "% WMax",
+      "scale_factor_register": 23
+    },
+    "w_max_lim_pct_win_tms": {
+      "address": 6,
+      "type": "u16",
+      "access": "rw",
+      "description": "Time window for power limit change.",
+      "unit": "Secs"
+    },
+    "w_max_lim_pct_rvrt_tms": {
+      "address": 7,
+      "type": "u16",
+      "access": "rw",
+      "description": "Timeout period for power limit.",
+      "unit": "Secs"
+    },
+    "w_max_lim_pct_rmp_tms": {
+      "address": 8,
+      "type": "u16",
+      "access": "rw",
+      "description": "Ramp time for moving from current setpoint to new setpoint.",
+      "unit": "Secs"
+    },
+    "w_max_lim_ena": {
+      "address": 9,
+      "type": "u16",
+      "access": "rw",
+      "description": "Throttle enable/disable control.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "out_pf_set": {
+      "address": 10,
+      "type": "i16",
+      "access": "rw",
+      "description": "Set power factor to specific value - cosine of angle.",
+      "unit": "cos()",
+      "scale_factor_register": 24
+    },
+    "out_pf_set_win_tms": {
+      "address": 11,
+      "type": "u16",
+      "access": "rw",
+      "description": "Time window for power factor change.",
+      "unit": "Secs"
+    },
+    "out_pf_set_rvrt_tms": {
+      "address": 12,
+      "type": "u16",
+      "access": "rw",
+      "description": "Timeout period for power factor.",
+      "unit": "Secs"
+    },
+    "out_pf_set_rmp_tms": {
+      "address": 13,
+      "type": "u16",
+      "access": "rw",
+      "description": "Ramp time for moving from current setpoint to new setpoint.",
+      "unit": "Secs"
+    },
+    "out_pf_set_ena": {
+      "address": 14,
+      "type": "u16",
+      "access": "rw",
+      "description": "Fixed power factor enable/disable control.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "v_ar_w_max_pct": {
+      "address": 15,
+      "type": "i16",
+      "access": "rw",
+      "description": "Reactive power in percent of WMax.",
+      "unit": "% WMax",
+      "scale_factor_register": 25
+    },
+    "v_ar_max_pct": {
+      "address": 16,
+      "type": "i16",
+      "access": "rw",
+      "description": "Reactive power in percent of VArMax.",
+      "unit": "% VArMax",
+      "scale_factor_register": 25
+    },
+    "v_ar_aval_pct": {
+      "address": 17,
+      "type": "i16",
+      "access": "rw",
+      "description": "Reactive power in percent of VArAval.",
+      "unit": "% VArAval",
+      "scale_factor_register": 25
+    },
+    "v_ar_pct_win_tms": {
+      "address": 18,
+      "type": "u16",
+      "access": "rw",
+      "description": "Time window for VAR limit change.",
+      "unit": "Secs"
+    },
+    "v_ar_pct_rvrt_tms": {
+      "address": 19,
+      "type": "u16",
+      "access": "rw",
+      "description": "Timeout period for VAR limit.",
+      "unit": "Secs"
+    },
+    "v_ar_pct_rmp_tms": {
+      "address": 20,
+      "type": "u16",
+      "access": "rw",
+      "description": "Ramp time for moving from current setpoint to new setpoint.",
+      "unit": "Secs"
+    },
+    "v_ar_pct_mod": {
+      "address": 21,
+      "type": "u16",
+      "access": "rw",
+      "description": "VAR percent limit mode.",
+      "enum": {
+        "0": "NONE",
+        "1": "WMax",
+        "2": "VArMax",
+        "3": "VArAval"
+      }
+    },
+    "v_ar_pct_ena": {
+      "address": 22,
+      "type": "u16",
+      "access": "rw",
+      "description": "Percent limit VAr enable/disable control.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "w_max_lim_pct_sf": {
+      "address": 23,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for power output percent."
+    },
+    "out_pf_set_sf": {
+      "address": 24,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for power factor."
+    },
+    "v_ar_pct_sf": {
+      "address": 25,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for reactive power percent."
+    }
+  }
+}

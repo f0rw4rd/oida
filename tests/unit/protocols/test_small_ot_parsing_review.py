@@ -157,9 +157,7 @@ def _inverter_103_map():
 
     import oida.protocols.modbus as modbus_pkg
 
-    path = (
-        Path(modbus_pkg.__file__).parent / "register_maps" / "sunspec" / "sunspec-inverter-103.json"
-    )
+    path = Path(modbus_pkg.__file__).parent / "register_maps" / "sunspec" / "sunspec-103.json"
     return json.loads(path.read_text())
 
 
@@ -167,23 +165,23 @@ def _inverter_103_map():
 def test_sunspec_hostile_scale_factor_does_not_crash(hostile_sf):
     """A hostile sunssf exponent must not blow up int->str / float conversion.
 
-    raw_data index 0 == JSON address 2 (ac_current); index 4 == address 6
-    (ac_current_sf, the scale factor referenced by ac_current).
+    raw_data index 0 == JSON address 2 (a); index 4 == address 6
+    (a_sf, the scale factor referenced by a).
     0x7FFF -> +32767, 0x8001 -> -32767 once decoded as i16.
     """
     obj = _sunspec_mixin()
     reg_map = _inverter_103_map()
 
     raw_data = [0] * 50
-    raw_data[0] = 7  # ac_current
-    raw_data[4] = hostile_sf  # ac_current_sf
+    raw_data[0] = 7  # a
+    raw_data[4] = hostile_sf  # a_sf
 
     result_data = {"registers": {}}
 
     # Must not raise ValueError / OverflowError.
     obj._sunspec_display_mapped_model(103, "Inverter", reg_map, raw_data, 40070, 0, result_data)
 
-    assert "ac_current" in result_data["registers"]
+    assert "a" in result_data["registers"]
 
 
 def test_sunspec_infinite_f32_measurement_does_not_crash():
@@ -195,23 +193,20 @@ def test_sunspec_infinite_f32_measurement_does_not_crash():
 
     reg_map = json.loads(
         (
-            Path(modbus_pkg.__file__).parent
-            / "register_maps"
-            / "sunspec"
-            / "sunspec-inverter-113.json"
+            Path(modbus_pkg.__file__).parent / "register_maps" / "sunspec" / "sunspec-113.json"
         ).read_text()
     )
     obj = _sunspec_mixin()
 
     raw_data = [0] * 60
-    # ac_current (f32) at JSON address 2 -> raw index 0; 0x7F800000 == +inf
+    # a (f32) at JSON address 2 -> raw index 0; 0x7F800000 == +inf
     raw_data[0] = 0x7F80
     raw_data[1] = 0x0000
 
     result_data = {"registers": {}}
     obj._sunspec_display_mapped_model(113, "Inverter", reg_map, raw_data, 40070, 0, result_data)
 
-    assert "ac_current" in result_data["registers"]
+    assert "a" in result_data["registers"]
 
 
 def test_sunspec_legal_scale_factor_still_scales():
@@ -220,13 +215,13 @@ def test_sunspec_legal_scale_factor_still_scales():
     reg_map = _inverter_103_map()
 
     raw_data = [0] * 50
-    raw_data[0] = 75  # ac_current
-    raw_data[4] = 0xFFFF  # ac_current_sf = -1
+    raw_data[0] = 75  # a
+    raw_data[4] = 0xFFFF  # a_sf = -1
 
     result_data = {"registers": {}}
     obj._sunspec_display_mapped_model(103, "Inverter", reg_map, raw_data, 40070, 0, result_data)
 
-    entry = result_data["registers"]["ac_current"]
+    entry = result_data["registers"]["a"]
     assert entry["value"] == pytest.approx(7.5)
 
 

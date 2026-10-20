@@ -1,0 +1,79 @@
+{
+  "vendor": "SunSpec",
+  "model": "Common",
+  "sunspec_model_name": "Common",
+  "standard": "sunspec",
+  "sunspec_model_id": 1,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_1.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped",
+  "registers": {
+    "sunspec_id": {
+      "address": 0,
+      "type": "u32",
+      "access": "r",
+      "description": "SunSpec ID marker (0x53756E53 = 'SunS')",
+      "expected_value": "0x53756E53"
+    },
+    "model_id": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "mn": {
+      "address": 4,
+      "type": "str",
+      "length": 32,
+      "access": "r",
+      "description": "Well known value registered with SunSpec for compliance"
+    },
+    "md": {
+      "address": 20,
+      "type": "str",
+      "length": 32,
+      "access": "r",
+      "description": "Manufacturer specific value (32 chars)"
+    },
+    "opt": {
+      "address": 36,
+      "type": "str",
+      "length": 16,
+      "access": "r",
+      "description": "Manufacturer specific value (16 chars)"
+    },
+    "vr": {
+      "address": 44,
+      "type": "str",
+      "length": 16,
+      "access": "r",
+      "description": "Manufacturer specific value (16 chars)"
+    },
+    "sn": {
+      "address": 52,
+      "type": "str",
+      "length": 32,
+      "access": "r",
+      "description": "Manufacturer specific value (32 chars)"
+    },
+    "da": {
+      "address": 68,
+      "type": "u16",
+      "access": "rw",
+      "description": "Modbus device address"
+    },
+    "pad": {
+      "address": 69,
+      "type": "u16",
+      "access": "r",
+      "description": "Force even alignment"
+    }
+  }
+}

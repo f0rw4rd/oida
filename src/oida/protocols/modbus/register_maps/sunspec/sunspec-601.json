@@ -1,0 +1,119 @@
+{
+  "vendor": "SunSpec",
+  "model": "Tracker Controller DRAFT 2",
+  "sunspec_model_name": "Tracker Controller DRAFT 2",
+  "standard": "sunspec",
+  "sunspec_model_id": 601,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_601.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block only, repeating groups are skipped; repeating group tracker skipped",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "nam": {
+      "address": 2,
+      "type": "str",
+      "length": 16,
+      "access": "r",
+      "description": "Descriptive name for this control unit"
+    },
+    "typ": {
+      "address": 10,
+      "type": "u16",
+      "access": "r",
+      "description": "Type of tracker",
+      "enum": {
+        "0": "Unknown",
+        "1": "Fixed",
+        "2": "Horizontal",
+        "3": "Tilted",
+        "4": "Azimuth",
+        "5": "Dual",
+        "99": "Other"
+      }
+    },
+    "dt_loc": {
+      "address": 11,
+      "type": "str",
+      "length": 10,
+      "access": "r",
+      "description": "Local date in YYYYMMDD format",
+      "unit": "YYYYMMDD"
+    },
+    "tm_loc": {
+      "address": 16,
+      "type": "str",
+      "length": 6,
+      "access": "r",
+      "description": "24 hour local time stamp to second",
+      "unit": "hhmmss"
+    },
+    "day": {
+      "address": 19,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of the day in the year (1-366)"
+    },
+    "glbl_el_ctl": {
+      "address": 20,
+      "type": "i32",
+      "access": "rw",
+      "description": "Global manual override target position of elevation in degrees from horizontal. Unimplemented for single axis azimuth tracker type",
+      "unit": "Degrees",
+      "scale_factor_register": 26
+    },
+    "glbl_az_ctl": {
+      "address": 22,
+      "type": "i32",
+      "access": "rw",
+      "description": "Global manual override target position of azimuth in degrees from true north towards east. Unimplemented for single axis azimuth tracker type",
+      "unit": "Degrees",
+      "scale_factor_register": 26
+    },
+    "glbl_ctl": {
+      "address": 24,
+      "type": "u16",
+      "access": "rw",
+      "description": "Global Control register operates on all trackers. Normal operation is automatic. Operator can override the position by setting the ElCtl, AzCtl and enabling Manual operation. Entering calibration mode will revert to automatic operation after calibration is complete.",
+      "enum": {
+        "0": "Automatic",
+        "1": "Manual",
+        "2": "Calibrate"
+      }
+    },
+    "glbl_alm": {
+      "address": 25,
+      "type": "u16",
+      "access": "r",
+      "description": "Global tracker alarm conditions",
+      "bits": {
+        "0": "SetPoint",
+        "1": "ObsEl",
+        "2": "ObsAz"
+      }
+    },
+    "dgr_sf": {
+      "address": 26,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale Factor for targets and position measurements in degrees"
+    },
+    "n": {
+      "address": 27,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of trackers being controlled. Size of repeating block."
+    }
+  }
+}
