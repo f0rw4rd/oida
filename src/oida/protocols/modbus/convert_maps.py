@@ -52,7 +52,8 @@ SunSpec model JSON:
     length is variable (for example 701-715 and 64410-64415) still convert.
     Unmapped upstream point types raise ValueError and the model is reported as
     failed, never silently dropped. Access: R or absent -> 'r', RW -> 'rw',
-    a lone W -> 'rw'. acc16/32/64 become u16/u32/u64, eui48 (4 registers
+    a lone W -> 'rw'. acc16/32/64 stay acc16/32/64 so a raw 0 reads as
+    SunSpec's accumulator not-implemented value, eui48 (4 registers
     upstream) becomes u64, enum/bitfield points become unsigned integers.
 """
 
@@ -407,9 +408,9 @@ SUNSPEC_TYPE_MAP: Dict[str, Tuple[str, int]] = {
     "int64": ("i64", 4),
     "uint64": ("u64", 4),
     "float32": ("f32", 2),
-    "acc16": ("u16", 1),
-    "acc32": ("u32", 2),
-    "acc64": ("u64", 4),
+    "acc16": ("acc16", 1),
+    "acc32": ("acc32", 2),
+    "acc64": ("acc64", 4),
     "enum16": ("u16", 1),
     "enum32": ("u32", 2),
     "bitfield16": ("u16", 1),

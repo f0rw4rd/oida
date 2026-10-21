@@ -297,7 +297,7 @@
     },
     "tot_wh_exp": {
       "address": 38,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Real Energy Exported",
       "unit": "Wh",
@@ -305,7 +305,7 @@
     },
     "tot_wh_exp_ph_a": {
       "address": 40,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Watt-hours Exported phase A",
       "unit": "Wh",
@@ -313,7 +313,7 @@
     },
     "tot_wh_exp_ph_b": {
       "address": 42,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Watt-hours Exported phase B",
       "unit": "Wh",
@@ -321,7 +321,7 @@
     },
     "tot_wh_exp_ph_c": {
       "address": 44,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Watt-hours Exported phase C",
       "unit": "Wh",
@@ -329,7 +329,7 @@
     },
     "tot_wh_imp": {
       "address": 46,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Real Energy Imported",
       "unit": "Wh",
@@ -337,7 +337,7 @@
     },
     "tot_wh_imp_ph_a": {
       "address": 48,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Watt-hours Imported phase A",
       "unit": "Wh",
@@ -345,7 +345,7 @@
     },
     "tot_wh_imp_ph_b": {
       "address": 50,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Watt-hours Imported phase B",
       "unit": "Wh",
@@ -353,7 +353,7 @@
     },
     "tot_wh_imp_ph_c": {
       "address": 52,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Watt-hours Imported phase C",
       "unit": "Wh",
@@ -367,7 +367,7 @@
     },
     "tot_v_ah_exp": {
       "address": 55,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Apparent Energy Exported",
       "unit": "VAh",
@@ -375,7 +375,7 @@
     },
     "tot_v_ah_exp_ph_a": {
       "address": 57,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VA-hours Exported phase A",
       "unit": "VAh",
@@ -383,7 +383,7 @@
     },
     "tot_v_ah_exp_ph_b": {
       "address": 59,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VA-hours Exported phase B",
       "unit": "VAh",
@@ -391,7 +391,7 @@
     },
     "tot_v_ah_exp_ph_c": {
       "address": 61,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VA-hours Exported phase C",
       "unit": "VAh",
@@ -399,7 +399,7 @@
     },
     "tot_v_ah_imp": {
       "address": 63,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Apparent Energy Imported",
       "unit": "VAh",
@@ -407,7 +407,7 @@
     },
     "tot_v_ah_imp_ph_a": {
       "address": 65,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VA-hours Imported phase A",
       "unit": "VAh",
@@ -415,7 +415,7 @@
     },
     "tot_v_ah_imp_ph_b": {
       "address": 67,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VA-hours Imported phase B",
       "unit": "VAh",
@@ -423,7 +423,7 @@
     },
     "tot_v_ah_imp_ph_c": {
       "address": 69,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VA-hours Imported phase C",
       "unit": "VAh",
@@ -437,7 +437,7 @@
     },
     "tot_v_arh_imp_q1": {
       "address": 72,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Reactive Energy Imported Quadrant 1",
       "unit": "varh",
@@ -445,7 +445,7 @@
     },
     "tot_v_arh_imp_q1_ph_a": {
       "address": 74,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VAr-hours Imported Q1 phase A",
       "unit": "varh",
@@ -453,7 +453,7 @@
     },
     "tot_v_arh_imp_q1_ph_b": {
       "address": 76,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VAr-hours Imported Q1 phase B",
       "unit": "varh",
@@ -461,7 +461,7 @@
     },
     "tot_v_arh_imp_q1_ph_c": {
       "address": 78,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VAr-hours Imported Q1 phase C",
       "unit": "varh",
@@ -469,7 +469,7 @@
     },
     "tot_v_arh_imp_q2": {
       "address": 80,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Reactive Power Imported Quadrant 2",
       "unit": "varh",
@@ -477,7 +477,7 @@
     },
     "tot_v_arh_imp_q2_ph_a": {
       "address": 82,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VAr-hours Imported Q2 phase A",
       "unit": "varh",
@@ -485,7 +485,7 @@
     },
     "tot_v_arh_imp_q2_ph_b": {
       "address": 84,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VAr-hours Imported Q2 phase B",
       "unit": "varh",
@@ -493,7 +493,7 @@
     },
     "tot_v_arh_imp_q2_ph_c": {
       "address": 86,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VAr-hours Imported Q2 phase C",
       "unit": "varh",
@@ -501,7 +501,7 @@
     },
     "tot_v_arh_exp_q3": {
       "address": 88,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Reactive Power Exported Quadrant 3",
       "unit": "varh",
@@ -509,7 +509,7 @@
     },
     "tot_v_arh_exp_q3_ph_a": {
       "address": 90,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VAr-hours Exported Q3 phase A",
       "unit": "varh",
@@ -517,7 +517,7 @@
     },
     "tot_v_arh_exp_q3_ph_b": {
       "address": 92,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VAr-hours Exported Q3 phase B",
       "unit": "varh",
@@ -525,7 +525,7 @@
     },
     "tot_v_arh_exp_q3_ph_c": {
       "address": 94,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VAr-hours Exported Q3 phase C",
       "unit": "varh",
@@ -533,7 +533,7 @@
     },
     "tot_v_arh_exp_q4": {
       "address": 96,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Reactive Power Exported Quadrant 4",
       "unit": "varh",
@@ -541,7 +541,7 @@
     },
     "tot_v_arh_exp_q4_ph_a": {
       "address": 98,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VAr-hours Exported Q4 Imported phase A",
       "unit": "varh",
@@ -549,7 +549,7 @@
     },
     "tot_v_arh_exp_q4_ph_b": {
       "address": 100,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VAr-hours Exported Q4 Imported phase B",
       "unit": "varh",
@@ -557,7 +557,7 @@
     },
     "tot_v_arh_exp_q4_ph_c": {
       "address": 102,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total VAr-hours Exported Q4 Imported phase C",
       "unit": "varh",

@@ -108,7 +108,7 @@
     },
     "dc_ahr": {
       "address": 14,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total metered Amp-hours",
       "unit": "Ah",
@@ -146,7 +146,7 @@
     },
     "dc_wh": {
       "address": 20,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Output energy",
       "unit": "Wh",
@@ -231,7 +231,7 @@
     },
     "string_in_dc_ahr": {
       "address": 33,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "String Input Amp-Hours",
       "unit": "Ah",
@@ -255,7 +255,7 @@
     },
     "string_in_dc_wh": {
       "address": 37,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "String Input Energy",
       "unit": "Wh",

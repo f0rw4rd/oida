@@ -178,7 +178,7 @@
     },
     "wh": {
       "address": 24,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "AC Energy",
       "unit": "Wh",

@@ -57,42 +57,42 @@
     },
     "act_wh": {
       "address": 5,
-      "type": "u64",
+      "type": "acc64",
       "access": "r",
       "description": "AC lifetime active (real) energy output.",
       "unit": "Wh"
     },
     "act_v_ah": {
       "address": 9,
-      "type": "u64",
+      "type": "acc64",
       "access": "r",
       "description": "AC lifetime apparent energy output.",
       "unit": "VAh"
     },
     "act_v_arh_q1": {
       "address": 13,
-      "type": "u64",
+      "type": "acc64",
       "access": "r",
       "description": "AC lifetime reactive energy output in quadrant 1.",
       "unit": "varh"
     },
     "act_v_arh_q2": {
       "address": 17,
-      "type": "u64",
+      "type": "acc64",
       "access": "r",
       "description": "AC lifetime reactive energy output in quadrant 2.",
       "unit": "varh"
     },
     "act_v_arh_q3": {
       "address": 21,
-      "type": "u64",
+      "type": "acc64",
       "access": "r",
       "description": "AC lifetime negative energy output in quadrant 3.",
       "unit": "varh"
     },
     "act_v_arh_q4": {
       "address": 25,
-      "type": "u64",
+      "type": "acc64",
       "access": "r",
       "description": "AC lifetime reactive energy output in quadrant 4.",
       "unit": "varh"

@@ -699,8 +699,8 @@ def test_constant_maps_round_trip():
 #   "repeating group <name>: first instance expanded, rest not decoded", and so
 #   does the module docstring (checked below). Everything after a repeating
 #   group in the same parent has no fixed offset and is skipped.
-# - acc16/32/64 become u16/u32/u64 (the mixin's REGISTERS_PER_TYPE has no acc*
-#   entries); sunssf becomes i16; enum/bitfield become unsigned ints.
+# - acc16/32/64 stay acc* (their not-implemented value is 0, not the unsigned
+#   0xFFFF.. sentinel); sunssf becomes i16; enum/bitfield become unsigned ints.
 # - ``model`` is the upstream group label (fallback desc, then "Model <id>").
 
 _UPSTREAM_TYPE_TO_OIDA = {
@@ -711,9 +711,9 @@ _UPSTREAM_TYPE_TO_OIDA = {
     "int64": "i64",
     "uint64": "u64",
     "float32": "f32",
-    "acc16": "u16",
-    "acc32": "u32",
-    "acc64": "u64",
+    "acc16": "acc16",
+    "acc32": "acc32",
+    "acc64": "acc64",
     "enum16": "u16",
     "enum32": "u32",
     "bitfield16": "u16",

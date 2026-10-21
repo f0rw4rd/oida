@@ -111,12 +111,12 @@
     },
     "acc16": {
       "address": 18,
-      "type": "u16",
+      "type": "acc16",
       "access": "r"
     },
     "acc16_u": {
       "address": 19,
-      "type": "u16",
+      "type": "acc16",
       "access": "r"
     },
     "enum16": {
@@ -208,12 +208,12 @@
     },
     "acc32": {
       "address": 48,
-      "type": "u32",
+      "type": "acc32",
       "access": "r"
     },
     "acc32_u": {
       "address": 50,
-      "type": "u32",
+      "type": "acc32",
       "access": "r"
     },
     "enum32": {
@@ -258,12 +258,12 @@
     },
     "acc64": {
       "address": 72,
-      "type": "u64",
+      "type": "acc64",
       "access": "r"
     },
     "acc64_u": {
       "address": 76,
-      "type": "u64",
+      "type": "acc64",
       "access": "r"
     },
     "ipv6addr": {

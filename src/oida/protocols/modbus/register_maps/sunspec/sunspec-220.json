@@ -121,7 +121,7 @@
     },
     "tot_wh_exp": {
       "address": 16,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Real Energy Exported",
       "unit": "Wh",
@@ -129,7 +129,7 @@
     },
     "tot_wh_imp": {
       "address": 18,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Real Energy Imported",
       "unit": "Wh",
@@ -143,7 +143,7 @@
     },
     "tot_v_ah_exp": {
       "address": 21,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Apparent Energy Exported",
       "unit": "VAh",
@@ -151,7 +151,7 @@
     },
     "tot_v_ah_imp": {
       "address": 23,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Apparent Energy Imported",
       "unit": "VAh",
@@ -165,7 +165,7 @@
     },
     "tot_v_arh_imp_q1": {
       "address": 26,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Reactive Energy Imported Quadrant 1",
       "unit": "varh",
@@ -173,7 +173,7 @@
     },
     "tot_v_arh_imp_q2": {
       "address": 28,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Reactive Power Imported Quadrant 2",
       "unit": "varh",
@@ -181,7 +181,7 @@
     },
     "tot_v_arh_exp_q3": {
       "address": 30,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Reactive Power Exported Quadrant 3",
       "unit": "varh",
@@ -189,7 +189,7 @@
     },
     "tot_v_arh_exp_q4": {
       "address": 32,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total Reactive Power Exported Quadrant 4",
       "unit": "varh",

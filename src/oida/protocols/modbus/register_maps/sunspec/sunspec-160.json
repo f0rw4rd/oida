@@ -127,7 +127,7 @@
     },
     "module_dcwh": {
       "address": 22,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Lifetime Energy",
       "unit": "Wh",

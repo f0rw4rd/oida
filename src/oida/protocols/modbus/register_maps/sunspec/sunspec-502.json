@@ -147,7 +147,7 @@
     },
     "out_wh": {
       "address": 21,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Output Energy",
       "unit": "Wh",
@@ -186,7 +186,7 @@
     },
     "in_wh": {
       "address": 27,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Input Energy",
       "unit": "Wh",

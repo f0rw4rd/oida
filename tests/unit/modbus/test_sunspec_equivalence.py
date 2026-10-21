@@ -33,6 +33,12 @@ _STR16 = (
     "old map typed the 8-register IDStr as 'string' with the default 2-byte length; "
     "generated map is a 16-byte 'str' covering all 8 registers"
 )
+_ACC = (
+    "hand-written map typed the energy accumulator as u16/u32, whose not-implemented "
+    "value is 0xFFFF..; upstream types it acc*, whose not-implemented value is 0"
+)
+_ENERGY_ACC32 = (38, 40, 42, 44, 46, 48, 50, 52, 55, 57, 59, 61, 63, 65, 67, 69)
+_ENERGY_ACC32 += (72, 74, 76, 78, 80, 82, 84, 86, 88, 90, 92, 94, 96, 98, 100, 102)
 
 # (model, offset, aspect) -> reason. Aspects: missing, width, sf, access, unit,
 # value, sentinel.
@@ -89,6 +95,10 @@ ALLOWLIST = {
     (802, 9, "unit"): "hand-written unit '%', upstream units '%WHRtg'",
     (802, 10, "unit"): "hand-written unit '%', upstream units '%WHRtg'",
     (802, 11, "unit"): "hand-written unit '%', upstream units '%WHRtg'",
+    (101, 24, "sentinel"): _ACC,
+    (103, 24, "sentinel"): _ACC,
+    (160, 22, "sentinel"): _ACC,
+    **{(model, off, "sentinel"): _ACC for model in (201, 203) for off in _ENERGY_ACC32},
 }
 
 
@@ -206,3 +216,21 @@ def test_generated_maps_equivalent_to_legacy_by_offset():
     assert not stale, f"stale ALLOWLIST entries (no longer differ): {stale}"
     for key, reason in ALLOWLIST.items():
         assert reason and isinstance(reason, str), key
+
+
+def test_generated_accumulator_zero_reads_not_implemented():
+    """acc* points keep their type, so a raw 0 is SunSpec's not-implemented value."""
+    reg_map = _load_sunspec_maps()[103]
+    wh = reg_map["registers"]["wh"]
+    assert wh["type"] == "acc32"
+    header_end = reg_map["registers"]["model_id"]["address"] + 2
+    idx = wh["address"] - header_end
+    block = [1] * (idx + 2)
+    block[idx : idx + 2] = [0, 0]
+    entry = Harness().display_mapped(103, reg_map, block)["registers"]["wh"]
+    assert entry == {"value": None, "not_implemented": True}
+
+    block[idx : idx + 2] = [0, 5]
+    entry = Harness().display_mapped(103, reg_map, block)["registers"]["wh"]
+    assert entry.get("not_implemented") is not True
+    assert entry["raw"] == 5

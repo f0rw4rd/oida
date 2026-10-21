@@ -29,67 +29,67 @@
     },
     "in_cnt": {
       "address": 3,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Number of bytes received"
     },
     "in_uc_cnt": {
       "address": 5,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Number of Unicast packets received"
     },
     "in_n_uc_cnt": {
       "address": 7,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Number of non-Unicast packets received"
     },
     "in_dsc_cnt": {
       "address": 9,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Number of inbound packets received on the interface but discarded"
     },
     "in_err_cnt": {
       "address": 11,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Number of inbound packets that contain errors (excluding discards)"
     },
     "in_unk_cnt": {
       "address": 13,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Number of inbound packets with unknown protocol"
     },
     "out_cnt": {
       "address": 15,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Total number of bytes transmitted on this interface"
     },
     "out_uc_cnt": {
       "address": 17,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Number of Unicast packets transmitted"
     },
     "out_n_uc_cnt": {
       "address": 19,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Number of Non-Unicast packets transmitted"
     },
     "out_dsc_cnt": {
       "address": 21,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Number of Discarded output packets"
     },
     "out_err_cnt": {
       "address": 23,
-      "type": "u32",
+      "type": "acc32",
       "access": "r",
       "description": "Number of outbound error packets"
     },
