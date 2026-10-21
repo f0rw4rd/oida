@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from oida.utils.mixin_protocol import ScannerMixin as _ScannerBase
 else:
     _ScannerBase = object
+from oida.protocols.modbus.mixins._bookkeeping import stamp_failure
 from oida.protocols.modbus.mixins.sunspec_maps import load_sunspec_maps
 from oida.protocols.modbus.mixins.sunspec_constants import (
     SUNSPEC_ASSESS_REGISTERS,
@@ -161,6 +162,12 @@ class SunSpecMixin(_ScannerBase):
 
         # Step 2: Walk the model chain
         models = self._sunspec_walk_models(base_addr, unit_id)
+        # --sunspec / --sunspec-assess asked for this explicitly; under --full it is
+        # opportunistic, and a flaky SunSpec read must not fail the whole scan.
+        explicit = bool(
+            getattr(self.args, "sunspec", False) or getattr(self.args, "sunspec_assess", False)
+        )
+
         if not models:
             self.logger.warning("[SunSpec] No models found after marker")
             self.results["data"]["sunspec"] = {
@@ -168,6 +175,10 @@ class SunSpecMixin(_ScannerBase):
                 "base_address": base_addr,
                 "models": [],
             }
+            if explicit:
+                # Marker present but the chain is unreadable/empty: nothing was
+                # decoded, so do not let run() map success=None -> True.
+                stamp_failure(self, "SunSpec marker found but no models could be read")
             return
 
         self.logger.success(f"[SunSpec] Discovered {len(models)} model(s)")
@@ -196,6 +207,9 @@ class SunSpecMixin(_ScannerBase):
             "base_address": base_addr,
             "models": results_models,
         }
+
+        if explicit and results_models and all(m.get("error") for m in results_models):
+            stamp_failure(self, "SunSpec: every model block read failed")
 
         # Step 5: Security assessment (gated on --sunspec-assess)
         if getattr(self.args, "sunspec_assess", False):
