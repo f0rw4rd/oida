@@ -567,10 +567,20 @@ def convert_sunspec_model(filepath: Path, warnings: Optional[List[str]] = None) 
             elif str(ptype).startswith("bitfield"):
                 reg["bits"] = table
         sf = point.get("sf")
-        if isinstance(sf, str):
+        if sf is None:
+            pass
+        elif isinstance(sf, str):
             pending_sf.append((key, sf, scope, pname))
         elif isinstance(sf, int) and not isinstance(sf, bool):
+            # Upstream schema bounds a literal sf to -10..10; outside it the
+            # float would be inf/0.0 (and 'Infinity' is not valid JSON).
+            if not -10 <= sf <= 10:
+                raise ValueError(f"model {model_id}: point {pname} sf {sf} outside -10..10")
             reg["scale"] = float(f"1e{sf}")
+        else:
+            # A list, float or bool sf would otherwise be dropped silently and
+            # the register decoded unscaled (wrong value, no warning).
+            raise ValueError(f"model {model_id}: point {pname} unsupported sf {sf!r}")
         registers[key] = reg
         return width
 
