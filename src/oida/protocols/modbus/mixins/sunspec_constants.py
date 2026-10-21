@@ -156,6 +156,8 @@ def load_sunspec_model_names(maps_dir: Optional[Path] = None) -> Dict[int, str]:
             raise ValueError(f"unreadable SunSpec map {path.name}: {exc}") from exc
         if not isinstance(model_id, int) or not isinstance(name, str) or not name.strip():
             raise ValueError(f"invalid SunSpec map {path.name}")
+        if model_id in names:
+            raise ValueError(f"duplicate SunSpec model id {model_id} in {path.name}")
         names[model_id] = name
     return names
 

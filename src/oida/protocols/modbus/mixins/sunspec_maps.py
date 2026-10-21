@@ -51,12 +51,20 @@ def load_sunspec_maps(strict: bool = False, maps_dir: Optional[Path] = None) -> 
     failures = []
     for json_file in sorted(directory.glob("sunspec-*.json")):
         try:
-            with open(json_file, "r") as f:
+            with open(json_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
             model_id = data.get("sunspec_model_id")
-            if model_id is not None:
-                maps[model_id] = data
-        except (json.JSONDecodeError, KeyError, AttributeError, OSError) as e:
+            if model_id is None:
+                continue
+            # A non-integer id would be stored under a key no model lookup hits,
+            # silently dropping the model while the count still looks right.
+            if not isinstance(model_id, int) or isinstance(model_id, bool):
+                raise ValueError(f"sunspec_model_id {model_id!r} is not an integer")
+            if model_id in maps:
+                raise ValueError(f"duplicate sunspec_model_id {model_id}")
+            maps[model_id] = data
+        except (ValueError, KeyError, AttributeError, TypeError, OSError) as e:
+            # ValueError covers JSONDecodeError and UnicodeDecodeError.
             logger.error("Failed to load SunSpec map %s: %s", json_file.name, e)
             failures.append(json_file.name)
 
