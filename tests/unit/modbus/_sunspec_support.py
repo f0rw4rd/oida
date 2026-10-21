@@ -102,12 +102,9 @@ def expected_map_addr(model_id: int, offset: int) -> int:
 
 def reg_width(reg: Dict[str, Any]) -> int:
     """Register count of a map entry, exactly as the mixin computes it."""
-    from oida.protocols.modbus.decoder import REGISTERS_PER_TYPE
+    from oida.protocols.modbus.decoder import register_count
 
-    dtype = reg.get("type", "u16")
-    if dtype in ("str", "string"):
-        return (reg.get("length", 2) + 1) // 2
-    return REGISTERS_PER_TYPE.get(dtype, 1) or 1
+    return register_count(reg.get("type", "u16"), reg)
 
 
 def reg_at(reg_map: Dict[str, Any], addr: int) -> Optional[Tuple[str, Dict[str, Any]]]:
