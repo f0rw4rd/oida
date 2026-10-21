@@ -659,7 +659,11 @@ def convert_directory(source_dir: Path, output_dir: Path, fmt: str) -> Tuple[int
             total += 1
             logger.info("Converting: %s", yaml_file.name)
 
-            oida_map = convert_solarman_yaml(yaml_file)
+            try:
+                oida_map = convert_solarman_yaml(yaml_file)
+            except Exception as exc:  # one malformed source file must not abort the batch
+                logger.error("  Failed %s: %s", yaml_file.name, exc)
+                continue
             if not oida_map:
                 logger.info("  Skipped (no registers)")
                 continue
@@ -684,7 +688,11 @@ def convert_directory(source_dir: Path, output_dir: Path, fmt: str) -> Tuple[int
             total += 1
             logger.info("Converting: %s", json_file.relative_to(source_dir))
 
-            oida_map = convert_nymea_json(json_file)
+            try:
+                oida_map = convert_nymea_json(json_file)
+            except Exception as exc:  # one malformed source file must not abort the batch
+                logger.error("  Failed %s: %s", json_file.name, exc)
+                continue
             if not oida_map:
                 logger.info("  Skipped (no registers)")
                 continue
@@ -738,7 +746,11 @@ def convert_directory(source_dir: Path, output_dir: Path, fmt: str) -> Tuple[int
             total += 1
             logger.info("Converting: %s", go_file.name)
 
-            oida_map = convert_mbmd_go(go_file)
+            try:
+                oida_map = convert_mbmd_go(go_file)
+            except Exception as exc:  # one malformed source file must not abort the batch
+                logger.error("  Failed %s: %s", go_file.name, exc)
+                continue
             if not oida_map:
                 logger.info("  Skipped (no registers)")
                 continue
@@ -764,7 +776,7 @@ def convert_directory(source_dir: Path, output_dir: Path, fmt: str) -> Tuple[int
             warns: List[str] = []
             try:
                 oida_map = convert_sunspec_model(model_file, warns)
-            except (json.JSONDecodeError, KeyError, ValueError, TypeError, OSError) as exc:
+            except Exception as exc:  # one malformed source file must not abort the batch
                 logger.error("  Failed %s: %s", model_file.name, exc)
                 continue
             for warn in warns:

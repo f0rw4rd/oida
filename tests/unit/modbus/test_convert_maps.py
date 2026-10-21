@@ -1121,3 +1121,34 @@ def _mkdir(path):
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+@pytest.mark.parametrize(
+    "fmt, rel, content",
+    [
+        ("solarman", "a.yaml", "parameters: 5\n"),
+        ("nymea", "sma/a-registers.json", '{"registers": 5}'),
+        ("mbmd", "a.go", "func x( {\n"),
+        ("sunspec", "model_996.json", None),
+    ],
+)
+def test_malformed_source_file_never_aborts_the_batch(tmp_path, fmt, rel, content):
+    """Every format logs and counts a bad file as failed instead of raising."""
+    src = tmp_path / "src"
+    bad = src / rel
+    bad.parent.mkdir(parents=True)
+    if fmt == "sunspec":
+        shutil.copy(FIXTURE_DIR / "model_103.json", src)
+        header = [
+            {"name": "ID", "type": "uint16", "size": 1, "value": 996},
+            {"name": "L", "type": "uint16", "size": 1},
+        ]
+        content = json.dumps({"id": 996, "group": {"name": "m", "points": [*header, "oops"]}})
+    bad.write_text(content)
+
+    success, total = convert_maps.convert_directory(src, tmp_path / "out", fmt)
+
+    if fmt == "sunspec":
+        assert (success, total) == (1, 2)
+    else:
+        assert (success, total) == (0, 1)
