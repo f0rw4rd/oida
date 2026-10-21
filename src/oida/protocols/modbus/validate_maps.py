@@ -208,6 +208,7 @@ VALID_TYPES: Set[str] = {
     "acc32",
     "acc64",
     "eui48",
+    "sunspec_eui48",
     "ipaddr",
     "ipv6addr",
 }
@@ -259,6 +260,7 @@ TYPE_REG_COUNT: Dict[str, int] = {
     "acc32": 2,
     "acc64": 4,
     "eui48": 3,
+    "sunspec_eui48": 4,
     "ipaddr": 2,
     "ipv6addr": 8,
 }

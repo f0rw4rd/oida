@@ -126,6 +126,7 @@ TYPE_ALIASES = {
     "acc32": "u32",
     "acc64": "u64",
     "eui48": "eui48",
+    "sunspec_eui48": "sunspec_eui48",
     "ipaddr": "ipaddr",
     "ipv6addr": "ipv6addr",
 }
@@ -147,6 +148,8 @@ REGISTERS_PER_TYPE = {
     "bool": 1,
     # SunSpec hex-style types: MAC (6 bytes), IPv4, IPv6
     "eui48": 3,
+    # SunSpec eui48 point: 2 pad bytes + 6 address bytes in 4 registers
+    "sunspec_eui48": 4,
     "ipaddr": 2,
     "ipv6addr": 8,
 }
@@ -333,7 +336,7 @@ class ModbusDecoder:
             return self._decode_bcd(registers, count)
         elif data_type == "bool":
             return self._decode_bool(registers, count)
-        elif data_type in ("eui48", "ipaddr", "ipv6addr"):
+        elif data_type in ("eui48", "sunspec_eui48", "ipaddr", "ipv6addr"):
             return self._decode_address(registers, data_type)
 
         # Standard numeric types via pymodbus convert API
@@ -440,6 +443,8 @@ class ModbusDecoder:
         raw = b"".join(r.to_bytes(2, byteorder="big") for r in regs)
         if data_type == "eui48":
             value = ":".join(f"{b:02X}" for b in raw)
+        elif data_type == "sunspec_eui48":
+            value = ":".join(f"{b:02X}" for b in raw[2:])
         elif data_type == "ipaddr":
             value = ".".join(str(b) for b in raw)
         else:

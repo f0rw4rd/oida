@@ -85,7 +85,7 @@
     },
     "mac": {
       "address": 48,
-      "type": "u64",
+      "type": "sunspec_eui48",
       "access": "r",
       "description": "IEEE MAC address of this interface"
     },

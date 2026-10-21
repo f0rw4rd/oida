@@ -54,7 +54,7 @@ SunSpec model JSON:
     failed, never silently dropped. Access: R or absent -> 'r', RW -> 'rw',
     a lone W -> 'rw'. acc16/32/64 stay acc16/32/64 so a raw 0 reads as
     SunSpec's accumulator not-implemented value, eui48 (4 registers
-    upstream) becomes u64, enum/bitfield points become unsigned integers.
+    upstream) becomes sunspec_eui48, enum/bitfield points become unsigned integers.
 """
 
 import json
@@ -422,9 +422,10 @@ SUNSPEC_TYPE_MAP: Dict[str, Tuple[str, int]] = {
     "raw16": ("u16", 1),
     "ipaddr": ("ipaddr", 2),
     "ipv6addr": ("ipv6addr", 8),
-    # Upstream eui48 spans 4 registers (2 pad bytes + 6 address bytes); the
-    # decoder's eui48 type is 3 wide, so a u64 keeps the layout exact.
-    "eui48": ("u64", 4),
+    # Upstream eui48 spans 4 registers (2 pad bytes + 6 address bytes), unlike
+    # the decoder's 3-register eui48; sunspec_eui48 keeps the layout and still
+    # decodes to a MAC string.
+    "eui48": ("sunspec_eui48", 4),
 }
 
 _SUNSPEC_ACCESS = {"R": "r", "RW": "rw", "W": "rw"}
