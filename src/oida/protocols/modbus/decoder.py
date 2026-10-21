@@ -191,6 +191,24 @@ def register_count(data_type: Any, reg_def: Optional[Dict[str, Any]] = None) -> 
     return REGISTERS_PER_TYPE.get(normalized, 1) or 1
 
 
+def bitfield_labels(bits: Any, raw: Any) -> Optional[List[str]]:
+    """Labels of the bits set in *raw*, per a map entry's ``bits`` table.
+
+    ``bits`` maps a bit index (as a string, the form register maps use) to its
+    label. Returns None when there is no usable table or *raw* is not an
+    integer, so callers can tell "not a bitfield" from "no bit set".
+    """
+    if not isinstance(bits, dict) or isinstance(raw, bool) or not isinstance(raw, int):
+        return None
+    table = {}
+    for key, label in bits.items():
+        try:
+            table[int(key)] = str(label)
+        except (TypeError, ValueError):
+            continue
+    return [table[bit] for bit in sorted(table) if bit >= 0 and raw >> bit & 1]
+
+
 def _strn_length(data_type: Any, default: int = 2) -> int:
     """Character length declared by a ``strN``-style type (else *default*)."""
     if isinstance(data_type, str):

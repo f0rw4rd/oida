@@ -30,6 +30,7 @@ from oida.protocols.modbus.decoder import (
     SUNSPEC_SF_MAX,
     SUNSPEC_SF_MIN,
     ModbusDecoder,
+    bitfield_labels,
     register_count,
 )
 from oida.protocols.modbus.mixins import (
@@ -776,6 +777,9 @@ class modbus(
                             enum_label = enum_map.get(key)
                             if enum_label:
                                 value_str = f"{value_str} ({enum_label})"
+                        flags = bitfield_labels(reg_def.get("bits"), raw_value)
+                        if flags is not None:
+                            value_str = f"{value_str} ({'|'.join(flags) or 'no flags'})"
                         if unit:
                             value_str = f"{value_str} {unit}"
                     elif isinstance(raw_value, str):

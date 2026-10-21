@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
-from oida.protocols.modbus.decoder import ModbusDecoder, register_count
+from oida.protocols.modbus.decoder import ModbusDecoder, bitfield_labels, register_count
 
 import logging
 
@@ -615,6 +615,10 @@ class SunSpecMixin(_ScannerBase):
                     if label:
                         value_str = f"{value_str} ({label})"
 
+                flags = bitfield_labels(reg_def.get("bits"), raw_value)
+                if flags is not None:
+                    value_str = f"{value_str} ({'|'.join(flags) or 'no flags'})"
+
                 # Append unit
                 if unit:
                     value_str = f"{value_str} {unit}"
@@ -626,6 +630,8 @@ class SunSpecMixin(_ScannerBase):
                     "unit": unit,
                     "access": access,
                 }
+                if flags is not None:
+                    reg_entry["flags"] = flags
                 result_data["registers"][reg_name] = reg_entry
 
             if verbose:
