@@ -329,7 +329,7 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
     def test_device_attributes_default(self, cli_runner, target, port, docker_services):
         """Test reading device attributes (enabled by default) [Category B]
 
-        Note: stepfunc mock may not return Group 0 attributes through opendnp3.
+        Note: the yadnp3 mock cannot serve Group 0 attributes (see test_dnp3_stepfunc_interop.py).
         The scanner attempts the read but the outstation may not respond with data.
         """
         result = cli_runner.run(
@@ -358,7 +358,7 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
     def test_dump_attrs_flag(self, cli_runner, target, port, docker_services):
         """Test --dump-attrs (-a) triggers extended attribute read [Category B]
 
-        Note: stepfunc mock may not return Group 0 attributes through opendnp3.
+        Note: the yadnp3 mock cannot serve Group 0 attributes (see test_dnp3_stepfunc_interop.py).
         We verify the flag is accepted and the scanner attempts the operation.
         """
         result = cli_runner.run(
@@ -534,7 +534,7 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
     def test_complex_outstation_attributes(self, cli_runner, target, docker_services):
         """Test device attributes from complex outstation [Category B]
 
-        Note: stepfunc mock may not return Group 0 attributes through opendnp3.
+        Note: the yadnp3 mock cannot serve Group 0 attributes (see test_dnp3_stepfunc_interop.py).
         We verify the scanner attempts the read and completes without error.
         """
         result = cli_runner.run(
@@ -1205,10 +1205,12 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        # The stepfunc outstation does not serve Group 70 (dnp3-rs/src/main.rs:459),
-        # so the listing must fail. The exit code also depends on the integrity
-        # poll of the shared outstation, so it is not pinned here.
-        assert "Directory listing failed for '/'" in result.combined_output
+        # The yadnp3 file-transfer mock serves DNP3_FILE_DIR over Group 70, so the
+        # listing succeeds and shows the sample files. (The former stepfunc mock had no
+        # outstation Group 70 and the listing failed.) The exit code also depends on
+        # the integrity poll of the shared outstation, so it is not pinned here.
+        assert "Directory listing failed" not in result.combined_output
+        assert "config.txt" in result.combined_output
         if result.scan_log is not None and len(result.scan_log) > 0:
             _assert_log_event_structure(result.scan_log)
             if result.success:
@@ -2087,8 +2089,11 @@ class TestDnp3Integration(BaseProtocolIntegrationTest):
         )
         assert result.success, f"--dump-attrs failed: {result.stderr}"
         _assert_log_has_events(result)
+        # The yadnp3 outstation cannot serve Group 0 (device attributes); the vendor and
+        # serial content is asserted against the stepfunc stack in
+        # test_dnp3_stepfunc_interop.py. Here the flag must be accepted and attempted.
         messages = _all_messages(result.scan_log)
-        assert BASIC_VENDOR.lower() in messages or BASIC_SERIAL.lower() in messages
+        assert any(term in messages for term in ["device attributes", "group 0", "no device attr"])
 
     def test_enumerate_points_long_form(self, cli_runner, target, port, docker_services):
         """Test --enumerate-points (long form of -e) enumerates point ranges [Category A]"""
