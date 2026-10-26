@@ -61,10 +61,12 @@ def _core_images() -> list[str]:
 
     compose.yml holds only the core mocks (CVE targets live in compose.cve.yml),
     so this is exactly the public-core set. Tags are captured too, which keeps
-    multi-tag images (e.g. oida-mock-profinet:siemens-et200sp) honest.
+    multi-tag images (e.g. oida-mock-profinet:siemens-et200sp) honest. Only refs
+    under the ``${OIDA_REGISTRY...}/`` prefix count: local-only images
+    (``localhost/oida-mock-dnp3-stepfunc``) are never published.
     """
     text = COMPOSE_CORE.read_text()
-    return sorted(set(re.findall(r"oida-mock-[a-z0-9._-]+:[a-z0-9._-]+", text)))
+    return sorted(set(re.findall(r"(?<=\}/)oida-mock-[a-z0-9._-]+:[a-z0-9._-]+", text)))
 
 
 def _ghcr_basic_from_docker_config() -> str | None:

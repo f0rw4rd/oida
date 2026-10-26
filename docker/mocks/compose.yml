@@ -1370,7 +1370,7 @@ services:
       oida.ports: "4844"
 
   # ============================================================================
-  # DNP3 Mock Services (stepfunc dnp3 Rust crate - pure-Rust outstation)
+  # DNP3 Mock Services (yadnp3 - Apache-2.0 opendnp3 fork, Python bindings)
   # ============================================================================
 
   dnp3-basic:
@@ -1685,6 +1685,55 @@ services:
       oida.group: "dnp3"
       oida.description: "DNP3 outstation with file transfer (Group 70), master addr 2, slave addr 1"
       oida.ports: "20020"
+
+  # ----------------------------------------------------------------------------
+  # LOCAL-ONLY interop mock: stepfunc dnp3 Rust crate. Step Function I/O's license
+  # forbids redistributing the crate in any form, container images included
+  # (f0rw4rd/oida#90), so this image is built locally and never published. The
+  # localhost/ ref can never resolve to a public registry; pull_policy: build
+  # makes `compose pull` skip it; `services.py push`/`stale` ignore localhost/
+  # images. Not part of core: start it with `python services.py up dnp3-stepfunc`.
+  # ----------------------------------------------------------------------------
+  dnp3-stepfunc:
+    build:
+      context: ./services/dnp3/stepfunc
+      dockerfile: Dockerfile.dnp3-stepfunc
+    image: localhost/oida-mock-dnp3-stepfunc:latest
+    pull_policy: build
+    container_name: dnp3-stepfunc-server
+    hostname: dnp3-stepfunc
+    ports:
+      - "20030:20000"   # DNP3 TCP (stepfunc stack, interop)
+    environment:
+      - TZ=UTC
+      - DNP3_PORT=20000
+      - DNP3_OUTSTATION_ADDR=1024
+      - DNP3_MASTER_ADDR=1
+      - DNP3_BI_COUNT=10
+      - DNP3_AI_COUNT=10
+      - DNP3_CT_COUNT=5
+      - DNP3_BO_COUNT=5
+      - DNP3_AO_COUNT=5
+      - DNP3_UPDATE_INTERVAL=5
+      - DNP3_DEVICE_NAME=OIDA Stepfunc Outstation
+      - DNP3_SERIAL=OIDA-DNP3-STEPFUNC-001
+      - DNP3_SOFTWARE_VERSION=2.1.0
+      - DNP3_HARDWARE_VERSION=Rev-A
+    restart: unless-stopped
+    profiles: ["dnp3-stepfunc"]
+    networks:
+      - ics-network
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 20000 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      oida.protocol: "dnp3"
+      oida.group: "dnp3-stepfunc"
+      oida.description: "DNP3 outstation on the stepfunc Rust stack (local-only interop), addr 1024"
+      oida.ports: "20030"
 
   # ============================================================================
   # OpENer - ODVA-compliant EtherNet/IP Stack

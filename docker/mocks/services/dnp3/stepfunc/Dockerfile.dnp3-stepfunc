@@ -1,19 +1,21 @@
-# DNP3 mock outstation built on the stepfunc `dnp3` Rust crate.
-# Replaces the removed pydnp3-stepfunc PyPI package with a pure-Rust outstation.
-# Behavior (point counts, addresses, attributes, TLS, restart/freeze, octet
-# strings) is driven entirely by environment variables — see dnp3-rs/src/main.rs.
+# LOCAL-ONLY interop mock: DNP3 outstation built on the stepfunc `dnp3` Rust crate.
 #
-# The basic, enhanced, and filetransfer compose variants all build this same
-# binary; they differ only in the environment variables compose.yml passes.
+# Step Function I/O's license forbids redistributing the crate in any form,
+# container images included (f0rw4rd/oida#90). This image is therefore built
+# locally (tag localhost/oida-mock-dnp3-stepfunc) and must never be pushed to a
+# registry. The published DNP3 mocks use yadnp3 (see ../mock/).
+#
+# Behavior (point counts, addresses, attributes, TLS, restart/freeze, octet
+# strings) is driven by environment variables, see dnp3-rs/src/main.rs.
 
-# ── stage 1: build ──
+# stage 1: build
 FROM rust:slim-bookworm AS builder
 WORKDIR /build
 COPY dnp3-rs/Cargo.toml dnp3-rs/Cargo.lock ./
 COPY dnp3-rs/src ./src
 RUN cargo build --release && strip target/release/oida-dnp3-outstation
 
-# ── stage 2: slim runtime ──
+# stage 2: slim runtime
 FROM debian:bookworm-slim
 WORKDIR /app
 # openssl: self-signed TLS cert generation at startup (DNP3_TLS=true)
