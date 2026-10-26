@@ -1,14 +1,11 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.10"
 resolution-markers = [
     "python_full_version >= '3.15'",
     "python_full_version >= '3.11' and python_full_version < '3.15'",
     "python_full_version < '3.11'",
 ]
-
-[options]
-prerelease-mode = "if-necessary"
 
 [[package]]
 name = "aiocoap"
@@ -2208,7 +2205,7 @@ requires-dist = [
     { name = "websockets", marker = "extra == 'ocpp'", specifier = "==16.0" },
     { name = "xknx", marker = "extra == 'knx'", specifier = "==3.20.0" },
     { name = "xknxproject", marker = "extra == 'knx'", specifier = "==3.10.0" },
-    { name = "yadnp3", marker = "extra == 'dnp3'", specifier = "==3.2.1.2" },
+    { name = "yadnp3", marker = "extra == 'dnp3'", specifier = "==3.2.1.4" },
     { name = "zeroconf", marker = "extra == 'discovery'", specifier = "==0.151.5" },
 ]
 provides-extras = ["ads", "bacnet", "bacnetsc", "can", "coap", "dtls", "dicom", "discovery", "dnp3", "ethercat", "ethernetip", "fhir", "goose", "hart", "hl7", "iec104", "knx", "mms", "mc", "modbus", "secs", "mtconnect", "iolink", "fins", "mqtt", "opcua", "pcap", "profinet", "s7", "snap7", "snmp", "tase2", "astm", "ocpp", "serial", "fuzz", "all", "dev", "docs"]
@@ -3890,20 +3887,20 @@ wheels = [
 
 [[package]]
 name = "yadnp3"
-version = "3.2.1.2"
+version = "3.2.1.4"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/d3/b3/0abe70cfe70845efe6e484fdfb4d0f8984145f1c8154ccb29aebc9ff1245/yadnp3-3.2.1.2.tar.gz", hash = "sha256:36eb2a765f3f4048bb0e05c2d3cb8a049c93fb211f68816a77293410d9b73ecd", size = 63739, upload-time = "2026-09-25T05:32:20.146Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bb/cf/52035ed9d7bc605a12e61470b0f3672491d5c247247648e1d650d12fc1dc/yadnp3-3.2.1.4.tar.gz", hash = "sha256:d04723721119b52097bbd9410ceadc992f35d2d357ea7bf8a4ea0a2d45a0fedb", size = 65930, upload-time = "2026-10-19T20:46:11.881Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1b/3b/392d5521068f027bf09c9627aa93245cd6ceb1f893e20991db6842d57d72/yadnp3-3.2.1.2-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:55b39588b882deb43be4722c40aebcd56db8b6001394da8a4e01946957da15ee", size = 3271854, upload-time = "2026-09-25T05:31:58.293Z" },
-    { url = "https://files.pythonhosted.org/packages/84/7d/ff57711075e80ce4d1e42c35b400281348a66d8bebd89c0ac66fee9a7cac/yadnp3-3.2.1.2-cp310-cp310-win_amd64.whl", hash = "sha256:43169be3721ef070e386ff48d1f2a2bc45fbd771e6af71084d0d209fdd40343e", size = 3840076, upload-time = "2026-09-25T05:32:00.091Z" },
-    { url = "https://files.pythonhosted.org/packages/48/7f/9ccbb16d6bea3a52b795aa21ac1f9efcf1d5d74bff174c6e097ee5ffafc2/yadnp3-3.2.1.2-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:7fa6d9377d4c8b9227dcaa66b253d6b62e457959710dd536f6c606646ef6e564", size = 3273181, upload-time = "2026-09-25T05:32:01.98Z" },
-    { url = "https://files.pythonhosted.org/packages/d1/6e/9cfbad4c378271ab1fdb2839065cba9eebfa14b423974315bb3231f3e9cb/yadnp3-3.2.1.2-cp311-cp311-win_amd64.whl", hash = "sha256:daa254ef9aaec411ee6c860a6caa28deb46cddf08b87bc9dcd87fcbaf11877cd", size = 3851690, upload-time = "2026-09-25T05:32:03.639Z" },
-    { url = "https://files.pythonhosted.org/packages/67/66/ab923d8ce75c42146f1f7993b62c4ceb5cbf54104704e80fd65a59cb0972/yadnp3-3.2.1.2-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9af188de112e7bf1f0c74663255b74770f7de4b6e9114022b74a4f4c719e4985", size = 3289166, upload-time = "2026-09-25T05:32:05.585Z" },
-    { url = "https://files.pythonhosted.org/packages/13/0a/57ccef3a967b7766a4fd59fa024192cdc9565a4b88430999149bc77dd631/yadnp3-3.2.1.2-cp312-cp312-win_amd64.whl", hash = "sha256:f0edd87552a934def651aabd1ce280c84fe858a86758e3bd68948796d501c91b", size = 3843622, upload-time = "2026-09-25T05:32:07.568Z" },
-    { url = "https://files.pythonhosted.org/packages/cc/a7/757325bb696ae00d926557f48411bb75a221095976184a112bf5084bc2c9/yadnp3-3.2.1.2-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:87304bbabf00a60c1b025c74f0be1f5d57e8dbe0f88597a6215c367180d5e5ff", size = 3289028, upload-time = "2026-09-25T05:32:09.997Z" },
-    { url = "https://files.pythonhosted.org/packages/e0/74/90dedb187740b85ef1900c44b1b674b98a120544a58aa26b3e75185d4834/yadnp3-3.2.1.2-cp313-cp313-win_amd64.whl", hash = "sha256:40776276e0a0333606dd9f870fabb2d56ecac380a2234a42df460c9e2448b853", size = 3843833, upload-time = "2026-09-25T05:32:11.601Z" },
-    { url = "https://files.pythonhosted.org/packages/13/68/0bd8ee044fc015c1e753c1df69dc5ad4d05ad42fce7859ef9c60fbb8902e/yadnp3-3.2.1.2-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:0237cb202d2183f30efdb4def691c0ccc4f0a653d6801946057be4e42d117930", size = 3288949, upload-time = "2026-09-25T05:32:13.552Z" },
-    { url = "https://files.pythonhosted.org/packages/e8/64/3c71de26e9a84c8bf089db08b3a01aaebc73b17d2748e069a49ca1519bdd/yadnp3-3.2.1.2-cp314-cp314-win_amd64.whl", hash = "sha256:e6691c8f27ded89424f0a62f71808453951cacb0668d053d3c4d0acdce3d9c9a", size = 3992021, upload-time = "2026-09-25T05:32:15.188Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/9c/4b8cf0492d7b2c1322b6074f8a4a6bb8aa2f001d7a893b00a4999fc05622/yadnp3-3.2.1.4-cp310-cp310-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:c8f7a900c7721ef2b60ecd5917d131d0ab353b46f0f430f8875a4749bc9d60a3", size = 3326375, upload-time = "2026-10-19T20:45:52.634Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/c4/f09e631fc70fdc0a6b0f6c93955cee450586cd532d958326b1643578ba55/yadnp3-3.2.1.4-cp310-cp310-win_amd64.whl", hash = "sha256:e9a2c4ef0688ffa48071cbfbc5729ba2cb1e1adadd260b6bb78d6a7282b72ce1", size = 3794901, upload-time = "2026-10-19T20:45:54.461Z" },
+    { url = "https://files.pythonhosted.org/packages/62/d3/f4dc7fbb28af03dec49fc65e15185266006882d132391f514a31c4ef37b5/yadnp3-3.2.1.4-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:a8642cce66277b01368335915b41e8c7053cccf2932e124c5742431c91f0e764", size = 3326843, upload-time = "2026-10-19T20:45:56.008Z" },
+    { url = "https://files.pythonhosted.org/packages/20/af/dc37b431df2be113391e952dfdb24f2472d000a3b18f9ff1d9a4898d3034/yadnp3-3.2.1.4-cp311-cp311-win_amd64.whl", hash = "sha256:3476433ca27966fb32346b2c5dbea365bd950383e0de919f58d9ee048bec22e0", size = 3808721, upload-time = "2026-10-19T20:45:57.568Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/ca/4bc79da918c018814345f337610d0d599c93620695c637980847a47cc107/yadnp3-3.2.1.4-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:b384a7d02ae65cca84e1a093f6006e17fe557aeaf75cab063a306e4eaf4999a3", size = 3340920, upload-time = "2026-10-19T20:45:59.06Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/f6/407da7c549171aca963504a83be760a1658fde55e0fca2595866fb63b322/yadnp3-3.2.1.4-cp312-cp312-win_amd64.whl", hash = "sha256:edab8e1a160e3eddd36a4b7aff1999d53c8f46895343cb8a6a60f8c0b96f9538", size = 3798530, upload-time = "2026-10-19T20:46:00.549Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/18/2a3a4329af049a00097a08a310638d6732a4d0b04adfc3529d3c1135b644/yadnp3-3.2.1.4-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:27486353e58c8473b95cdeeb1cb916461b940a0f9dcc021f1717cd660efb7a4c", size = 3341028, upload-time = "2026-10-19T20:46:02.064Z" },
+    { url = "https://files.pythonhosted.org/packages/01/53/63d85ae1d46c394524bb6dfe9e1d13d02c82cf31f0d635fe5eec5e160bc6/yadnp3-3.2.1.4-cp313-cp313-win_amd64.whl", hash = "sha256:081ee153866822ea1a8a4f43873220c32d28b50bbc433078a5a5e71c19408b5d", size = 3798222, upload-time = "2026-10-19T20:46:03.85Z" },
+    { url = "https://files.pythonhosted.org/packages/a0/e1/aeca2ed96aaffd04cf822725d588ced62dc46537278c6784ef6e92bb1f47/yadnp3-3.2.1.4-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:7569459602f795c25ebd194c19e8eee87609eb548aca403ad48c0b2a6edf27c6", size = 3341751, upload-time = "2026-10-19T20:46:05.822Z" },
+    { url = "https://files.pythonhosted.org/packages/36/31/b5df3ae20e7378b1e36ebe444840e4e0d503ca46d44905181bf14a1c006d/yadnp3-3.2.1.4-cp314-cp314-win_amd64.whl", hash = "sha256:f75e3a0e0077cf51f991989048ef017f77f3e0da746d7cc7cbc5f6533202e0cc", size = 3938450, upload-time = "2026-10-19T20:46:07.425Z" },
 ]
 
 [[package]]
