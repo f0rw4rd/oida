@@ -7,7 +7,7 @@
 # just delete the line.
 #
 # Format: <path-under-src/oida>:<lineno>
-# mocks/manager.py:682 - TimeoutError IS the signal there: no ICMP
+# mocks/manager.py:687 - TimeoutError IS the signal there: no ICMP
 # unreachable received = UDP port likely open (see _port_open in that file).
 fuzz/analysis/sampler.py:274
 fuzz/core/database/mock.py:43
@@ -17,7 +17,7 @@ fuzz/primitives/smart_string.py:558
 fuzz/protocols/ads.py:251
 fuzz/protocols/ftp.py:536
 fuzz_cli.py:1204
-mocks/manager.py:682
+mocks/manager.py:687
 pcap/hartip.py:382
 pcap/mms.py:1052
 pcap/nmea0183.py:436
