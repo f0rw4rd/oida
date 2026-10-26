@@ -50,8 +50,13 @@ docker-compose down
 
 Every buildable service carries an `image: ${OIDA_REGISTRY}/oida-mock-*:latest`
 tag in addition to its `build:` section, so the heavy compiled mocks
-(libiec61850, lib60870, dnp3-rs, OpENer, hipserver, ...) can be **pulled**
+(libiec61850, lib60870, OpENer, hipserver, ...) can be **pulled**
 instead of compiled locally.
+
+Exception: `dnp3-stepfunc` (`localhost/oida-mock-dnp3-stepfunc`) is a local-only interop mock
+built on the stepfunc DNP3 crate, whose license forbids redistribution (images included).
+It is built locally, never published, and is not part of core
+(`python services.py up dnp3-stepfunc`).
 
 `OIDA_REGISTRY` is **required** - compose/bake fail hard if it is unset (no
 default, so nothing pushes/pulls the wrong registry by accident). Set it once in

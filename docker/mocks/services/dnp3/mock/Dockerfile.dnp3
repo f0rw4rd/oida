@@ -1,0 +1,19 @@
+# DNP3 mock outstation on yadnp3 (Apache-2.0 opendnp3 fork, Python bindings).
+# One image body serves every DNP3 compose service; the variant (basic,
+# complex, TLS, multi-address, enhanced, file transfer) is selected purely by
+# the DNP3_* environment variables compose.yml passes. See outstation.py.
+FROM python:3.13-slim-bookworm
+WORKDIR /app
+# openssl: self-signed TLS cert generation when no certs are mounted (DNP3_TLS=true)
+# netcat-openbsd: compose healthcheck (nc -z localhost <PORT>)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        openssl netcat-openbsd \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir yadnp3==3.2.1.4
+# Apache-2.0 redistribution: ship the license and NOTICE with the image
+COPY LICENSE.yadnp3 NOTICE.yadnp3 /usr/share/doc/yadnp3/
+COPY outstation.py /app/outstation.py
+
+EXPOSE 20000
+
+CMD ["python", "-u", "/app/outstation.py"]

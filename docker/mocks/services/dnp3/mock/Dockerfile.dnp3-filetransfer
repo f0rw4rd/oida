@@ -1,27 +1,19 @@
-# DNP3 file-transfer mock outstation built on the stepfunc `dnp3` Rust crate.
-# Same binary as Dockerfile.dnp3. NOTE: the stepfunc dnp3 crate (1.x) implements
-# Group 70 file transfer on the MASTER side only — the outstation API exposes no
-# file-serving handler. This mock therefore presents a healthy DNP3 outstation
-# (slave addr from DNP3_SLAVE_ADDR, master addr from DNP3_MASTER_ADDR) and
-# creates the sample files under DNP3_FILE_DIR for parity; file-transfer requests
-# from a master are answered as unsupported, which the integration tests accept.
-# See dnp3-rs/src/main.rs.
-
-# ── stage 1: build ──
-FROM rust:slim-bookworm AS builder
-WORKDIR /build
-COPY dnp3-rs/Cargo.toml dnp3-rs/Cargo.lock ./
-COPY dnp3-rs/src ./src
-RUN cargo build --release && strip target/release/oida-dnp3-outstation
-
-# ── stage 2: slim runtime ──
-FROM debian:bookworm-slim
+# DNP3 mock outstation on yadnp3 (Apache-2.0 opendnp3 fork, Python bindings).
+# One image body serves every DNP3 compose service; the variant (basic,
+# complex, TLS, multi-address, enhanced, file transfer) is selected purely by
+# the DNP3_* environment variables compose.yml passes. See outstation.py.
+FROM python:3.13-slim-bookworm
 WORKDIR /app
+# openssl: self-signed TLS cert generation when no certs are mounted (DNP3_TLS=true)
+# netcat-openbsd: compose healthcheck (nc -z localhost <PORT>)
 RUN apt-get update && apt-get install -y --no-install-recommends \
         openssl netcat-openbsd \
-    && rm -rf /var/lib/apt/lists/*
-COPY --from=builder /build/target/release/oida-dnp3-outstation /usr/local/bin/oida-dnp3-outstation
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir yadnp3==3.2.1.4
+# Apache-2.0 redistribution: ship the license and NOTICE with the image
+COPY LICENSE.yadnp3 NOTICE.yadnp3 /usr/share/doc/yadnp3/
+COPY outstation.py /app/outstation.py
 
 EXPOSE 20000
 
-CMD ["oida-dnp3-outstation"]
+CMD ["python", "-u", "/app/outstation.py"]

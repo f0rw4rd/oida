@@ -1,0 +1,30 @@
+=========================================================================
+==  NOTICE file corresponding to the section 4 d of                    ==
+==  the Apache License, Version 2.0,                                   ==
+==  in this case for the opendnp3                                      ==
+=========================================================================
+
+This product includes software developed by Green Energy Corp
+(http://www.greenenergycorp.com/) and Step Function I/O LLC (https://stepfunc.io).
+
+The homepage for opendnp3 is:
+
+https://dnp3.github.io
+
+Please read the LICENSE file present in the root directory of this
+distribution.
+
+Aside from contributions to the opendnp3 distribution listed above, this repository
+also distributes the following 3rd party software:
+
+https://github.com/philsquared/Catch (test only dependency)
+	
+Project requires, but specified as a git-submodule:
+ * ASIO (https://github.com/chriskohlhoff/asio) 1.10.6 or later
+
+Optional test-only dependency (NOT distributed, fetched at build time when
+DNP3_INTEROP_TESTS=ON):
+ * stepfunc/dnp3 (https://github.com/stepfunc/dnp3) - proprietary
+   non-commercial evaluation license by Step Function I/O LLC.
+   Used solely for interoperability testing. Not included in any
+   binary distribution of opendnp3.
