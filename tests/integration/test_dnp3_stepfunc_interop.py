@@ -49,7 +49,7 @@ def _scan(cli_runner, *extra):
         *extra,
         format="json",
         json_log=True,
-        timeout=60,
+        timeout=45,
     )
 
 
