@@ -335,19 +335,24 @@ def _dir_digest(path: str) -> str:
     return h.hexdigest()
 
 
+LOCAL_IMAGE_PREFIX = "localhost/"
+
+
 def _image_specs(config: dict) -> dict[str, dict]:
     """Map image base ref (no ``:tag``) -> build spec for buildable services.
 
     Returns ``{base: {"context": abs, "dockerfile": str, "args": dict,
     "services": [names]}}``. Services that share an image base are collapsed
     into one entry (the build context is identical), which is what de-dups the
-    push set.
+    push set. Images under ``localhost/`` are local-only builds (e.g. the stepfunc
+    DNP3 mock, which its license forbids publishing) and are excluded, so neither
+    ``push`` nor ``stale`` ever touches them.
     """
     specs: dict[str, dict] = {}
     for name, svc in (config.get("services") or {}).items():
         build = svc.get("build")
         image = svc.get("image", "")
-        if not build or not image:
+        if not build or not image or image.startswith(LOCAL_IMAGE_PREFIX):
             continue
         base = image.rsplit(":", 1)[0]
         ctx = build.get("context") if isinstance(build, dict) else build

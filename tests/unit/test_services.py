@@ -421,6 +421,30 @@ class TestPushLatestDrift:
 
 
 @pytest.mark.smoke
+class TestLocalOnlyImages:
+    """Images under ``localhost/`` are local builds and must never reach push/stale."""
+
+    CFG = {
+        "services": {
+            "pub": {"image": "reg.example/oida-mock-a:latest", "build": {"context": "a"}},
+            "local": {
+                "image": "localhost/oida-mock-dnp3-stepfunc:latest",
+                "build": {"context": "b"},
+            },
+        }
+    }
+
+    def test_image_specs_skips_localhost(self):
+        specs = dev._image_specs(self.CFG)
+        assert list(specs) == ["reg.example/oida-mock-a"]
+
+    def test_push_candidates_exclude_localhost(self, monkeypatch):
+        monkeypatch.setattr(dev, "_try_content_tag", lambda spec: "abc123def456")
+        tags = dev._image_tags(self.CFG)
+        assert "localhost/oida-mock-dnp3-stepfunc" not in tags
+        assert set(tags) == {"reg.example/oida-mock-a"}  # the guard is not vacuous
+
+
 class TestRegistryProbe:
     """_registry_probe must distinguish 'absent' from 'unreadable'."""
 
