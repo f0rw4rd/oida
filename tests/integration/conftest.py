@@ -106,6 +106,8 @@ MOCK_PORTS: Dict[str, int] = {
     "dnp3_addr100": 20005,
     "dnp3_enhanced": 20010,
     "dnp3_filetransfer": 20020,
+    # Local-only stepfunc interop mock (never published, see #90)
+    "dnp3_stepfunc": 20030,
     # HTTP/2
     "http2_nghttp2_h2c": 8281,
     "http2_nghttp2_tls": 8280,
@@ -310,6 +312,7 @@ SERVICE_HEALTH_PORT: Dict[str, int] = {
     "dnp3-addr100": 20005,
     "dnp3-enhanced": 20010,
     "dnp3-filetransfer": 20020,
+    "dnp3-stepfunc": 20030,
     "ethernetip-mock": 44818,
     "ethernetip-opener": 44819,
     "hart-mock": 5094,
