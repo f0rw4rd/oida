@@ -28,10 +28,15 @@ def _stepfunc_up() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(
-    not _stepfunc_up(),
-    reason="dnp3-stepfunc not running (local-only mock: python services.py up dnp3-stepfunc)",
-)
+pytestmark = [
+    # One outstation, one master link at a time: scans from parallel
+    # workers knock each other off the channel.
+    pytest.mark.xdist_group("dnp3_stepfunc"),
+    pytest.mark.skipif(
+        not _stepfunc_up(),
+        reason="dnp3-stepfunc not running (local-only mock: python services.py up dnp3-stepfunc)",
+    ),
+]
 
 
 def _messages(result) -> str:
