@@ -248,18 +248,18 @@ class PollingMixin(_ScannerBase):
                 # Emit one "tag: value" per line, in attribute order:
                 # product/identity, then version/serial, then identity/location.
                 labelled = [
-                    ("Product", _val(252)),
-                    ("Vendor", _val(254)),
-                    ("Conformance", _val(250)),
+                    ("Product", _val(250)),
+                    ("Vendor", _val(252)),
+                    ("Conformance", _val(249)),
                     ("SW", _val(242)),
                     ("HW", _val(243)),
-                    ("Serial", _val(249)),
+                    ("Serial", _val(248)),
                     ("Device", _val(247)),
-                    ("Owner", _val(248)),
+                    ("Owner", _val(244)),
                     ("Location", _val(245)),
                     ("ID", _val(246)),
                 ]
-                if _val(252) and not _val(254):
+                if _val(250) and not _val(252):
                     self.logger.debug("Vendor attribute not provided by outstation")
                 present = [(label, value) for label, value in labelled if value]
                 if present:

@@ -204,13 +204,13 @@ class TestKnownAttributes:
     """Test the KNOWN_ATTRIBUTES dictionary."""
 
     def test_manufacturer_name(self):
-        assert KNOWN_ATTRIBUTES[254] == "Device Manufacturer's Name"
+        assert KNOWN_ATTRIBUTES[252] == "Device Manufacturer's Name"
 
     def test_product_name(self):
-        assert KNOWN_ATTRIBUTES[252] == "Device Manufacturer's Product Name"
+        assert KNOWN_ATTRIBUTES[250] == "Device Product Name and Model"
 
     def test_serial_number(self):
-        assert KNOWN_ATTRIBUTES[249] == "Device Serial Number"
+        assert KNOWN_ATTRIBUTES[248] == "Device Serial Number"
 
     def test_software_version(self):
         assert KNOWN_ATTRIBUTES[242] == "Software Version"
@@ -219,16 +219,16 @@ class TestKnownAttributes:
         assert KNOWN_ATTRIBUTES[243] == "Hardware Version"
 
     def test_location(self):
-        assert KNOWN_ATTRIBUTES[245] == "Location"
+        assert KNOWN_ATTRIBUTES[245] == "User-Assigned Location"
 
     def test_all_attributes_request(self):
-        assert KNOWN_ATTRIBUTES[196] == "All Attributes Request"
+        assert KNOWN_ATTRIBUTES[254] == "All Attributes Request"
 
     def test_number_of_binary_inputs(self):
-        assert KNOWN_ATTRIBUTES[224] == "Number of Binary Inputs"
+        assert KNOWN_ATTRIBUTES[239] == "Number of Binary Inputs"
 
     def test_number_of_analog_inputs(self):
-        assert KNOWN_ATTRIBUTES[220] == "Number of Analog Inputs"
+        assert KNOWN_ATTRIBUTES[233] == "Number of Analog Inputs"
 
 
 class TestDNP3ScannerScanData:

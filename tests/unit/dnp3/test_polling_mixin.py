@@ -16,6 +16,7 @@ are used so the failure-reason / IIN strings reflect the real library.
 """
 
 from typing import Any, Dict, List
+from unittest.mock import patch
 
 import pytest
 
@@ -336,8 +337,8 @@ class TestDeviceAttributes:
 
         def populate(h):
             h.string_attrs = [
-                {"variation": 252, "set": 0, "value": "AcmeRTU"},
-                {"variation": 254, "set": 0, "value": "Acme Corp"},
+                {"variation": 250, "set": 0, "value": "AcmeRTU"},
+                {"variation": 252, "set": 0, "value": "Acme Corp"},
                 {"variation": 242, "set": 0, "value": "1.2.3"},
             ]
 
@@ -346,14 +347,54 @@ class TestDeviceAttributes:
         scanner._read_device_attributes(results)
 
         attrs = results["device_attributes"]
-        # 252 is the product attribute in KNOWN_ATTRIBUTES.
+        # 250 is the product name and model, 252 the manufacturer's name.
         from oida.protocols.dnp3.constants import KNOWN_ATTRIBUTES
 
-        prod_name = KNOWN_ATTRIBUTES[252]
+        prod_name = KNOWN_ATTRIBUTES[250]
         assert attrs[prod_name]["value"] == "AcmeRTU"
-        assert attrs[prod_name]["variation"] == 252
-        vendor_name = KNOWN_ATTRIBUTES[254]
+        assert attrs[prod_name]["variation"] == 250
+        vendor_name = KNOWN_ATTRIBUTES[252]
         assert attrs[vendor_name]["value"] == "Acme Corp"
+
+    def test_attribute_numbers_follow_ieee_1815(self):
+        # Pinned against Wireshark's packet-dnp.c AL_OBJ_DA_* table; the
+        # old table was shifted by one above 244 and labelled 254 (the
+        # all-attributes request) as the vendor.
+        from oida.protocols.dnp3.constants import KNOWN_ATTRIBUTES, SECURITY_RELEVANT_ATTRS
+
+        assert KNOWN_ATTRIBUTES[239] == "Number of Binary Inputs"
+        assert KNOWN_ATTRIBUTES[233] == "Number of Analog Inputs"
+        assert KNOWN_ATTRIBUTES[244] == "User-Assigned Owner Name"
+        assert KNOWN_ATTRIBUTES[248] == "Device Serial Number"
+        assert KNOWN_ATTRIBUTES[249] == "DNP Subset and Conformance"
+        assert KNOWN_ATTRIBUTES[250] == "Device Product Name and Model"
+        assert KNOWN_ATTRIBUTES[252] == "Device Manufacturer's Name"
+        assert KNOWN_ATTRIBUTES[254] == "All Attributes Request"
+        labels = dict(SECURITY_RELEVANT_ATTRS)
+        assert labels[252] == "Vendor"
+        assert labels[248] == "Serial Number"
+        assert 254 not in labels
+
+    def test_identity_block_uses_spec_variations(self):
+        scanner = _make_scanner()
+
+        def populate(h):
+            h.string_attrs = [
+                {"variation": 252, "set": 0, "value": "Acme Corp"},
+                {"variation": 250, "set": 0, "value": "RTU-9000"},
+                {"variation": 248, "set": 0, "value": "SN-42"},
+                {"variation": 249, "set": 0, "value": "2:2012"},
+            ]
+
+        _arm_scan(scanner, succeed=True, populate=populate)
+        with patch.object(scanner.logger, "display") as display:
+            scanner._read_device_attributes({"operations": {}})
+
+        shown = [str(c.args[0]) for c in display.call_args_list]
+        assert "  Vendor: Acme Corp" in shown
+        assert "  Product: RTU-9000" in shown
+        assert "  Serial: SN-42" in shown
+        assert "  Conformance: 2:2012" in shown
 
     def test_show_all_emits_non_security_attrs(self):
         scanner = _make_scanner(**{"device-attributes": True})
