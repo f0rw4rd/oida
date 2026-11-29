@@ -2,7 +2,10 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-RUN pip install --no-cache-dir bacpypes3>=0.0.80
+# Pin exactly: bacpypes3 0.1.0 dropped maxMaster as a NetworkPortObject
+# sequence element, which crashes _create_network_port_objects on startup.
+# 0.0.106 is the last version the mock is verified against.
+RUN pip install --no-cache-dir bacpypes3==0.0.106
 
 COPY bacnet_server.py /app/
 
