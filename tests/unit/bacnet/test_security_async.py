@@ -127,10 +127,26 @@ class TestLoadAndBuildDcc(unittest.TestCase):
         types = scanner._load_dcc_types()
         addr = Mock()
         req = scanner._build_dcc_request(types, "filister", addr)
-        # password attribute set, destination wired
+        # password attribute set, destination wired, mode is the
+        # password-gated non-muting probe (an 'enable' probe would be
+        # accepted regardless of password per Addendum b)
         self.assertIs(req.pduDestination, addr)
         self.assertIsNotNone(req.password)
         types["CharacterString"].assert_called_with("filister")
+        types["DeviceCommunicationControlRequestEnableDisable"].assert_called_with(
+            "disableInitiation"
+        )
+
+    @patch("oida.protocols.bacnet.mixins.security._load_bacpypes3")
+    def test_build_dcc_request_enable_mode_bypasses_password_gate(self, mock_load):
+        mock_load.return_value = _base_types()
+        scanner = _create_instance()
+        types = scanner._load_dcc_types()
+        # The Addendum-b recovery request carries no password (empty string
+        # means the field is left unset)
+        scanner._build_dcc_request(types, "", Mock(), mode="enable")
+        types["CharacterString"].assert_not_called()
+        types["DeviceCommunicationControlRequestEnableDisable"].assert_called_with("enable")
 
     @patch("oida.protocols.bacnet.mixins.security._load_bacpypes3")
     def test_build_dcc_request_no_password(self, mock_load):

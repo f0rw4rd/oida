@@ -67,15 +67,63 @@ class SecurityMixin:
             "ErrorRejectAbortNack": types.get("ErrorRejectAbortNack", _UnraisableSentinel),
         }
 
-    def _build_dcc_request(self, types, password, target_addr):
-        """Build a DeviceCommunicationControl 'enable' request with optional password."""
+    def _build_dcc_request(self, types, password, target_addr, mode="disableInitiation"):
+        """Build a DeviceCommunicationControl request with optional password.
+
+        The probe mode is 'disableInitiation', not 'enable': per Addendum b to
+        135-2016, enableDisable='enable' must never require the password (it is
+        the recovery path for a muted device), so probing with 'enable' gets
+        every password accepted and proves nothing. 'disableInitiation' is
+        password-gated like 'disable' but does not mute the device - it only
+        stops the device from initiating (I-Am, COV, event notifications)
+        while it keeps answering requests, and it is reversed by a
+        passwordless 'enable'.
+        """
         request = types["DeviceCommunicationControlRequest"](
-            enableDisable=types["DeviceCommunicationControlRequestEnableDisable"]("enable"),
+            enableDisable=types["DeviceCommunicationControlRequestEnableDisable"](mode),
         )
         if password:
             request.password = types["CharacterString"](password)
         request.pduDestination = target_addr
         return request
+
+    async def _restore_dcc_initiation(
+        self, app, types, target_addr, timeout: float, found_password: str = ""
+    ):
+        """Undo a 'disableInitiation' hit with a passwordless 'enable'.
+
+        'enable' never requires the password (Addendum b recovery path), so
+        this works even though we just found the password by other means. A
+        failed restore is logged but non-fatal: a device left in
+        disableInitiation still answers requests - it just stays quiet
+        (no I-Am / COV / event notifications) until re-enabled.
+        """
+        try:
+            request = self._build_dcc_request(types, "", target_addr, mode="enable")
+            try:
+                await asyncio.wait_for(app.request(request), timeout=min(timeout, 3.0))
+                self.logger.display("  [+] Device re-enabled (initiation restored)")
+                return
+            except types["ErrorRejectAbortNack"] as e:
+                # Addendum b says 'enable' must not need the password, but
+                # plenty of real stacks gate it anyway (bacserv does) - retry
+                # with the password the probe just proved.
+                self.logger.debug(f"passwordless enable rejected: {e}")
+            # Retry with the password we just found (callers only restore
+            # after a hit, so it is known-good for this device).
+            request = self._build_dcc_request(types, found_password, target_addr, mode="enable")
+            await asyncio.wait_for(app.request(request), timeout=min(timeout, 3.0))
+            self.logger.display("  [+] Device re-enabled (initiation restored)")
+        except types["ErrorRejectAbortNack"] as e:
+            self.logger.warning(
+                f"  Could not re-enable device initiation (send DCC 'enable' "
+                f"manually to restore): {e}"
+            )
+        except Exception as e:
+            self.logger.warning(
+                f"  Could not re-enable device initiation (send DCC 'enable' "
+                f"manually to restore): {e}"
+            )
 
     def _is_success_response(self, response, types):
         """Return True only on an explicit positive ACK from the target.
@@ -519,6 +567,9 @@ class SecurityMixin:
                         detail=f"DCC Password found: '{display_pass}'",
                     )
                     self.logger.success(f"  [Result] DeviceCommunicationControl: '{display_pass}'")
+                    await self._restore_dcc_initiation(
+                        app, types, target_addr, timeout, found_password=password
+                    )
                     return password
             except Exception as e:
                 self.logger.debug(f"bacpypes3 dcc brute force failed: {e}")
@@ -626,6 +677,9 @@ class SecurityMixin:
                         self.logger.security_finding(
                             "Weak password",
                             detail=f"DCC accepted with password: '{display_pass}' - device can be disabled",
+                        )
+                        await self._restore_dcc_initiation(
+                            app, types, target_addr, timeout, found_password=password
                         )
                         return
                     else:
