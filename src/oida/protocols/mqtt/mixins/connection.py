@@ -94,7 +94,12 @@ class ConnectionMixin:
             client._create_socket_connection = patched_create_socket_connection
 
         # Set up authentication
-        if username:
+        # paho only emits the password when a username is set. A password
+        # with an empty username is legal (3.1.1 section 3.1.2.9 only forbids
+        # the password flag without the user-name flag; a zero-length user
+        # name string with the flag set is valid), so send ("", password)
+        # instead of silently dropping the password.
+        if username or password:
             client.username_pw_set(username, password)
 
         # Set up TLS (accepts any certificate for security testing)
