@@ -63,6 +63,92 @@ from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
 from oida.protocols.discovery.netutil import is_valid_discovered_ip
 
 
+_LITERAL_RE = re.compile(r"\{(\d+)(\+?)\}\r?\n")
+_SERVER_CONTINUATION_RE = re.compile(r"\+[^\r\n]*\r?\n")
+_LITERAL_MARKER_RE = re.compile(r"\{\d+\+?\}")
+
+
+def _read_astring(text: str, i: int) -> Optional[Tuple[str, int]]:
+    """Read one RFC 3501 ``astring`` at ``text[i]``; return (value, next index).
+
+    astring = atom / quoted string (``\\"`` and ``\\\\`` escapes) / literal
+    (``{n}`` CRLF then n octets; a synchronising literal is followed by the
+    server's ``+`` continuation line, which is skipped). Returns None when the
+    argument is malformed or its octets are not in ``text`` yet, so the caller
+    skips the credential instead of recording garbage.
+    """
+    n = len(text)
+    if i >= n:
+        return None
+    ch = text[i]
+    if ch == '"':
+        out = []
+        j = i + 1
+        while j < n:
+            c = text[j]
+            if c == "\\" and j + 1 < n:
+                out.append(text[j + 1])
+                j += 2
+            elif c == '"':
+                return "".join(out), j + 1
+            elif c in "\r\n":
+                return None
+            else:
+                out.append(c)
+                j += 1
+        return None
+    if ch == "{":
+        m = _LITERAL_RE.match(text, i)
+        if not m:
+            return None
+        size = int(m.group(1))
+        j = m.end()
+        if not m.group(2):
+            cont = _SERVER_CONTINUATION_RE.match(text, j)
+            if cont:
+                j = cont.end()
+        if j + size > n:
+            return None
+        return text[j : j + size], j + size
+    j = i
+    while j < n and text[j] not in " \t\r\n":
+        j += 1
+    if j == i:
+        return None
+    return text[i:j], j
+
+
+def parse_login_args(text: str, pos: int = 0) -> Optional[Tuple[str, str, int]]:
+    """Parse ``<user> <password>`` (two astrings) starting at ``text[pos]``.
+
+    Returns (username, password, end index), or None if either argument is
+    malformed or incomplete (e.g. a literal whose octets are not captured).
+    """
+    first = _read_astring(text, pos)
+    if first is None:
+        return None
+    user, j = first
+    while j < len(text) and text[j] in " \t":
+        j += 1
+    second = _read_astring(text, j)
+    if second is None:
+        return None
+    return user, second[0], second[1]
+
+
+def _unquote_field(value: str) -> str:
+    """Undo quoting on a tshark ``imap.request.username/password`` value.
+
+    tshark keeps the surrounding double quotes on the username but not always
+    on the password. Only a matched pair of double quotes is removed (and its
+    backslash escapes undone): an unquoted atom cannot contain a double quote,
+    and a stray single quote is part of the secret.
+    """
+    if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+        return re.sub(r"\\(.)", r"\1", value[1:-1])
+    return value
+
+
 @dataclass
 class IMAPCredential:
     """Extracted IMAP credential."""
@@ -161,10 +247,14 @@ class IMAPPassiveListener(PySharkListenerBase):
     IMAP_TAG = r"[A-Za-z0-9]{1,6}\s+"
 
     # Regex patterns (from BruteShark)
-    # Plaintext LOGIN: a001 LOGIN username password
+    # Locator for a LOGIN command at the start of a buffered line:
+    #   a001 LOGIN <astring> <astring>
+    # The arguments are parsed by ``parse_login_args`` (RFC 3501 astring: atom,
+    # quoted string with \" and \\ escapes, or {n} literal), which a \S+
+    # pattern cannot do.
     IMAP_PLAINTEXT_LOGIN_REGEX = re.compile(
-        rf"({IMAP_TAG})?LOGIN\s+(?P<Username>\S+)\s+(?P<Password>\S+)\r?\n.*?({IMAP_TAG})?OK",
-        re.IGNORECASE | re.DOTALL,
+        r"^(?:(?P<Tag>\S+)[ \t]+)?LOGIN[ \t]+",
+        re.IGNORECASE | re.MULTILINE,
     )
 
     # AUTHENTICATE PLAIN: credentials as Base64
@@ -368,20 +458,34 @@ class IMAPPassiveListener(PySharkListenerBase):
                 # LOGIN command - use PyShark direct fields for table display
                 if cmd_upper == "LOGIN":
                     detail["has_password"] = True
-                    if pyshark_username:
-                        detail["login_username"] = str(pyshark_username).strip("\"'")
-                        detail["parameter"] = str(pyshark_username).strip("\"'")
+                    # Parse the arguments from the raw command line (RFC 3501
+                    # astrings); the tshark fields are only a fallback, and a
+                    # "{n}" literal marker in them is never a credential.
+                    username = password = ""
+                    login_text = self._packet_text(imap_layer)
+                    m_login = self.IMAP_PLAINTEXT_LOGIN_REGEX.search(login_text)
+                    parsed = (
+                        parse_login_args(login_text, m_login.end()) if m_login is not None else None
+                    )
+                    if parsed is not None:
+                        username, password, _ = parsed
+                    else:
+                        raw_user = str(pyshark_username or "")
+                        raw_pass = str(pyshark_password or "")
+                        if raw_user and not _LITERAL_MARKER_RE.fullmatch(raw_user):
+                            username = _unquote_field(raw_user)
+                            if raw_pass and not _LITERAL_MARKER_RE.fullmatch(raw_pass):
+                                password = _unquote_field(raw_pass)
+                    if username:
+                        detail["login_username"] = username
+                        detail["parameter"] = username
 
-                    # Direct credential extraction from PyShark fields
-                    if pyshark_username and pyshark_password:
-                        username = str(pyshark_username).strip("\"'")
-                        password = str(pyshark_password).strip("\"'")
+                    # Direct credential extraction
+                    if username and password:
                         session = self._get_session(client_ip, server_ip)
                         if server_port and not session.server_port:
                             session.server_port = server_port
-                        if username and self._is_new_credential(
-                            session, "LOGIN", username, password
-                        ):
+                        if self._is_new_credential(session, "LOGIN", username, password):
                             session.extracted.add("LOGIN")
                             cred = IMAPCredential(
                                 auth_method="LOGIN",
@@ -453,35 +557,14 @@ class IMAPPassiveListener(PySharkListenerBase):
         # --- Accumulate session data for regex-based credential extraction ---
         # This is the fallback for AUTHENTICATE PLAIN, CRAM-MD5, and LOGIN
         # when PyShark direct fields aren't available.
-        request_data = self.get_field(imap_layer, "request", "")
-        response_data = self.get_field(imap_layer, "response", "")
+        packet_data = self._packet_text(imap_layer)
 
-        packet_data = ""
-        if request_data:
-            packet_data += str(request_data) + "\r\n"
-        if response_data:
-            packet_data += str(response_data) + "\r\n"
-        if line_data:
-            packet_data += str(line_data) + "\r\n"
-
-        # Also check for other common IMAP field names in pyshark
-        for field_name in [
-            "request_tag",
-            "request_command",
-            "response_tag",
-            "response_status",
-        ]:
-            field_val = self.get_field(imap_layer, field_name, "")
-            if field_val:
-                packet_data += str(field_val) + " "
-
-        if not packet_data.strip():
-            return
-
-        # Accumulate session data for regex-based extraction
         session = self._get_session(client_ip, server_ip)
         if server_port and not session.server_port:
             session.server_port = server_port
+        if not packet_data.strip():
+            return
+
         session.data_buffer += packet_data
         # Cap the buffer to a bounded sliding window: keep only the most recent
         # MAX_BUFFER bytes so a long-lived / high-volume session cannot grow it
@@ -491,6 +574,32 @@ class IMAPPassiveListener(PySharkListenerBase):
 
         # Try to extract credentials from accumulated session data
         self._try_extract_credentials(session)
+
+    def _packet_text(self, imap_layer) -> str:
+        """Return the raw IMAP lines of one packet, CRLF-terminated, in wire order.
+
+        ``imap.line`` carries every line of the packet exactly once (client
+        commands, SASL continuation data, server ``+`` challenges, tagged
+        responses). ``imap.request`` / ``imap.response`` are fragments of the
+        same text, so concatenating them (as the buffer once did) duplicates
+        lines and breaks the AUTHENTICATE patterns. They are only a fallback
+        when ``imap.line`` is absent.
+        """
+        raw = self._resolve_value(getattr(imap_layer, "line", None))
+        if raw is None or raw == "" or raw == []:
+            parts = [
+                self.get_field(imap_layer, "request", ""),
+                self.get_field(imap_layer, "response", ""),
+            ]
+            raw = [str(p) for p in parts if p]
+        lines = raw if isinstance(raw, list) else [raw]
+        out = ""
+        for ln in lines:
+            ln = str(self._resolve_value(ln, ""))
+            if not ln:
+                continue
+            out += ln if ln.endswith("\n") else ln + "\r\n"
+        return out
 
     def _parse_capability(self, server_ip: str, line: str) -> None:
         """Parse CAPABILITY response line into capabilities list.
@@ -532,11 +641,23 @@ class IMAPPassiveListener(PySharkListenerBase):
         # the DOTALL search over the re-accumulating buffer every packet.
         if "LOGIN" in session.extracted:
             return
-        match = self.IMAP_PLAINTEXT_LOGIN_REGEX.search(session_text)
-        if match:
-            username = match.group("Username").strip("\"'")
-            password = match.group("Password").strip("\"'")
-
+        pos = 0
+        while True:
+            match = self.IMAP_PLAINTEXT_LOGIN_REGEX.search(session_text, pos)
+            if not match:
+                return
+            pos = match.end()
+            parsed = parse_login_args(session_text, match.end())
+            if parsed is None:
+                continue
+            username, password, end = parsed
+            # Only a LOGIN the server accepted: the tagged OK for this command.
+            tag = match.group("Tag")
+            ok_re = rf"^{re.escape(tag)}[ \t]+OK" if tag else r"\bOK"
+            if not re.search(ok_re, session_text[end:], re.IGNORECASE | re.MULTILINE):
+                continue
+            if not username:
+                continue
             if self._is_new_credential(session, "LOGIN", username, password):
                 session.extracted.add("LOGIN")
                 cred = IMAPCredential(
@@ -550,6 +671,7 @@ class IMAPPassiveListener(PySharkListenerBase):
                     timestamp=datetime.now().isoformat(),
                 )
                 self._record_credential(session, cred)
+            return
 
     def _try_auth_plain(self, session: IMAPSession, session_text: str) -> None:
         """Extract AUTHENTICATE PLAIN credentials (Base64)."""

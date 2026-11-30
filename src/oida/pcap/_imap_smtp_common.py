@@ -76,6 +76,11 @@ def credentials_summary(credentials: Sequence[Any], protocol: str) -> List[Dict[
             entry["password"] = cred.password
         else:
             entry["hash"] = cred.hash_value
+            # Keys the unified credential table reads (_collect_credentials):
+            # the crackable hashcat string is the useful secret, the wire
+            # response is the fallback.
+            entry["hash_value"] = cred.hash_value
+            entry["hashcat_format"] = cred.hashcat_format
             entry["challenge"] = cred.challenge
         result.append(entry)
     return result
