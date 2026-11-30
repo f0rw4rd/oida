@@ -210,7 +210,7 @@ class TestLoadCredentials(unittest.TestCase):
         """Test loading usernames from user_file"""
         host = MockSecurityHost(user_file="/tmp/users.txt")
 
-        file_content = "admin\nfhir\napi\n"
+        file_content = b"admin\nfhir\napi\n"
         with (
             patch("builtins.open", mock_open(read_data=file_content)),
             patch(
@@ -227,7 +227,7 @@ class TestLoadCredentials(unittest.TestCase):
         """Test loading passwords from pass_file"""
         host = MockSecurityHost(pass_file="/tmp/passwords.txt")
 
-        file_content = "password1\npassword2\n"
+        file_content = b"password1\npassword2\n"
         with (
             patch("builtins.open", mock_open(read_data=file_content)),
             patch(
@@ -258,7 +258,7 @@ class TestLoadCredentials(unittest.TestCase):
         """Test loading from wordlist (user:pass format)"""
         host = MockSecurityHost(wordlist="/tmp/wordlist.txt")
 
-        file_content = "admin:password\nfhir:changeme\n"
+        file_content = b"admin:password\nfhir:changeme\n"
         with (
             patch("builtins.open", mock_open(read_data=file_content)),
             patch(
@@ -604,9 +604,80 @@ class TestBruteForceCredentials(unittest.TestCase):
         with patch.object(host, "_load_credentials", return_value=(["admin"], ["pass"])):
             host._brute_force_credentials()
 
-        # Should not crash, should report 0 valid
-        self.assertEqual(host.results["data"]["brute_force"]["tested"], 1)
+        # Should not crash; a timeout means the pair was NOT tested
+        self.assertEqual(host.results["data"]["brute_force"]["tested"], 0)
+        self.assertEqual(host.results["data"]["brute_force"]["not_tested"], 1)
         self.assertEqual(len(host.results["data"]["brute_force"]["valid"]), 0)
+
+
+class TestBruteForceUtf8(unittest.TestCase):
+    """Credential bytes on the wire and loop robustness."""
+
+    def test_basic_auth_header_is_utf8(self):
+        import base64
+
+        from oida.protocols.fhir.mixins.security import basic_auth_header
+
+        hdr = basic_auth_header("u", "p\u00e4sswd")
+        self.assertEqual(base64.b64decode(hdr.split()[1]), b"u:p\xc3\xa4sswd")
+        # non-latin-1 characters must not raise
+        hdr = basic_auth_header("u", "pa\u20acs")
+        self.assertEqual(base64.b64decode(hdr.split()[1]), "u:pa\u20acs".encode("utf-8"))
+
+    @patch("requests.Session.get")
+    def test_non_latin1_password_is_sent_and_loop_continues(self, mock_get):
+        import base64
+
+        host = MockSecurityHost(brute=True, brute_method="basic", brute_rate=0, confirm=True)
+        mock_get.side_effect = [Mock(status_code=401)] * 4
+
+        with patch.object(
+            host, "_load_credentials", return_value=(["admin"], ["pa\u20acs", "x", "y"])
+        ):
+            host._brute_force_credentials()
+
+        self.assertEqual(host.results["data"]["brute_force"]["tested"], 3)
+        sent = [c.kwargs["headers"]["Authorization"] for c in mock_get.call_args_list[1:]]
+        self.assertEqual(base64.b64decode(sent[0].split()[1]), "admin:pa\u20acs".encode())
+
+    @patch("requests.Session.get")
+    def test_bad_entry_does_not_abort_and_connection_error_not_counted(self, mock_get):
+        import requests as req
+
+        host = MockSecurityHost(brute=True, brute_method="basic", brute_rate=0, confirm=True)
+        mock_get.side_effect = [
+            Mock(status_code=401),
+            Mock(status_code=401),
+            ValueError("bad entry"),
+            req.exceptions.ConnectionError("down"),
+            Mock(status_code=200),
+        ]
+        with patch.object(
+            host, "_load_credentials", return_value=(["a"], ["p1", "p2", "p3", "p4"])
+        ):
+            host._brute_force_credentials()
+
+        bf = host.results["data"]["brute_force"]
+        self.assertEqual(bf["tested"], 2)
+        self.assertEqual(bf["not_tested"], 2)
+        self.assertEqual(len(bf["valid"]), 1)
+
+    def test_pass_file_with_non_utf8_byte_keeps_list(self):
+        import os
+        import tempfile
+
+        with tempfile.NamedTemporaryFile(delete=False) as f:
+            f.write(b"good\np\xe4ss\nlast\n")
+        try:
+            host = MockSecurityHost(pass_file=f.name)
+            with patch(
+                "oida.protocols.fhir.mixins.security.validate_credential_path",
+                return_value=f.name,
+            ):
+                _, passwords = host._load_credentials()
+        finally:
+            os.unlink(f.name)
+        self.assertEqual(passwords, ["good", "p\u00e4ss", "last"])
 
 
 class TestLoadCredentialsPathLabels(unittest.TestCase):
@@ -614,7 +685,7 @@ class TestLoadCredentialsPathLabels(unittest.TestCase):
 
     def _load(self, host, path):
         with (
-            patch("builtins.open", mock_open(read_data="admin\nfhir\n")),
+            patch("builtins.open", mock_open(read_data=b"admin\nfhir\n")),
             patch(
                 "oida.protocols.fhir.mixins.security.validate_credential_path",
                 return_value=path,
