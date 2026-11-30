@@ -145,6 +145,12 @@ class TestGetPasswordList(unittest.TestCase):
         self.assertIn("bacnet", passwords)
         self.assertTrue(len(passwords) > 20)
 
+    def test_stack_default_inside_test_dcc_quick_check(self):
+        # --test-dcc only tries the first 10; the bacnet-stack default DCC
+        # password must be among them or the quick check never hits it.
+        scanner = _create_instance()
+        self.assertIn("filister", scanner._get_password_list()[:10])
+
     def test_single_password(self):
         scanner = _create_instance(password="secret123")
         passwords = scanner._get_password_list()

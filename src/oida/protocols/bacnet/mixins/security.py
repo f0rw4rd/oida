@@ -364,6 +364,11 @@ class SecurityMixin:
         # Default BACnet common passwords
         return [
             "",  # Empty/no password (most common!)
+            # "filister" is the bacnet-stack (bacserv / Steve Karg reference
+            # stack) default DCC + Reinitialize password - extremely common on
+            # demo gear and devices built on it. Kept inside --test-dcc's
+            # 10-password quick check.
+            "filister",
             "0",
             "1",
             "1234",
@@ -427,10 +432,7 @@ class SecurityMixin:
             "Schneider",
             "alerton",
             "Alerton",
-            # Documented stack/library defaults. "filister" is the bacnet-stack
-            # (bacserv / Steve Karg reference stack) default DCC + Reinitialize
-            # password - extremely common on demo gear and devices built on it.
-            "filister",
+            # Case variants of the bacnet-stack default (lowercase is near the top).
             "Filister",
             "FILISTER",
         ]
