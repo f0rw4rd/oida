@@ -124,9 +124,11 @@ def test_vnc_incomplete_pair_yields_empty():
 
 
 # --- SIP digest - hashcat mode 11400 (14-field layout) -----------------------
-# Canonical (hashcat example_hashes 11400):
-# $sip$*192.168.100.100*192.168.100.121*username*asterisk*REGISTER*sip*
-#   192.168.100.121**2b01df0b***MD5*ad0520061ca07c120d7e8ce696a6df2d
+# hashcat's own self-test hash (`hashcat --example-hashes -m 11400`, v6.2.6) has
+# 14 fields with an empty qop slot for an RFC 2069 digest:
+# $sip$*72087*1215344588738747***342210558720*737232616*1215344588738747*
+#   8867133055*65600****MD5*e9980869221f9d1182c83b0d5e56a7db
+# The 13-field form (qop slot dropped) is rejected: "No hashes loaded".
 
 
 def _sip_cred(**kw):
@@ -150,19 +152,38 @@ def _sip_cred(**kw):
     return SIPDigestCredential(**base)
 
 
-def test_sip_11400_known_answer():
-    expected = (
-        "$sip$*192.168.100.100*192.168.100.121*username*asterisk*REGISTER*sip*"
-        "192.168.100.121**2b01df0b***MD5*ad0520061ca07c120d7e8ce696a6df2d"
+def test_sip_11400_known_answer_cracks():
+    """alice/asterisk, password S3cret, REGISTER sip:example.com, no qop.
+
+    hashcat 6.2.6 -m 11400 recovers S3cret from exactly this line.
+    """
+    import hashlib
+
+    def md5(text):
+        return hashlib.md5(text.encode()).hexdigest()
+
+    nonce, uri = "abc123nonce", "sip:example.com"
+    response = md5(f"{md5('alice:asterisk:S3cret')}:{nonce}:{md5(f'REGISTER:{uri}')}")
+    assert response == "0c3d4dbc84ab67c80f3137b28bb1e9df"
+    cred = _sip_cred(
+        username="alice",
+        realm="asterisk",
+        nonce=nonce,
+        uri=uri,
+        response=response,
+        server_ip="10.0.0.1",
+        client_ip="10.0.0.2",
     )
-    assert _sip_cred().hashcat_format == expected
+    assert cred.hashcat_format == (
+        "$sip$*10.0.0.1*10.0.0.2*alice*asterisk*REGISTER*sip*example.com"
+        "**abc123nonce****MD5*0c3d4dbc84ab67c80f3137b28bb1e9df"
+    )
 
 
-def test_sip_field_count_depends_on_qop():
-    # RFC2069 (no qop): qop field is OMITTED -> 13 fields (12 separators).
+def test_sip_always_14_fields():
+    # The qop slot is present (empty) for RFC 2069 digests too.
     noqop = _sip_cred().hashcat_format[len("$sip$*") :]
-    assert noqop.count("*") == 12
-    # qop=auth: qop field present -> 14 fields (13 separators).
+    assert noqop.count("*") == 13
     withqop = _sip_cred(qop="auth", nc="00000001", cnonce="deadbeef").hashcat_format[
         len("$sip$*") :
     ]
