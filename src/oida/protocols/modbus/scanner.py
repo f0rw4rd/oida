@@ -683,7 +683,7 @@ if _pymodbus.is_available:
             self.function_code = function_code
             super().__init__(**kwargs)
 
-        def encode(self):
+        def x_encode(self):
             """Encode minimal valid request data based on function code."""
             fc = self.function_code
             # Read Coils (FC 1), Read Discrete Inputs (FC 2)
@@ -726,8 +726,14 @@ if _pymodbus.is_available:
             else:
                 return b""
 
-        def decode(self, data):
+        def x_decode(self, data):
             pass
+
+        # pymodbus 3.16 frames through x_encode/x_decode; older releases call
+        # encode/decode. Without the x_ names 3.16 frames None and every probe
+        # raises TypeError before a byte is sent.
+        encode = x_encode
+        decode = x_decode
 
 
 # Create metadata and run function using protocol module factory

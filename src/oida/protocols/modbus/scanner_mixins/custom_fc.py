@@ -76,11 +76,16 @@ class ScannerCustomFCMixin(_ScannerBase):
                     super().__init__(dev_id=dev_id, **kwargs)
                     self._payload = data_bytes
 
-                def encode(self) -> bytes:
+                def x_encode(self) -> bytes:
                     return self._payload
 
-                def decode(self, data: bytes) -> None:
+                def x_decode(self, data: bytes) -> None:
                     self._payload = data
+
+                # pymodbus 3.16 uses x_encode/x_decode; older releases the
+                # bare names (GenericPDU in scanner.py does the same).
+                encode = x_encode
+                decode = x_decode
 
             # Create custom response class that captures raw bytes
             class CustomFCResponse(ModbusPDU):
@@ -93,12 +98,15 @@ class ScannerCustomFCMixin(_ScannerBase):
                     super().__init__(dev_id=dev_id, **kwargs)
                     self.raw_data: bytes = b""
 
-                def encode(self) -> bytes:
+                def x_encode(self) -> bytes:
                     return self.raw_data
 
-                def decode(self, data: bytes) -> None:
+                def x_decode(self, data: bytes) -> None:
                     # Capture ALL response bytes
                     self.raw_data = bytes(data)
+
+                encode = x_encode
+                decode = x_decode
 
             # Register the custom response class with the client
             # This tells pymodbus how to decode responses with this FC
