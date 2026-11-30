@@ -691,11 +691,14 @@ class PySharkListenerBase(ABC):
             decoded = base64.b64decode(cleaned)
             parts = decoded.split(b"\x00")
             if len(parts) >= 3:
+                authzid = parts[0].decode("utf-8", errors="ignore")
                 authcid = parts[1].decode("utf-8", errors="ignore")
                 passwd = parts[2].decode("utf-8", errors="ignore")
                 # RFC 4616 section 2: the login name is the authcid; the
-                # optional authzid is only the identity to act as.
-                return (authcid, passwd)
+                # optional authzid is only the identity to act as. A blob with
+                # an empty authcid (``user NUL NUL pass``, seen in the wild)
+                # has no other name to report, so fall back to the authzid.
+                return (authcid or authzid, passwd)
             elif len(parts) == 2:
                 a = parts[0].decode("utf-8", errors="ignore")
                 b = parts[1].decode("utf-8", errors="ignore")

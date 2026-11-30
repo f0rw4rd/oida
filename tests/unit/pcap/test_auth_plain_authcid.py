@@ -34,3 +34,11 @@ def test_decode_auth_plain_returns_authcid(raw, expected):
 def test_decode_auth_plain_garbage():
     assert PySharkListenerBase._decode_auth_plain("") == ("", "")
     assert PySharkListenerBase._decode_auth_plain("!!!not base64") == ("", "")
+
+
+def test_decode_auth_plain_empty_authcid_falls_back_to_authzid():
+    # tests/fixtures/pcap/smtp/bruteshark_smtp_auth_plain.pcap sends this blob
+    assert PySharkListenerBase._decode_auth_plain("dXNlcm5hbWUAAHBhc3N3b3Jk") == (
+        "username",
+        "password",
+    )
