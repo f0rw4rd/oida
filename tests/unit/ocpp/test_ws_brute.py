@@ -68,7 +68,7 @@ class TestWordlistLoading(unittest.TestCase):
             tmp_path = f.name
 
         try:
-            paths = DiscoveryMixin._read_wordlist_file(tmp_path)
+            paths = DiscoveryMixin._read_wordlist_file(tmp_path, comments=True)
             assert len(paths) == 4
             assert "/ocpp" in paths
             assert "/ws" in paths
@@ -96,7 +96,7 @@ class TestWordlistLoading(unittest.TestCase):
             tmp_path = f.name
 
         try:
-            paths = DiscoveryMixin._read_wordlist_file(tmp_path)
+            paths = DiscoveryMixin._read_wordlist_file(tmp_path, comments=True)
             # Should fall back since no actual paths were found
             assert len(paths) > 10
         finally:
@@ -149,7 +149,7 @@ class TestBuiltinWordlist(unittest.TestCase):
         if not os.path.isfile(wordlist_path):
             pytest.fail("Built-in wordlist not found")
 
-        paths = DiscoveryMixin._read_wordlist_file(wordlist_path)
+        paths = DiscoveryMixin._read_wordlist_file(wordlist_path, comments=True)
         assert len(paths) > 50, f"Expected 50+ paths, got {len(paths)}"
 
     def test_builtin_wordlist_contains_known_paths(self):
@@ -160,7 +160,7 @@ class TestBuiltinWordlist(unittest.TestCase):
         if not os.path.isfile(wordlist_path):
             pytest.fail("Built-in wordlist not found")
 
-        paths = DiscoveryMixin._read_wordlist_file(wordlist_path)
+        paths = DiscoveryMixin._read_wordlist_file(wordlist_path, comments=True)
         assert "/steve/websocket/CentralSystemService" in paths
         assert "/ocpp" in paths
         assert "/ws" in paths
@@ -174,7 +174,7 @@ class TestBuiltinWordlist(unittest.TestCase):
         if not os.path.isfile(wordlist_path):
             pytest.fail("Built-in wordlist not found")
 
-        paths = DiscoveryMixin._read_wordlist_file(wordlist_path)
+        paths = DiscoveryMixin._read_wordlist_file(wordlist_path, comments=True)
         seen = set()
         duplicates = []
         for p in paths:

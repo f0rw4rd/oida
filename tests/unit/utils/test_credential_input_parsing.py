@@ -36,13 +36,17 @@ def test_non_utf8_wordlist_reaches_load_credentials(tmp_path):
     assert len(creds) == 2
 
 
-def test_comments_and_blank_lines_are_skipped(tmp_path):
+def test_file_lines_are_literal(tmp_path):
     wordlist = tmp_path / "passwords.txt"
-    wordlist.write_bytes(b"# header\n\nadmin\n   \n#trailing\nroot\n")
+    wordlist.write_bytes(b"#1234\n\n  padded  \r\n#x\nroot\n")
 
     values, is_file = parse_credential_input(str(wordlist))
 
-    assert (values, is_file) == (["admin", "root"], True)
+    assert (values, is_file) == (["#1234", "  padded  ", "#x", "root"], True)
+
+
+def test_inline_credential_keeps_padding():
+    assert parse_credential_input("  pw  ") == (["  pw  "], False)
 
 
 def test_credential_with_nul_byte_is_treated_as_a_literal():

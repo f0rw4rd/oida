@@ -427,8 +427,10 @@ def parse_credential_input(value: Optional[str]) -> Tuple[List[str], bool]:
     """
     Parse credential input - NXC style auto-detection.
 
-    If value can be opened as a file, reads lines from it.
-    Otherwise treats as single credential.
+    If value can be opened as a file, reads lines from it literally (no strip,
+    no comment syntax; empty lines skipped). Otherwise treats it as a single
+    credential, kept verbatim (leading/trailing spaces included). A value that
+    is empty or only whitespace yields no credential.
 
     Args:
         value: Single value or path to a file
@@ -439,28 +441,21 @@ def parse_credential_input(value: Optional[str]) -> Tuple[List[str], bool]:
     if value is None:
         return [], False
 
-    value = str(value).strip()
+    raw_value = str(value)
+    value = raw_value.strip()
     if not value:
         return [], False
 
-    # Try to open as file. Read bytes rather than text: real password lists are
-    # frequently not valid UTF-8, and a text-mode read raises UnicodeDecodeError
-    # (a ValueError, not an OSError) part-way through the file. That escaped this
-    # handler and either aborted the scan or -- where a caller wrapped it -- made
-    # the whole wordlist silently turn into a single literal credential.
+    # Try to open as file (the path is stripped, the literal credential below
+    # is not). Lines are taken literally: only the terminator is removed, so
+    # padded passwords and passwords starting with '#' survive; see
+    # oida.utils.wordlist. Reading is bytes-based with a per-line decode, so a
+    # non-UTF-8 byte neither raises UnicodeDecodeError (a ValueError that used
+    # to turn the whole wordlist into one literal credential) nor truncates.
     try:
-        with open(value, "rb") as f:
-            values = []
-            for raw_line in f:
-                try:
-                    line = raw_line.decode("utf-8")
-                except UnicodeDecodeError:
-                    # latin-1 round-trips every byte, so no entry is dropped.
-                    line = raw_line.decode("latin-1")
-                line = line.strip()
-                if line and not line.startswith("#"):
-                    values.append(line)
-            return values, True
+        from oida.utils.wordlist import read_wordlist_lines
+
+        return read_wordlist_lines(value), True
     except (IOError, OSError) as e:
         # str(e) embeds the path, which is the literal password when the
         # operator passed one inline: log only the reason.
@@ -469,7 +464,7 @@ def parse_credential_input(value: Optional[str]) -> Tuple[List[str], bool]:
         # e.g. a credential containing a NUL byte: open() rejects the path.
         _logger.debug(f"Not usable as a credential file path: {e}")
 
-    return [value], False
+    return [raw_value], False
 
 
 def load_credentials(
