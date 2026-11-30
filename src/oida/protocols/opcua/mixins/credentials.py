@@ -63,6 +63,7 @@ class CredentialsMixin:
         valid_creds = []
         tested = 0  # credentials the server actually evaluated (auth accept/reject)
         connection_errors = 0  # attempts that never reached authentication
+        skipped_unsendable = 0  # pairs asyncua cannot send as a UserName token
         consecutive_connection_errors = 0
         aborted = False
 
@@ -71,6 +72,15 @@ class CredentialsMixin:
 
         Client = _get_client_class()
         for index, (username, password) in enumerate(credentials, start=1):
+            if not username:
+                # asyncua sends an AnonymousIdentityToken whenever the username is
+                # empty (Client._activate_session: `if not username and ...`), so a
+                # ("", password) pair would be an anonymous login, not a tested
+                # credential. Skip it rather than attribute that result to it.
+                skipped_unsendable += 1
+                self.logger.debug("NOT tested: empty username cannot be sent as a UserName token")
+                progress.update(pos=index)
+                continue
             try:
                 test_client = Client(url=url, timeout=timeout)
                 test_client.set_user(username)
@@ -133,6 +143,8 @@ class CredentialsMixin:
         summary = f"Tested {tested} credentials, found {len(valid_creds)} valid"
         if connection_errors:
             summary += f" ({connection_errors} not tested due to connection errors)"
+        if skipped_unsendable:
+            summary += f" ({skipped_unsendable} skipped: empty username cannot be sent)"
         self.logger.display(summary)
         if connection_errors and not aborted:
             self.logger.warning(
@@ -144,6 +156,7 @@ class CredentialsMixin:
             "tested": tested,
             "valid": valid_creds,
             "connection_errors": connection_errors,
+            "skipped_unsendable": skipped_unsendable,
             "aborted": aborted,
         }
         # A brute force that never reached authentication (unreachable
@@ -153,7 +166,8 @@ class CredentialsMixin:
             self.results["success"] = False
             self.results["error"] = (
                 f"brute force incomplete: {tested} of {len(credentials)} credentials "
-                f"tested ({connection_errors} connection errors)"
+                f"tested ({connection_errors} connection errors, "
+                f"{skipped_unsendable} skipped)"
             )
 
     async def _test_rbac(self, url: str, usernames: list, passwords: list):
