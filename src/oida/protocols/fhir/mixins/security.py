@@ -5,10 +5,22 @@ Provides authentication testing, credential brute forcing, and security analysis
 """
 
 import time
+import base64
 from typing import Optional
 
 
 from oida.protocols.fhir.helpers import fhirclient, patient, validate_credential_path
+
+
+def basic_auth_header(username: str, password: str) -> str:
+    """Authorization header value for HTTP Basic, credentials encoded as UTF-8.
+
+    ``requests.auth.HTTPBasicAuth`` encodes latin-1 (non-latin-1 characters
+    raise UnicodeEncodeError), while RFC 7617 section 2.1 lets servers
+    advertise charset="UTF-8" and modern stacks decode UTF-8.
+    """
+    token = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
+    return f"Basic {token}"
 
 
 class SecurityMixin:
@@ -164,7 +176,6 @@ class SecurityMixin:
         ):
             return
         import requests
-        from requests.auth import HTTPBasicAuth
 
         session = self._tls_requests_session()
 
@@ -218,6 +229,7 @@ class SecurityMixin:
 
         valid_creds = []
         tested = 0
+        not_tested = 0
         total = len(usernames) * len(passwords)
 
         self.logger.display(
@@ -226,14 +238,14 @@ class SecurityMixin:
 
         for username in usernames:
             for password in passwords:
-                tested += 1
                 try:
                     if brute_method in ("basic", "both"):
                         response = session.get(
                             test_url,
-                            auth=HTTPBasicAuth(username, password),
+                            headers={"Authorization": basic_auth_header(username, password)},
                             timeout=10,
                         )
+                        tested += 1
 
                         if response.status_code == 200:
                             self.logger.security_finding(
@@ -260,6 +272,8 @@ class SecurityMixin:
                     if brute_method in ("oauth2", "both") and (
                         continue_on_success or not valid_creds
                     ):
+                        if brute_method == "oauth2":
+                            tested += 1
                         oauth_result = self._test_oauth2_credentials(username, password, session)
                         if oauth_result:
                             valid_creds.append(
@@ -273,10 +287,15 @@ class SecurityMixin:
                             if not continue_on_success:
                                 break
 
-                except requests.exceptions.Timeout:
-                    self.logger.warning(f"Timeout testing {username}:{password}")
                 except requests.exceptions.RequestException as e:
-                    self.logger.debug(f"Error testing {username}:{password}: {e}")
+                    # Transport failure: the credential never reached the server,
+                    # so it is NOT counted as tested.
+                    not_tested += 1
+                    self.logger.debug(f"Not tested ({type(e).__name__}): {e}")
+                except Exception as e:
+                    # One bad wordlist entry must not abort the whole run.
+                    not_tested += 1
+                    self.logger.debug(f"Skipped entry after error: {e}")
 
                 if delay > 0:
                     time.sleep(delay)
@@ -285,6 +304,11 @@ class SecurityMixin:
                 break
 
         self.logger.display(f"Tested {tested} credentials, found {len(valid_creds)} valid")
+        if not_tested:
+            self.logger.warning(
+                f"{not_tested} credential attempt(s) not tested (connection error or "
+                "unsendable entry); a 0-valid result is not authoritative"
+            )
 
         if valid_creds:
             self.results["data"].setdefault("security_findings", []).append(
@@ -296,6 +320,7 @@ class SecurityMixin:
 
         self.results["data"]["brute_force"] = {
             "tested": tested,
+            "not_tested": not_tested,
             "valid": valid_creds,
         }
 
