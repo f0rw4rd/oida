@@ -13,6 +13,12 @@ from typing import Any, Dict, List, Optional
 from oida.connection import NetworkConnection
 from oida.protocols.mc.scanner import MCScanner, McConnectError, McError
 
+# 0xC201: the port is locked by a remote password; 0xC200/0xC810/0xC815:
+# the remote password was wrong. Only a PLC that has one configured answers
+# with these.
+_END_CODE_REMOTE_LOCKED = "0xC201"
+_REMOTE_PASSWORD_END_CODES = frozenset({"0xC200", "0xC810", "0xC815", _END_CODE_REMOTE_LOCKED})
+
 
 def _parse_device_count(spec: str, default: int) -> Dict[str, Any]:
     """Parse DEV[:COUNT] for --read-words/--read-bits."""
@@ -98,6 +104,25 @@ class mc(NetworkConnection):
         try:
             identity = self.scanner.read_identity()
         except McError as e:
+            if e.end_code == _END_CODE_REMOTE_LOCKED:
+                # Remote-password port lock: the CPU answered with a
+                # MELSEC end code, which proves a live MC peer (a dead or
+                # wrong-protocol server cannot). Count it as connected and
+                # let the unlock path run - a locked port is exactly when
+                # --remote-unlock is needed.
+                self._mc_response_seen = True
+                self.results["data"]["identity"] = {}
+                self.logger.success(
+                    f"Connected to MELSEC PLC at {self.host}:{port} "
+                    f"(remote-password port locked - unlock with --remote-unlock)"
+                )
+                self.logger.security_finding(
+                    "Remote password configured",
+                    detail="the port answers every command with the locked "
+                    "end code 0xC201 - a remote password is configured and "
+                    "locked; unlock (--remote-unlock --mc-password) to read",
+                )
+                return True
             self._classify_mc_error(e)
             return False
         self._mc_response_seen = True
@@ -228,6 +253,16 @@ class mc(NetworkConnection):
                 if e.end_code:
                     entry["end_code"] = e.end_code
                 self.logger.fail(f"remote_{name} failed: {e}")
+                # Password end codes prove a configured remote password
+                # exists - the opposite of the no-auth default and itself a
+                # finding when it is a weak guess.
+                if e.end_code in _REMOTE_PASSWORD_END_CODES:
+                    self.logger.security_finding(
+                        "Remote password configured",
+                        detail=f"remote_{name} was rejected with a remote-password "
+                        f"end code ({e.end_code}) - the PLC enforces a remote password "
+                        f"on this port",
+                    )
             except ValueError as e:
                 # pymcprotocol validates args client-side (clear-mode range,
                 # password length) and raises bare ValueError; record it per

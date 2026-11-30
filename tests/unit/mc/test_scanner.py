@@ -78,6 +78,8 @@ class _Handler(socketserver.BaseRequestHandler):
         command = struct.unpack_from("<H", request, 11)[0]
         subcommand = struct.unpack_from("<H", request, 13)[0]
         payload = request[15:]
+        if command in mock.reject:
+            return cls._response(b"", mock.reject[command])
         if command == 0x0101:
             return cls._response(b"Q06UDVCPU".ljust(16, b"\x00") + struct.pack("<H", 0x0263))
         if command == 0x0401:
@@ -111,8 +113,6 @@ class _Handler(socketserver.BaseRequestHandler):
             0x1630: "remote_unlock",
             0x1631: "remote_lock",
         }
-        if command in mock.reject:
-            return cls._response(b"", mock.reject[command])
         if command in remote_ops:
             mock.ops.append(remote_ops[command])
             return cls._response(b"")
@@ -215,6 +215,18 @@ class TestRoundtrip:
                 s.remote_stop()
             assert exc.value.end_code == "0x4013"
             assert "remote_stop" not in mock_plc.ops
+        finally:
+            s.disconnect(None)
+
+    def test_locked_port_read_identity_carries_c201(self, mock_plc):
+        # A remote-password-locked port refuses read_cputype with 0xC201;
+        # the runner keys its locked-port path on this end code.
+        mock_plc.reject = {0x0101: 0xC201}
+        s = _scanner(mock_plc)
+        try:
+            with pytest.raises(McError) as exc:
+                s.read_identity()
+            assert exc.value.end_code == "0xC201"
         finally:
             s.disconnect(None)
 

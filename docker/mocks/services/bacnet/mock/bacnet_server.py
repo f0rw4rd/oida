@@ -12,6 +12,8 @@ Services supported:
 - WriteProperty / WritePropertyMultiple
 - COV subscriptions
 - ReinitializeDevice (password: "OIDA")
+- DeviceCommunicationControl (password: "filister" - the bacnet-stack stock
+  default, as an unchanged device would ship; enable without password accepted)
 - TimeSynchronization
 - AtomicReadFile (stream + record access)
 - DeviceCommunicationControl
@@ -38,6 +40,7 @@ logger = logging.getLogger(__name__)
 from bacpypes3.apdu import (
     AtomicReadFileACK,
     AtomicReadFileRequest,
+    DeviceCommunicationControlRequest,
     ReinitializeDeviceRequest,
     SimpleAckPDU,
     TimeSynchronizationRequest,
@@ -189,7 +192,7 @@ CONFIG_FILE_DATA = (
     b"[security]\n"
     b"reinit_password = OIDA\n"
     b"write_enabled = true\n"
-    b"dcc_password = OIDA\n"
+    b"dcc_password = filister\n"
 )
 
 FIRMWARE_FILE_DATA = b"\x7fELF" + os.urandom(4092)  # fake ELF binary, 4KB
@@ -280,6 +283,7 @@ class BACnetMockServer:
 
             # Install custom service handlers
             self.app.do_ReinitializeDeviceRequest = self._do_reinitialize_device
+            self.app.do_DeviceCommunicationControlRequest = self._do_device_communication_control
             self.app.do_TimeSynchronizationRequest = self._do_time_synchronization
             self.app.do_UTCTimeSynchronizationRequest = self._do_utc_time_synchronization
             self.app.do_AtomicReadFileRequest = self._do_atomic_read_file
@@ -858,6 +862,33 @@ class BACnetMockServer:
 
         logger.info(f"ReinitializeDevice accepted: {apdu.reinitializedStateOfDevice}")
         await self.app.response(SimpleAckPDU(context=apdu))
+
+    async def _do_device_communication_control(self, apdu: DeviceCommunicationControlRequest):
+        """Handle DeviceCommunicationControl - password 'filister' (the config
+        file's dcc_password - the bacnet-stack stock default, modeling a
+        device shipped with it unchanged), with real DCC semantics:
+
+        - enable is always accepted (per Addendum b to 135-2016, re-enabling
+          communication must not require the password - it is the recovery
+          path for a muted device)
+        - disable/disable-initiation need the configured password; a wrong
+          or missing one answers passwordFailure
+        """
+        password = getattr(apdu, "password", None)
+        password = None if password is None else str(password)
+        expected = os.environ.get("DCC_PASSWORD", "filister")
+        mode = apdu.enableDisable
+        logger.info(f"DeviceCommunicationControl request: mode={mode}, from={apdu.pduSource}")
+        if str(mode) == "enable" or password == expected:
+            logger.info(f"DeviceCommunicationControl accepted: {mode}")
+            # The mock stays reachable either way (a real 'disable' would
+            # mute the device); the ACK is what the brute-force path proves
+            # itself with, and losing the mock mid-suite would break the
+            # other tests.
+            await self.app.response(SimpleAckPDU(context=apdu))
+            return
+        logger.warning(f"DeviceCommunicationControl rejected: wrong password for {mode}")
+        raise ExecutionError(errorClass="security", errorCode="passwordFailure")
 
     async def _do_time_synchronization(self, apdu: TimeSynchronizationRequest):
         """Handle TimeSynchronization (unconfirmed - no response)."""

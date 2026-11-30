@@ -967,19 +967,19 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode == 1, result.combined_output[-2000:]
+        # The mock gates disableInitiation on the bacnet-stack default
+        # "filister"; the quick check must hit it and then re-enable.
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert "Traceback" not in result.combined_output
-        text = _combined_text(result, result.scan_log)
-        assert any(
-            term in text
-            for term in [
-                "devicecommunicationcontrol",
-                "dcc",
-                "password",
-                "bacpypes3",
-                "device",
-            ]
-        ), f"Expected DCC test attempt in output: {text[:500]}"
+        assert result.scan_log, "expected JSON log events"
+        weak = [
+            e
+            for e in result.scan_log.get_security_findings()
+            if e.get("data", {}).get("finding") == "Weak password"
+        ]
+        assert weak, f"expected a Weak password finding: {result.combined_output[-2000:]}"
+        assert "filister" in weak[0]["data"].get("details", "")
+        assert "initiation restored" in result.combined_output
 
     # ========================================================================
     # Finding: "Writable access" (test-write / enumerate-writable)

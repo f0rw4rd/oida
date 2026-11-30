@@ -14,7 +14,11 @@ Commands implemented:
   Remote ops, recorded in a state file and answered with end code 0:
     0x1001 remote run  0x1002 remote stop   0x1003 remote pause
     0x1005 latchclear  0x1006 remote reset
-    0x1630 unlock     0x1631 lock
+  Remote password (env MC_REMOTE_PASSWORD, default "1234"):
+    0x1630 unlock / 0x1631 lock parse the frame's password; a mismatch
+    answers 0xC810 (failure count < 10) / 0xC200, a match locks or unlocks
+    the port. While locked, every other command answers 0xC201 until a
+    matching unlock - exactly the documented Q-series behavior.
   (command numbers as pymcprotocol's Type3E sends them for Q-series)
 Anything else answers end code 0xC059 (device unsupported), like a real CPU.
 
@@ -58,10 +62,27 @@ CPU_CODE = 0x0263
 END_CODE_OK = 0x0000
 END_CODE_UNSUPPORTED = 0xC059
 
+# Remote-password end codes (SH(NA)-081257ENG 3.5, "List of Error Codes"):
+# the authenticated failure count (under 10 / reached 10) and a port that
+# stays locked until a matching unlock.
+END_CODE_REMOTE_LOCKED = 0xC201
+END_CODE_REMOTE_FAILURE_COUNT = 0xC810
+END_CODE_REMOTE_LOCKOUT = 0xC815
+
 _SUBHEADER_RESPONSE = 0xD000
 
 # Remote-op state (what the gated scanner path sees).
 LOCK_FILE = "/tmp/mc_state.txt"
+
+# Remote password (4 ASCII chars, Q-series). Configurable so a variant
+# service can pin a different one.
+REMOTE_PASSWORD = os.environ.get("MC_REMOTE_PASSWORD", "1234")
+
+# Port-level lock state: set by 1631 lock, cleared by a matching 1630
+# unlock. While locked, every command except unlock answers C201 (the
+# documented "nothing else can be done until the port is unlocked").
+_locked = False
+_remote_failures = 0
 
 
 def _device(payload: bytes, offset: int) -> tuple[int, int]:
@@ -93,6 +114,15 @@ def _handle(request: bytes) -> bytes:
         return _response(b"", END_CODE_UNSUPPORTED)
 
     command = struct.unpack_from("<H", request, 11)[0]
+
+    global _locked, _remote_failures
+
+    # Remote-password port lock: while locked, only 1630 unlock gets past
+    # this gate - reads included, exactly as a locked Q-CPU port behaves
+    # ("nothing else can be done until the port is unlocked").
+    if _locked and command != 0x1630:
+        return _response(b"", END_CODE_REMOTE_LOCKED)
+
     subcommand = struct.unpack_from("<H", request, 13)[0]
     payload = request[15:]
 
@@ -144,14 +174,32 @@ def _handle(request: bytes) -> bytes:
         _record("batch_write")
         return _response(b"")
 
+    # -- remote password gate ---------------------------------------------
+    if command == 0x1630 or command == 0x1631:  # unlock / lock
+        # pymcprotocol Type3E payload: short password length + ASCII bytes.
+        if len(payload) < 2:
+            return _response(b"", END_CODE_UNSUPPORTED)
+        pw_len = struct.unpack_from("<H", payload, 0)[0]
+        password = payload[2 : 2 + pw_len].decode("ascii", "replace")
+        if password != REMOTE_PASSWORD:
+            _remote_failures += 1
+            _record("remote_password_rejected")
+            # The failure-count codes the manual exposes: C810 while the
+            # count is under 10, C815 once it reaches 10.
+            if _remote_failures >= 10:
+                return _response(b"", END_CODE_REMOTE_LOCKOUT)
+            return _response(b"", END_CODE_REMOTE_FAILURE_COUNT)
+        _remote_failures = 0
+        _record("remote_unlock" if command == 0x1630 else "remote_lock")
+        _locked = command == 0x1631
+        return _response(b"")
+
     remote_ops = {
         0x1001: "remote_run",
         0x1002: "remote_stop",
         0x1003: "remote_pause",
         0x1005: "remote_latchclear",
         0x1006: "remote_reset",
-        0x1630: "remote_unlock",
-        0x1631: "remote_lock",
     }
     if command in remote_ops:
         _record(remote_ops[command])

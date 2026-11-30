@@ -145,6 +145,12 @@ class TestGetPasswordList(unittest.TestCase):
         self.assertIn("bacnet", passwords)
         self.assertTrue(len(passwords) > 20)
 
+    def test_stack_default_inside_test_dcc_quick_check(self):
+        # --test-dcc only tries the first 10; the bacnet-stack default DCC
+        # password must be among them or the quick check never hits it.
+        scanner = _create_instance()
+        self.assertIn("filister", scanner._get_password_list()[:10])
+
     def test_single_password(self):
         scanner = _create_instance(password="secret123")
         passwords = scanner._get_password_list()
@@ -155,6 +161,21 @@ class TestGetPasswordList(unittest.TestCase):
         passwords = scanner._get_password_list()
         # Falls back to default list
         self.assertTrue(len(passwords) > 20)
+
+    def test_password_file_survives_non_utf8_line(self):
+        # A text-mode read raised on the latin-1 byte and fell back to the
+        # built-in defaults, silently dropping every listed password.
+        import tempfile
+        import os
+
+        with tempfile.NamedTemporaryFile("wb", suffix=".txt", delete=False) as tf:
+            tf.write(b"first\ncaf\xe9\nlast\n")
+            path = tf.name
+        try:
+            passwords = _create_instance(password_list=path)._get_password_list()
+        finally:
+            os.unlink(path)
+        self.assertEqual(passwords, ["first", "caf\xe9", "last"])
 
     def test_password_file_label_is_basename_only(self):
         """GH #82: wordlist source labels must not print full paths."""
