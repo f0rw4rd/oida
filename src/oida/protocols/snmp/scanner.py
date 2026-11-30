@@ -68,21 +68,21 @@ def _stamp_v3_unreachable(results: Dict, enum_result: Dict) -> None:
         results["error"] = "v3_enum_no_response"
 
 
-def _validate_snmp_key(key: str, key_label: str, min_len: int = 8) -> str:
-    """Validate an SNMPv3 auth/priv key meets the RFC 3414 minimum length.
+def _validate_snmp_key(key: str, key_label: str, min_len: int = 1) -> str:
+    """Validate an SNMPv3 auth/priv passphrase can be sent.
 
-    The previous implementation NUL-padded short keys so pysnmp would accept
-    them locally - but the localized key would never match the device's own
-    computed key (which can't see those NULs), causing every authenticated
-    request to fail with a misleading "no response" diagnostic. RFC 3414
-    section 11.2 mandates passphrases of at least 8 octets - refuse early
-    with a clear error rather than silently padding to nonsense.
+    RFC 3414 section 11.2 makes the 8-octet minimum a SHOULD for agents, and
+    the RFC 3414 A.3 password-to-key algorithm (repeat the passphrase to 1 MB,
+    hash, localize) is defined for any length >= 1, so short passphrases
+    (e.g. "public", "private") are valid to send and are what a brute force
+    must try. Only an empty passphrase cannot be sent (pysnmp would divide by
+    zero localizing it).
+
+    Never NUL-pad: an earlier version padded short keys, which produced a
+    localized key the device (which cannot see the NULs) never matches.
     """
-    if key and len(key) < min_len:
-        raise ValueError(
-            f"SNMPv3 {key_label} must be at least {min_len} characters per RFC 3414; "
-            f"got {len(key)}."
-        )
+    if len(key) < min_len:
+        raise ValueError(f"SNMPv3 {key_label} must not be empty.")
     return key
 
 
