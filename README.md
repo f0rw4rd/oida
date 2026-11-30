@@ -60,6 +60,10 @@ BACnet, EtherNet/IP, PROFINET, HL7, DICOM, MQTT, SNMP, and many more. The full
 list and the per-protocol guides live at
 [getoida.dev/protocols](https://getoida.dev/protocols/modbus/).
 
+## Contributors
+
+- [@bamb00zl3r](https://github.com/bamb00zl3r): S7comm Userdata password decode in the passive listener ([#97](https://github.com/f0rw4rd/oida/pull/97))
+
 ## Links
 
 - **Docs and demo:** [getoida.dev](https://getoida.dev)
