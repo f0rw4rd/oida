@@ -319,9 +319,9 @@ class fhir(SearchMixin, SecurityMixin, CRUDMixin, NetworkConnection):
                 username = getattr(self.args, "username", None)
                 password = getattr(self.args, "password", None)
                 if username and password and not getattr(self.args, "brute", False):
-                    from requests.auth import HTTPBasicAuth
+                    from oida.protocols.fhir.mixins.security import basic_auth_header
 
-                    session.auth = HTTPBasicAuth(username, password)
+                    session.headers["Authorization"] = basic_auth_header(username, password)
 
             self.logger.info(f"Configured FHIR client for {base_url}")
 

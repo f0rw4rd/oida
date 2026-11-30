@@ -744,9 +744,10 @@ class TestCreateConnObj(unittest.TestCase):
 
     def test_basic_auth_setup(self):
         """Test basic auth is set on session when username/password provided"""
-        scanner = _create_scanner(username="admin", password="secret")
+        scanner = _create_scanner(username="admin", password="p\u00e4ss")
 
         mock_session = MagicMock()
+        mock_session.headers = {}
         mock_server = MagicMock()
         mock_server.session = mock_session
         mock_client = MagicMock()
@@ -759,7 +760,10 @@ class TestCreateConnObj(unittest.TestCase):
             result = scanner.create_conn_obj()
 
         self.assertTrue(result)
-        self.assertIsNotNone(mock_session.auth)
+        import base64
+
+        token = mock_session.headers["Authorization"].split()[1]
+        self.assertEqual(base64.b64decode(token), b"admin:p\xc3\xa4ss")
 
     def test_tls_insecure_flag(self):
         """Test TLS insecure flag disables SSL verification"""
