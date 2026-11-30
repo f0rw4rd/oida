@@ -57,6 +57,27 @@ def _mock_state() -> str:
         return ""
 
 
+def _unlock_port(cli_runner, target: str, port: int) -> None:
+    """Idempotent port unlock (correct password) between stateful tests.
+
+    The mock keeps remote-password lock state in process memory, exactly as
+    a locked Q-CPU port stays locked until a matching 1630 unlock - so any
+    test that may leave the port locked calls this first/last.
+    """
+    cli_runner.run(
+        "mc",
+        target,
+        "--port",
+        str(port),
+        "--remote-unlock",
+        "--mc-password",
+        "1234",
+        "--confirm",
+        format="json",
+        timeout=45,
+    )
+
+
 def _clear_mock_state() -> None:
     try:
         subprocess.run(
@@ -191,6 +212,7 @@ class TestMcIntegration(BaseProtocolIntegrationTest):
 
     def test_remote_lock_with_confirm_executes(self, cli_runner, target, port):
         """--remote-lock --mc-password --confirm is recorded [A]"""
+        _unlock_port(cli_runner, target, port)
         _clear_mock_state()
         result = cli_runner.run(
             self.protocol_name,
@@ -207,6 +229,7 @@ class TestMcIntegration(BaseProtocolIntegrationTest):
         )
         assert result.success
         assert "remote_lock" in _mock_state()
+        _unlock_port(cli_runner, target, port)
 
     def test_remote_run_with_confirm_executes(self, cli_runner, target, port):
         """--remote-run --clear-mode 2 --force-exec --confirm is recorded [A]"""
@@ -281,6 +304,7 @@ class TestMcIntegration(BaseProtocolIntegrationTest):
 
     def test_remote_unlock_with_confirm_executes(self, cli_runner, target, port):
         """--remote-unlock --mc-password --confirm is recorded [A]"""
+        _unlock_port(cli_runner, target, port)
         _clear_mock_state()
         result = cli_runner.run(
             self.protocol_name,
@@ -297,6 +321,102 @@ class TestMcIntegration(BaseProtocolIntegrationTest):
         )
         assert result.success
         assert "remote_unlock" in _mock_state()
+
+    def test_remote_unlock_wrong_password_rejected(self, cli_runner, target, port):
+        """Wrong --mc-password answers the failure-count end code 0xC810 and
+        emits a 'Remote password configured' finding [Category A]"""
+        _clear_mock_state()
+        result = cli_runner.run(
+            self.protocol_name,
+            target,
+            "--port",
+            str(port),
+            "--remote-unlock",
+            "--mc-password",
+            "9999",
+            "--confirm",
+            format="json",
+            json_log=True,
+            timeout=45,
+        )
+        assert result.success
+        assert "remote_unlock" not in _mock_state()
+        assert "remote_password_rejected" in _mock_state()
+        findings = [e for e in result.scan_log.events if e.get("event_type") == "security"]
+        titles = " ".join(e.get("message", "") for e in findings)
+        assert "Remote password configured" in titles
+        # The failure surfaces as an event too (fail line carries the code).
+        text = " ".join(str(e.get("message", "")) for e in result.scan_log.events)
+        assert "0xC810" in text
+
+    def test_locked_port_blocks_reads_until_unlock(self, cli_runner, target, port):
+        """After --remote-lock, a fresh session's reads answer 0xC201 until a
+        matching unlock [Category A]"""
+        _clear_mock_state()
+        lock = cli_runner.run(
+            self.protocol_name,
+            target,
+            "--port",
+            str(port),
+            "--remote-lock",
+            "--mc-password",
+            "1234",
+            "--confirm",
+            format="json",
+            json_log=True,
+            timeout=45,
+        )
+        assert lock.success
+        assert "remote_lock" in _mock_state()
+
+        # Fresh session while locked: reads are refused with 0xC201.
+        locked = cli_runner.run(
+            self.protocol_name,
+            target,
+            "--port",
+            str(port),
+            "--read-words",
+            "D100:2",
+            "--timeout",
+            "4",
+            format="json",
+            json_log=True,
+            timeout=45,
+        )
+        assert "remote_lock" in _mock_state()
+        text = " ".join(str(e.get("message", "")) for e in locked.scan_log.events)
+        assert "0xC201" in text, f"expected locked-port end code in log: {text[:400]}"
+
+        # A matching unlock from a third session restores reads.
+        unlock = cli_runner.run(
+            self.protocol_name,
+            target,
+            "--port",
+            str(port),
+            "--remote-unlock",
+            "--mc-password",
+            "1234",
+            "--confirm",
+            format="json",
+            json_log=True,
+            timeout=45,
+        )
+        assert unlock.success
+        assert _mock_state().strip().endswith("remote_unlock")
+        after = cli_runner.run(
+            self.protocol_name,
+            target,
+            "--port",
+            str(port),
+            "--read-words",
+            "D100:2",
+            "--timeout",
+            "4",
+            format="json",
+            json_log=True,
+            timeout=45,
+        )
+        assert after.success
 
     # ========================================================================
     # Security findings

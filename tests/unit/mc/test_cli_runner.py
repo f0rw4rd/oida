@@ -152,6 +152,27 @@ class TestDocumentGate:
         assert conn.results["success"] is False
         assert "refused" not in (conn.results["error"] or "")
 
+    def test_locked_port_counts_as_live_peer(self):
+        conn = _make_conn()
+        conn.scanner = MagicMock()
+        conn.scanner.read_identity.side_effect = McError(
+            "MC read_cputype failed: mc protocol error: error code 0xC201", end_code="0xC201"
+        )
+        assert conn.create_conn_obj() is True
+        assert conn._mc_response_seen is True
+        assert conn.results["success"] is not False
+        assert conn.logger.security_finding.call_args[0][0] == "Remote password configured"
+
+    def test_other_end_code_on_identity_is_not_locked_port(self):
+        conn = _make_conn()
+        conn.scanner = MagicMock()
+        conn.scanner.read_identity.side_effect = McError(
+            "MC read_cputype failed: mc protocol error: error code 0xC059", end_code="0xC059"
+        )
+        assert conn.create_conn_obj() is False
+        assert conn.results["success"] is False
+        conn.logger.security_finding.assert_not_called()
+
     def test_document_gate_blocks_false_positive(self):
         conn = _make_conn()
         conn._mc_response_seen = False
@@ -306,6 +327,33 @@ class TestRemoteOps:
         ops = {op["operation"]: op for op in conn.results["data"]["remote_ops"]}
         assert ops["stop"]["end_code"] == "0x4013"
         assert "result" in ops["run"] and "error" not in ops["run"]
+
+    def test_remote_password_rejection_is_security_finding(self):
+        scanner = MagicMock()
+        scanner.remote_unlock.side_effect = McError(
+            "MC remote_unlock failed: mc protocol error: error code 0xC810", end_code="0xC810"
+        )
+        conn = self._gated_conn(scanner, remote_unlock=True)
+        conn._execute_remote_ops()
+        args, kwargs = conn.logger.security_finding.call_args
+        assert args[0] == "Remote password configured"
+        assert "0xC810" in kwargs["detail"]
+
+    def test_remote_locked_port_is_security_finding(self):
+        scanner = MagicMock()
+        scanner.remote_run.side_effect = McError(
+            "MC remote_run failed: mc protocol error: error code 0xC201", end_code="0xC201"
+        )
+        conn = self._gated_conn(scanner, remote_run=True)
+        conn._execute_remote_ops()
+        assert conn.logger.security_finding.call_args[0][0] == "Remote password configured"
+
+    def test_plain_op_error_is_not_password_finding(self):
+        scanner = MagicMock()
+        scanner.remote_stop.side_effect = McError("remote_stop failed: unsupported")
+        conn = self._gated_conn(scanner, remote_stop=True)
+        conn._execute_remote_ops()
+        conn.logger.security_finding.assert_not_called()
 
     def test_no_remote_ops_requested(self):
         scanner = MagicMock()

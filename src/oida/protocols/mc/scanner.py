@@ -127,7 +127,9 @@ class MCScanner(BaseScanner):
         try:
             cpu_type, cpu_code = client.read_cputype()
         except Exception as e:
-            raise McError(f"MC read_cputype failed: {e}") from e
+            raise McError(
+                f"MC read_cputype failed: {e}", end_code=getattr(e, "errorcode", None)
+            ) from e
         # The 3E response pads the type to 16 bytes; strip the padding.
         cpu_type = str(cpu_type).rstrip("\x00 ").strip()
         cpu_code = str(cpu_code).rstrip("\x00 ").strip()
