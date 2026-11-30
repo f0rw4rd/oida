@@ -18,7 +18,7 @@ fuzz/protocols/ads.py:251
 fuzz/protocols/ftp.py:536
 fuzz_cli.py:1204
 mocks/manager.py:687
-pcap/hartip.py:382
+pcap/hartip.py:384
 pcap/mms.py:1052
 pcap/nmea0183.py:436
 pcap/nmea0183.py:451

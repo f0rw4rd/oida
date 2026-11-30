@@ -4,8 +4,11 @@ HART Security Mixin
 Handles security testing and authentication:
 - Device lock state reading (Command 76)
 - Lock/unlock operations (Command 71)
-- Lock code brute-force
 - Comprehensive security analysis (write/calibration commands, encryption)
+
+HART has no lock password: Command 71 carries a single lock-code byte
+(0 unlock, 1 lock temporary, 2 lock permanent, 3 lock all), and a lock is
+released by the master that set it. There is nothing to brute force.
 """
 
 from __future__ import annotations
@@ -17,6 +20,44 @@ if TYPE_CHECKING:
 else:
     _ScannerBase = object
 
+# Command 71 request byte
+LOCK_CODE_UNLOCK = 0
+LOCK_CODE_TEMPORARY = 1
+
+# Command 76 response bitfield
+LOCK_STATUS_LOCKED = 0x01
+LOCK_STATUS_PERMANENT = 0x02
+LOCK_STATUS_BY_PRIMARY = 0x04
+LOCK_STATUS_CONFIG_LOCKED = 0x08
+LOCK_STATUS_BY_GATEWAY = 0x10
+
+
+def lock_state_from_status(status: int) -> int:
+    """Map a ``read_lock_status`` result to a LockState value.
+
+    Negative values (LockState.UNKNOWN / NOT_SUPPORTED) pass through.
+    """
+    from oida.protocols.hart.scanner import LockState
+
+    if status < 0:
+        return status
+    if not status & LOCK_STATUS_LOCKED:
+        return LockState.UNLOCKED
+    if status & LOCK_STATUS_PERMANENT:
+        return LockState.PERMANENTLY_LOCKED
+    return LockState.LOCKED
+
+
+def decode_lock_status(status: int) -> Dict[str, bool]:
+    """Decode the Command 76 lock status bitfield."""
+    return {
+        "device_locked": bool(status & LOCK_STATUS_LOCKED),
+        "lock_permanent": bool(status & LOCK_STATUS_PERMANENT),
+        "locked_by_primary": bool(status & LOCK_STATUS_BY_PRIMARY),
+        "configuration_locked": bool(status & LOCK_STATUS_CONFIG_LOCKED),
+        "locked_by_gateway": bool(status & LOCK_STATUS_BY_GATEWAY),
+    }
+
 
 class SecurityMixin(_ScannerBase):
     """Mixin providing security testing and authentication operations."""
@@ -24,9 +65,21 @@ class SecurityMixin(_ScannerBase):
     def read_lock_state(self) -> int:
         """Read device lock state (Command 76).
 
+        The response byte is a bitfield (see ``decode_lock_status``), not an
+        enum; only bits 0 (locked) and 1 (permanent) select the state.
+
         Returns:
             Lock state: 0=Unlocked, 1=Locked, 2=Permanently Locked,
                        -1=Unknown, -2=Not Supported
+        """
+        return lock_state_from_status(self.read_lock_status())
+
+    def read_lock_status(self) -> int:
+        """Read the raw Command 76 lock status byte.
+
+        Returns:
+            The status bitfield (0..255), LockState.NOT_SUPPORTED, or
+            LockState.UNKNOWN when there was no usable answer.
         """
         from oida.protocols.hart.scanner import LockState
         from oida.protocols.hart.hartip import HARTResponseCode, HARTIPTimeoutError
@@ -38,9 +91,10 @@ class SecurityMixin(_ScannerBase):
         try:
             response = client.read_lock_state(self.poll_address)
 
-            if response.response_code == HARTResponseCode.UNDEFINED_COMMAND:
-                return LockState.NOT_SUPPORTED
-            elif response.response_code == HARTResponseCode.CMD_NOT_IMPLEMENTED:
+            if response.response_code in (
+                HARTResponseCode.UNDEFINED_COMMAND,
+                HARTResponseCode.CMD_NOT_IMPLEMENTED,
+            ):
                 return LockState.NOT_SUPPORTED
 
             if response.response_code == 0 and len(response.payload) >= 1:
@@ -53,113 +107,36 @@ class SecurityMixin(_ScannerBase):
 
         return LockState.UNKNOWN
 
-    def try_unlock(self, lock_code: str) -> bool:
-        """Attempt to unlock device with given lock code.
-
-        Args:
-            lock_code: Lock code to try (up to 8 characters)
-
-        Returns:
-            True if unlock successful
-        """
-        from oida.protocols.hart.hartip import HARTCommand, pack_ascii
+    def _send_lock_code(self, lock_code: int) -> bool:
+        """Send Command 71 with its one-byte lock code; True on response code 0."""
+        from oida.protocols.hart.hartip import HARTCommand
 
         client = self.client
         if not client:
             return False
 
         try:
-            # Build Command 71 (Lock Device) payload: lock_state(1) + packed_code(6)
-            code_padded = lock_code[:8].ljust(8).upper()
-            packed_code = pack_ascii(code_padded)
-            # 0 = unlock
-            data = bytes([0]) + packed_code
             response = client.send_command(
                 HARTCommand.LOCK_DEVICE,  # Command 71
                 self.poll_address,
-                data,
+                bytes([lock_code]),
             )
             return response.response_code == 0
         except Exception as e:
-            self.logger.debug(f"Unlock (cmd 71) send failed: {e}")
+            self.logger.debug(f"Lock device (cmd 71, code {lock_code}) send failed: {e}")
             return False
 
-    def try_lock(self, lock_code: str) -> bool:
-        """Lock device with given lock code.
+    def try_unlock(self) -> bool:
+        """Unlock the device (Command 71, lock code 0).
 
-        Args:
-            lock_code: Lock code to set (up to 8 characters)
-
-        Returns:
-            True if lock successful
+        Only the master that set the lock can release it; a device locked by
+        another master answers with an error response code.
         """
-        from oida.protocols.hart.hartip import HARTCommand, pack_ascii
+        return self._send_lock_code(LOCK_CODE_UNLOCK)
 
-        client = self.client
-        if not client:
-            return False
-
-        try:
-            # Build Command 71 (Lock Device) payload: lock_state(1) + packed_code(6)
-            code_padded = lock_code[:8].ljust(8).upper()
-            packed_code = pack_ascii(code_padded)
-            # 1 = lock
-            data = bytes([1]) + packed_code
-            response = client.send_command(
-                HARTCommand.LOCK_DEVICE,
-                self.poll_address,
-                data,
-            )
-            return response.response_code == 0
-        except Exception as e:
-            self.logger.debug(f"Lock (cmd 71) send failed: {e}")
-            return False
-
-    def bruteforce_lock(
-        self,
-        wordlist: str,
-        delay: float = 0.1,
-    ) -> Dict[str, Any]:
-        """Attempt to unlock device using codes from file."""
-        from oida.utils.login_scanner import make_password_scanner
-        from oida.protocols.hart.scanner import LockState
-
-        if not self.client:
-            return {"success": False, "error": "Not connected", "tested": 0}
-
-        if not wordlist:
-            return {"success": False, "error": "Wordlist file required", "tested": 0}
-
-        lock_state = self.read_lock_state()
-        if lock_state == LockState.NOT_SUPPORTED:
-            return {"success": False, "error": "Device lock not supported (HART 5)", "tested": 0}
-        elif lock_state == LockState.UNLOCKED:
-            return {"success": True, "password": "(already unlocked)", "tested": 0}
-        elif lock_state == LockState.PERMANENTLY_LOCKED:
-            return {"success": False, "error": "Device is permanently locked", "tested": 0}
-
-        def try_unlock_code(host: str, port: int, code: str) -> bool:
-            return self.try_unlock(code)
-
-        scanner = make_password_scanner(
-            login_function=try_unlock_code, protocol="hart", rate_limit=delay
-        )
-
-        result = scanner(
-            {
-                "rhost": self.host,
-                "rport": self.port,
-                "wordlist": f"file:{wordlist}",
-                "continue_on_success": False,
-                "rate_limit": delay,
-            }
-        )
-
-        return {
-            "success": result.get("success", False),
-            "password": result.get("password"),
-            "tested": result.get("tested", 0),
-        }
+    def try_lock(self) -> bool:
+        """Lock the device until power cycle (Command 71, lock code 1)."""
+        return self._send_lock_code(LOCK_CODE_TEMPORARY)
 
     def security_analysis(self, probe_categories=None) -> List[Dict[str, Any]]:
         """Perform security analysis of HART device.

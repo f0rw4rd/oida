@@ -5,7 +5,6 @@ Centralized ICS default credentials database
 Provides vendor-specific default passwords and credentials for:
 - Siemens S7 PLCs
 - DNP3 Secure Authentication
-- HART Device Lock Codes
 - OCPP EV Charger / CSMS credentials
 - Other ICS protocols
 
@@ -147,8 +146,6 @@ def get_protocol_defaults(protocol: str) -> Union[List[str], List[Tuple]]:
         "siemens": SIEMENS_S7_DEFAULTS,
         "dnp3_sa": DNP3_SA_DEFAULTS,
         "dnp3": DNP3_SA_DEFAULTS,
-        "hart": HART_LOCK_DEFAULTS,
-        "hart_lock": HART_LOCK_DEFAULTS,
         "ocpp": OCPP_DEFAULTS,
         "ocpp_tags": OCPP_ID_TAGS,
         "snmp": SNMP_COMMUNITY_DEFAULTS,
@@ -250,71 +247,6 @@ SNMP_COMMUNITY_DEFAULTS: List[str] = [
     "network",
     "ILMI",
     "community",
-]
-
-
-# =============================================================================
-# HART Device Lock Default Codes (max 8 characters, packed to 6 bytes)
-# =============================================================================
-HART_LOCK_DEFAULTS: List[str] = [
-    # Priority 1: Empty/Null (most common misconfiguration)
-    "",
-    # Priority 2: All zeros/ones
-    "00000000",
-    "11111111",
-    "FFFFFFFF",
-    # Priority 3: Sequential patterns
-    "12345678",
-    "87654321",
-    "1234",
-    "4321",
-    # Priority 4: Common ICS passwords
-    "PASSWORD",
-    "DEFAULT",
-    "ADMIN",
-    "SERVICE",
-    "HART",
-    "HARTHART",
-    # Priority 5: Vendor-specific (Emerson/Rosemount)
-    "EMERSON",
-    "ROSE",
-    "ROSEMNT",
-    "FISHER",
-    # Priority 6: Vendor-specific (Siemens)
-    "SIEMENS",
-    "SITRANS",
-    # Priority 7: Vendor-specific (Endress+Hauser)
-    "EH",
-    "ENDRESS",
-    # Priority 8: Vendor-specific (Yokogawa)
-    "YOKOGAWA",
-    "YEW",
-    "YOKO",
-    # Priority 9: Vendor-specific (Honeywell)
-    "HONEY",
-    "HONEYWELL",
-    "STT",
-    # Priority 10: Vendor-specific (ABB)
-    "ABB",
-    # Priority 11: Vendor-specific (Krohne)
-    "KROHNE",
-    # Priority 12: Vendor-specific (Vega)
-    "VEGA",
-    # Priority 13: Generic ICS
-    "LOCKCODE",
-    "USER",
-    "GUEST",
-    "TEST",
-    "DEMO",
-    # Priority 14: Numeric patterns
-    "0000",
-    "1111",
-    "2222",
-    "9999",
-    "0001",
-    "1000",
-    "123456",
-    "654321",
 ]
 
 

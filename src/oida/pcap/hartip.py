@@ -105,10 +105,11 @@ HART_COMMON_COMMANDS = {
     53: "Write Device Variable Units",
     54: "Read Device Variable Information",
     59: "Write Number of Response Preambles",
+    71: "Lock Device",
     76: "Read Lock Device State",
-    77: "Write Lock Device State",
-    78: "Read Aggregated Command",
-    79: "Write Aggregated Command",
+    77: "Send Command to Sub-Device",
+    78: "Read Aggregated Commands",
+    79: "Write Device Variable",
     80: "Read Device Variable Trim Points",
     81: "Read Device Variable Trim Guidelines",
     82: "Write Device Variable Trim Point",
@@ -181,8 +182,9 @@ WRITE_COMMANDS: Set[int] = {
     52,  # Set Device Variable Zero
     53,  # Write Device Variable Units
     59,  # Write Number of Response Preambles
-    77,  # Write Lock Device State
-    79,  # Write Aggregated Command
+    71,  # Lock Device (lock/unlock; one lock-code byte, no password)
+    77,  # Send Command to Sub-Device (tunnels any command, writes included)
+    79,  # Write Device Variable
     82,  # Write Device Variable Trim Point
     83,  # Reset Device Variable Trim
     87,  # Write I/O System Master Mode
