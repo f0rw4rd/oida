@@ -268,3 +268,42 @@ def test_bfd_keyed_digest_is_not_a_crackable_hash():
         password="deadbeef" * 4,
     )
     assert c.hashcat_format == ""
+
+
+# --- RADIUS MS-CHAPv2 - hashcat mode 5500 (NetNTLMv1) -------------------------
+# Built from password "Passw0rd" (NT hash + DES per RFC 2759 s8.5); hashcat
+# 6.2.6 -m 5500 cracks both lines below to Passw0rd. The ChallengeHash
+# (RFC 2759 s8.2) covers only the bare user name, never a DOMAIN\ prefix.
+_MSCHAP_PEER = "101112131415161718191a1b1c1d1e1f"
+_MSCHAP_AUTH = "303132333435363738393a3b3c3d3e3f"
+_MSCHAP_NT = "f3f1b2985f52b0c694afe3350efe425a2e819c9fed0705d4"
+_MSCHAP_CHAL = "08dfdd789cf3ea1a"
+
+
+def _radius_mschap_cred(username):
+    from oida.pcap.radius import RADIUSCredential
+
+    return RADIUSCredential(
+        username=username,
+        realm="",
+        nas_identifier="",
+        nas_ip="",
+        calling_station="",
+        service_type="",
+        authenticator="",
+        encrypted_password="",
+        client_ip="10.0.0.2",
+        server_ip="10.0.0.1",
+        mschap_challenge=_MSCHAP_AUTH,
+        mschap2_response="0100" + _MSCHAP_PEER + "00" * 8 + _MSCHAP_NT,
+    )
+
+
+def test_radius_mschapv2_5500_bare_user_known_answer():
+    line = _radius_mschap_cred("msuser").hashcat_format
+    assert line == f"msuser::::{_MSCHAP_NT}:{_MSCHAP_CHAL}"
+
+
+def test_radius_mschapv2_5500_domain_stripped_from_challenge_hash():
+    line = _radius_mschap_cred("CORP\\msuser").hashcat_format
+    assert line == f"msuser::CORP::{_MSCHAP_NT}:{_MSCHAP_CHAL}"
