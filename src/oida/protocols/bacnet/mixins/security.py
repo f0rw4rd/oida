@@ -16,6 +16,12 @@ from oida.protocols.bacnet.constants import (
 )
 
 
+# ASHRAE 135 DeviceCommunicationControl-Request / ReinitializeDevice-Request:
+# password CharacterString (SIZE(1..20)). Counted in characters (the reference
+# stack bacnet-stack dcc.c / reinit.c checks 1..20 on the decoded string length).
+BACNET_PASSWORD_MAX_LEN = 20
+
+
 class _UnraisableSentinel(BaseException):
     """Placeholder exception that is never raised.
 
@@ -343,7 +349,31 @@ class SecurityMixin:
                     self.logger.debug(f"Out-of-Service check failed for {obj_type}:{instance}: {e}")
 
     def _get_password_list(self) -> List[str]:
-        """Get password list for brute force testing"""
+        """Get the sendable password list for DCC/ReinitializeDevice testing.
+
+        Entries longer than 20 characters cannot be encoded as a valid BACnet
+        password, so they are dropped here (never sent, never counted as tested).
+        """
+        passwords = self._get_raw_password_list()
+        sendable = [p for p in passwords if len(p) <= BACNET_PASSWORD_MAX_LEN]
+        skipped = len(passwords) - len(sendable)
+        if skipped:
+            explicit = getattr(self.args, "password", None)
+            if explicit and len(explicit) > BACNET_PASSWORD_MAX_LEN and passwords == [explicit]:
+                self.logger.warning(
+                    f"  --password is longer than {BACNET_PASSWORD_MAX_LEN} characters; BACnet "
+                    f"DCC/ReinitializeDevice passwords are limited to 1..{BACNET_PASSWORD_MAX_LEN} "
+                    "characters (ASHRAE 135), so it was NOT sent"
+                )
+            else:
+                self.logger.debug(
+                    f"Skipped {skipped} password(s) longer than {BACNET_PASSWORD_MAX_LEN} "
+                    "characters (not valid BACnet passwords, not tested)"
+                )
+        return sendable
+
+    def _get_raw_password_list(self) -> List[str]:
+        """Get password list for brute force testing (before the length filter)"""
         password_file = getattr(self.args, "password_list", None)
         if password_file:
             from oida.utils.login_scanner import format_wordlist_source, load_passwords

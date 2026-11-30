@@ -156,6 +156,29 @@ class TestGetPasswordList(unittest.TestCase):
         passwords = scanner._get_password_list()
         self.assertEqual(passwords, ["secret123"])
 
+    def test_explicit_password_over_20_chars_is_not_sent_and_warns(self):
+        # ASHRAE 135: password CharacterString (SIZE(1..20))
+        scanner = _create_instance(password="x" * 21)
+        self.assertEqual(scanner._get_password_list(), [])
+        scanner.logger.warning.assert_called()
+        self.assertIn("NOT sent", str(scanner.logger.warning.call_args_list))
+
+    def test_password_of_exactly_20_chars_is_kept(self):
+        self.assertEqual(_create_instance(password="y" * 20)._get_password_list(), ["y" * 20])
+
+    def test_wordlist_entries_over_20_chars_are_skipped(self):
+        import tempfile
+        import os
+
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as tf:
+            tf.write("ok\n" + "z" * 21 + "\nalso\n")
+            path = tf.name
+        try:
+            passwords = _create_instance(password_list=path)._get_password_list()
+        finally:
+            os.unlink(path)
+        self.assertEqual(passwords, ["ok", "also"])
+
     def test_password_file_missing(self):
         scanner = _create_instance(password_list="/nonexistent/file.txt")
         passwords = scanner._get_password_list()
