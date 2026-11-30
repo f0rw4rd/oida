@@ -70,6 +70,8 @@ class FakeClient:
         # Behaviour injected by the test:
         self._connect_exc = None
         self._loop_exc = None
+        # paho >=2.2 returns MQTT_ERR_PROTOCOL for a malformed CONNACK
+        self._loop_rc = None
         self._reason_code = FakeReasonCode(0)
         self._connack_props = None
         self._sock = None
@@ -91,6 +93,8 @@ class FakeClient:
         self.loops += 1
         if self._loop_exc is not None:
             raise self._loop_exc
+        if self._loop_rc is not None:
+            return self._loop_rc
         # Deliver the CONNACK once, on the first loop iteration.
         if self.on_connect and self.loops == 1:
             flags = {}
@@ -118,6 +122,10 @@ def make_fake_paho(client_factory):
 class FakeEnums:
     class CallbackAPIVersion:
         VERSION2 = "v2"
+
+    class MQTTErrorCode:
+        MQTT_ERR_SUCCESS = 0
+        MQTT_ERR_PROTOCOL = 2
 
 
 # ---------------------------------------------------------------------------
@@ -417,6 +425,24 @@ class TestAttemptConnect:
         assert ok is False
         assert reason == "Server does not support MQTT 5.0"
 
+    def test_v5_client_against_3x_server_protocol_error_rc(self, install_fake_paho):
+        # paho >=2.2: no exception, loop() returns MQTT_ERR_PROTOCOL
+        install_fake_paho(self._factory(_loop_rc=FakeEnums.MQTTErrorCode.MQTT_ERR_PROTOCOL))
+        host = MqttHost(protocol_version=5)
+        client = host._create_mqtt_client()
+        ok, reason = host._attempt_connect(client, timeout=0.5)
+        assert ok is False
+        assert reason == "Server does not support MQTT 5.0"
+        assert client.loops == 1, "must stop on the first protocol error, not wait out the timeout"
+
+    def test_v4_protocol_error_rc_is_not_mqtt5_verdict(self, install_fake_paho):
+        install_fake_paho(self._factory(_loop_rc=FakeEnums.MQTTErrorCode.MQTT_ERR_PROTOCOL))
+        host = MqttHost(protocol_version=4)
+        client = host._create_mqtt_client()
+        ok, reason = host._attempt_connect(client, timeout=0.2)
+        assert ok is False
+        assert reason != "Server does not support MQTT 5.0"
+
     def test_disconnect_exception_swallowed(self, install_fake_paho):
         def factory(**kw):
             c = FakeClient(**kw)
@@ -486,6 +512,14 @@ class TestAttemptConnectWithProperties:
 
     def test_v5_keyerror_means_3x_server(self, install_fake_paho):
         self._install(install_fake_paho, _loop_exc=KeyError())
+        host = MqttHost(protocol_version=5)
+        ok, reason, props, supported = host._attempt_connect_with_properties(5, timeout=0.5)
+        assert ok is False
+        assert supported is False
+        assert reason == "Server sent MQTT 3.x response"
+
+    def test_v5_protocol_error_rc_means_3x_server(self, install_fake_paho):
+        self._install(install_fake_paho, _loop_rc=FakeEnums.MQTTErrorCode.MQTT_ERR_PROTOCOL)
         host = MqttHost(protocol_version=5)
         ok, reason, props, supported = host._attempt_connect_with_properties(5, timeout=0.5)
         assert ok is False
