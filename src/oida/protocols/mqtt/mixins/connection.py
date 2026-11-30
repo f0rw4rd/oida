@@ -225,12 +225,19 @@ class ConnectionMixin:
             start = time.time()
             while time.time() - start < timeout:
                 try:
-                    client.loop(timeout=0.05)  # 50ms socket timeout per iteration
+                    rc = client.loop(timeout=0.05)  # 50ms socket timeout per iteration
                 except (IndexError, KeyError):
-                    # MQTT 5.0 client receiving 3.x CONNACK
+                    # MQTT 5.0 client receiving 3.x CONNACK (paho <2.2)
                     if self.protocol_version == 5:
                         return False, "Server does not support MQTT 5.0"
                     raise
+                if (
+                    self.protocol_version == 5
+                    and connect_result["reason"] is None
+                    and _scanner_mod._is_loop_protocol_error(rc)
+                ):
+                    # The same 3.x CONNACK on paho >=2.2
+                    return False, "Server does not support MQTT 5.0"
                 if connect_result["connected"] or connect_result["reason"]:
                     break
 
@@ -350,7 +357,7 @@ class ConnectionMixin:
             start = time.time()
             while time.time() - start < timeout:
                 try:
-                    client.loop(timeout=0.05)
+                    rc = client.loop(timeout=0.05)
                 except (IndexError, KeyError):
                     # MQTT 5.0 client receiving an MQTT 3.x response raises
                     # KeyError or IndexError inside paho's ReasonCode parsing --
@@ -361,6 +368,13 @@ class ConnectionMixin:
                     if version == 5:
                         return False, "Server sent MQTT 3.x response", {}, False
                     raise
+                if (
+                    version == 5
+                    and connect_result["reason"] is None
+                    and _scanner_mod._is_loop_protocol_error(rc)
+                ):
+                    # The same 3.x response on paho >=2.2 (no exception)
+                    return False, "Server sent MQTT 3.x response", {}, False
                 if connect_result["connected"] or connect_result["reason"]:
                     break
 

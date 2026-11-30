@@ -328,6 +328,17 @@ paho_packettypes = lazy_import(
 dependencies_missing = not paho_client.is_available
 
 
+def _is_loop_protocol_error(rc: Any) -> bool:
+    """True when paho's loop() reported a malformed packet.
+
+    An MQTT 5.0 client that receives a 3.x CONNACK crashes paho <2.2 with
+    IndexError/KeyError; paho >=2.2 parses it as a malformed packet and
+    returns MQTT_ERR_PROTOCOL from loop() instead. Callers that only caught
+    the exceptions waited out the timeout and reported "unknown".
+    """
+    return rc == paho_enums.MQTTErrorCode.MQTT_ERR_PROTOCOL
+
+
 @dataclass
 class MQTTMessage:
     """Captured MQTT message"""
@@ -607,6 +618,14 @@ class MQTTScanner(
             return False
         return True
 
+    def _report_no_mqtt5(self) -> None:
+        """A v5 CONNECT drew a 3.x CONNACK: the broker does not speak MQTT 5."""
+        self.logger.fail(
+            "Server does not support MQTT 5.0 (sent 3.x response). Try -V 4 for MQTT 3.1.1"
+        )
+        self.auth_result = "error: server does not support MQTT 5.0"
+        return None
+
     def connect(self) -> Any:
         """Establish MQTT connection using configured credentials"""
         self.check_dependencies()
@@ -635,19 +654,19 @@ class MQTTScanner(
             start = time.time()
             while time.time() - start < connect_timeout:
                 try:
-                    client.loop(timeout=0.05)
+                    rc = client.loop(timeout=0.05)
                 except (IndexError, KeyError):
-                    # MQTT 5.0 client receiving a MQTT 3.x CONNACK causes
-                    # IndexError/KeyError in paho's packet parsing.
-                    # This means the server does not support MQTT 5.0.
+                    # MQTT 5.0 client receiving a MQTT 3.x CONNACK: paho <2.2
+                    # crashes with IndexError/KeyError in packet parsing.
                     if self.protocol_version == 5:
-                        self.logger.fail(
-                            "Server does not support MQTT 5.0 (sent 3.x response). "
-                            "Try -V 4 for MQTT 3.1.1"
-                        )
-                        self.auth_result = "error: server does not support MQTT 5.0"
-                        return None
+                        return self._report_no_mqtt5()
                     raise
+                if (
+                    self.protocol_version == 5
+                    and connect_result["reason"] is None
+                    and _is_loop_protocol_error(rc)
+                ):
+                    return self._report_no_mqtt5()
 
                 # Check TLS certificate after first loop iteration (handshake should be done)
                 # Do this BEFORE connection closes due to auth failure
