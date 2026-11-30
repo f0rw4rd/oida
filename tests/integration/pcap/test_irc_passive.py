@@ -27,3 +27,13 @@ class TestIRCPassiveEK:
 
         # Session tracking
         assert len(listener._sessions) >= 1, "No IRC sessions tracked"
+
+    def test_user_command_splits_username_and_realname(self):
+        """``USER testuser 0 * :Test User`` -> username/realname (RFC 2812 3.1.3)."""
+        listener, _devices, _result = _run_listener_test(
+            "irc", "IRCPassiveListener", "irc", "irc/generated_irc.pcap"
+        )
+        users = [c for c in listener.credentials if c.credential_type == "user"]
+        assert users
+        assert users[0].username == "testuser"
+        assert users[0].realname == "Test User"
