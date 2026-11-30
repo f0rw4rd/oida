@@ -78,7 +78,7 @@ class TestValidateSnmpKey:
 
 class TestAuthParsing:
     def test_colon_auth_becomes_v3(self):
-        s = make_scanner(auth="admin:authpass1:privpass1")
+        s = make_scanner(auth="admin:authpass1:privpass1", snmp_version="auto")
         assert s.version == "3"
         assert s.username == "admin"
         assert s.auth_pass == "authpass1"
@@ -86,9 +86,25 @@ class TestAuthParsing:
         assert s.security_level == "authPriv"
 
     def test_user_authpass_only_is_authnopriv(self):
-        s = make_scanner(auth="admin:authpass1")
+        s = make_scanner(auth="admin:authpass1", snmp_version="auto")
         assert s.security_level == "authNoPriv"
         assert s.priv_pass == ""
+
+    @pytest.mark.parametrize("ver", ["1", "2c"])
+    def test_colon_community_is_literal_for_v1_v2c(self, ver):
+        s = make_scanner(auth="pub:lic", snmp_version=ver)
+        assert s.version == ver
+        assert s.community == "pub:lic"
+        assert s.username == ""
+
+    def test_escaped_colon_in_v3_password(self):
+        s = make_scanner(auth=r"admin:pa\:ss1234:pr\:iv5678", snmp_version="auto")
+        assert s.version == "3"
+        assert (s.username, s.auth_pass, s.priv_pass) == ("admin", "pa:ss1234", "pr:iv5678")
+
+    def test_escaped_backslash_and_extra_colon_in_priv(self):
+        s = make_scanner(auth=r"admin:pw\\:a:b", snmp_version="3")
+        assert (s.auth_pass, s.priv_pass) == ("pw\\", "a:b")
 
     def test_plain_community(self):
         s = make_scanner(community="private")

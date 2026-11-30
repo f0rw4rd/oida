@@ -14,7 +14,7 @@ Uses pysnmp v7 (async API). Supports SNMPv1, v2c, v3.
 import asyncio
 import os
 import time
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from oida.utils import NetworkScanner
 from oida.utils.lazy_import import lazy_import
@@ -86,6 +86,32 @@ def _validate_snmp_key(key: str, key_label: str, min_len: int = 1) -> str:
     return key
 
 
+def _split_v3_auth(value: str, max_parts: int = 3) -> List[str]:
+    """Split a ``user:authpass[:privpass]`` -C value on unescaped colons.
+
+    ``\\:`` is a literal colon and ``\\\\`` a literal backslash, so passwords
+    containing ':' stay intact (``-C 'admin:pa\\:ss'``). Any other backslash is
+    kept as written. Splits at most ``max_parts - 1`` times.
+    """
+    parts: List[str] = []
+    cur: List[str] = []
+    i = 0
+    while i < len(value):
+        ch = value[i]
+        if ch == "\\" and i + 1 < len(value) and value[i + 1] in (":", "\\"):
+            cur.append(value[i + 1])
+            i += 2
+            continue
+        if ch == ":" and len(parts) < max_parts - 1:
+            parts.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    parts.append("".join(cur))
+    return parts
+
+
 class SNMPScanner(
     BruteForceMixin,
     VersionDetectionMixin,
@@ -124,9 +150,11 @@ class SNMPScanner(
         # True when -C pointed at a wordlist file (many communities) rather than
         # an explicit small list; used to require --confirm before brute-forcing.
         self.community_is_file = False
-        if ":" in auth_value:
-            # V3 format: user:authpass[:privpass]
-            parts = auth_value.split(":", 2)
+        # An explicit -V 1/-V 2c makes -C a literal community (which may contain
+        # ':'); the v3 user:authpass form only applies for -V auto / -V 3.
+        if ":" in auth_value and (self._version_auto or self.version == "3"):
+            # V3 format: user:authpass[:privpass] ('\:' escapes a literal colon)
+            parts = _split_v3_auth(auth_value)
             self._version_auto = False
             self.version = "3"
             self.username = parts[0]
