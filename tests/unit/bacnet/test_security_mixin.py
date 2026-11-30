@@ -156,6 +156,21 @@ class TestGetPasswordList(unittest.TestCase):
         # Falls back to default list
         self.assertTrue(len(passwords) > 20)
 
+    def test_password_file_survives_non_utf8_line(self):
+        # A text-mode read raised on the latin-1 byte and fell back to the
+        # built-in defaults, silently dropping every listed password.
+        import tempfile
+        import os
+
+        with tempfile.NamedTemporaryFile("wb", suffix=".txt", delete=False) as tf:
+            tf.write(b"first\ncaf\xe9\nlast\n")
+            path = tf.name
+        try:
+            passwords = _create_instance(password_list=path)._get_password_list()
+        finally:
+            os.unlink(path)
+        self.assertEqual(passwords, ["first", "caf\xe9", "last"])
+
     def test_password_file_label_is_basename_only(self):
         """GH #82: wordlist source labels must not print full paths."""
         import tempfile

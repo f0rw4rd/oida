@@ -346,18 +346,16 @@ class SecurityMixin:
         """Get password list for brute force testing"""
         password_file = getattr(self.args, "password_list", None)
         if password_file:
-            try:
-                from oida.utils.login_scanner import format_wordlist_source
+            from oida.utils.login_scanner import format_wordlist_source, load_passwords
 
-                with open(password_file) as f:
-                    passwords = [line.strip() for line in f if line.strip()]
-                self.logger.display(
-                    f"  Loaded {len(passwords)} passwords from "
-                    f"{format_wordlist_source(password_file)}"
-                )
+            # The shared loader decodes per line, so one non-UTF-8 byte no
+            # longer aborts the read and drops the whole list to defaults.
+            passwords = load_passwords(f"file:{password_file}")
+            label = format_wordlist_source(password_file)
+            if passwords:
+                self.logger.display(f"  Loaded {len(passwords)} passwords from {label}")
                 return passwords
-            except Exception as e:
-                self.logger.warning(f"  Could not load password file: {e}")
+            self.logger.warning(f"  Could not load passwords from {label}; using defaults")
 
         single_pass = getattr(self.args, "password", None)
         if single_pass:
