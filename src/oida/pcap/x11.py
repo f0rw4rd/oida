@@ -30,6 +30,7 @@ PyShark X11 field reference (EK mode short names):
 - x11.opcode: Request opcode (for subsequent requests)
 """
 
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -263,16 +264,19 @@ class X11PassiveListener(PySharkListenerBase):
     def _recover_auth_data_from_payload(
         self, packet: Any, auth_name: str, auth_data_len: Any
     ) -> str:
-        """Recover the raw MIT-MAGIC-COOKIE-1 bytes from the TCP payload.
+        """Return the exact auth-data (cookie) bytes as hex, or "" if unsure.
 
-        pyshark/tshark decodes the X11 auth-data field as text with
-        ``errors=replace``, so any cookie byte outside printable ASCII is
-        lossily mangled into U+FFFD replacement characters -- the cookie is
-        binary and almost never round-trips through that decode. The exact
-        bytes are still available in the raw TCP payload: the connection
-        request is laid out as a fixed 12-byte header, followed by the auth
-        protocol NAME (padded to a 4-byte boundary), followed by the auth
-        DATA (the cookie) of ``auth_data_len`` bytes.
+        tshark exposes ``authorization-protocol-data`` as a string, which is
+        lossy for a binary cookie (U+FFFD for bad bytes, a literal ':' for
+        0x3a, truncation at a NUL). The exact bytes are parsed from the X11
+        connection setup in the TCP payload (X11 protocol spec, Connection
+        Setup): byte-order byte ('B' or 'l'), pad, major(2), minor(2),
+        n = auth-name length(2), d = auth-data length(2), pad(2), then the
+        name padded to 4 bytes and the data padded to 4 bytes, with the
+        multi-byte integers in the byte order the client declared.
+
+        The result is rejected unless n matches ``auth_name`` and d matches
+        tshark's ``authorization-protocol-data-length`` (when available).
         """
         try:
             if not hasattr(packet, "tcp"):
@@ -280,32 +284,50 @@ class X11PassiveListener(PySharkListenerBase):
             payload_raw = self.get_field(packet.tcp, "payload", None)
             if not payload_raw:
                 return ""
-            payload_hex = str(payload_raw).replace(":", "")
-            payload = bytes.fromhex(payload_hex)
-
-            name_bytes = auth_name.encode("latin-1")
-            idx = payload.find(name_bytes)
-            if idx < 0:
+            payload = bytes.fromhex(str(payload_raw).replace(":", ""))
+            if len(payload) < 12 or payload[0:1] not in (b"l", b"B"):
                 return ""
-
-            name_len = len(name_bytes)
-            padding = (-name_len) % 4
-            data_start = idx + name_len + padding
-
-            try:
-                data_len = int(str(auth_data_len))
-            except (TypeError, ValueError):
+            order = "little" if payload[0:1] == b"l" else "big"
+            n = int.from_bytes(payload[6:8], order)
+            d = int.from_bytes(payload[8:10], order)
+            if d <= 0 or n != len(auth_name.encode("latin-1")):
                 return ""
-            if data_len <= 0:
+            if auth_data_len not in (None, ""):
+                try:
+                    if int(str(auth_data_len)) != d:
+                        return ""
+                except ValueError:
+                    return ""
+            name_start = 12
+            data_start = name_start + n + ((-n) % 4)
+            if payload[name_start : name_start + n] != auth_name.encode("latin-1"):
                 return ""
-
-            cookie = payload[data_start : data_start + data_len]
-            if len(cookie) != data_len:
+            cookie = payload[data_start : data_start + d]
+            if len(cookie) != d:
                 return ""
             return cookie.hex()
-        except (ValueError, AttributeError, TypeError) as e:
+        except (ValueError, AttributeError, TypeError, UnicodeEncodeError) as e:
             self.logger.debug(f"X11: cookie recovery from TCP payload failed: {e}")
             return ""
+
+    @staticmethod
+    def _unambiguous_tshark_cookie(raw_str: str, expected_len: Any) -> str:
+        """Use tshark's string field only when it is provably the full cookie."""
+        try:
+            want = int(str(expected_len))
+        except (TypeError, ValueError):
+            return ""
+        if want <= 0:
+            return ""
+        parts = raw_str.split(":")
+        if len(parts) == want and all(re.fullmatch(r"[0-9a-fA-F]{2}", x) for x in parts):
+            return "".join(parts).lower()
+        if ":" not in raw_str and "\ufffd" not in raw_str and len(raw_str) == want:
+            try:
+                return raw_str.encode("latin-1").hex()
+            except UnicodeEncodeError:
+                return ""
+        return ""
 
     def _process_connection_request(
         self,
@@ -336,28 +358,19 @@ class X11PassiveListener(PySharkListenerBase):
         # Determine display number from port
         display_num = (dst_port - X11_BASE_PORT) if dst_port >= X11_BASE_PORT else 0
 
-        # Extract auth data
+        # Extract auth data. Prefer the exact bytes from the TCP payload;
+        # fall back to tshark's string field only when unambiguous. Never
+        # store a cookie whose length disagrees with the declared length.
         auth_data_hex = ""
-        if auth_data_raw:
-            raw_str = str(auth_data_raw)
-            # Try to extract hex representation
-            if ":" in raw_str:
-                auth_data_hex = raw_str.replace(":", "")
-            else:
-                # Raw bytes -- encode to hex
-                try:
-                    auth_data_hex = raw_str.encode("latin-1").hex()
-                except (UnicodeEncodeError, AttributeError):
-                    # pyshark decoded the binary cookie with errors=replace;
-                    # the string can never round-trip through latin-1. Recover
-                    # the true cookie bytes from the raw TCP payload instead
-                    # of storing the corrupted mojibake as the credential.
-                    recovered = ""
-                    if packet is not None and auth_name:
-                        recovered = self._recover_auth_data_from_payload(
-                            packet, auth_name, auth_data_len
-                        )
-                    auth_data_hex = recovered or raw_str
+        if auth_data_raw or auth_data_len:
+            if packet is not None and auth_name:
+                auth_data_hex = self._recover_auth_data_from_payload(
+                    packet, auth_name, auth_data_len
+                )
+            if not auth_data_hex and auth_data_raw:
+                auth_data_hex = self._unambiguous_tshark_cookie(str(auth_data_raw), auth_data_len)
+            if not auth_data_hex:
+                self.logger.debug("X11: auth data not recoverable with matching length")
 
         # Detect unauthenticated access
         is_noauth = not auth_name or str(auth_name_len) in ("0", "")
