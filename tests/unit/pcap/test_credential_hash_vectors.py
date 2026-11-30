@@ -268,3 +268,146 @@ def test_bfd_keyed_digest_is_not_a_crackable_hash():
         password="deadbeef" * 4,
     )
     assert c.hashcat_format == ""
+
+
+# --- RADIUS MS-CHAPv2 - hashcat mode 5500 (NetNTLMv1) -------------------------
+# Built from password "Passw0rd" (NT hash + DES per RFC 2759 s8.5); hashcat
+# 6.2.6 -m 5500 cracks both lines below to Passw0rd. The ChallengeHash
+# (RFC 2759 s8.2) covers only the bare user name, never a DOMAIN\ prefix.
+_MSCHAP_PEER = "101112131415161718191a1b1c1d1e1f"
+_MSCHAP_AUTH = "303132333435363738393a3b3c3d3e3f"
+_MSCHAP_NT = "f3f1b2985f52b0c694afe3350efe425a2e819c9fed0705d4"
+_MSCHAP_CHAL = "08dfdd789cf3ea1a"
+
+
+def _radius_mschap_cred(username):
+    from oida.pcap.radius import RADIUSCredential
+
+    return RADIUSCredential(
+        username=username,
+        realm="",
+        nas_identifier="",
+        nas_ip="",
+        calling_station="",
+        service_type="",
+        authenticator="",
+        encrypted_password="",
+        client_ip="10.0.0.2",
+        server_ip="10.0.0.1",
+        mschap_challenge=_MSCHAP_AUTH,
+        mschap2_response="0100" + _MSCHAP_PEER + "00" * 8 + _MSCHAP_NT,
+    )
+
+
+def test_radius_mschapv2_5500_bare_user_known_answer():
+    line = _radius_mschap_cred("msuser").hashcat_format
+    assert line == f"msuser::::{_MSCHAP_NT}:{_MSCHAP_CHAL}"
+
+
+def test_radius_mschapv2_5500_domain_stripped_from_challenge_hash():
+    line = _radius_mschap_cred("CORP\\msuser").hashcat_format
+    assert line == f"msuser::CORP::{_MSCHAP_NT}:{_MSCHAP_CHAL}"
+
+
+# --- Kerberos - known answers from hashcat's own example hashes --------------
+# Every vector below is a line hashcat 6.2.6 cracks to "hashcat" (its
+# --example-hashes entry per mode). The wire cipher is rebuilt from it in the
+# order the KDC sends it (RFC 4757: HMAC(16) || edata; RFC 3962: edata ||
+# HMAC-96(12)); OIDA must reassemble exactly hashcat's field layout.
+_KRB_7500 = (
+    "$krb5pa$23$user$realm$salt$5cbb0c882a2b26956e81644edbdb746326f4f5f0e94"
+    "7144fb3095dffe4b4b03e854fc1d631323632303636373330383333353630"
+)
+_KRB_18200 = (
+    "$krb5asrep$23$user@domain.com:3e156ada591263b8aab0965f5aebd837$007497c"
+    "b51b6c8116d6407a782ea0e1c5402b17db7afa6b05a6d30ed164a9933c754d720e279c"
+    "6c573679bd27128fe77e5fea1f72334c1193c8ff0b370fadc6368bf2d49bbfdba4c5dc"
+    "cab95e8c8ebfdc75f438a0797dbfb2f8a1a5f4c423f9bfc1fea483342a11bd56a216f4"
+    "d5158ccc4b224b52894fadfba3957dfe4b6b8f5f9f9fe422811a314768673e0c924340"
+    "b8ccb84775ce9defaa3baa0910b676ad0036d13032b0dd94e3b13903cc738a7b6d00b0"
+    "b3c210d1f972a6c7cae9bd3c959acf7565be528fc179118f28c679f6deeee1456f0781"
+    "eb8154e18e49cb27b64bf74cd7112a0ebae2102ac"
+)
+_KRB_13100 = (
+    "$krb5tgs$23$*user$realm$test/spn*$b548e10f5694ae018d7ad63c257af7dc$35e"
+    "8e45658860bc31a859b41a08989265f4ef8afd75652ab4d7a30ef151bf6350d879ae18"
+    "9a8cb769e01fa573c6315232b37e4bcad9105520640a781e5fd85c09615e78267e494f"
+    "433f067cc6958200a82f70627ce0eebc2ac445729c2a8a0255dc3ede2c4973d2d93ac8"
+    "c1a56b26444df300cb93045d05ff2326affaa3ae97f5cd866c14b78a459f0933a550e0"
+    "b6507bf8af27c2391ef69fbdd649dd059a4b9ae2440edd96c82479645ccdb06bae0eea"
+    "d3b7f639178a90cf24d9a"
+)
+_KRB_19600 = (
+    "$krb5tgs$17$srv_http$synacktiv.local$849e31b3db1c1f203fa20b85$948690f5"
+    "875125348286ad3346d27b43eaabc71896b620c16de7ddcdbd561628c650c508856a3f"
+    "574261948b6db4b48332d30536e978046a423ad4368f9a69b4dc4642dab4e0d475d829"
+    "9be718fd6f98ac85a771b457b2453e78c9411dfce572b19660fe7a5a8246d9b2a91ea2"
+    "f14d1986ea0a77ecf9b8330bc8fd9ab540bcf46b74c5aa7005cfccd89ec05f66aeab30"
+    "c6b2bf8595cf6c9a1b68ad885258850c4b1dd9265f270fb2af52fd76c16246df51ea67"
+    "efc58a65c345686c84e43642febe908a"
+)
+_KRB_19700 = (
+    "$krb5tgs$18$srv_http$synacktiv.local$16ce51f6eba20c8ee534ff8a$57d07b23"
+    "643a516834795f0c010da8f549b7e65063e5a367ca9240f9b800adad1734df7e7d5dd8"
+    "307e785de4f40aacf901df41aa6ce695f8619ec579c1fa57ee93661cf402aeef4e3a42"
+    "e7e3477645d52c09dc72feade03512dffe0df517344f673c63532b790c242cc1d50f4b"
+    "4b34976cb6e08ab325b3aefb2684262a5ee9faacb14d059754f50553be5bfa5c4c51e8"
+    "33ff2b6ac02c6e5d4c4eb193e27d7dde301bd1ddf480e5e282b8c27ef37b136c8f140b"
+    "56de105b73adeb1de16232fa1ab5c9f6"
+)
+_KRB_19800 = (
+    "$krb5pa$17$hashcat$HASHCATDOMAIN.COM$a17776abe5383236c58582f515843e029"
+    "ecbff43706d177651b7b6cdb2713b17597ddb35b1c9c470c281589fd1d51cca125414d"
+    "19e40e333"
+)
+_KRB_19900 = (
+    "$krb5pa$18$hashcat$HASHCATDOMAIN.COM$96c289009b05181bfd32062962740b1b1"
+    "ce5f74eb12e0266cde74e81094661addab08c0c1a178882c91a0ed89ae4e0e68d2820b"
+    "9cce69770"
+)
+
+
+def _krb(hash_type, etype, username, domain, cipher, service=""):
+    from oida.pcap.kerberos import KerberosHash
+
+    return KerberosHash(
+        hash_type=hash_type,
+        etype=etype,
+        username=username,
+        domain=domain,
+        service_name=service,
+        hash_value=cipher,
+    )
+
+
+def test_kerberos_7500_asreq_rc4_known_answer():
+    # hashcat 7500; its example salt token is arbitrary, OIDA emits REALM+user.
+    cipher = _KRB_7500.split("$")[6]
+    got = _krb("AS-REQ", 23, "user", "realm", cipher).hashcat_format
+    assert got == _KRB_7500.replace("$salt$", "$realmuser$")
+
+
+def test_kerberos_18200_asrep_rc4_known_answer():
+    checksum, edata = _KRB_18200.split(":")[1].split("$")
+    got = _krb("AS-REP", 23, "user", "domain.com", checksum + edata).hashcat_format
+    assert got == _KRB_18200
+
+
+def test_kerberos_13100_tgsrep_rc4_known_answer():
+    checksum, edata = _KRB_13100.split("*$")[1].split("$")
+    got = _krb("TGS-REP", 23, "user", "realm", checksum + edata, "test/spn").hashcat_format
+    assert got == _KRB_13100
+
+
+def test_kerberos_19600_19700_tgsrep_aes_known_answer():
+    for etype, line in ((17, _KRB_19600), (18, _KRB_19700)):
+        _, _, _, user, realm, checksum, edata = line.split("$")
+        got = _krb("TGS-REP", etype, user, realm, edata + checksum).hashcat_format
+        assert got == line
+
+
+def test_kerberos_19800_19900_asreq_aes_known_answer():
+    for etype, line in ((17, _KRB_19800), (18, _KRB_19900)):
+        _, _, _, user, realm, cipher = line.split("$")
+        got = _krb("AS-REQ", etype, user, realm, cipher).hashcat_format
+        assert got == line
