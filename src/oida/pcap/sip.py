@@ -31,6 +31,14 @@ from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
 from oida.protocols.discovery.netutil import is_valid_discovered_ip
 
 
+def _unquote(value: Any) -> str:
+    """Strip whitespace and one pair of surrounding double quotes."""
+    text = str(value).strip()
+    if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
+        return text[1:-1]
+    return text
+
+
 @dataclass
 class SIPDigestCredential:
     """Extracted SIP Digest authentication credential."""
@@ -96,12 +104,12 @@ class SIPDigestCredential:
             self.nonce,
             self.cnonce,
             self.nc,
+            # Empty for RFC 2069 (no-qop) digests, but the slot is always
+            # there: hashcat 6.2.6 rejects a 13-field line ("No hashes loaded").
+            self.qop,
+            directive,
+            self.response,
         ]
-        # hashcat 11400 OMITS the qop field for RFC2069 (no-qop) digests rather
-        # than leaving an empty slot; it is only present for qop=auth/auth-int.
-        if self.qop:
-            fields.append(self.qop)
-        fields += [directive, self.response]
         return "$sip$*" + "*".join(fields)
 
     @property
@@ -647,19 +655,25 @@ class SIPPassiveListener(PySharkListenerBase):
         method: str = "REGISTER",
     ) -> None:
         """Extract SIP Digest authentication credentials from Authorization header."""
+
         # Check for auth fields (from Authorization or Proxy-Authorization headers)
-        username = str(self.get_field(sip_layer, "auth_username", "") or "").strip()
+        # tshark keeps the quotes of quoted-string digest params ("alice",
+        # "sip:host"); they are not part of the hashed values.
+        def auth_param(name: str) -> str:
+            return _unquote(self.get_field(sip_layer, name, "") or "")
+
+        username = auth_param("auth_username")
         if not username:
             return
 
-        realm = str(self.get_field(sip_layer, "auth_realm", "") or "").strip()
-        nonce = str(self.get_field(sip_layer, "auth_nonce", "") or "").strip()
-        response = str(self.get_field(sip_layer, "auth_digest_response", "") or "").strip()
-        uri = str(self.get_field(sip_layer, "auth_uri", "") or "").strip()
-        qop = str(self.get_field(sip_layer, "auth_qop", "") or "").strip()
-        nc = str(self.get_field(sip_layer, "auth_nc", "") or "").strip()
-        cnonce = str(self.get_field(sip_layer, "auth_cnonce", "") or "").strip()
-        algorithm = str(self.get_field(sip_layer, "auth_algorithm", "") or "").strip() or "MD5"
+        realm = auth_param("auth_realm")
+        nonce = auth_param("auth_nonce")
+        response = auth_param("auth_digest_response")
+        uri = auth_param("auth_uri")
+        qop = auth_param("auth_qop")
+        nc = auth_param("auth_nc")
+        cnonce = auth_param("auth_cnonce")
+        algorithm = auth_param("auth_algorithm") or "MD5"
 
         if not response:
             return

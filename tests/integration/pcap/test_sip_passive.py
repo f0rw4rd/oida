@@ -263,6 +263,14 @@ class TestSIPPassiveEK:
         assert len(hashes) >= 1
         for h in hashes:
             assert h.startswith("$sip$*"), f"Invalid hashcat format: {h}"
+            # tshark returns quoted-string params with their quotes; a quote
+            # in the line makes hashcat 11400 reject it ("No hashes loaded").
+            assert '"' not in h, f"Quoted digest param leaked into hash: {h}"
+            assert h[len("$sip$*") :].count("*") == 13, f"Expected 14 fields: {h}"
+        # Frame with user voi18063: the request-URI is sip:192.168.1.2.
+        assert any("*voi18063*sip.cybercity.dk*REGISTER*sip*192.168.1.2**" in h for h in hashes), (
+            hashes
+        )
 
     def test_sip_auth_header_fields(self):
         """Verify T1 auth header fields: WWW-Authenticate, auth, auth_scheme, auth_opaque, auth_stale."""
