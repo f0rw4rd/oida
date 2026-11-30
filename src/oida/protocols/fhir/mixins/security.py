@@ -303,6 +303,7 @@ class SecurityMixin:
         """Load usernames and passwords from args or files"""
         from oida.utils.default_credentials import parse_credential_input
         from oida.utils.login_scanner import format_wordlist_source
+        from oida.utils.wordlist import read_wordlist_lines
 
         usernames = []
         passwords = []
@@ -312,8 +313,7 @@ class SecurityMixin:
         if user_file:
             try:
                 user_file = validate_credential_path(user_file)
-                with open(user_file, "r") as f:
-                    usernames = [line.strip() for line in f if line.strip()]
+                usernames = read_wordlist_lines(user_file)
                 self.logger.display(
                     f"Loaded {len(usernames)} usernames from {format_wordlist_source(user_file)}"
                 )
@@ -328,8 +328,7 @@ class SecurityMixin:
         if pass_file:
             try:
                 pass_file = validate_credential_path(pass_file)
-                with open(pass_file, "r") as f:
-                    passwords = [line.strip() for line in f if line.strip()]
+                passwords = read_wordlist_lines(pass_file)
                 self.logger.display(
                     f"Loaded {len(passwords)} passwords from {format_wordlist_source(pass_file)}"
                 )
@@ -356,15 +355,13 @@ class SecurityMixin:
         if wordlist and not (usernames and passwords):
             try:
                 wordlist = validate_credential_path(wordlist)
-                with open(wordlist, "r") as f:
-                    for line in f:
-                        line = line.strip()
-                        if ":" in line:
-                            u, p = line.split(":", 1)
-                            if u not in usernames:
-                                usernames.append(u)
-                            if p not in passwords:
-                                passwords.append(p)
+                for line in read_wordlist_lines(wordlist):
+                    if ":" in line:
+                        u, p = line.split(":", 1)
+                        if u not in usernames:
+                            usernames.append(u)
+                        if p not in passwords:
+                            passwords.append(p)
                 # Use basename only - full wordlist path can leak
                 # engagement context (client name, operator filesystem).
                 from oida.utils.login_scanner import format_wordlist_source
