@@ -41,6 +41,7 @@ class V3EnumerationMixin(_ScannerBase):
             "WRONG_LEVEL"  - unsupportedSecurityLevel (user needs higher sec level)
             "WRONG_PRIV"   - decryptionError
             "TIMEOUT"      - host sent no reply before the timeout
+            "SKIPPED"      - passphrase cannot be sent (empty); nothing was sent
             "ERROR"        - probe failed for a non-network reason (exception or
                              an unrecognized pysnmp error indication); the detail
                              is stashed in ``self._last_v3_error``
@@ -62,8 +63,8 @@ class V3EnumerationMixin(_ScannerBase):
         auth_proto = auth_protocols.get(auth_proto_name, auth_protocols["SHA"])
         priv_proto = priv_protocols.get(priv_proto_name, priv_protocols["AES128"])
 
-        # RFC 3414 requires auth/priv passphrases >= 8 octets. A shorter wordlist
-        # entry cannot be a valid key, so skip it rather than crash the whole phase.
+        # Short passphrases are sent as-is (RFC 3414 A.3 works for len >= 1). Only an
+        # empty entry cannot be localized: report it as SKIPPED, never as tested.
         try:
             if sec_level == "noAuthNoPriv":
                 usm_data = UsmUserData(username)
@@ -82,8 +83,8 @@ class V3EnumerationMixin(_ScannerBase):
                     privProtocol=priv_proto,
                 )
         except ValueError as e:
-            self.logger.debug(f"v3 probe skip (short key) for {username}: {e}")
-            return "SHORT_KEY"
+            self.logger.debug(f"v3 probe skipped (unsendable key) for {username}: {e}")
+            return "SKIPPED"
 
         async def _do_probe():
             engine = SnmpEngine()
@@ -203,8 +204,8 @@ class V3EnumerationMixin(_ScannerBase):
                     time.sleep(self.brute_rate)
                 continue
             consecutive_dead = 0
-            # SHORT_KEY is a locally-skipped probe, not a reply from the host.
-            if result != "SHORT_KEY":
+            # SKIPPED is a locally-skipped probe, not a reply from the host.
+            if result != "SKIPPED":
                 host_responded = True
 
             if result == "INVALID_USER":
@@ -292,6 +293,15 @@ class V3EnumerationMixin(_ScannerBase):
                     passwords.append(pwd)
                     seen.add(pwd)
 
+        # Empty entries cannot be localized (nothing would be sent): drop them up
+        # front so they are neither probed nor counted as tested.
+        n_before = len(passwords)
+        passwords = [p for p in passwords if p]
+        if len(passwords) != n_before:
+            self.logger.warning(
+                f"SNMP v3 enum: skipped {n_before - len(passwords)} empty auth password(s)"
+            )
+
         # Load priv passwords -- -X accepts string or file
         if priv_pass_given:
             priv_pass_list, is_file = parse_credential_input(self.priv_pass)
@@ -299,6 +309,7 @@ class V3EnumerationMixin(_ScannerBase):
                 self.logger.info(
                     f"SNMP v3 enum: loaded {len(priv_pass_list)} priv passwords from file"
                 )
+            priv_pass_list = [p for p in priv_pass_list if p]
         else:
             priv_pass_list = None  # will use passwords list in phase 3
 
@@ -482,7 +493,7 @@ class V3EnumerationMixin(_ScannerBase):
                     if result == "TIMEOUT":
                         self.logger.debug(f"  {username}: timeout with {auth_proto}")
                         continue
-                    # WRONG_AUTH / SHORT_KEY -- continue trying
+                    # WRONG_AUTH / SKIPPED -- continue trying
 
         if p2_total > 0:
             self.logger.progress(p2_total, p2_total, end="\n")
@@ -597,7 +608,7 @@ class V3EnumerationMixin(_ScannerBase):
                         if result == "TIMEOUT":
                             self.logger.debug(f"  {username}: timeout with {priv_proto}")
                             continue
-                        # WRONG_PRIV / WRONG_AUTH / SHORT_KEY -- continue
+                        # WRONG_PRIV / WRONG_AUTH / SKIPPED -- continue
 
             if p3_total > 0:
                 self.logger.progress(p3_total, p3_total, end="\n")

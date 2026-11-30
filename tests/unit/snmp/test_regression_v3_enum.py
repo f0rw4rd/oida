@@ -57,11 +57,11 @@ class TestV1ProbeImport:
             )
         assert result == "SUCCESS"
 
-    def test_short_key_is_skipped_not_fatal(self, scanner):
-        """A < 8-char wordlist entry can't be a valid RFC 3414 key -> skip it
-        (SHORT_KEY) instead of raising and aborting the whole brute phase."""
-        result = scanner._probe_v3("admin", auth_pass="short", sec_level="authNoPriv")
-        assert result == "SHORT_KEY"
+    def test_empty_key_is_skipped_not_fatal(self, scanner):
+        """An empty wordlist entry can't be localized -> skip it (SKIPPED)
+        instead of raising and aborting the whole brute phase."""
+        result = scanner._probe_v3("admin", auth_pass="", sec_level="authNoPriv")
+        assert result == "SKIPPED"
 
 
 # ---------------------------------------------------------------------------

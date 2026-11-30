@@ -20,6 +20,9 @@ def proto_args(parser, parents):
 Authentication (-C):
   -C is version-aware: plain string = community, colon-separated = SNMPv3.
   Format: -C community | -C user:authpass | -C user:authpass:privpass
+  With -V 1 / -V 2c the value is always a literal community (':' allowed).
+  With -V auto / -V 3 a ':' selects SNMPv3; write '\\:' for a literal colon
+  in the user or passwords (and '\\\\' for a backslash), e.g. -C 'admin:pa\\:ss'.
 
   -C public                         # v1/v2c community (default)
   -C private                        # v1/v2c community 'private'
@@ -88,7 +91,8 @@ Examples:
         dest="auth",
         help=(
             "SNMP credentials. Plain string = v1/v2c community (default: public). "
-            "user:authpass:privpass = SNMPv3 authPriv. user:authpass = SNMPv3 authNoPriv"
+            "user:authpass:privpass = SNMPv3 authPriv. user:authpass = SNMPv3 authNoPriv "
+            "(use '\\:' for a literal colon; -V 1/2c takes the value as a literal community)"
         ),
     )
     snmp_group.add_argument(
