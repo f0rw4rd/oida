@@ -4,7 +4,7 @@
 Deep unit tests for HART -- part 2.
 
 Covers DeviceInfoMixin read methods, HARTScanner.connect/discover/probe_version,
-the radamsa-backed fuzz path, bruteforce_lock orchestration, poll-address
+the radamsa-backed fuzz path, poll-address
 scanning, and the nxc proto_flow() dispatch end-to-end (all with a mocked
 hartip-py transport).
 """
@@ -353,60 +353,6 @@ class TestRadamsaFuzz:
 
 
 # ===========================================================================
-# SecurityMixin: bruteforce_lock orchestration
-# ===========================================================================
-
-
-class TestBruteforceLock:
-    def test_bruteforce_not_connected(self):
-        scanner = make_scanner(client=None)
-        result = scanner.bruteforce_lock("codes.txt")
-        assert result["success"] is False and result["error"] == "Not connected"
-
-    def test_bruteforce_no_wordlist(self):
-        scanner = make_scanner(client=MagicMock())
-        result = scanner.bruteforce_lock("")
-        assert result["error"] == "Wordlist file required"
-
-    def test_bruteforce_not_supported(self):
-        from hartip import HARTResponseCode
-
-        client = FakeClient(
-            responses={76: FakeResponse(response_code=int(HARTResponseCode.UNDEFINED_COMMAND))}
-        )
-        scanner = make_scanner(client=client)
-        result = scanner.bruteforce_lock("codes.txt")
-        assert "not supported" in result["error"].lower()
-
-    def test_bruteforce_already_unlocked(self):
-        client = FakeClient(responses={76: FakeResponse(response_code=0, payload=bytes([0]))})
-        scanner = make_scanner(client=client)
-        result = scanner.bruteforce_lock("codes.txt")
-        assert result["success"] is True
-        assert "unlocked" in result["password"].lower()
-
-    def test_bruteforce_permanently_locked(self):
-        client = FakeClient(responses={76: FakeResponse(response_code=0, payload=bytes([2]))})
-        scanner = make_scanner(client=client)
-        result = scanner.bruteforce_lock("codes.txt")
-        assert result["success"] is False
-        assert "permanently" in result["error"].lower()
-
-    def test_bruteforce_locked_runs_password_scanner(self):
-        """Locked device delegates to make_password_scanner and returns its result."""
-        client = FakeClient(responses={76: FakeResponse(response_code=0, payload=bytes([1]))})
-        scanner = make_scanner(client=client)
-
-        fake_runner = MagicMock(return_value={"success": True, "password": "1234", "tested": 9})
-        with patch(
-            "oida.utils.login_scanner.make_password_scanner", return_value=fake_runner
-        ) as mk:
-            result = scanner.bruteforce_lock("codes.txt", delay=0.05)
-        mk.assert_called_once()
-        assert result == {"success": True, "password": "1234", "tested": 9}
-
-
-# ===========================================================================
 # EnumerationMixin: poll-address scan
 # ===========================================================================
 
@@ -499,7 +445,6 @@ def _full_args(**overrides):
         probe_write=False,
         list_sub_devices=False,
         check_lock=False,
-        bruteforce_lock=None,
         raw_command=None,
         write_poll_addr=None,
         write_tag=None,

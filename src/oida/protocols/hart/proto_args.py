@@ -196,29 +196,15 @@ Examples:
         help="Check device lock state (Command 76)",
     )
     lock_group.add_argument(
-        "--bruteforce-lock",
-        type=str,
-        metavar="FILE",
-        help="Bruteforce lock codes from file (one code per line)",
-    )
-    lock_group.add_argument(
-        "--bruteforce-delay",
-        type=float,
-        default=0.1,
-        metavar="SEC",
-        help="Delay between bruteforce attempts (default: 0.1s)",
-    )
-    lock_group.add_argument(
         "--unlock",
-        type=str,
-        metavar="CODE",
-        help="Try to unlock device with specific code (requires --confirm)",
+        action="store_true",
+        help="Unlock the device, Command 71 code 0 (requires --confirm). HART has no "
+        "lock password; only the master that set the lock can release it",
     )
     lock_group.add_argument(
         "--lock",
-        type=str,
-        metavar="CODE",
-        help="Lock device with specific code (requires --confirm)",
+        action="store_true",
+        help="Lock the device until power cycle, Command 71 code 1 (requires --confirm)",
     )
 
     # Write Operations

@@ -117,9 +117,6 @@ class hart(NetworkConnection):
         if getattr(self.args, "check_lock", False):
             self._handle_check_lock()
 
-        if getattr(self.args, "bruteforce_lock", None) is not None:
-            self._handle_bruteforce_lock()
-
         # Fuzzing
         if fuzz:
             self._handle_fuzz()
@@ -160,7 +157,6 @@ class hart(NetworkConnection):
             "self_test",
             "reset_config_flag",
             "check_lock",
-            "bruteforce_lock",
             "list_sub_devices",
         ]
         return any(getattr(self.args, action, False) for action in actions)
@@ -749,10 +745,17 @@ class hart(NetworkConnection):
 
         self.logger.display("Checking device lock state...")
 
+        from oida.protocols.hart.mixins.security import (
+            decode_lock_status,
+            lock_state_from_status,
+        )
         from oida.protocols.hart.scanner import LockState
 
-        lock_state = self.scanner.read_lock_state()
+        status = self.scanner.read_lock_status()
+        lock_state = lock_state_from_status(status)
         self.results["data"]["lock_state"] = lock_state
+        if status >= 0:
+            self.results["data"]["lock_status"] = {"raw": status, **decode_lock_status(status)}
 
         if lock_state == LockState.UNLOCKED:
             self.logger.security_finding(
@@ -768,56 +771,24 @@ class hart(NetworkConnection):
         else:
             self.logger.display("Lock state: Unknown")
 
-    def _handle_bruteforce_lock(self):
-        """Handle device lock bruteforce"""
-        if not self.scanner:
-            return
-
-        if not self.require_confirm(
-            "--bruteforce-lock", detail="--bruteforce-lock requires --confirm flag"
-        ):
-            return
-
-        wordlist = getattr(self.args, "bruteforce_lock", None)
-        delay = getattr(self.args, "bruteforce_delay", 0.1)
-
-        from oida.utils.login_scanner import format_wordlist_source
-
-        self.logger.display(f"Bruteforcing lock codes from: {format_wordlist_source(wordlist)}")
-
-        result = self.scanner.bruteforce_lock(wordlist=wordlist, delay=delay)
-        self.results["data"]["bruteforce"] = result
-
-        if result.get("success"):
-            code = result.get("password", "")
-            self.logger.security_finding(
-                "Weak password",
-                detail=f"Device lock code found: '{code}'",
-            )
-        elif result.get("error"):
-            self._fail_action(f"Bruteforce failed: {result['error']}")
-        else:
-            self.logger.display(f"No valid code found after {result.get('tested', 0)} attempts")
-
     def _handle_lock_operations(self):
         """Handle lock/unlock operations (require --confirm)"""
         if not self.scanner:
             return
 
-        unlock_code = getattr(self.args, "unlock", None)
-        if unlock_code is not None:
+        if getattr(self.args, "unlock", False):
             if self.require_confirm("--unlock", detail="--unlock requires --confirm flag"):
                 self.logger.display("Attempting to unlock device...")
-                if self.scanner.try_unlock(unlock_code):
+                if self.scanner.try_unlock():
                     self.logger.success("Device unlocked successfully")
                 else:
-                    self._fail_action(f"Failed to unlock device with code '{unlock_code}'")
+                    # A lock is released only by the master that set it.
+                    self._fail_action("Failed to unlock device (locked by another master?)")
 
-        lock_code = getattr(self.args, "lock", None)
-        if lock_code is not None:
+        if getattr(self.args, "lock", False):
             if self.require_confirm("--lock", detail="--lock requires --confirm flag"):
-                self.logger.display("Locking device...")
-                if self.scanner.try_lock(lock_code):
+                self.logger.display("Locking device until power cycle...")
+                if self.scanner.try_lock():
                     self.logger.success("Device locked successfully")
                 else:
                     self._fail_action("Failed to lock device")

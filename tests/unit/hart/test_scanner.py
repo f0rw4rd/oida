@@ -532,17 +532,11 @@ class TestDeviceLock:
         info = HARTDeviceInfo()
         assert info.lock_state == LockState.UNKNOWN
 
-    def test_central_credentials_has_hart(self):
-        """Test that central credentials database includes HART"""
-        from oida.utils.default_credentials import HART_LOCK_DEFAULTS, get_protocol_defaults
+    def test_no_hart_lock_code_wordlist(self):
+        """HART Cmd 71 has no lock password, so there is no default-code list."""
+        from oida.utils import default_credentials
 
-        assert len(HART_LOCK_DEFAULTS) > 20
-        assert "" in HART_LOCK_DEFAULTS
-        assert "EMERSON" in HART_LOCK_DEFAULTS
-        assert "SIEMENS" in HART_LOCK_DEFAULTS
-
-        codes = get_protocol_defaults("hart")
-        assert codes == HART_LOCK_DEFAULTS
+        assert not hasattr(default_credentials, "HART_LOCK_DEFAULTS")
 
     def test_scanner_has_lock_methods(self):
         """Test HARTScanner has lock-related methods"""
@@ -550,7 +544,7 @@ class TestDeviceLock:
 
         assert hasattr(scanner, "read_lock_state")
         assert hasattr(scanner, "try_unlock")
-        assert hasattr(scanner, "bruteforce_lock")
+        assert not hasattr(scanner, "bruteforce_lock")
 
     def test_hartip_client_has_lock_methods(self):
         """Test HARTIPClient has lock-related methods"""
