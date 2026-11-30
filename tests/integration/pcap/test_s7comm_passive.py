@@ -438,3 +438,39 @@ class TestS7commFieldCoverage:
             "Expected redundancy_id in a Setup/catch-all interaction's details; "
             f"operations seen: {sorted({ix.operation for ix in listener.interactions})[:15]}"
         )
+
+
+class TestS7commPasswordDecode:
+    """Userdata Security (funcgroup=5, subfunc=1) obfuscated password decode."""
+
+    def test_password_decoded_and_accepted(self):
+        """Decode the obfuscated PLC password and the PLC's auth verdict.
+
+        Uses iti_step7_s300_AuthPassword.pcapng: a Step7 client logs into an
+        S7-300 with password "toor" (space-padded to 8 bytes on the wire as
+        213a1b1d6e681b1d); the PLC accepts it.
+        """
+        listener, devices, result = _run_listener_test(
+            "s7comm",
+            "S7commPassiveListener",
+            "s7comm",
+            "s7comm/iti_step7_s300_AuthPassword.pcapng",
+            expect_operations=["PLC Password"],
+            expect_details=["password_hash"],
+        )
+
+        pw_interactions = [ix for ix in listener.interactions if ix.operation == "PLC Password"]
+        requests = [ix for ix in pw_interactions if ix.details.get("password")]
+        responses = [ix for ix in pw_interactions if ix.details.get("auth_result")]
+        assert requests, "No PLC Password request decoded"
+        assert responses, "No PLC Password response recorded"
+
+        req = requests[0].details
+        assert req["password"] == "toor", f"decoded password: {req['password']!r}"
+        assert req["password_hash"] == "213a1b1d6e681b1d"
+        assert responses[0].details["auth_result"] == "accepted"
+
+        # Credential harvested through the canonical path
+        creds = listener.get_credentials_summary()
+        assert creds and creds[0]["username"] == "toor"
+        assert creds[0]["server_ip"] == "134.249.61.163"
