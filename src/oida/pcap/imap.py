@@ -453,35 +453,14 @@ class IMAPPassiveListener(PySharkListenerBase):
         # --- Accumulate session data for regex-based credential extraction ---
         # This is the fallback for AUTHENTICATE PLAIN, CRAM-MD5, and LOGIN
         # when PyShark direct fields aren't available.
-        request_data = self.get_field(imap_layer, "request", "")
-        response_data = self.get_field(imap_layer, "response", "")
+        packet_data = self._packet_text(imap_layer)
 
-        packet_data = ""
-        if request_data:
-            packet_data += str(request_data) + "\r\n"
-        if response_data:
-            packet_data += str(response_data) + "\r\n"
-        if line_data:
-            packet_data += str(line_data) + "\r\n"
-
-        # Also check for other common IMAP field names in pyshark
-        for field_name in [
-            "request_tag",
-            "request_command",
-            "response_tag",
-            "response_status",
-        ]:
-            field_val = self.get_field(imap_layer, field_name, "")
-            if field_val:
-                packet_data += str(field_val) + " "
-
-        if not packet_data.strip():
-            return
-
-        # Accumulate session data for regex-based extraction
         session = self._get_session(client_ip, server_ip)
         if server_port and not session.server_port:
             session.server_port = server_port
+        if not packet_data.strip():
+            return
+
         session.data_buffer += packet_data
         # Cap the buffer to a bounded sliding window: keep only the most recent
         # MAX_BUFFER bytes so a long-lived / high-volume session cannot grow it
@@ -491,6 +470,32 @@ class IMAPPassiveListener(PySharkListenerBase):
 
         # Try to extract credentials from accumulated session data
         self._try_extract_credentials(session)
+
+    def _packet_text(self, imap_layer) -> str:
+        """Return the raw IMAP lines of one packet, CRLF-terminated, in wire order.
+
+        ``imap.line`` carries every line of the packet exactly once (client
+        commands, SASL continuation data, server ``+`` challenges, tagged
+        responses). ``imap.request`` / ``imap.response`` are fragments of the
+        same text, so concatenating them (as the buffer once did) duplicates
+        lines and breaks the AUTHENTICATE patterns. They are only a fallback
+        when ``imap.line`` is absent.
+        """
+        raw = self._resolve_value(getattr(imap_layer, "line", None))
+        if raw is None or raw == "" or raw == []:
+            parts = [
+                self.get_field(imap_layer, "request", ""),
+                self.get_field(imap_layer, "response", ""),
+            ]
+            raw = [str(p) for p in parts if p]
+        lines = raw if isinstance(raw, list) else [raw]
+        out = ""
+        for ln in lines:
+            ln = str(self._resolve_value(ln, ""))
+            if not ln:
+                continue
+            out += ln if ln.endswith("\n") else ln + "\r\n"
+        return out
 
     def _parse_capability(self, server_ip: str, line: str) -> None:
         """Parse CAPABILITY response line into capabilities list.
