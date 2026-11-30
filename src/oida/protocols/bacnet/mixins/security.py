@@ -88,7 +88,7 @@ class SecurityMixin:
         return request
 
     async def _restore_dcc_initiation(
-        self, app, types, target_addr, timeout: float, found_password: str = ""
+        self, app, target_addr, timeout: float, found_password: str = ""
     ):
         """Undo a 'disableInitiation' hit with a passwordless 'enable'.
 
@@ -98,6 +98,7 @@ class SecurityMixin:
         disableInitiation still answers requests - it just stays quiet
         (no I-Am / COV / event notifications) until re-enabled.
         """
+        types = self._load_dcc_types()
         try:
             request = self._build_dcc_request(types, "", target_addr, mode="enable")
             try:
@@ -568,7 +569,7 @@ class SecurityMixin:
                     )
                     self.logger.success(f"  [Result] DeviceCommunicationControl: '{display_pass}'")
                     await self._restore_dcc_initiation(
-                        app, types, target_addr, timeout, found_password=password
+                        app, target_addr, timeout, found_password=password
                     )
                     return password
             except Exception as e:
@@ -679,7 +680,7 @@ class SecurityMixin:
                             detail=f"DCC accepted with password: '{display_pass}' - device can be disabled",
                         )
                         await self._restore_dcc_initiation(
-                            app, types, target_addr, timeout, found_password=password
+                            app, target_addr, timeout, found_password=password
                         )
                         return
                     else:
