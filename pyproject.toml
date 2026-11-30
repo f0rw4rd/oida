@@ -113,8 +113,8 @@ profinet = ["profinet-py==0.6.6"]
 # The dir kept its historical name; the extra was renamed so
 # `pip install oida-ics[s7]` reads correctly. `snap7` stays as an alias with
 # identical contents so existing installs keep resolving.
-s7 = ["python-snap7==3.6.0", "s7commplus==0.2.0"]
-snap7 = ["python-snap7==3.6.0", "s7commplus==0.2.0"]
+s7 = ["python-snap7==3.2.0", "s7commplus==0.2.0"]
+snap7 = ["python-snap7==3.2.0", "s7commplus==0.2.0"]
 snmp = ["pysnmp==7.1.31"]
 tase2 = ["pyiec61850-ng==1.6.1.10"]
 astm = []
