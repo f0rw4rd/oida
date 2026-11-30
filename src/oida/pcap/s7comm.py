@@ -1170,9 +1170,7 @@ class S7commPassiveListener(PySharkListenerBase):
 
         # Decode the obfuscated PLC password for Security Userdata frames
         if funcgroup == 0x05 and subfunc == 0x01:
-            self._extract_userdata_password(
-                s7comm, direction, client_ip, plc_ip, now, details
-            )
+            self._extract_userdata_password(s7comm, direction, client_ip, plc_ip, now, details)
 
         self._record_interaction(
             now,
@@ -1657,9 +1655,7 @@ class S7commPassiveListener(PySharkListenerBase):
                             timestamp=now,
                         )
                     )
-                    self.logger.info(
-                        f"S7comm: PLC password decoded from {client_ip} to {plc_ip}"
-                    )
+                    self.logger.info(f"S7comm: PLC password decoded from {client_ip} to {plc_ip}")
         else:
             err_raw = self.get_field(s7comm, "param_errcod", None)
             if err_raw is None:

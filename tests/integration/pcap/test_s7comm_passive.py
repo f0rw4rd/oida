@@ -459,9 +459,7 @@ class TestS7commPasswordDecode:
             expect_details=["password_hash"],
         )
 
-        pw_interactions = [
-            ix for ix in listener.interactions if ix.operation == "PLC Password"
-        ]
+        pw_interactions = [ix for ix in listener.interactions if ix.operation == "PLC Password"]
         requests = [ix for ix in pw_interactions if ix.details.get("password")]
         responses = [ix for ix in pw_interactions if ix.details.get("auth_result")]
         assert requests, "No PLC Password request decoded"
