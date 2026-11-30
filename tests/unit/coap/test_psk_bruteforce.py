@@ -684,3 +684,45 @@ class TestCredentialParsing(unittest.TestCase):
         values, is_file = parse_credential_input(None)
         assert values == []
         assert is_file is False
+
+
+class TestPSKInterpretations(unittest.TestCase):
+    """The brute force sends, and counts, each PSK interpretation separately."""
+
+    def _instance(self):
+        return TestPSKBruteforce()._make_coap_instance(psk="1234", psk_identity="id")
+
+    def _run(self, instance, key, results):
+        sent = []
+
+        def fake_try(host, port, identity, raw, timeout=5):
+            sent.append(raw)
+            return raw
+
+        with (
+            # plain function, not AsyncMock: the coroutine is handed to run_async
+            patch("oida.protocols.coap.cli_runner.try_dtls_psk", new=fake_try),
+            patch("oida.protocols.coap.cli_runner.run_async", side_effect=results),
+        ):
+            ok = instance._bruteforce_dtls_psk(key, "id")
+        return ok, sent
+
+    def test_hex_like_text_key_is_sent_as_text_then_bytes(self):
+        instance = self._instance()
+        ok, sent = self._run(instance, "1234", [(False, None, "no"), (False, None, "no")])
+        assert ok is False
+        assert sent == [b"1234", b"\x12\x34"]
+
+    def test_text_form_hit_records_encoding(self):
+        instance = self._instance()
+        ctx = Mock()
+        ok, sent = self._run(instance, "1234", [(True, ctx, "2.05 Content")])
+        assert ok is True
+        assert sent == [b"1234"]
+        assert instance.results["data"]["dtls_psk"]["key_encoding"] == "text"
+
+    def test_invalid_hex_prefix_sends_nothing(self):
+        instance = self._instance()
+        ok, sent = self._run(instance, "hex:zz", [])
+        assert ok is False
+        assert sent == []
