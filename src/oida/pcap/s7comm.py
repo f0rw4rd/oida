@@ -3,6 +3,9 @@ S7comm Passive Listener for Siemens PLC traffic analysis (ICS).
 
 Passively captures Siemens S7comm traffic to extract:
 - PLC passwords from PI service calls (_N_NEWPWD, etc.)
+- PLC passwords from Userdata Security frames (funcgroup=5, subfunc=1),
+  decoded from the obfuscated 8-byte payload via chained XOR (see
+  decode_s7_password below)
 - Read/Write operations to data blocks (DB number, offset, data type)
 - PLC Control commands (start, stop, memory reset)
 - Upload/Download of program blocks
@@ -22,6 +25,8 @@ tshark fields used:
 - s7comm.param.userdata.funcgroup: Userdata function group
 - s7comm.param.userdata.subfunc: Userdata subfunction
 - s7comm.param.userdata.type: Userdata type (1=req, 8=resp)
+- s7comm.data.userdata: Userdata payload bytes (password hash for Security)
+- s7comm.param.errcod: Userdata response error (0x0000=ok, 0xd602=wrong pwd)
 - s7comm.param.pistart.servicename: PI service name (_INSE, _DELE, etc.)
 - s7comm.param.pi.n_x.password: Password in PI service calls
 - s7comm.data.blockcontrol.*: Block control fields (download/upload)
@@ -150,6 +155,26 @@ class S7commCredential:
             if self.password_level
             else "S7comm-PLC-Password"
         )
+
+
+def decode_s7_password(data: bytes) -> str:
+    """Decode an 8-byte obfuscated S7comm PLC password payload to ASCII.
+
+    The CPU-side obfuscation is a chained XOR with lag 2 (see snap7
+    opSetPassword): enc[0]=plain[0]^0x55, enc[1]=plain[1]^0x55,
+    enc[c]=plain[c]^0x55^enc[c-2].  Decoding inverts directly because
+    enc[c-2] is already known when recovering plain[c].  No bit rotation
+    is involved.
+    """
+    if len(data) != 8:
+        return ""
+    out = bytearray(8)
+    out[0] = data[0] ^ 0x55
+    out[1] = data[1] ^ 0x55
+    for c in range(2, 8):
+        out[c] = data[c] ^ 0x55 ^ data[c - 2]
+    # S7 passwords are ASCII, space-padded up to 8 characters
+    return out.decode("ascii", errors="replace").rstrip(" \x00")
 
 
 def _first_int(raw) -> int:
@@ -1143,6 +1168,12 @@ class S7commPassiveListener(PySharkListenerBase):
         if funcgroup == 0x03:
             self._extract_block_info(s7comm, subfunc, direction, details)
 
+        # Decode the obfuscated PLC password for Security Userdata frames
+        if funcgroup == 0x05 and subfunc == 0x01:
+            self._extract_userdata_password(
+                s7comm, direction, client_ip, plc_ip, now, details
+            )
+
         self._record_interaction(
             now,
             src_ip,
@@ -1586,6 +1617,58 @@ class S7commPassiveListener(PySharkListenerBase):
             )
             self.credentials.append(cred)
             self.logger.info(f"S7comm: PLC password extracted from {src_ip} to {dst_ip}")
+
+    def _extract_userdata_password(
+        self,
+        s7comm,
+        direction: str,
+        client_ip: str,
+        plc_ip: str,
+        now: str,
+        details: Dict[str, Any],
+    ) -> None:
+        """Decode the obfuscated PLC password in Userdata Security frames.
+
+        Requests carry the 8-byte obfuscated payload (s7comm.data.userdata);
+        responses carry the auth result in s7comm.param.errcod
+        (0x0000 = accepted, 0xd602 = wrong password).
+        """
+        if direction == "request":
+            raw = self.get_field(s7comm, "data_userdata", None)
+            if raw is None:
+                raw = self.get_field(s7comm, "data.userdata", None)
+            if raw is None:
+                return
+            try:
+                data = bytes.fromhex(str(raw).replace(":", ""))
+            except ValueError:
+                self.logger.debug(f"S7comm: invalid password payload {raw!r}")
+                return
+            details["password_hash"] = data.hex()
+            password = decode_s7_password(data)
+            if password:
+                details["password"] = password
+                if not self._is_duplicate(password, client_ip, plc_ip):
+                    self.credentials.append(
+                        S7commCredential(
+                            password=password,
+                            plc_ip=plc_ip,
+                            client_ip=client_ip,
+                            timestamp=now,
+                        )
+                    )
+                    self.logger.info(
+                        f"S7comm: PLC password decoded from {client_ip} to {plc_ip}"
+                    )
+        else:
+            err_raw = self.get_field(s7comm, "param_errcod", None)
+            if err_raw is None:
+                err_raw = self.get_field(s7comm, "param.errcod", None)
+            if err_raw is not None:
+                err = str(err_raw).strip()
+                details["auth_result"] = (
+                    "accepted" if err in ("0x0000", "0x0", "0") else f"rejected ({err})"
+                )
 
     def _is_duplicate(self, password: str, client_ip: str, plc_ip: str) -> bool:
         """Check if credential is already recorded."""
