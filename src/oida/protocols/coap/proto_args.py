@@ -117,7 +117,11 @@ Examples:
         "--psk",
         type=str,
         metavar="KEY",
-        help="Pre-shared key for DTLS-PSK (hex string, or path to wordlist file for bruteforce)",
+        help=(
+            "Pre-shared key for DTLS-PSK, or path to wordlist file for bruteforce. "
+            "Sent as UTF-8 text; use a hex: prefix (hex:deadbeef) for raw bytes. "
+            "An unprefixed value that is also valid hex is additionally tried as bytes."
+        ),
     )
     security_group.add_argument(
         "--psk-identity",

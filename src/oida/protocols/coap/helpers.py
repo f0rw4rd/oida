@@ -11,7 +11,7 @@ import json
 import re
 import socket
 import threading
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from oida.utils.ics_logger import get_module_logger
 from oida.utils.lazy_import import lazy_import
@@ -420,11 +420,35 @@ async def coap_get_blockwise(
     return code_str, bytes(assembled)
 
 
+def psk_candidates(key: str) -> List[Tuple[str, bytes]]:
+    """Return the (label, bytes) interpretations of a user-supplied PSK.
+
+    - ``hex:<digits>``: binary only (empty list if the digits are not valid hex,
+      so the caller can report the entry as not sent).
+    - anything else: the UTF-8 text first; if the value is also valid hex
+      (even length), the decoded binary is a second candidate so users who
+      pass a hex key without a prefix keep working.
+    """
+    if key.lower().startswith("hex:"):
+        try:
+            return [("hex", bytes.fromhex(key[4:]))]
+        except ValueError:
+            return []
+    out = [("text", key.encode("utf-8"))]
+    try:
+        raw = bytes.fromhex(key)
+    except ValueError:
+        return out
+    if raw and raw != out[0][1]:
+        out.append(("hex", raw))
+    return out
+
+
 async def try_dtls_psk(
     host: str,
     port: int,
     identity: str,
-    psk_key: str,
+    psk_key: Union[str, bytes],
     timeout: float = DEFAULT_TIMEOUT,
 ) -> Tuple[bool, Optional[Any], str]:
     """Attempt a CoAP DTLS-PSK connection with given credentials.
@@ -443,11 +467,14 @@ async def try_dtls_psk(
         # Build credentials map for aiocoap's DTLS-PSK support
         client_creds = aiocoap_creds.CredentialsMap()
 
-        # Encode PSK key as bytes (hex string or raw)
-        try:
-            psk_bytes = bytes.fromhex(psk_key)
-        except ValueError:
-            psk_bytes = psk_key.encode("utf-8")
+        # bytes are sent as-is; a str is the first psk_candidates() reading
+        # (UTF-8 text unless it carries an explicit "hex:" prefix).
+        psk_bytes = psk_key
+        if not isinstance(psk_bytes, bytes):
+            cands = psk_candidates(psk_key)
+            if not cands:
+                return False, None, "invalid hex PSK (not sent)"
+            psk_bytes = cands[0][1]
 
         # Register PSK for the target host
         target_uri = f"coaps://{host}:{port}/*"
