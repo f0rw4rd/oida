@@ -171,7 +171,10 @@ WebSocket Path Discovery:
         ocpp_parser,
         include_creds_file=False,
         username_help="HTTP Basic Auth username (typically the Charge Point ID)",
-        password_help="HTTP Basic Auth password (authorization key)",
+        password_help=(
+            "HTTP Basic Auth password (authorization key). A 32-40 digit hex key "
+            "(16-20 bytes) is sent literally, then as its hex-decoded bytes"
+        ),
     )
 
     auth_group.add_argument(

@@ -53,6 +53,10 @@ SECURE_PORT = int(os.environ.get("OCPP_SECURE_PORT", "9001"))
 # Credentials for the secure instance
 VALID_USERNAME = os.environ.get("OCPP_USERNAME", "CP001")
 VALID_PASSWORD = os.environ.get("OCPP_PASSWORD", "SecureKey123")
+# Opt-in: treat OCPP_PASSWORD as a hex AuthorizationKey (16-20 bytes) and accept only the
+# hex-decoded bytes on the wire (MicroOcpp / Zaptec default behavior), rejecting the hex
+# text. Default off: the password is compared as a literal string.
+AUTH_KEY_DECODE = os.environ.get("OCPP_AUTH_KEY_DECODE", "").lower() in ("1", "true", "yes")
 
 OCPP_16_SUBPROTOCOL = "ocpp1.6"
 OCPP_201_SUBPROTOCOL = "ocpp2.0.1"
@@ -964,13 +968,22 @@ def _check_basic_auth(headers: Any) -> Optional[Tuple[str, str]]:
         return None
 
     try:
-        decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
+        # surrogateescape keeps non-UTF-8 password bytes (hex-decoded keys) round-trippable
+        decoded = base64.b64decode(auth_header[6:]).decode("utf-8", "surrogateescape")
         if ":" in decoded:
             user, passwd = decoded.split(":", 1)
             return (user, passwd)
     except Exception:
         pass
     return None
+
+
+def _password_valid(passwd: str) -> bool:
+    """Compare a received Basic password with the configured one."""
+    if AUTH_KEY_DECODE:
+        expected = bytes.fromhex(VALID_PASSWORD)
+        return passwd.encode("utf-8", "surrogateescape") == expected
+    return passwd == VALID_PASSWORD
 
 
 async def _insecure_handler(ws: Any, path: str = ""):
@@ -1024,7 +1037,7 @@ async def run_servers():
                     b"401 Unauthorized\n",
                 )
             user, passwd = creds
-            if user != VALID_USERNAME or passwd != VALID_PASSWORD:
+            if user != VALID_USERNAME or not _password_valid(passwd):
                 return (
                     HTTPStatus.FORBIDDEN,
                     [],
@@ -1080,7 +1093,7 @@ async def run_servers():
                     b"401 Unauthorized\n",
                 )
             user, passwd = creds
-            if user != VALID_USERNAME or passwd != VALID_PASSWORD:
+            if user != VALID_USERNAME or not _password_valid(passwd):
                 return Response(
                     403,
                     "Forbidden",
