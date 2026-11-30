@@ -679,8 +679,8 @@ class PySharkListenerBase(ABC):
     def _decode_auth_plain(b64_creds: str) -> Tuple[str, str]:
         """Decode AUTH PLAIN Base64 credentials.
 
-        RFC 2595 format: [authzid]\\x00authcid\\x00passwd
-        Returns (username, password). Returns ("", "") on failure.
+        RFC 4616 format: [authzid]\\x00authcid\\x00passwd; the username is
+        the authcid, never the authzid. Returns (username, password). Returns ("", "") on failure.
         """
         import base64
 
@@ -691,10 +691,11 @@ class PySharkListenerBase(ABC):
             decoded = base64.b64decode(cleaned)
             parts = decoded.split(b"\x00")
             if len(parts) >= 3:
-                authzid = parts[0].decode("utf-8", errors="ignore")
                 authcid = parts[1].decode("utf-8", errors="ignore")
                 passwd = parts[2].decode("utf-8", errors="ignore")
-                return (authzid if authzid else authcid, passwd)
+                # RFC 4616 section 2: the login name is the authcid; the
+                # optional authzid is only the identity to act as.
+                return (authcid, passwd)
             elif len(parts) == 2:
                 a = parts[0].decode("utf-8", errors="ignore")
                 b = parts[1].decode("utf-8", errors="ignore")
@@ -958,6 +959,7 @@ class PySharkListenerBase(ABC):
                 c.get("password")
                 or c.get("community_or_username")
                 or c.get("secret")
+                or c.get("hashcat_format")
                 or c.get("hash_value")
                 or ""
             )
