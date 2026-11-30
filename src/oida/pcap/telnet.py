@@ -134,6 +134,10 @@ class TelnetSession:
 # NVT ASCII character range (RFC 854)
 NVT_ASCII_MIN = 0x20  # Space
 NVT_ASCII_MAX = 0x7E  # Tilde
+# Character-mode line editing: terminals send DEL (0x7f) or BS (0x08) for the
+# erase key, and the Telnet EC command (IAC 247, RFC 854) means the same.
+NVT_ERASE_BYTES = (0x7F, 0x08)
+TELNET_CMD_EC = 247
 
 
 class TelnetPassiveListener(PySharkListenerBase):
@@ -388,6 +392,14 @@ class TelnetPassiveListener(PySharkListenerBase):
         # --- Text data processing (credential extraction) ---
         telnet_data = self.get_field(telnet_layer, "data", "")
 
+        if is_request and cmd_raw and not telnet_data:
+            # A bare IAC EC (no data in the segment) erases the previous typed
+            # character; segments mixing data and EC have no field ordering,
+            # so they are left alone.
+            ec_count = [c.strip() for c in str(cmd_raw).split(",")].count(str(TELNET_CMD_EC))
+            if ec_count:
+                self._erase_characters(client_ip, server_ip, ec_count)
+
         if telnet_data:
             # Add decoded text to interaction details
             text = self._filter_nvt_ascii(str(telnet_data)).strip()
@@ -590,6 +602,30 @@ class TelnetPassiveListener(PySharkListenerBase):
                 pass
         return "".join(result)
 
+    @staticmethod
+    def _apply_edits(buffer: str, data: str) -> str:
+        """Append typed NVT characters to ``buffer``, honouring erase keys.
+
+        DEL (0x7f) and BS (0x08) erase the previous character, as a terminal
+        in character mode would; other non-printables are dropped like
+        ``_filter_nvt_ascii`` does.
+        """
+        for char in data:
+            byte = ord(char)
+            if byte in NVT_ERASE_BYTES:
+                buffer = buffer[:-1]
+            elif NVT_ASCII_MIN <= byte <= NVT_ASCII_MAX:
+                buffer += char
+        return buffer
+
+    def _erase_characters(self, client_ip: str, server_ip: str, count: int) -> None:
+        """Apply Telnet EC (Erase Character) to the active input buffer."""
+        session = self._get_session(client_ip, server_ip)
+        if session.state == TelnetState.WAIT_FOR_USERNAME:
+            session.username_buffer = session.username_buffer[:-count]
+        elif session.state == TelnetState.WAIT_FOR_PASSWORD:
+            session.password_buffer = session.password_buffer[:-count]
+
     def _process_server_packet(self, client_ip: str, server_ip: str, data: str) -> None:
         """Process Telnet server output (prompts)."""
         session = self._get_session(client_ip, server_ip)
@@ -644,13 +680,13 @@ class TelnetPassiveListener(PySharkListenerBase):
 
         if session.state == TelnetState.WAIT_FOR_USERNAME:
             # Accumulate username characters (handles Character-Mode)
-            session.username_buffer += nvt_data
+            session.username_buffer = self._apply_edits(session.username_buffer, data)
             self.logger.debug(f"Telnet: Client {client_ip} username data: {nvt_data!r}")
             self._update_client_device(client_ip, server_ip)
 
         elif session.state == TelnetState.WAIT_FOR_PASSWORD:
             # Accumulate password characters (handles Character-Mode)
-            session.password_buffer += nvt_data
+            session.password_buffer = self._apply_edits(session.password_buffer, data)
             self.logger.debug(f"Telnet: Client {client_ip} password data captured")
 
         # Only try session-level regex when state machine is NOT already tracking.

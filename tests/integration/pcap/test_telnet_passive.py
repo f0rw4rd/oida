@@ -409,3 +409,13 @@ class TestTelnetMultiplePcaps:
             "telnet/credslayer_telnet_cooked.pcap",
         )
         assert len(devices) >= 1
+
+
+class TestTelnetCharModeEdits:
+    """Character-mode erase keys (DEL, BS, IAC EC) edit the typed credential."""
+
+    def test_del_bs_and_ec_edits_applied(self):
+        listener, _devices, _result = _make_telnet_listener("telnet/oida_telnet_edit_keys.pcap")
+        creds = {(c.client_ip, c.username, c.password) for c in listener.credentials}
+        assert ("10.9.0.10", "root", "toor") in creds  # DEL in user, 2x BS in password
+        assert ("10.9.0.11", "admin", "pw") in creds  # IAC EC in user
