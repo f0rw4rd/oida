@@ -1016,7 +1016,7 @@ class DiscoveryMixin:
             builtin_path = _pkg_root() / "data" / "ocpp" / "ws_paths.txt"
             if builtin_path.is_file():
                 self.logger.debug(f"Loading WS paths from built-in file: {builtin_path}")
-                return self._read_wordlist_file(str(builtin_path))
+                return self._read_wordlist_file(str(builtin_path), comments=True)
         except Exception as e:
             self.logger.debug(f"Failed to locate built-in wordlist: {e}")
 
@@ -1024,26 +1024,20 @@ class DiscoveryMixin:
         return self._get_default_ws_paths()
 
     @staticmethod
-    def _read_wordlist_file(filepath: str) -> List[str]:
+    def _read_wordlist_file(filepath: str, *, comments: bool = False) -> List[str]:
         """
-        Read paths from a wordlist file, stripping comments and blanks.
+        Read paths from a wordlist file (literal lines, blanks skipped).
 
         Args:
             filepath: Path to the wordlist file
+            comments: drop '#' lines; only for the bundled ws_paths.txt
 
         Returns:
             List of path strings
         """
-        paths = []
-        try:
-            with open(filepath, "r") as f:
-                for line in f:
-                    line = line.strip()
-                    if line and not line.startswith("#"):
-                        paths.append(line)
-        except (IOError, OSError):
-            # Silently fall back if file can't be read
-            pass
+        from oida.utils.login_scanner import _load_file_lines
+
+        paths = _load_file_lines(filepath, comments=comments)
         return paths if paths else DiscoveryMixin._get_default_ws_paths()
 
     @staticmethod

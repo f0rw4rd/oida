@@ -1207,7 +1207,7 @@ class TestAETBruteForce(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             wl = Path(tmp) / "aets.txt"
-            wl.write_text("# comment line\nCUSTOM1\nCUSTOM2\n\n")
+            wl.write_text("CUSTOM1\nCUSTOM2\n\n")
             verdicts = {"CUSTOM1": "ok", "CUSTOM2": "reject"}
             fake_ae = BruteAE(verdicts)
             scanner = _make_dicom_instance(
@@ -1224,7 +1224,7 @@ class TestAETBruteForce(unittest.TestCase):
                 pkg.AE = orig
 
             res = scanner.results["data"]["aet_brute"]
-            self.assertEqual(res["tested_count"], 2)  # comment + blank stripped
+            self.assertEqual(res["tested_count"], 2)  # blank skipped
             self.assertEqual(res["valid"], ["CUSTOM1"])
             self.assertEqual(res["rejected_count"], 1)
 

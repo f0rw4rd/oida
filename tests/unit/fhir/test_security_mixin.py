@@ -212,7 +212,7 @@ class TestLoadCredentials(unittest.TestCase):
 
         file_content = "admin\nfhir\napi\n"
         with (
-            patch("builtins.open", mock_open(read_data=file_content)),
+            patch("builtins.open", mock_open(read_data=file_content.encode())),
             patch(
                 "oida.protocols.fhir.mixins.security.validate_credential_path",
                 return_value="/tmp/users.txt",
@@ -229,7 +229,7 @@ class TestLoadCredentials(unittest.TestCase):
 
         file_content = "password1\npassword2\n"
         with (
-            patch("builtins.open", mock_open(read_data=file_content)),
+            patch("builtins.open", mock_open(read_data=file_content.encode())),
             patch(
                 "oida.protocols.fhir.mixins.security.validate_credential_path",
                 return_value="/tmp/passwords.txt",
@@ -260,7 +260,7 @@ class TestLoadCredentials(unittest.TestCase):
 
         file_content = "admin:password\nfhir:changeme\n"
         with (
-            patch("builtins.open", mock_open(read_data=file_content)),
+            patch("builtins.open", mock_open(read_data=file_content.encode())),
             patch(
                 "oida.protocols.fhir.mixins.security.validate_credential_path",
                 return_value="/tmp/wordlist.txt",
@@ -614,7 +614,7 @@ class TestLoadCredentialsPathLabels(unittest.TestCase):
 
     def _load(self, host, path):
         with (
-            patch("builtins.open", mock_open(read_data="admin\nfhir\n")),
+            patch("builtins.open", mock_open(read_data=b"admin\nfhir\n")),
             patch(
                 "oida.protocols.fhir.mixins.security.validate_credential_path",
                 return_value=path,

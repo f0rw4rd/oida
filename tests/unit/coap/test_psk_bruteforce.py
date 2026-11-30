@@ -159,15 +159,15 @@ class TestPSKBruteforce(unittest.TestCase):
         assert result is False
         instance.logger.debug.assert_any_call("No PSK key provided, skipping DTLS bruteforce")
 
-    def test_wordlist_with_comments_and_blanks(self):
-        """Wordlist files with comments and blank lines are parsed correctly."""
+    def test_wordlist_with_hash_lines_and_blanks(self):
+        """A "#" line is a key, not a comment; blank lines are skipped."""
         instance = self._make_coap_instance()
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
-            f.write("# This is a comment\n")
+            f.write("#key0\n")
             f.write("key1\n")
             f.write("\n")
-            f.write("# Another comment\n")
+            f.write("\n")
             f.write("key2\n")
             f.write("\n")
             key_file = f.name
@@ -184,8 +184,8 @@ class TestPSKBruteforce(unittest.TestCase):
                 result = instance._bruteforce_dtls_psk(key_file, "id1")
 
             assert result is False
-            # Only 2 actual keys (comments and blanks skipped)
-            assert call_count == 2
+            # 3 keys: a leading "#" is part of the key, blanks are skipped
+            assert call_count == 3
         finally:
             os.unlink(key_file)
 
@@ -425,14 +425,12 @@ class TestProbePathsWordlist(unittest.TestCase):
             os.unlink(wordlist_path)
 
     def test_wordlist_comments_and_blanks_skipped(self):
-        """Comments and blank lines in wordlist are ignored."""
+        """Blank lines in a probe wordlist are skipped."""
         instance = self._make_coap_instance()
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
-            f.write("# Comment line\n")
             f.write("\n")
             f.write("/sensor/temperature\n")
-            f.write("# Another comment\n")
             f.write("\n")
             wordlist_path = f.name
 
@@ -445,7 +443,7 @@ class TestProbePathsWordlist(unittest.TestCase):
                 }
                 found = instance._probe_paths_wordlist(wordlist_path)
 
-            # Only 1 actual path (comments and blanks skipped)
+            # Only 1 actual path (blanks skipped)
             assert len(found) == 1
             assert mock_run.call_count == 1
         finally:
@@ -662,8 +660,8 @@ class TestCredentialParsing(unittest.TestCase):
         finally:
             os.unlink(path)
 
-    def test_file_skips_comments(self):
-        """Comments in wordlist files should be skipped."""
+    def test_file_keeps_hash_lines(self):
+        """Lines starting with "#" are credentials, not comments."""
         from oida.utils.default_credentials import parse_credential_input
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
@@ -672,7 +670,7 @@ class TestCredentialParsing(unittest.TestCase):
 
         try:
             values, is_file = parse_credential_input(path)
-            assert values == ["key1", "key2"]
+            assert values == ["# comment", "key1", "# another", "key2"]
             assert is_file is True
         finally:
             os.unlink(path)
