@@ -7,6 +7,7 @@ import contextlib
 import errno
 import socket
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -212,6 +213,23 @@ class TestZ5CrashContextCoversMonitorLag:
         assert mgr._buffer.maxsize >= 700
 
 
+def _wait_until_quiet(got, quiet=0.6, deadline=5.0):
+    """Let the accept thread drain connections still queued in the backlog.
+
+    session.fuzz() returns as soon as the last send leaves; closing the
+    listener right then drops connections the server thread has not
+    accepted yet (seen under -n 8 load as an empty ``got``).
+    """
+    end = time.monotonic() + deadline
+    seen, last_change = len(got), time.monotonic()
+    while time.monotonic() < end:
+        time.sleep(0.05)
+        if len(got) != seen:
+            seen, last_change = len(got), time.monotonic()
+        elif got and time.monotonic() - last_change >= quiet:
+            return
+
+
 class TestZ6AuthFailureStopsTheSend:
     """Z6: AuthenticationFailedError raised from the state-aware pre_send
     callback was caught by boofuzz (CallbackMonitor.pre_send and
@@ -284,6 +302,7 @@ class TestZ6AuthFailureStopsTheSend:
             fuzzer._session = session
             fuzzer._setup_auth_callback()
             session.fuzz(max_depth=1)
+            _wait_until_quiet(got)
         finally:
             if session is not None:
                 session._db_logger._database_connection.close()
