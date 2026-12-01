@@ -19,6 +19,7 @@ Fixture/mocking style follows tests/unit/snap7/test_slot_scan.py.
 import argparse
 import signal
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
@@ -254,6 +255,57 @@ def test_probe_moderately_nested_struct_still_parses():
     from oida.protocols.snap7.s7plus_probe import _skip_struct
 
     assert _skip_struct(data, 0) == len(data)
+
+
+def _s7plus_session_runner(**kw):
+    r = s7.__new__(s7)
+    r.args = argparse.Namespace(confirm=True, **kw)
+    r.logger = Mock()
+    r.results = {"success": None, "data": {}, "error": None}
+    r.scanner = Mock()
+    return r
+
+
+def _tag_result(name, ok, err=None):
+    return SimpleNamespace(tag=SimpleNamespace(name=name), success=ok, error=err)
+
+
+def test_s7plus_write_tags_partial_failure_stamps_failure():
+    r = _s7plus_session_runner(write_tag=["a:00", "b:00"])
+    r.scanner.write_tags.return_value = [
+        _tag_result("a", True),
+        _tag_result("b", False, RuntimeError("denied")),
+    ]
+    r._s7plus_session_action()
+    assert r.results["success"] is False, r.results["data"]
+    assert "b" in r.results["error"]
+    # per-item detail is still recorded
+    outcome = r.results["data"]["s7plus"]["write_tag"]
+    assert [o["success"] for o in outcome] == [True, False]
+
+
+def test_s7plus_write_tags_all_ok_leaves_success_unset():
+    r = _s7plus_session_runner(write_tag=["a:00", "b:00"])
+    r.scanner.write_tags.return_value = [_tag_result("a", True), _tag_result("b", True)]
+    r._s7plus_session_action()
+    assert r.results["success"] is None
+
+
+def test_s7plus_read_tags_all_failed_stamps_failure():
+    r = _s7plus_session_runner(read_tag=["a,b"])
+    bad = SimpleNamespace(value=b"", error=RuntimeError("no such tag"))
+    r.scanner.read_tags.return_value = [bad, bad]
+    r._s7plus_session_action()
+    assert r.results["success"] is False
+
+
+def test_s7plus_read_tags_partial_failure_is_tolerated():
+    r = _s7plus_session_runner(read_tag=["a,b"])
+    good = SimpleNamespace(value=b"\x01", error=None)
+    bad = SimpleNamespace(value=b"", error=RuntimeError("no such tag"))
+    r.scanner.read_tags.return_value = [good, bad]
+    r._s7plus_session_action()
+    assert r.results["success"] is None
 
 
 if __name__ == "__main__":

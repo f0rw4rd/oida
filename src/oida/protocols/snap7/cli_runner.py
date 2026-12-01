@@ -1015,6 +1015,13 @@ class s7(NetworkConnection):
                 self.results["success"] = False
                 return
             self.results["data"]["s7plus"] = {"read_tag": tags}
+            if isinstance(tags, list) and all(t["error"] is not None for t in tags):
+                # Partial failure is tolerated by design, but a batch where
+                # nothing could be read must not report success.
+                self.logger.fail("S7+ tag read failed for every requested tag")
+                self.results["success"] = False
+                self.results["error"] = "tag read failed for every requested tag"
+                return
             self.logger.display(f"S7+ read {len(names)} tag(s)")
             return
 
@@ -1067,6 +1074,14 @@ class s7(NetworkConnection):
                 self.results["success"] = False
                 return
             self.results["data"]["s7plus"] = {"write_tag": outcome}
+            failed = [o["name"] for o in outcome if not o["success"]]
+            if failed:
+                # Per-item failures are recorded above; without this stamp the
+                # None -> True default would report a partial write as success.
+                self.logger.fail(f"S7+ tag write failed for: {', '.join(failed)}")
+                self.results["success"] = False
+                self.results["error"] = f"tag write failed: {', '.join(failed)}"
+                return
             self.logger.display(f"S7+ wrote {len(values)} tag(s)")
             return
 
