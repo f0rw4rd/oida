@@ -64,9 +64,6 @@ def test_tls_open_sends_cr_and_accepts_cc(cls, tmp_path):
             seen["cr"] = t.recv(64)
             # TPKT + COTP CC (0xD0)
             t.sendall(bytes.fromhex("0300000b06d00000000000"))
-            # association Initiate -> session ACCEPT + AARE
-            seen["init"] = t.recv(4096)
-            t.sendall(bytes.fromhex("0300001002f0800e0605061301610230"))
 
     th = threading.Thread(target=serve, daemon=True)
     th.start()

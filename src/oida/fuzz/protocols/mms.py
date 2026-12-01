@@ -63,15 +63,44 @@ class COTPHandshakeMixin:
     #: Complete OSI Initiate packet (session CONNECT + CP + AARQ + MMS Initiate)
     #: sent after the CC; None builds a default one. Set by apply_cotp_handshake.
     _initiate_packet: Optional[bytes] = None
+    #: True once the first send() on this connection has been dealt with.
+    _first_send_done: bool = False
 
     def open(self):
         super().open()  # type: ignore[misc]
+        self._first_send_done = False
         try:
             self._cotp_handshake()
-            self._mms_association()
         except Exception:
             super().close()  # type: ignore[misc]
             raise
+
+    @staticmethod
+    def _starts_session_connect(data) -> bool:
+        """True if data is a TPKT/COTP-DT whose first session SPDU is CONNECT (0x0d)."""
+        data = bytes(data[:8])
+        return (
+            len(data) == 8 and data[0] == 0x03 and data[4:7] == b"\x02\xf0\x80" and data[7] == 0x0D
+        )
+
+    def send(self, data):
+        """Associate lazily on the first send of a connection.
+
+        Requests that carry their own session CONNECT/Initiate (the Initiate
+        negotiation, ACSE and TASE2_Baseline cases) are sent as-is: a prior
+        association would make the server reject their CONNECT at the session
+        layer and the fresh-connection Initiate path would no longer be
+        fuzzed. Every other request is preceded by the stock Initiate.
+        """
+        if not self._first_send_done:
+            self._first_send_done = True
+            if not self._starts_session_connect(data):
+                try:
+                    self._mms_association()
+                except Exception:
+                    super().close()  # type: ignore[misc]
+                    raise
+        return super().send(data)  # type: ignore[misc]
 
     def _recv_exact(self, n: int) -> bytes:
         buf = bytearray()
@@ -98,7 +127,7 @@ class COTPHandshakeMixin:
         before session CONNECT / ACSE AARQ / MMS Initiate (verified live
         against libiec61850: a bare Read gets no reply, the same Read after an
         Initiate gets a ReadResponse), so each per-case connection must
-        associate before the fuzz request is sent. A failed or rejected
+        associate before the fuzz request is sent (see send()). A failed or rejected
         association raises so the case is not fuzzed against a dead session.
         """
         pkt = self._initiate_packet

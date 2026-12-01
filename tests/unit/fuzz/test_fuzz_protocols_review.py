@@ -43,6 +43,9 @@ class _Base:
     def open(self):
         self._sock = _FakeSock(self.reply)
 
+    def send(self, data):
+        self._sock.sendall(data)
+
     def close(self):
         self.closed = True
 
@@ -55,18 +58,54 @@ class _RefusingConn(_Conn):
     reply = REFUSE
 
 
-def test_fuzz_connection_completes_mms_association():
+BARE_READ = bytes.fromhex("0300001c02f08001000100610f300d020103a008a406800101850101")
+SELF_INITIATE = bytes.fromhex("0300000e02f0800d0000aabbccdd")
+
+
+def _is_connect(p):
+    return p[4:7] == b"\x02\xf0\x80" and p[7:8] == b"\x0d"
+
+
+def test_open_does_cotp_only():
     c = _Conn()
     c.open()
-    dts = [p for p in c._sock.sent if p[4:7] == b"\x02\xf0\x80"]
-    assert any(p[7:8] == b"\x0d" for p in dts), "no session CONNECT/AARQ sent after CC"
+    assert len(c._sock.sent) == 1  # CR only
 
 
-def test_fuzz_connection_rejected_association_raises():
+def test_non_initiate_request_is_associated_first():
+    c = _Conn()
+    c.open()
+    c.send(BARE_READ)
+    assert [_is_connect(p) for p in c._sock.sent[1:]] == [True, False]
+    assert c._sock.sent[-1] == BARE_READ
+
+
+def test_association_only_before_first_send_and_reset_on_reopen():
+    c = _Conn()
+    c.open()
+    c.send(BARE_READ)
+    c.send(BARE_READ)
+    assert sum(_is_connect(p) for p in c._sock.sent) == 1
+    c.open()
+    c.send(BARE_READ)
+    assert sum(_is_connect(p) for p in c._sock.sent) == 1  # fresh socket, one again
+
+
+def test_self_initiating_request_is_sent_without_pre_association():
+    c = _Conn()
+    c.open()
+    c.send(SELF_INITIATE)
+    assert len(c._sock.sent) == 2  # CR, then exactly the payload
+    assert c._sock.sent[1] == SELF_INITIATE
+
+
+def test_rejected_association_raises_on_send():
     c = _RefusingConn()
+    c.open()
     with pytest.raises(ConnectionError):
-        c.open()
+        c.send(BARE_READ)
     assert c.closed
+    assert BARE_READ not in c._sock.sent
 
 
 def test_apply_handshake_sends_given_initiate_packet():
@@ -74,7 +113,22 @@ def test_apply_handshake_sends_given_initiate_packet():
     c = _Conn()
     assert apply_cotp_handshake(c, pkt) is c
     c.open()
+    c.send(BARE_READ)
     assert pkt in c._sock.sent
+
+
+def test_tase2_baseline_and_mms_initiate_cases_are_self_initiating():
+    from oida.fuzz.protocols import mms as mms_mod
+    from oida.fuzz.protocols import tase2 as tase2_mod
+
+    t = _fuzzer(tase2_mod.TASE2Fuzzer)
+    base = next(n for n in t.session.nodes.values() if n.name == "TASE2_Baseline")
+    assert COTPHandshakeMixin._starts_session_connect(bytes(base.render()))
+    m = _fuzzer(mms_mod.MMSFuzzer)
+    for pkt in m._build_initiate_negotiation_variants():
+        assert COTPHandshakeMixin._starts_session_connect(pkt)
+    read = next(n for n in m.session.nodes.values() if n.name == "baseline_read")
+    assert not COTPHandshakeMixin._starts_session_connect(bytes(read.render()))
 
 
 def test_apply_handshake_leaves_mock_connections_alone():
