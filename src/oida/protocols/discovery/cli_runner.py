@@ -908,8 +908,11 @@ class DiscoveryScanner(SerialScanner):
         # Check system ARP cache for MACs (from mDNS/DNS-SD responses)
         self._resolve_macs_from_arp_cache()
 
-        # Probe remaining IP-only devices via ARP (same subnet only)
-        self._resolve_macs_via_arp()
+        # Probe remaining IP-only devices via ARP (same subnet only). This
+        # sends broadcast ARP requests, so it is active-mode only; passive
+        # runs rely on the ARP-cache lookup above.
+        if self.active_mode:
+            self._resolve_macs_via_arp()
 
         # Resolve IPv4 for devices that only have MAC/IPv6 (passive: check cache)
         resolved = self._resolve_ipv4_for_mac_only()
