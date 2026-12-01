@@ -193,5 +193,49 @@ def test_record_failures_counter_exposed_in_progress():
     assert mgr.get_progress().get("record_failures") == 0
 
 
+def _drive_callback(sent_per_case):
+    """Run record_callback once per entry; every case renders the SAME bytes object.
+
+    boofuzz renders a one-element case to the identical object each time, so
+    object identity alone cannot tell a rejected send from a repeated payload.
+    """
+    from unittest.mock import MagicMock
+
+    mgr, _db = _make_manager()
+    conn = SimpleNamespace(effectiveness={"sent": 0})
+    session = MagicMock()
+    session.targets = [SimpleNamespace(_target_connection=conn)]
+    session.fuzz_node.name = "Node"
+    session.last_send = b"GET / HTTP/1.1\r\n\r\n"
+    session._fuzz_data_logger = None
+    session.is_paused = False
+    session.crashing_primitives = {}
+    session.monitor_results = {}
+    mgr.fuzzer._session = session
+    registered = {}
+    session.register_post_test_case_callback = lambda cb: registered.__setitem__("cb", cb)
+    mgr.fuzzer.session = session
+    captured = []
+    mgr.record_test_case = lambda **kw: captured.append(kw)
+    mgr.register_callbacks()
+    for i, sent in enumerate(sent_per_case, start=1):
+        session.total_mutant_index = i
+        conn.effectiveness["sent"] += sent
+        registered["cb"](MagicMock(monitors=[]), None, session)
+    return captured
+
+
+def test_identical_payloads_that_were_sent_are_all_recorded():
+    """Same bytes object on consecutive cases is legitimate when sends landed."""
+    rows = _drive_callback([1, 1, 1])
+    assert [len(r["payload"]) for r in rows] == [18, 18, 18]
+
+
+def test_rejected_send_does_not_record_previous_payload():
+    """A case whose send counter did not move must not inherit last_send."""
+    rows = _drive_callback([1, 0, 1])
+    assert [len(r["payload"]) for r in rows] == [18, 0, 18]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-q"])

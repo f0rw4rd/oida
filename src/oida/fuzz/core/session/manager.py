@@ -297,17 +297,20 @@ class TestCaseManager:
             f"v{effective['protocol_version']}"
         )
 
-    def _attribute_effectiveness(self, node_name: str) -> None:
+    def _attribute_effectiveness(self, node_name: str) -> Optional[Dict[str, int]]:
         """Attribute this test case's traffic delta to ``node_name``.
 
         The data connection's effectiveness counters are flat and cumulative;
         the snapshot taken after the previous case marks where this case's
         traffic began. Called from record_callback once per case, after the
         case's send/recv completed.
+
+        Returns this case's counter delta, or None when the data connection
+        keeps no counters (the caller then cannot tell whether a send landed).
         """
         conn = self._data_connection()
         if conn is None or not hasattr(conn, "effectiveness"):
-            return
+            return None
         current = dict(conn.effectiveness)
         if self._eff_snapshot is None:
             # First case: everything so far includes calibration/preflight
@@ -318,10 +321,11 @@ class TestCaseManager:
             delta = {k: max(0, current.get(k, 0) - self._eff_snapshot.get(k, 0)) for k in current}
         self._eff_snapshot = current
         if not any(delta.values()):
-            return
+            return delta
         bucket = self._effectiveness.setdefault(node_name, {})
         for k, v in delta.items():
             bucket[k] = bucket.get(k, 0) + v
+        return delta
 
     def _report_zero_delivery(self, cases: int) -> bool:
         """Fail loudly when cases ran but the transport delivered none of them.
@@ -792,7 +796,7 @@ class TestCaseManager:
 
                 # Attribute this case's connection-level traffic delta to the
                 # active node (sent/replies/timeouts/... per request).
-                self._attribute_effectiveness(test_case_name)
+                delta = self._attribute_effectiveness(test_case_name)
 
                 # Get payload that was sent from session.last_send
                 payload = (
@@ -805,11 +809,19 @@ class TestCaseManager:
                 # swallows connection reset/abort on the fuzz write. A rejected
                 # send therefore leaves the PREVIOUS case's bytes in last_send;
                 # recording them would store the wrong payload/CRC and count a
-                # send that never happened. Every sent payload is a fresh bytes
-                # object, so the same object seen twice is stale. (Objects of
-                # length <= 1 are interpreter singletons and cannot be told
-                # apart, so they are taken at face value.)
-                if payload and len(payload) > 1 and payload is self._last_seen_send:
+                # send that never happened. The connection's own "sent" counter
+                # is the evidence: a case that moved it did send. Object
+                # identity is NOT usable here: boofuzz renders a case with one
+                # static element to the very same bytes object every time, so
+                # identical consecutive payloads are legitimate. Without
+                # counters the payload is taken at face value.
+                if (
+                    payload
+                    and delta is not None
+                    and "sent" in delta
+                    and not delta["sent"]
+                    and payload is self._last_seen_send
+                ):
                     payload = b""
                 elif payload:
                     self._last_seen_send = payload
