@@ -37,20 +37,22 @@ def _runner(tmp_path, established=True, study_uid=""):
 
 
 def _failed(obj):
+    """Check the failure stamp and return the error text for the caller to assert."""
     assert obj.results["success"] is False
     assert obj.results["error"]
+    return obj.results["error"]
 
 
 def test_get_without_uid(tmp_path):
     r = _runner(tmp_path)
     r._cget_retrieve()
-    _failed(r)
+    assert _failed(r) == "C-GET requires --study-uid or --series-uid"
 
 
 def test_store_without_file(tmp_path):
     r = _runner(tmp_path)
     r._cstore_send()
-    _failed(r)
+    assert _failed(r) == "C-STORE requires --store-file or --store-dir"
 
 
 def test_store_empty_dir(tmp_path):
@@ -59,27 +61,28 @@ def test_store_empty_dir(tmp_path):
     r = _runner(tmp_path)
     r.args.store_dir = str(empty)
     r._cstore_send()
-    _failed(r)
+    assert _failed(r) == "No DICOM files found to upload"
 
 
 def test_move_without_dest(tmp_path):
     r = _runner(tmp_path, study_uid="1.2.3")
     r._cmove_request()
-    _failed(r)
+    assert _failed(r) == "C-MOVE requires --dest-aet (destination AE Title)"
 
 
 def test_move_without_uid(tmp_path):
     r = _runner(tmp_path)
     r.args.dest_aet = "DEST"
     r._cmove_request()
-    _failed(r)
+    assert _failed(r) == "C-MOVE requires --study-uid or --series-uid"
 
 
 @pytest.mark.parametrize("op", ["_cget_retrieve", "_cstore_send", "_cmove_request"])
 def test_no_association(tmp_path, op):
     r = _runner(tmp_path, established=False)
     getattr(r, op)()
-    _failed(r)
+    verb = {"_cget_retrieve": "C-GET", "_cstore_send": "C-STORE", "_cmove_request": "C-MOVE"}[op]
+    assert _failed(r) == f"No active association for {verb}"
 
 
 def _responses(*statuses):
@@ -95,14 +98,15 @@ def test_retrieve_exception_fails_run(tmp_path, op, send):
     r.args.dest_aet = "DEST"
     getattr(r.assoc, send).side_effect = RuntimeError("boom")
     getattr(r, op)()
-    _failed(r)
+    verb = "C-GET" if op == "_cget_retrieve" else "C-MOVE"
+    assert _failed(r) == f"{verb} failed: boom"
 
 
 def test_get_failure_status_fails_run(tmp_path):
     r = _runner(tmp_path, study_uid="1.2.3")
     r.assoc.send_c_get.return_value = _responses(0xC000)
     r._cget_retrieve()
-    _failed(r)
+    assert _failed(r) == "C-GET failed: status 0xC000"
 
 
 def test_get_success_stays_success(tmp_path):
