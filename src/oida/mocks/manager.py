@@ -742,7 +742,12 @@ def wait_healthy(compose_args: list[str], *, timeout: int = WAIT_HEALTHY_TIMEOUT
 
     # All container names, exited included: without -a a mock that crashed
     # on start is simply absent and the remaining ones read as all healthy.
-    cmd = _compose_cmd(*compose_args, "ps", "-a", "--format", "{{.Name}}")
+    # Scoped to the services these compose args define: a bare `ps -a` lists
+    # every container in the project (orphans included), so CVE mocks that
+    # crashed by design after an earlier run made `up core` fail for good.
+    defined = _run(_compose_cmd(*compose_args, "config", "--services"), capture=True, check=False)
+    scope = defined.stdout.split() if defined.returncode == 0 else []
+    cmd = _compose_cmd(*compose_args, "ps", "-a", "--format", "{{.Name}}", *scope)
     result = _run(cmd, capture=True, check=False)
     services = sorted(result.stdout.strip().split("\n")) if result.stdout.strip() else []
 
@@ -1036,7 +1041,7 @@ def cmd_up(args: argparse.Namespace) -> int:
             _pull(_core_args(), quiet=args.quiet_pull)
         _clear_conflicting_containers(_get_compose_config(_core_args()))
         _run(_compose_cmd(*_core_args(), "up", "-d", *build_flag))
-        ok = wait_healthy(_all_args())
+        ok = wait_healthy(_core_args())
         return 0 if ok else 1
 
     elif stack in ("cve", "all"):
@@ -1048,7 +1053,7 @@ def cmd_up(args: argparse.Namespace) -> int:
             _get_compose_config([*_all_args(), "--profile", "vuln-services"])
         )
         _run(_compose_cmd(*_all_args(), "--profile", "vuln-services", "up", "-d", *build_flag))
-        ok = wait_healthy(_all_args())
+        ok = wait_healthy([*_all_args(), "--profile", "vuln-services"])
         return 0 if ok else 1
 
     else:

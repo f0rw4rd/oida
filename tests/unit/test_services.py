@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import argparse
 import subprocess
 import sys
 from pathlib import Path
@@ -1420,6 +1421,42 @@ class TestExitedContainers:
                 result = dev.wait_healthy(["-f", "c.yml"], timeout=6)
         assert result is False
         assert "crashed" in capsys.readouterr().out
+
+    def test_wait_healthy_ignores_exited_container_outside_scope(self, capsys):
+        """A crashed CVE mock in the same project must not fail `up core`.
+
+        `ps -a` alone lists every project container; the wait has to ask
+        only for the services the compose args define.
+        """
+
+        def docker(cmd, **kwargs):
+            if "config" in cmd and "--services" in cmd:
+                return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="good\n")
+            if "ps" in cmd and "{{.Name}}" in cmd:
+                scoped = cmd[-1] == "good"
+                names = "good\n" if scoped else "good\ncrashed\n"
+                return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=names)
+            return _docker_with_crashed_mock(cmd, **kwargs)
+
+        with patch("subprocess.run", side_effect=docker):
+            with patch("time.sleep"):
+                result = dev.wait_healthy(["-f", "core.yml"], timeout=6)
+        assert result is True
+        assert "crashed" not in capsys.readouterr().out
+
+    def test_up_core_waits_on_core_services_only(self):
+        with (
+            patch.object(dev, "_pull"),
+            patch.object(dev, "_clear_conflicting_containers"),
+            patch.object(dev, "_get_compose_config"),
+            patch.object(dev, "_run"),
+            patch.object(dev, "wait_healthy", return_value=True) as wait,
+        ):
+            rc = dev.cmd_up(
+                argparse.Namespace(stack="core", build=False, no_pull=True, quiet_pull=True)
+            )
+        assert rc == 0
+        assert wait.call_args.args[0] == dev._core_args()
 
     def test_wait_service_healthy_fails_on_exited(self, capsys):
         with patch("subprocess.run", side_effect=_docker_with_crashed_mock):
