@@ -4,7 +4,7 @@ OPC UA Writes Mixin
 Provides write operations and write access testing functionality.
 """
 
-from oida.protocols.opcua.helpers import ua
+from oida.protocols.opcua.helpers import stamp_failure, ua
 
 
 class WritesMixin:
@@ -17,7 +17,9 @@ class WritesMixin:
         confirm = self._confirm_flag()
 
         if not node_id:
-            self.logger.fail("--write-value requires --node-id to specify target node")
+            msg = "--write-value requires --node-id to specify target node"
+            self.logger.fail(msg)
+            stamp_failure(self.results, msg)
             return
 
         if not confirm:
@@ -47,7 +49,9 @@ class WritesMixin:
             new_value = self._convert_value(value_str, dt_name.Name, current_value)
 
             if new_value is None:
-                self.logger.fail(f"Could not convert '{value_str}' to {dt_name.Name}")
+                msg = f"Could not convert '{value_str}' to {dt_name.Name}"
+                self.logger.fail(msg)
+                stamp_failure(self.results, msg)
                 return
 
             # Write the value
@@ -69,6 +73,7 @@ class WritesMixin:
         except Exception as e:
             self.logger.debug("write value failed: %s", e)
             self.logger.fail(f"Write failed: {e}")
+            stamp_failure(self.results, f"Write failed: {e}")
 
     def _convert_value(self, value_str: str, data_type: str, current_value):
         """Convert string value to appropriate OPC UA type."""

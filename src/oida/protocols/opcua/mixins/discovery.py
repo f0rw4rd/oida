@@ -4,6 +4,8 @@ OPC UA Discovery Mixin
 Provides server discovery, endpoint enumeration, and namespace browsing functionality.
 """
 
+from oida.protocols.opcua.helpers import stamp_failure
+
 
 class DiscoveryMixin:
     """Mixin providing OPC UA discovery functionality."""
@@ -28,6 +30,7 @@ class DiscoveryMixin:
         except Exception as e:  # noqa: BLE001 - asyncua raises arbitrary exceptions; report and move on
             self.logger.debug(f"[OPCUA] find servers failed: {e}")
             self.logger.fail(f"FindServers failed: {e}")
+            stamp_failure(self.results, f"FindServers failed: {e}")
 
     async def _find_servers_on_network(self):
         """Discover OPC UA servers via GDS/LDS FindServersOnNetwork"""
@@ -175,6 +178,7 @@ class DiscoveryMixin:
         except Exception as e:  # noqa: BLE001 - asyncua raises arbitrary exceptions; report and move on
             self.logger.debug("get endpoints failed: %s", e)
             self.logger.fail(f"Failed to get endpoints: {e}")
+            stamp_failure(self.results, f"Failed to get endpoints: {e}")
 
     async def _dump_namespaces(self):
         """Dump server namespace table."""

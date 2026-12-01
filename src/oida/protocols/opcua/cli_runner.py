@@ -39,6 +39,7 @@ from oida.protocols.opcua.helpers import (
     _get_client_class,
     _normalize_opcua_url,
     _parse_opcua_url,
+    stamp_failure,
     ua,
 )
 
@@ -467,6 +468,7 @@ class opcua(
             url = self._original_url
             if url is None:
                 self.logger.fail("No target URL configured")
+                stamp_failure(self.results, "No target URL configured")
                 return
             self.logger.debug(f"Target URL: {url}")
 

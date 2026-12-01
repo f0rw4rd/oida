@@ -12,6 +12,21 @@ from oida.utils.lazy_import import lazy_import
 # Lazy import for asyncua - only loads when actually used
 _asyncua = lazy_import("asyncua", "OPC UA")
 
+
+def stamp_failure(results, reason: str) -> None:
+    """Mark an operator-requested operation as failed on the result envelope.
+
+    ``run()`` maps ``success=None`` to True, so a handler that only calls
+    ``logger.fail`` reports a failed operation as a successful scan. The first
+    recorded error is kept.
+    """
+    if not isinstance(results, dict):
+        return
+    results["success"] = False
+    if not results.get("error"):
+        results["error"] = reason
+
+
 # Supported OPC UA URL scheme
 OPCUA_SCHEME = "opc.tcp://"
 
