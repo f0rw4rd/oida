@@ -130,6 +130,16 @@ class TestModbusRTUFuzzerCreation:
         assert fuzzer_config.get_option("enable_broadcast", False) is False
 
 
+def _reference_crc16(frame: bytes) -> bytes:
+    """Independent bitwise CRC-16/MODBUS (poly 0xA001, init 0xFFFF), low byte first."""
+    crc = 0xFFFF
+    for byte in frame:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc.to_bytes(2, "little")
+
+
 class TestModbusCRC16:
     """Test Modbus CRC-16 checksum calculation."""
 
@@ -178,13 +188,17 @@ class TestModbusCRC16:
         crc1 = modbus_rtu_fuzzer._calculate_modbus_crc(frame1)
         crc2 = modbus_rtu_fuzzer._calculate_modbus_crc(frame2)
         assert crc1 != crc2
+        # Known vectors: 01 03 00 00 00 01 -> 84 0A, 02 03 00 00 00 01 -> 84 39
+        assert crc1 == b"\x84\x0a" == _reference_crc16(frame1)
+        assert crc2 == b"\x84\x39" == _reference_crc16(frame2)
 
     def test_crc16_deterministic(self, modbus_rtu_fuzzer):
         """Test CRC16 is deterministic."""
         frame = bytes([0x01, 0x03, 0x00, 0x00, 0x00, 0x01])
         crc1 = modbus_rtu_fuzzer._calculate_modbus_crc(frame)
         crc2 = modbus_rtu_fuzzer._calculate_modbus_crc(frame)
-        assert crc1 == crc2
+        assert crc1 == crc2 == b"\x84\x0a"
+        assert len(crc1) == 2 and crc1 == _reference_crc16(frame)
 
     def test_crc16_little_endian_format(self, modbus_rtu_fuzzer):
         """Test CRC16 returns little-endian format."""

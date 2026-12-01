@@ -65,7 +65,8 @@ def _mms_slice(data: bytes) -> bytes:
     return data[mms_start:mms_end]
 
 
-def _check_cr(mms: bytes, service_tag: int | None):
+def _check_cr(mms: bytes, service_tag: int | None) -> int:
+    """Assert the BER lengths are self-consistent; return the PDU's top-level tag."""
     tag, start, end = _tlv(mms, 0)
     assert tag == 0xA0
     assert end == len(mms), f"confirmed-request declares {end - start}, has {len(mms) - start}"
@@ -75,6 +76,7 @@ def _check_cr(mms: bytes, service_tag: int | None):
         stag, sstart, send = _tlv(mms, inv_end)
         assert stag == service_tag
         assert send == len(mms), f"service declares {send - sstart}, has {len(mms) - sstart}"
+    return tag
 
 
 CASES = [
@@ -88,7 +90,9 @@ CASES = [
 @pytest.mark.parametrize("name,service_tag", CASES)
 def test_default_render_has_consistent_ber_lengths(name, service_tag):
     data = _node(_fuzzer(), name).render()
-    _check_cr(_mms_slice(data), service_tag)
+    mms = _mms_slice(data)
+    assert _check_cr(mms, service_tag) == 0xA0  # confirmed-request PDU
+    assert _tlv(mms, 0)[2] == len(mms)  # outer length covers exactly the MMS PDU
 
 
 @pytest.mark.parametrize("name,service_tag", CASES)
