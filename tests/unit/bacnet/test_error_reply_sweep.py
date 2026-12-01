@@ -107,10 +107,12 @@ def _invoke(name):
 
 @pytest.mark.parametrize("name", _methods())
 def test_error_reply_never_escapes(name):
+    escaped = None
     try:
         _invoke(name)
     except BaseException as e:  # noqa: BLE001 - the point of the test
-        pytest.fail(f"{name}: {type(e).__name__} escaped: {e!r}")
+        escaped = e
+    assert escaped is None, f"{name}: {type(escaped).__name__} escaped: {escaped!r}"
 
 
 def test_sweep_actually_exercises_requests():
@@ -178,3 +180,6 @@ def test_call_read_property_error_reply_does_not_escape():
     asyncio.run(
         s._call_read_property(_failing_app(), Mock(), 1234, 1.0, ["analogInput:1:presentValue"])
     )
+    # The error reply is reported as an unreadable property, never as a value.
+    s.logger.fail.assert_called_once_with("  analogInput:1:presentValue = <unreadable>")
+    assert not s.logger.success.called

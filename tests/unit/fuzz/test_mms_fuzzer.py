@@ -566,8 +566,21 @@ class TestMMSASN1Encoding:
     """Tests for ASN.1 BER encoding in MMS."""
 
     def test_ber_encoding_imports(self):
-        """BER encoding functions are imported."""
-        # Should not raise ImportError
+        """BER encoding functions are imported and encode per X.690."""
+        from oida.fuzz.primitives.asn1 import (
+            encode_ber_context_tag,
+            encode_ber_integer,
+            encode_ber_length,
+            encode_ber_visible_string,
+        )
+
+        assert encode_ber_length(5) == b"\x05"  # short form
+        assert encode_ber_length(200) == b"\x81\xc8"  # long form, 1 length byte
+        assert encode_ber_length(300) == b"\x82\x01\x2c"  # long form, 2 length bytes
+        assert encode_ber_integer(5) == b"\x02\x01\x05"
+        assert encode_ber_context_tag(5, b"ab", False) == b"\x85\x02ab"  # primitive [5]
+        assert encode_ber_context_tag(0, b"ab", True) == b"\xa0\x02ab"  # constructed [0]
+        assert encode_ber_visible_string("hi") == b"\x1a\x02hi"
 
     def test_read_request_uses_valid_asn1(self, mms_fuzzer):
         """Read request uses valid ASN.1 encoding."""

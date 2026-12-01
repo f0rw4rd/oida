@@ -69,6 +69,8 @@ def test_dest_unreach_rfc4884_unused_length_mtu_layout(rendered):
     assert b[4] == 0  # unused
     assert b[5] == 32  # length in 32-bit words (128-byte padded datagram)
     assert b[6:8] == (1500).to_bytes(2, "big")
+    # 8-byte header + 128-byte padded datagram (b[5] words) + 12-byte extension structure
+    assert len(b) == 8 + b[5] * 4 + 12 == 148
 
 
 def test_extension_overflow_header_is_4_bytes_after_checksum(rendered):
@@ -76,11 +78,13 @@ def test_extension_overflow_header_is_4_bytes_after_checksum(rendered):
     assert b[4] == 0  # unused
     assert b[6:8] == (1500).to_bytes(2, "big")
     assert b[8] == 0x45  # embedded IP header begins right after the 8-byte header
+    assert len(b) == 8 + 40  # 8-byte header + the 40-byte embedded datagram
 
 
 def test_time_exceeded_rfc4884_length_at_offset_5(rendered):
     b = rendered["ICMP_Time_Exceeded_RFC4884_Extensions"]
     assert b[4] == 0 and b[5] == 32 and b[6:8] == b"\0\0"
+    assert len(b) == 8 + b[5] * 4 + 12 == 148
 
 
 @pytest.mark.parametrize("name", RFC4884_REQUESTS[:3])
@@ -89,6 +93,7 @@ def test_rfc4884_original_datagram_padded_to_length(rendered, name):
     words = b[5]
     # extension header (version 2) follows the padded original datagram
     assert b[8 + words * 4] >> 4 == 2
+    assert len(b) == 8 + words * 4 + 12  # nothing but the extension follows the datagram
 
 
 @pytest.mark.parametrize("name", ["ICMP_Extended_Echo_Request", "ICMP_Extended_Echo_Boundary"])
