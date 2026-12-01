@@ -1225,7 +1225,10 @@ class TestBACnetSecurityFindings(BaseProtocolIntegrationTest):
             json_log=True,
         )
 
-        assert result.returncode == 1, result.combined_output[-2000:]
+        # The running program answers reasonForHalt with Error(unknown-
+        # property): that optional property is absent, not a failed scan, so
+        # a complete enumeration exits 0 like every other findings test.
+        assert result.returncode == 0, result.combined_output[-2000:]
         assert "Traceback" not in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
