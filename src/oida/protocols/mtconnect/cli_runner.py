@@ -53,7 +53,10 @@ class mtconnect(NetworkConnection):
         self.logger.info(f"Connecting to {self.host}:{port} ({'HTTPS' if use_tls else 'HTTP'})")
 
         self.scanner = MTConnectScanner(self._convert_args_to_dict())
-        self.scanner.configure(self.ip, port, use_tls, timeout=timeout, verify=verify)
+        # TLS: URL host must be the operator's name so certificate
+        # verification and SNI use it, not the resolved IP.
+        url_host = self.host if use_tls else self.ip
+        self.scanner.configure(url_host, port, use_tls, timeout=timeout, verify=verify)
 
         # Baseline: /probe is the discovery document (also proves the agent).
         if not self.enum_host_info():

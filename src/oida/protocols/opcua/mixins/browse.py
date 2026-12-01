@@ -8,6 +8,7 @@ import asyncio
 
 import logging
 
+from oida.protocols.opcua.helpers import stamp_failure
 
 logger = logging.getLogger(__name__)
 
@@ -416,6 +417,7 @@ class BrowseMixin:
         node_id = getattr(self.args, "node_id", None)
         if not node_id:
             self.logger.fail("No node ID specified")
+            stamp_failure(self.results, "No node ID specified")
             return
 
         self.logger.display(f"Reading node: {node_id}")

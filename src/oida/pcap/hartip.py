@@ -393,7 +393,10 @@ class HARTIPPassiveListener(PySharkListenerBase):
 
     def should_process_packet(self, packet) -> bool:
         """Accept packets with hart_ip layer or ICMP-embedded HART-IP."""
-        if super().should_process_packet(packet):
+        # Not super(): REQUIRED_LAYERS includes "icmp" for routing, so the
+        # base check accepts EVERY ICMP packet and plain pings were recorded
+        # as "embedded HART-IP" interactions.
+        if hasattr(packet, "hart_ip"):
             return True
         # ICMP Port Unreachable may quote the original UDP/HART-IP payload;
         # tshark's display filter matches these so we must handle them.

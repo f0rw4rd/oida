@@ -102,7 +102,9 @@ class IOLinkScanner(BaseScanner):
     # ── HTTP plumbing ─────────────────────────────────────────────────────
 
     def configure(self, host: str, port: int, timeout: int) -> None:
-        self.base_url = f"http://{host}:{port}"
+        # IPv6 literals need brackets in a URL authority.
+        url_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+        self.base_url = f"http://{url_host}:{port}"
         self.timeout = timeout
 
     def request(self, adr: str, data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -118,14 +120,22 @@ class IOLinkScanner(BaseScanner):
         body: Dict[str, Any] = {"code": "request", "cid": self._cid, "adr": adr}
         if data is not None:
             body["data"] = data
-        resp = _requests.post(self.base_url + "/", json=body, timeout=self.timeout)
-        if len(resp.content) > MAX_RESPONSE_BYTES:
-            raise IOLinkError(
-                f"IO-Link master at {self.base_url} returned more than "
-                f"{MAX_RESPONSE_BYTES} bytes; refused (response size cap)"
-            )
+        resp = _requests.post(self.base_url + "/", json=body, timeout=self.timeout, stream=True)
+        # Stream with a hard cap: resp.content would buffer an unbounded
+        # body from a hostile master before any size check could run.
         try:
-            envelope = json.loads(resp.text)
+            raw = b""
+            for chunk in resp.iter_content(8192):
+                raw += chunk
+                if len(raw) > MAX_RESPONSE_BYTES:
+                    raise IOLinkError(
+                        f"IO-Link master at {self.base_url} returned more than "
+                        f"{MAX_RESPONSE_BYTES} bytes; refused (response size cap)"
+                    )
+        finally:
+            resp.close()
+        try:
+            envelope = json.loads(raw.decode("utf-8", errors="replace"))
         except ValueError:
             raise IOLinkError(
                 f"{self.base_url} is not an ifm IoT Core endpoint "

@@ -12,6 +12,37 @@ from oida.utils.lazy_import import lazy_import
 # Lazy import for asyncua - only loads when actually used
 _asyncua = lazy_import("asyncua", "OPC UA")
 
+
+def stamp_failure(results, reason: str) -> None:
+    """Mark an operator-requested operation as failed on the result envelope.
+
+    ``run()`` maps ``success=None`` to True, so a handler that only calls
+    ``logger.fail`` reports a failed operation as a successful scan. The first
+    recorded error is kept.
+    """
+    if not isinstance(results, dict):
+        return
+    results["success"] = False
+    if not results.get("error"):
+        results["error"] = reason
+
+
+SCAN_CLIENT_NAME = "oida-scan"
+
+
+def make_scan_client(client_cls, url, timeout):
+    """Build a Client whose CreateSession SessionName starts with SCAN_CLIENT_NAME.
+
+    asyncua copies ``name`` into ``description`` only in ``__init__`` and
+    builds SessionName from ``description``, so both are set; otherwise the
+    prefix filter in ``_check_server_security()`` never matches our session.
+    """
+    client = client_cls(url=url, timeout=timeout)
+    client.name = SCAN_CLIENT_NAME
+    client.description = SCAN_CLIENT_NAME
+    return client
+
+
 # Supported OPC UA URL scheme
 OPCUA_SCHEME = "opc.tcp://"
 

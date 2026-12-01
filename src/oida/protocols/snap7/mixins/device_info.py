@@ -175,7 +175,7 @@ class DeviceInfoMixin(_ScannerBase):
             self.logger.debug("Firmware method 2: SZL 0x001C...")
             try:
                 data = connection.read_szl(0x001C, 1)
-                parsed = SZLParser._parse_0x001c(bytes(data), 1)
+                parsed = SZLParser.parse(0x001C, 1, bytes(data))
                 if not result["order_code"] and parsed.get("order_code"):
                     result["order_code"] = parsed["order_code"]
             except Exception as e:

@@ -14,8 +14,47 @@ class SZLParser:
     """Parse S7 SZL (System Status List) binary data into structured info"""
 
     @staticmethod
+    def normalize(data: bytes) -> tuple:
+        """Convert the python-snap7 3.x SZL byte layout to the classic one.
+
+        Returns (data, is_wire_layout).
+
+        The parsers expect the libsnap7 C layout: record_len (LE u16),
+        record_count (LE u16), then the records. The pure-Python python-snap7
+        3.x ``Client.read_szl`` instead returns an S7SZL whose header holds
+        LengthDR = TOTAL accumulated length and NDR = 1, and whose Data starts
+        with the wire LENTHDR (BE u16) and N_DR (BE u16), then the records,
+        then zero padding to 16 KiB. That layout is detected as
+        NDR == 1, LengthDR >= 4 and LENTHDR * N_DR + 4 <= LengthDR, and
+        rewritten as [LENTHDR LE][N_DR LE][records] with the padding cut off.
+        Anything else (the classic layout, hand-built data) is returned as is.
+        """
+        if len(data) < 8:
+            return data, False
+        length_dr = int.from_bytes(data[0:2], "little")
+        ndr = int.from_bytes(data[2:4], "little")
+        if ndr != 1 or length_dr < 4:
+            return data, False
+        lenthdr = int.from_bytes(data[4:6], "big")
+        n_dr = int.from_bytes(data[6:8], "big")
+        total = lenthdr * n_dr
+        # A header declaring zero records over a non-empty payload is not
+        # the wire layout (python-snap7's own server sends 0x001C that way,
+        # header bytes zeroed): leave such data untouched, as before.
+        if total == 0 and length_dr > 4:
+            return data, False
+        if total + 4 > length_dr:
+            return data, False
+        header = lenthdr.to_bytes(2, "little") + n_dr.to_bytes(2, "little")
+        return header + bytes(data[8 : 8 + total]), True
+
+    @staticmethod
     def parse(szl_id: int, index: int, data: bytes) -> Dict[str, Any]:
         """Route to appropriate parser based on SZL ID"""
+        data, wire_layout = SZLParser.normalize(data)
+        if szl_id == 0x0132 and wire_layout:
+            # Records are wire-format (big-endian words, index word first).
+            return SZLParser._parse_0x0132(data[4:], index, wire_words=True)
         parsers = {
             0x001C: SZLParser._parse_0x001c,
             0x0011: SZLParser._parse_0x0011,
@@ -192,16 +231,31 @@ class SZLParser:
         return result
 
     @staticmethod
-    def _parse_0x0132(data: bytes, index: int) -> Dict[str, Any]:
-        """Parse protection level SZL (0x0132 index 4)"""
+    def _parse_0x0132(data: bytes, index: int, wire_words: bool = False) -> Dict[str, Any]:
+        """Parse protection level SZL (0x0132 index 4)
+
+        wire_words=True means ``data`` is one wire record (index word, then
+        five big-endian words), as handed over by parse() for the python-snap7
+        3.x layout.
+        """
         result: Dict[str, Any] = {"szl_id": "0x0132", "index": index}
         try:
             if index == 4 and len(data) >= 12:
-                result["sch_schal"] = data[2]
-                result["sch_par"] = data[4]
-                result["sch_rel"] = data[6]
-                result["bart_sch"] = data[8]
-                result["anl_sch"] = data[10]
+                if wire_words:
+                    words = [int.from_bytes(data[i : i + 2], "big") for i in range(2, 12, 2)]
+                    (
+                        result["sch_schal"],
+                        result["sch_par"],
+                        result["sch_rel"],
+                        result["bart_sch"],
+                        result["anl_sch"],
+                    ) = words
+                else:
+                    result["sch_schal"] = data[2]
+                    result["sch_par"] = data[4]
+                    result["sch_rel"] = data[6]
+                    result["bart_sch"] = data[8]
+                    result["anl_sch"] = data[10]
                 result["protection_level"] = max(
                     result["sch_schal"], result["sch_par"], result["sch_rel"]
                 )

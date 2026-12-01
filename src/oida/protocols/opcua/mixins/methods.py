@@ -6,7 +6,7 @@ Provides method discovery, invocation, and argument parsing functionality.
 
 from typing import Dict, List
 
-from oida.protocols.opcua.helpers import _get_asyncua
+from oida.protocols.opcua.helpers import _get_asyncua, stamp_failure
 
 # OPC UA namespace-0 built-in DataType NodeId identifiers -> type names.
 BUILTIN_TYPE_NAMES = {
@@ -71,6 +71,7 @@ class MethodsMixin:
 
             if not parent:
                 self.logger.fail("Could not find method parent node")
+                stamp_failure(self.results, "Could not find method parent node")
                 return
 
             # Get InputArguments to determine types
@@ -109,6 +110,7 @@ class MethodsMixin:
         except Exception as e:
             self.logger.debug("invoke method failed: %s", e)
             self.logger.fail(f"Method call failed: {e}")
+            stamp_failure(self.results, f"Method call failed: {e}")
 
     def _get_variant_type(self, datatype_id: int):
         """Map OPC UA DataType NodeId to VariantType."""

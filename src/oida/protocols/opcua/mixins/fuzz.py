@@ -9,7 +9,7 @@ import os
 import struct
 from typing import Dict, List, Optional
 
-from oida.protocols.opcua.helpers import _get_asyncua, ua
+from oida.protocols.opcua.helpers import _get_asyncua, stamp_failure, ua
 
 
 class FuzzMixin:
@@ -49,6 +49,9 @@ class FuzzMixin:
         if fuzz_mode in ("nodes", "all") and not specific_method:
             if specific_node:
                 result = await self._fuzz_node(specific_node, iterations)
+                if result is None:
+                    # Explicitly requested --fuzz-node could not be fuzzed.
+                    stamp_failure(self.results, f"Could not fuzz node {specific_node}")
                 if result:
                     for k in ["tests", "writes", "anomalies", "crashes"]:
                         total_stats[k] += result.get(k, 0)
@@ -72,6 +75,9 @@ class FuzzMixin:
         if fuzz_mode in ("methods", "all") or specific_method:
             if specific_method:
                 result = await self._fuzz_method(specific_method, iterations)
+                if result and result.get("error"):
+                    # Explicitly requested --fuzz-method could not be fuzzed.
+                    stamp_failure(self.results, result["error"])
                 if result:
                     for k in ["tests", "calls", "anomalies", "crashes"]:
                         total_stats[k] += result.get(k, 0)
@@ -235,14 +241,20 @@ class FuzzMixin:
             # Restore original. read_value() always returns bytes (b"" for an
             # empty/None-valued node), so guard on `is not None`, not truthiness,
             # to avoid leaving an empty-but-valid node holding the last payload.
+            # Only when a fuzz write actually landed: a node that rejected every
+            # write was never modified, and its (equally rejected) restore is
+            # not a "device left in modified state" failure.
             restore_failures = 0
-            if original is not None:
+            if original is not None and successful > 0:
                 restored = await write_value(original)
                 if restored is None:
                     restore_failures = 1
                     self.logger.fail(
                         f"Failed to restore original value on {node_id} after fuzzing "
                         f"(device left in modified state, original value: {original!r})"
+                    )
+                    stamp_failure(
+                        self.results, f"Failed to restore original value on {node_id} after fuzzing"
                     )
 
             status = "+" if crashes == 0 and anomalies == 0 else "!"
@@ -548,5 +560,6 @@ class FuzzMixin:
         except Exception as e:
             self.logger.debug("fuzz method failed: %s", e)
             self.logger.fail(f"Error fuzzing method {method_id}: {e}")
+            result["error"] = f"Error fuzzing method {method_id}: {e}"
 
         return result

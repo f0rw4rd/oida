@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Dict, List, Optional
 
 from oida.protocols.discovery.model import DiscoveredDevice
-from oida.protocols.discovery.netutil import validate_interface, validate_timeout
+from oida.protocols.discovery.netutil import is_valid_mac, validate_interface, validate_timeout
 from oida.utils.ics_logger import get_module_logger
 from oida.utils.lazy_import import lazy_import
 
@@ -269,7 +269,8 @@ class NetBIOSPassiveListener:
 
                     # Check if group flag is set
                     flags = node.NAME_FLAGS if hasattr(node, "NAME_FLAGS") else 0
-                    is_group = bool(flags & 0x8000)
+                    # scapy's NAME_FLAGS is the high byte of NB_FLAGS: G bit is 0x80
+                    is_group = bool(flags & 0x80)
 
                     suffix_desc = self.SUFFIX_TYPES.get(suffix, f"Unknown (0x{suffix:02X})")
 
@@ -289,9 +290,10 @@ class NetBIOSPassiveListener:
 
             # Get MAC address - prefer from protocol, fall back to Ethernet layer
             mac_address = None
-            if hasattr(resp, "MAC_ADDRESS") and resp.MAC_ADDRESS:
+            # An all-zero unit ID (Samba) must not become the device key.
+            if hasattr(resp, "MAC_ADDRESS") and is_valid_mac(str(resp.MAC_ADDRESS or "")):
                 mac_address = resp.MAC_ADDRESS
-            elif src_mac:
+            elif src_mac and is_valid_mac(src_mac):
                 mac_address = src_mac
 
             with self._lock:

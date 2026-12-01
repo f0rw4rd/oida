@@ -273,3 +273,219 @@ class TestFuzzIntegerWidths:
         host, result = self._run(1234, None)
         assert result is not None
         assert host.written[-1] == 1234
+
+
+# ---------------------------------------------------------------------------
+# Requested-operation failures must stamp results["success"] = False
+# (run() maps None -> True, so a log-only failure reports a false success)
+# ---------------------------------------------------------------------------
+
+from types import SimpleNamespace  # noqa: E402
+
+from oida.protocols.opcua.mixins.discovery import DiscoveryMixin  # noqa: E402
+from oida.protocols.opcua.mixins.files import FilesMixin  # noqa: E402
+from oida.protocols.opcua.mixins.methods import MethodsMixin  # noqa: E402
+from oida.protocols.opcua.mixins.writes import WritesMixin  # noqa: E402
+
+
+class _WriteHost(WritesMixin):
+    def __init__(self, value, dtype_name, write_exc=None, node_id="ns=2;i=1"):
+        self.args = SimpleNamespace(node_id=node_id, write_value=value)
+        self.logger = MagicMock()
+        self.results = {"success": None, "data": {}}
+        self._confirm_flag = lambda: True
+        node = MagicMock()
+        node.read_browse_name = AsyncMock(return_value=SimpleNamespace(Name="N"))
+        node.read_value = AsyncMock(return_value=True)
+        node.read_data_type = AsyncMock(return_value="dt")
+        node.write_value = AsyncMock(side_effect=write_exc)
+        dt = MagicMock()
+        dt.read_browse_name = AsyncMock(return_value=SimpleNamespace(Name=dtype_name))
+        self._client = MagicMock()
+        self._client.get_node = lambda nid: dt if nid == "dt" else node
+
+
+class TestWriteValueFailureStamped:
+    @pytest.mark.parametrize(
+        "value,dtype,exc,node_id",
+        [
+            ("ture", "Boolean", None, "ns=2;i=1"),
+            ("1", "Int32", RuntimeError("BadUserAccessDenied"), "ns=2;i=1"),
+            ("1", "Int32", None, None),
+        ],
+    )
+    def test_failed_write_is_stamped_failed(self, value, dtype, exc, node_id):
+        h = _WriteHost(value, dtype, exc, node_id)
+        asyncio.run(h._write_value())
+        assert h.results["success"] is False, h.results
+        assert h.results["error"]
+
+    def test_successful_write_is_not_stamped(self):
+        h = _WriteHost("1", "Int32")
+        asyncio.run(h._write_value())
+        assert h.results["success"] is None
+        assert "write" in h.results["data"]
+
+
+class _FileHost(FilesMixin):
+    def __init__(self, args, node):
+        self.args = SimpleNamespace(**args)
+        self.logger = MagicMock()
+        self.results = {"success": None, "data": {}}
+        self._confirm_flag = lambda: True
+        self.require_confirm = lambda *a, **k: True
+        self._client = MagicMock()
+        self._client.get_node = lambda nid: node
+
+
+def _file_node(children=None, call_exc=None, writable=True):
+    node = MagicMock()
+    node.read_browse_name = AsyncMock(return_value=SimpleNamespace(Name="F"))
+
+    async def get_child(name):
+        if children is not None and name not in children:
+            raise RuntimeError("no child " + name)
+        m = MagicMock()
+        m.read_value = AsyncMock(return_value=writable)
+        return m
+
+    node.get_child = get_child
+    node.call_method = AsyncMock(side_effect=call_exc)
+    return node
+
+
+class TestWriteFileFailuresStamped:
+    def _run(self, args, node):
+        h = _FileHost({"write_file": "ns=2;i=5", **args}, node)
+        asyncio.run(h._write_file())
+        return h
+
+    def test_missing_file_data(self):
+        h = self._run({}, _file_node())
+        assert h.results["success"] is False and h.results["error"]
+
+    def test_not_writable(self):
+        h = self._run({"file_data": "x"}, _file_node(writable=False))
+        assert h.results["success"] is False
+
+    def test_methods_missing(self):
+        h = self._run({"file_data": "x"}, _file_node(children={"0:Writable"}))
+        assert h.results["success"] is False
+
+    def test_open_fails(self):
+        h = self._run({"file_data": "x"}, _file_node(call_exc=ua.UaStatusCodeError(0x80340000)))
+        assert h.results["success"] is False
+
+    def test_node_access_fails(self):
+        node = _file_node()
+        node.read_browse_name = AsyncMock(side_effect=RuntimeError("BadNodeIdUnknown"))
+        h = self._run({"file_data": "x"}, node)
+        assert h.results["success"] is False
+
+    def test_write_ok_not_stamped(self):
+        h = self._run({"file_data": "x"}, _file_node())
+        assert h.results["success"] is None
+        assert h.results["data"]["file_write"]["bytes_written"] == 1
+
+
+class _MethodHost(MethodsMixin):
+    def __init__(self, parent):
+        self.args = SimpleNamespace(method_args=None)
+        self.logger = MagicMock()
+        self.results = {"success": None, "data": {}}
+        self.require_confirm = lambda *a, **k: True
+        mnode = MagicMock()
+        mnode.get_parent = AsyncMock(return_value=parent)
+        mnode.get_children = AsyncMock(return_value=[])
+        self._client = MagicMock()
+        self._client.get_node = lambda nid: mnode
+
+
+class TestCallMethodFailureStamped:
+    def test_no_parent(self):
+        h = _MethodHost(None)
+        asyncio.run(h._invoke_method("ns=2;i=9"))
+        assert h.results["success"] is False and h.results["error"]
+
+    def test_call_raises(self):
+        parent = MagicMock()
+        parent.call_method = AsyncMock(side_effect=RuntimeError("BadMethodInvalid"))
+        h = _MethodHost(parent)
+        asyncio.run(h._invoke_method("ns=2;i=9"))
+        assert h.results["success"] is False
+
+    def test_call_ok_not_stamped(self):
+        parent = MagicMock()
+        parent.call_method = AsyncMock(return_value=1)
+        h = _MethodHost(parent)
+        asyncio.run(h._invoke_method("ns=2;i=9"))
+        assert h.results["success"] is None
+
+
+class TestDiscoveryFailureStamped:
+    def test_find_servers_failure(self):
+        h = SimpleNamespace(
+            logger=MagicMock(),
+            results={"success": None, "data": {}},
+            _client=MagicMock(find_servers=AsyncMock(side_effect=RuntimeError("boom"))),
+        )
+        asyncio.run(DiscoveryMixin._find_servers(h))
+        assert h.results["success"] is False and h.results["error"]
+
+
+class TestReadNodeWithoutIdStamped:
+    def test_no_node_id(self):
+        from oida.protocols.opcua.mixins.browse import BrowseMixin
+
+        h = SimpleNamespace(
+            args=SimpleNamespace(node_id=None),
+            logger=MagicMock(),
+            results={"success": None, "data": {}},
+        )
+        asyncio.run(BrowseMixin._read_node(h))
+        assert h.results["success"] is False
+
+
+class TestFuzzExplicitTargetFailureStamped:
+    def test_specific_node_fuzz_failure(self):
+        from oida.protocols.opcua.mixins.fuzz import FuzzMixin
+
+        h = SimpleNamespace(
+            args=SimpleNamespace(
+                fuzz="nodes",
+                fuzz_node="ns=2;i=1",
+                fuzz_method=None,
+                fuzz_iterations=1,
+                fuzz_max_targets=1,
+            ),
+            logger=MagicMock(),
+            results={"success": None, "data": {}},
+            _fuzz_node=AsyncMock(return_value=None),
+            require_confirm=lambda *a, **k: True,
+        )
+        asyncio.run(FuzzMixin._handle_fuzz(h))
+        assert h.results["success"] is False
+
+
+# ---------------------------------------------------------------------------
+# Own-session filter: SessionName must start with the scan client's name
+# ---------------------------------------------------------------------------
+
+
+def test_scan_client_session_name_starts_with_client_name():
+    from asyncua import Client
+
+    from oida.protocols.opcua.helpers import make_scan_client
+
+    c = make_scan_client(Client, "opc.tcp://127.0.0.1:4840", 1)
+    captured = {}
+
+    async def fake_create_session(params):
+        captured["name"] = params.SessionName
+        raise RuntimeError("stop")
+
+    c.uaclient = MagicMock()
+    c.uaclient.create_session = fake_create_session
+    with pytest.raises(RuntimeError):
+        asyncio.run(c.create_session())
+    assert captured["name"].startswith(c.name), captured["name"]

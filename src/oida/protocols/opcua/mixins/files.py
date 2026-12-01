@@ -4,7 +4,7 @@ OPC UA Files Mixin
 Provides file transfer operations (read/write/dump) for OPC UA FileType nodes.
 """
 
-from oida.protocols.opcua.helpers import ua
+from oida.protocols.opcua.helpers import stamp_failure, ua
 
 # Default ceiling on the total bytes pulled from a server-advertised FileType
 # node, to bound memory growth when the server reports/streams an arbitrarily
@@ -224,6 +224,10 @@ class FilesMixin:
                             f"File exceeds max read size ({max_read_bytes} bytes) - "
                             "aborting read to bound memory use"
                         )
+                        stamp_failure(
+                            self.results,
+                            f"File exceeds max read size ({max_read_bytes} bytes)",
+                        )
                         break
 
                 if truncated:
@@ -248,6 +252,7 @@ class FilesMixin:
                         safe_path = safe_file_path(output_path)
                     except ValueError as e:
                         self.logger.fail(str(e))
+                        stamp_failure(self.results, str(e))
                         return
                     with open(safe_path, "wb") as f:
                         f.write(file_content)
@@ -313,6 +318,7 @@ class FilesMixin:
         file_data = getattr(self.args, "file_data", None)
         if not file_data:
             self.logger.fail("--write-file requires --file-data (path or content)")
+            stamp_failure(self.results, "--write-file requires --file-data")
             return
 
         try:
@@ -325,6 +331,7 @@ class FilesMixin:
                 writable = await writable_node.read_value()
                 if not writable:
                     self.logger.fail(f"File {file_name.Name} is not writable")
+                    stamp_failure(self.results, f"File {file_name.Name} is not writable")
                     return
             except Exception:
                 self.logger.warning("Could not verify writable status, attempting write anyway")
@@ -348,6 +355,7 @@ class FilesMixin:
             except Exception as e:
                 self.logger.debug("write file failed: %s", e)
                 self.logger.fail(f"Could not find file methods: {e}")
+                stamp_failure(self.results, f"Could not find file methods: {e}")
                 return
 
             # Open file for writing (mode = 2 = Write, mode = 6 = Write+EraseExisting)
@@ -362,6 +370,7 @@ class FilesMixin:
                     self.logger.fail("Access denied - authentication required")
                 else:
                     self.logger.fail(f"Failed to open file for writing: {e}")
+                stamp_failure(self.results, f"Failed to open file for writing: {e}")
                 return
 
             # Write content in chunks
@@ -389,6 +398,7 @@ class FilesMixin:
             except Exception as e:
                 self.logger.debug("write file failed: %s", e)
                 self.logger.fail(f"Error writing file: {e}")
+                stamp_failure(self.results, f"Error writing file: {e}")
                 # Try to close the file handle
                 try:
                     await file_node.call_method(close_method, file_handle)
@@ -399,3 +409,4 @@ class FilesMixin:
         except Exception as e:
             self.logger.debug("write file failed: %s", e)
             self.logger.fail(f"Error accessing file node: {e}")
+            stamp_failure(self.results, f"Error accessing file node: {e}")

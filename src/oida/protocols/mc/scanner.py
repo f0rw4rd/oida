@@ -18,6 +18,7 @@ by pymcprotocol, exercised against the in-repo mock PLC
 (docker/mocks/services/mc).
 """
 
+import socket
 from typing import Any, Dict, List, Optional
 
 from oida.utils.base_scanner import BaseScanner
@@ -46,6 +47,61 @@ class McError(Exception):
 
 class McConnectError(McError):
     """The TCP connect itself failed (no MC peer reached yet)."""
+
+
+_RESP_SUBHEADER_BIN = b"\xd0\x00"
+_RESP_HEADER_LEN = 9  # subheader(2) net(1) pc(1) io(2) sta(1) length(2)
+_RESP_MIN_LEN = 11  # header + 2-byte end code
+
+
+def _validate_binary_reply(recv_data: bytes) -> None:
+    """Reject anything that is not a complete 3E binary response frame.
+
+    pymcprotocol decodes the end code with int.from_bytes, which maps an
+    empty or short buffer to 0 ("no error"), so an unvalidated reply from
+    any TCP service that closes or sends junk would look like success.
+    """
+    if len(recv_data) < _RESP_MIN_LEN:
+        raise McError(f"MC reply too short ({len(recv_data)} bytes < {_RESP_MIN_LEN})")
+    if recv_data[:2] != _RESP_SUBHEADER_BIN:
+        raise McError(f"MC reply has bad subheader {recv_data[:2].hex()} (expected d000)")
+    declared = int.from_bytes(recv_data[7:9], "little")
+    if declared != len(recv_data) - _RESP_HEADER_LEN:
+        raise McError(
+            f"MC reply length mismatch: header says {declared} bytes after the length "
+            f"field, received {len(recv_data) - _RESP_HEADER_LEN}"
+        )
+
+
+def _make_client(plctype: str) -> Any:
+    """pymcprotocol Type3E with framed receive and validated replies."""
+    import pymcprotocol as _pymc
+
+    class _StrictType3E(_pymc.Type3E):  # type: ignore[misc, name-defined]
+        def _recv(self):
+            # One recv() may return a partial frame; read by the length field.
+            buf = b""
+            while len(buf) < _RESP_HEADER_LEN:
+                chunk = self._sock.recv(self._SOCKBUFSIZE)
+                if not chunk:
+                    return buf
+                buf += chunk
+            total = _RESP_HEADER_LEN + int.from_bytes(buf[7:9], "little")
+            while len(buf) < total:
+                chunk = self._sock.recv(self._SOCKBUFSIZE)
+                if not chunk:
+                    break
+                buf += chunk
+            return buf
+
+        def _check_cmdanswer(self, recv_data):
+            if self.commtype == _pymc.mcprotocolconst.COMMTYPE_BINARY:
+                _validate_binary_reply(recv_data)
+            else:
+                raise McError("MC ASCII replies are unsupported")
+            return super()._check_cmdanswer(recv_data)
+
+    return _StrictType3E(plctype=plctype)
 
 
 class MCScanner(BaseScanner):
@@ -85,10 +141,8 @@ class MCScanner(BaseScanner):
         self.plctype = plctype
 
     def _require_client(self) -> Any:
-        import pymcprotocol as _pymc
-
         if self._client is None:
-            client = _pymc.Type3E(plctype=self.plctype)
+            client = _make_client(self.plctype)
             client.setaccessopt(commtype="binary")
             # pymcprotocol's soc_timeout is in SECONDS (settimeout() takes
             # it directly), not milliseconds - a 1000x multiplier turned a
@@ -133,6 +187,8 @@ class MCScanner(BaseScanner):
         # The 3E response pads the type to 16 bytes; strip the padding.
         cpu_type = str(cpu_type).rstrip("\x00 ").strip()
         cpu_code = str(cpu_code).rstrip("\x00 ").strip()
+        if not cpu_type:
+            raise McError("MC read_cputype returned an empty CPU type - not an MC peer")
         return {"cpu_type": cpu_type, "cpu_code": cpu_code}
 
     def read_words(self, headdevice: str, count: int) -> List[int]:
@@ -186,7 +242,40 @@ class MCScanner(BaseScanner):
         return self._remote("remote_pause", force_exec)
 
     def remote_reset(self) -> Any:
-        return self._remote("remote_reset")
+        """Remote RESET (0x1006). pymcprotocol's own version swallows every
+        error, so the frame is sent here and the reply judged explicitly.
+
+        A CPU that accepts the reset drops the link: EOF or a timeout after
+        the send is the expected outcome. A non-zero end code is McError.
+        """
+        client = self._require_client()
+        try:
+            request = client._make_commanddata(0x1006, 0x0000) + client._encode_value(
+                0x0001, mode="short"
+            )
+            client._send(client._make_senddata(request))
+            client._sock.settimeout(1)
+            try:
+                recv_data = client._recv()
+            except (socket.timeout, OSError):
+                recv_data = b""
+            if recv_data:
+                try:
+                    client._check_cmdanswer(recv_data)
+                except McError:
+                    raise
+                except Exception as e:
+                    raise McError(
+                        f"MC remote_reset failed: {e}", end_code=getattr(e, "errorcode", None)
+                    ) from e
+        except McError:
+            raise
+        except Exception as e:
+            raise McError(f"MC remote_reset failed: {e}") from e
+        # The CPU restarts its Ethernet stack: drop this session so the next
+        # operation reconnects instead of using a dead socket.
+        self.disconnect(None)
+        return None
 
     def remote_latchclear(self) -> Any:
         return self._remote("remote_latchclear")

@@ -37,8 +37,10 @@ from oida.utils.protocol_helpers import is_auth_rejection
 from oida.protocols.opcua.helpers import (
     _asyncua,
     _get_client_class,
+    make_scan_client,
     _normalize_opcua_url,
     _parse_opcua_url,
+    stamp_failure,
     ua,
 )
 
@@ -467,6 +469,7 @@ class opcua(
             url = self._original_url
             if url is None:
                 self.logger.fail("No target URL configured")
+                stamp_failure(self.results, "No target URL configured")
                 return
             self.logger.debug(f"Target URL: {url}")
 
@@ -580,8 +583,7 @@ class opcua(
             # _check_server_security() exclude this scan's own session from
             # the session listing instead of presenting our footprint as a
             # finding (GH issue #77).
-            self._client = Client(url=url, timeout=timeout)
-            self._client.name = "oida-scan"
+            self._client = make_scan_client(Client, url, timeout)
 
             # Setup secure channel if needed
             requested_mode = getattr(self.args, "mode", "None")

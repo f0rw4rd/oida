@@ -47,6 +47,7 @@ from oida.protocols.discovery.netutil import (
     lookup_mac_vendor,
     mac_to_eui64,
     eui64_to_mac,
+    normalize_mac,
 )
 from oida.protocols.discovery.active.enrich import (
     PingEnrichScanner,
@@ -627,6 +628,7 @@ class DiscoveryScanner(SerialScanner):
             "scan_mode": [],
             "statistics": {},
             "security_analysis": {},
+            "task_errors": {},
         }
 
         # Check if interface was validated
@@ -809,6 +811,7 @@ class DiscoveryScanner(SerialScanner):
 
         if not scan_tasks:
             self.logger.warning("No discovery methods enabled")
+            results["error"] = "no discovery methods enabled"
             return results
 
         # Group tasks by category from registry (no more hardcoded lists)
@@ -860,6 +863,7 @@ class DiscoveryScanner(SerialScanner):
                                 self.logger.success(f"ARP: {len(devices)} hosts found")
                         except Exception as e:
                             logger.debug(f"{task_name}: {e}")
+                            results["task_errors"][task_name] = f"{type(e).__name__}: {e}"
                 except (TimeoutError, FutureTimeoutError):
                     # as_completed(timeout=...) raises concurrent.futures.
                     # TimeoutError, which is NOT a builtin TimeoutError on
@@ -902,14 +906,23 @@ class DiscoveryScanner(SerialScanner):
             self.logger.info(f"Excluding locals: {self._format_excluded_locals()}")
             run_tasks(active_tasks, timeout_per_task=max(total_scan_time + 15, 30))
 
+        # A run where no task completed (all raised or timed out) did not
+        # discover anything: record why so get_results() reports failure.
+        # Zero devices from tasks that did complete is still success.
+        if not results["protocols_used"]:
+            results["error"] = self._no_task_completed_error(results["task_errors"])
+
         # Correlate IP-only devices with MACs from ARP results
         self._correlate_ips_to_macs()
 
         # Check system ARP cache for MACs (from mDNS/DNS-SD responses)
         self._resolve_macs_from_arp_cache()
 
-        # Probe remaining IP-only devices via ARP (same subnet only)
-        self._resolve_macs_via_arp()
+        # Probe remaining IP-only devices via ARP (same subnet only). This
+        # sends broadcast ARP requests, so it is active-mode only; passive
+        # runs rely on the ARP-cache lookup above.
+        if self.active_mode:
+            self._resolve_macs_via_arp()
 
         # Resolve IPv4 for devices that only have MAC/IPv6 (passive: check cache)
         resolved = self._resolve_ipv4_for_mac_only()
@@ -987,6 +1000,14 @@ class DiscoveryScanner(SerialScanner):
             )
 
         return results
+
+    @staticmethod
+    def _no_task_completed_error(task_errors: Dict[str, str]) -> str:
+        """Error text for a run in which no scan task completed."""
+        if task_errors:
+            detail = "; ".join(f"{n}: {e}" for n, e in list(task_errors.items())[:5])
+            return f"no discovery task completed ({detail})"
+        return "no discovery task completed (timed out or interrupted)"
 
     def _run_continuous(self, results: Dict[str, Any]) -> Dict[str, Any]:
         """Run discovery continuously until Ctrl+C.
@@ -1112,6 +1133,7 @@ class DiscoveryScanner(SerialScanner):
                                     results["protocols_used"].append(task_name)
                             except Exception as e:
                                 logger.debug(f"{task_name}: {e}")
+                                results["task_errors"][task_name] = f"{type(e).__name__}: {e}"
 
                 # Show status periodically
                 current_count = len(self.discovered_devices)
@@ -1147,6 +1169,8 @@ class DiscoveryScanner(SerialScanner):
             results["statistics"] = self._generate_statistics()
             results["security_analysis"] = self._analyze_security(results)
             results["scan_mode"] = ["continuous"]
+            if not results["protocols_used"]:
+                results["error"] = self._no_task_completed_error(results.get("task_errors", {}))
 
             # Stop pcap capture
             if self._pcap_capture:
@@ -1164,9 +1188,15 @@ class DiscoveryScanner(SerialScanner):
         """Merge devices with live status updates (NEW/UPD)."""
         with self._lock:
             for key, device in devices.items():
-                # Skip local interface MAC
+                # Normalize first: scanners report dash/upper-case forms
+                # (e.g. Hikvision SADP) that must key the same device as the
+                # colon/lower-case form.
+                if device.mac_address:
+                    device.mac_address = normalize_mac(device.mac_address)
                 mac = device.mac_address
-                if mac and self.local_mac and mac.lower() == self.local_mac:
+
+                # Skip local interface MAC
+                if mac and self.local_mac and mac == self.local_mac:
                     continue
 
                 # Find existing device using correlation (same logic as _merge_devices)
@@ -1679,11 +1709,13 @@ class DiscoveryScanner(SerialScanner):
         """Merge newly discovered devices into main collection with status tracking."""
         with self._lock:
             for key, device in new_devices.items():
+                if device.mac_address:
+                    device.mac_address = normalize_mac(device.mac_address)
                 mac = device.mac_address
                 ip = device.ip_addresses[0] if device.ip_addresses else None
 
                 # Skip local interface MAC
-                if mac and self.local_mac and mac.lower() == self.local_mac:
+                if mac and self.local_mac and mac == self.local_mac:
                     logger.debug(f"Filtering local interface MAC: {mac}")
                     continue
 
@@ -2501,7 +2533,9 @@ class discovery(SerialConnection):
             # socket denial) return a results dict with keys but an empty
             # scan_mode - a discovery that ran nothing must not export as
             # success.
-            scan_ran = bool(self._scan_results.get("scan_mode"))
+            scan_ran = bool(self._scan_results.get("scan_mode")) and not self._scan_results.get(
+                "error"
+            )
             return {
                 "host": self.interface,
                 "protocol": "discovery",

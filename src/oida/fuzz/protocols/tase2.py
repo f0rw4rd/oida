@@ -212,7 +212,7 @@ class TASE2Fuzzer(BaseFuzzer):
         re-implementing the handshake.
         """
         conn = super()._create_socket()
-        return apply_cotp_handshake(conn)
+        return apply_cotp_handshake(conn, self._tase2_initiate_packet())
 
     # ------------------------------------------------------------------
     # TASE.2 message builders (thin wrappers over the reused MMS codec)

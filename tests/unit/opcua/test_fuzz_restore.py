@@ -61,5 +61,30 @@ class TestFuzzNodeRestoresEmptyOriginal(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(node.write_value.await_count, 2)
 
 
+class TestFuzzNodeAllWritesRejected(unittest.IsolatedAsyncioTestCase):
+    async def test_no_restore_failure_when_no_write_landed(self):
+        # A node that rejects every write was never modified: no restore is
+        # needed, and the scan must not report "device left in modified state".
+        if not _asyncua.is_available:
+            require_service("asyncua not available")
+
+        node = _make_empty_value_node()
+        node.read_value = AsyncMock(return_value=1.5)
+        node.write_value = AsyncMock(side_effect=RuntimeError("BadNotWritable"))
+        harness = _FuzzHarness(node)
+        harness.results = {"data": {}}
+
+        def _fake_fuzz(original, count=10, **kwargs):
+            yield (b"\xff\xff\xff\xff", "payload")
+            yield (b"\x00\x00\x80\x7f", "payload")
+
+        with patch("oida.utils.fuzzer.fuzz", _fake_fuzz), patch("asyncio.sleep", new=AsyncMock()):
+            result = await harness._fuzz_node("ns=2;i=10", iterations=2)
+
+        self.assertEqual(result["restore_failures"], 0)
+        self.assertNotEqual(harness.results.get("success"), False)
+        self.assertEqual(node.write_value.await_count, 2)  # the two fuzz writes only
+
+
 if __name__ == "__main__":
     unittest.main()

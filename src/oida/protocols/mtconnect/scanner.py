@@ -44,7 +44,7 @@ def guard_dtd(head: str, source: str) -> None:
     refused. stdlib ElementTree resolves no external entities; with DTDs
     barred there is no expansion vector at all.
     """
-    lowered = head[:4096].lower()
+    lowered = head.lower()
     if "<!doctype" in lowered or "<!entity" in lowered:
         raise ValueError(
             f"MTConnect agent at {source} returned XML with a DTD/entity "
@@ -166,7 +166,9 @@ class MTConnectScanner(BaseScanner):
         verify: Any = True,
     ) -> None:
         scheme = "https" if use_tls else "http"
-        self.base_url = f"{scheme}://{host}:{port}"
+        # IPv6 literals need brackets in a URL authority.
+        url_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+        self.base_url = f"{scheme}://{url_host}:{port}"
         self.timeout = float(timeout)
         # Verification policy from the CLI layer (fhir precedence:
         # --tls-insecure wins, then --tls-ca bundle, else system store).

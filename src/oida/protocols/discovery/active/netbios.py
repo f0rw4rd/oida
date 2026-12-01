@@ -10,6 +10,7 @@ from oida.protocols.discovery.model import DiscoveredDevice
 from oida.protocols.discovery.netutil import (
     create_udp_socket,
     get_all_broadcast_addresses,
+    is_valid_mac,
     validate_interface,
     validate_subnet,
     validate_timeout,
@@ -132,30 +133,47 @@ class NetBIOSScanner:
         )
         return bytes(query)
 
+    @staticmethod
+    def _skip_name(data: bytes, offset: int) -> int:
+        """Return the offset after a DNS-style name at ``offset``, or -1 if truncated.
+
+        Handles a length-prefixed label sequence ending in a null byte and a
+        compression pointer (0xC0, two bytes).
+        """
+        while offset < len(data):
+            length = data[offset]
+            if length == 0:
+                return offset + 1
+            if length & 0xC0 == 0xC0:
+                return offset + 2 if offset + 2 <= len(data) else -1
+            offset += length + 1
+        return -1
+
     def _parse_nbstat_response(self, data: bytes, ip: str) -> Optional[DiscoveredDevice]:
         """Parse NetBIOS Node Status response"""
         try:
-            if len(data) < 57:  # Minimum valid response
+            if len(data) < 12:
                 return None
 
-            # Skip header (12 bytes) and question echo
+            qdcount, ancount = struct.unpack(">HH", data[4:8])
+            if ancount < 1:
+                return None
+
             offset = 12
 
-            # Skip question section (find the null terminator)
-            while offset < len(data) and data[offset] != 0:
-                offset += data[offset] + 1
-            offset += 1  # Skip null
-            offset += 4  # Skip QTYPE and QCLASS
+            # RFC 1002 4.2.18: a node status response carries no question
+            # section (QDCOUNT=0); skip questions only when present.
+            for _ in range(qdcount):
+                offset = self._skip_name(data, offset)
+                if offset < 0:
+                    return None
+                offset += 4  # QTYPE + QCLASS
 
-            # Answer section
-            if offset + 12 > len(data):
+            # Answer RR: name, TYPE(2) CLASS(2) TTL(4) RDLENGTH(2)
+            offset = self._skip_name(data, offset)
+            if offset < 0:
                 return None
-
-            # Skip answer name, type, class, ttl, rdlength
-            while offset < len(data) and data[offset] != 0:
-                offset += data[offset] + 1
-            offset += 1  # Skip null
-            offset += 10  # Skip type(2) + class(2) + ttl(4) + rdlength(2)
+            offset += 10
 
             if offset >= len(data):
                 return None
@@ -212,7 +230,11 @@ class NetBIOSScanner:
             mac_address = None
             if offset + 6 <= len(data):
                 mac_bytes = data[offset : offset + 6]
-                mac_address = ":".join(f"{b:02x}" for b in mac_bytes)
+                candidate = ":".join(f"{b:02x}" for b in mac_bytes)
+                # Samba and others report an all-zero unit ID; storing it
+                # would merge distinct hosts into one device.
+                if is_valid_mac(candidate):
+                    mac_address = candidate
 
             return DiscoveredDevice(
                 ip_addresses=[ip],

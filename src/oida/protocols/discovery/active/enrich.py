@@ -14,6 +14,7 @@ They operate on already-discovered devices rather than discovering new ones.
 import socket
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FuturesTimeout
 from datetime import datetime
 from typing import Dict, Optional
 
@@ -33,6 +34,9 @@ class PingEnrichScanner:
     Pings both IPv4 and IPv6 addresses found during discovery.
     Marks reachable devices with a "ping" discovered_by tag.
     """
+
+    # Extra seconds granted to the parallel collection loop beyond the probe timeout.
+    COLLECT_GRACE_S = 5
 
     def __init__(
         self,
@@ -65,14 +69,19 @@ class PingEnrichScanner:
         alive_ips: Dict[str, float] = {}  # ip -> latency_ms
         with ThreadPoolExecutor(max_workers=min(len(ips_to_ping), 50)) as executor:
             futures = {executor.submit(self._ping_host, ip): ip for ip in ips_to_ping.keys()}
-            for future in as_completed(futures, timeout=self.timeout + 5):
-                ip = futures[future]
-                try:
-                    latency = future.result()
-                    if latency is not None:
-                        alive_ips[ip] = latency
-                except Exception as e:
-                    logger.debug(f"enrich: ping latency probe failed: {e}")
+            try:
+                for future in as_completed(futures, timeout=self.timeout + self.COLLECT_GRACE_S):
+                    ip = futures[future]
+                    try:
+                        latency = future.result()
+                        if latency is not None:
+                            alive_ips[ip] = latency
+                    except Exception as e:
+                        logger.debug(f"enrich: ping latency probe failed: {e}")
+            except FuturesTimeout:
+                logger.debug(f"Ping enrich: timed out, keeping {len(alive_ips)} partial results")
+                for pending in futures:
+                    pending.cancel()
 
         # Update devices with ping results
         for ip in alive_ips:
@@ -126,6 +135,9 @@ class ReverseDNSEnrichScanner:
     Updates device.name.
     """
 
+    # Extra seconds granted to the parallel collection loop beyond the probe timeout.
+    COLLECT_GRACE_S = 5
+
     def __init__(
         self,
         interface: str,
@@ -159,16 +171,22 @@ class ReverseDNSEnrichScanner:
             futures = {
                 executor.submit(self._reverse_lookup, ip): ip for ip in ips_to_resolve.keys()
             }
-            for future in as_completed(
-                futures, timeout=self.timeout * len(ips_to_resolve) / 20 + 5
-            ):
-                ip = futures[future]
-                try:
-                    hostname = future.result()
-                    if hostname:
-                        resolved[ip] = hostname
-                except Exception as e:
-                    logger.debug(f"enrich: reverse-DNS lookup failed: {e}")
+            try:
+                for future in as_completed(
+                    futures,
+                    timeout=self.timeout * len(ips_to_resolve) / 20 + self.COLLECT_GRACE_S,
+                ):
+                    ip = futures[future]
+                    try:
+                        hostname = future.result()
+                        if hostname:
+                            resolved[ip] = hostname
+                    except Exception as e:
+                        logger.debug(f"enrich: reverse-DNS lookup failed: {e}")
+            except FuturesTimeout:
+                logger.debug(f"Reverse DNS: timed out, keeping {len(resolved)} partial results")
+                for pending in futures:
+                    pending.cancel()
 
         # Update devices with DNS results
         for ip, hostname in resolved.items():

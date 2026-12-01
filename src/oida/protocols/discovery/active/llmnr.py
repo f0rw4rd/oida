@@ -193,6 +193,10 @@ class LLMNRScanner:
                 else:
                     name = str(qname).rstrip(".")
 
+            # A query's qname is the name being looked up, not the sender.
+            if not is_response:
+                return
+
             if name and ip:
                 llmnr_data = {
                     "name": name,

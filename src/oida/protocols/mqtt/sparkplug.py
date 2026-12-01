@@ -145,9 +145,12 @@ def reinterpret_signed(raw: int, datatype: int) -> int:
     unknown datatypes pass through unchanged.
     """
     bits = _SIGNED_INT_BITS.get(int(datatype))
-    if bits is None:
+    # Only wire integers are reinterpreted: a hostile metric can pair a signed
+    # datatype with a string/bytes/float value field, which is not a number to
+    # sign-flip (and int(nan)/int(inf) raise).
+    if bits is None or isinstance(raw, bool) or not isinstance(raw, int):
         return raw
-    raw = int(raw) & ((1 << bits) - 1)
+    raw = raw & ((1 << bits) - 1)
     if raw >= 1 << (bits - 1):
         raw -= 1 << bits
     return raw
@@ -183,7 +186,11 @@ def decode_payload(payload: bytes, alias_map: Optional[Dict[int, str]] = None) -
             if pos + length > len(payload):
                 raise DecodeError("metric runs past end of payload")
             if len(metrics) < MAX_METRICS:
-                metrics.append(_decode_metric(payload[pos : pos + length], aliases))
+                try:
+                    metrics.append(_decode_metric(payload[pos : pos + length], aliases))
+                except (ValueError, TypeError, OverflowError) as e:
+                    # Contract: hostile bytes raise DecodeError, nothing else.
+                    raise DecodeError(f"malformed metric: {e}") from e
             pos += length
         else:
             pos = _skip_field(payload, pos, wire)

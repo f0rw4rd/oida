@@ -34,8 +34,8 @@ def _nbstat_response(names, mac=(0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF)):
 
     names: list of (name, suffix, flags) tuples.
     """
-    header = struct.pack(">HHHHHH", 0x1234, 0x8400, 1, 1, 0, 0)
-    question = _label("ENCNAME") + struct.pack(">HH", 0x0021, 0x0001)
+    # RFC 1002 4.2.18: QDCOUNT=0, no question section in the response
+    header = struct.pack(">HHHHHH", 0x1234, 0x8400, 0, 1, 0, 0)
     answer = _label("ENCNAME") + struct.pack(">HHIH", 0x0021, 0x0001, 0, 0)
 
     body = bytes([len(names)])
@@ -44,7 +44,7 @@ def _nbstat_response(names, mac=(0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF)):
         body += bytes([suffix])
         body += struct.pack(">H", flags)
     body += bytes(mac)
-    return header + question + answer + body
+    return header + answer + body
 
 
 class TestNetBIOSParseNbstat:
@@ -440,20 +440,14 @@ class TestLLMNRParse:
 
         return LLMNRScanner(interface="eth0", timeout=1)
 
-    def test_parse_llmnr_query_creates_device(self, scanner):
+    def test_parse_llmnr_query_is_not_registered_as_device(self, scanner):
         from scapy.layers.dns import DNS, DNSQR
 
-        # An LLMNR query for "WORKSTATION" from 10.0.0.50
+        # A query's qname is the looked-up name, not the sender's hostname
         query = DNS(id=0x1234, qr=0, qd=DNSQR(qname="WORKSTATION", qtype="A", qclass="IN"))
         scanner._parse_llmnr_response(bytes(query), "10.0.0.50")
 
-        assert "10.0.0.50" in scanner.discovered_devices
-        device = scanner.discovered_devices["10.0.0.50"]
-        assert device.name == "WORKSTATION"
-        assert device.llmnr_data["name"] == "WORKSTATION"
-        assert device.llmnr_data["is_response"] is False
-        assert device.llmnr_data["transaction_id"] == 0x1234
-        assert "llmnr" in device.discovered_by
+        assert "10.0.0.50" not in scanner.discovered_devices
 
     def test_parse_llmnr_response_flag(self, scanner):
         from scapy.layers.dns import DNS, DNSQR

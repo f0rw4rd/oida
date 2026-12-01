@@ -70,6 +70,17 @@ class s7(NetworkConnection):
             self._proto_flow_s7plus()
             return
 
+        # S7+-only action flags have no classic dispatch branch: fail before
+        # connecting instead of silently running nothing (success None -> True).
+        s7plus_only = self._classic_unsupported_action()
+        if s7plus_only:
+            flag = f"--{s7plus_only.replace('_', '-')}"
+            self.logger.fail(f"{flag} requires the S7+ engine (S7-1200/1500); not available here")
+            self.results["success"] = False
+            self.results["error"] = f"{flag} requires the S7+ engine"
+            self.results["data"]["classic_unsupported"] = s7plus_only
+            return
+
         args_dict = self._convert_args_to_dict()
         self.scanner = Snap7Scanner(args_dict)
 
@@ -307,6 +318,29 @@ class s7(NetworkConnection):
         # Monitor
         "monitor",
     ]
+
+    # Action flags only the S7CommPlus engine implements; the classic engine
+    # has no dispatch branch for them.
+    _S7PLUS_ONLY_ACTIONS = (
+        "browse",
+        "explore_xml",
+        "explore_tree",
+        "refresh_catalog",
+        "invalidate_catalog",
+        "read_tag",
+        "resolve_tag",
+        "write_tag",
+        "read_db_multi",
+        "write_db_multi",
+        "subscribe_alarms",
+    )
+
+    def _classic_unsupported_action(self):
+        """First requested S7+-only action flag, or None."""
+        for attr in self._S7PLUS_ONLY_ACTIONS:
+            if self._attr_set(self.args, attr):
+                return attr
+        return None
 
     def _has_action(self) -> bool:
         """Check if an action command was requested"""
@@ -981,6 +1015,13 @@ class s7(NetworkConnection):
                 self.results["success"] = False
                 return
             self.results["data"]["s7plus"] = {"read_tag": tags}
+            if isinstance(tags, list) and all(t["error"] is not None for t in tags):
+                # Partial failure is tolerated by design, but a batch where
+                # nothing could be read must not report success.
+                self.logger.fail("S7+ tag read failed for every requested tag")
+                self.results["success"] = False
+                self.results["error"] = "tag read failed for every requested tag"
+                return
             self.logger.display(f"S7+ read {len(names)} tag(s)")
             return
 
@@ -1033,6 +1074,14 @@ class s7(NetworkConnection):
                 self.results["success"] = False
                 return
             self.results["data"]["s7plus"] = {"write_tag": outcome}
+            failed = [o["name"] for o in outcome if not o["success"]]
+            if failed:
+                # Per-item failures are recorded above; without this stamp the
+                # None -> True default would report a partial write as success.
+                self.logger.fail(f"S7+ tag write failed for: {', '.join(failed)}")
+                self.results["success"] = False
+                self.results["error"] = f"tag write failed: {', '.join(failed)}"
+                return
             self.logger.display(f"S7+ wrote {len(values)} tag(s)")
             return
 
@@ -1420,6 +1469,11 @@ class s7(NetworkConnection):
             self._handle_fuzz()
             return None  # Fuzz handles its own results
 
+        # An action was requested but no branch handled it: never let the
+        # None -> True default report that as a success.
+        if self._has_action() and self.results.get("success") is None:
+            self.results["success"] = False
+            self.results["error"] = "requested action is not supported by the classic engine"
         return None
 
     def _action_upload_db(self):
