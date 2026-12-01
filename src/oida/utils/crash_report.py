@@ -193,9 +193,15 @@ def _skips_value(tok: str) -> bool:
             return False
         return any(f.startswith(tok) for f in _GLOBAL_VALUE_LONG)
     if tok.startswith("-") and len(tok) > 1:
-        # A value-taking short option consumes the next token only when it is the
-        # trailing char with no inline value (-t, -vt, -o); "-t4" attaches its own.
-        return tok[-1] in _GLOBAL_VALUE_SHORT
+        # Walk the cluster like argparse: the first value-taking short option
+        # takes the rest of the token as its value (-t4, -o/tmp/out), and
+        # consumes the NEXT token only when nothing is attached (-t, -vt, -o).
+        # Checking only the trailing char misread "-o/tmp/out" (ends in 't').
+        cluster = tok[1:]
+        for i, ch in enumerate(cluster):
+            if ch in _GLOBAL_VALUE_SHORT:
+                return i == len(cluster) - 1
+        return False
     return False
 
 

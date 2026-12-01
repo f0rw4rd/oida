@@ -428,3 +428,18 @@ class TestProtocolIsSubcommand:
         # mistaken for the subcommand, which would skip snmp's -A redaction.
         out = crash_report.sanitize_argv(argv)
         assert out[-2:] == ["-A", "***"], out
+
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            ["-o/tmp/out", "snmp", "h", "-A", "sek"],  # attached value ends in 't'
+            ["-c/etc/x.conf", "snmp", "h", "-A", "sek"],  # ends in 'f', still attached
+            ["-ooutdir.co", "snmp", "h", "-A", "sek"],  # ends in 'o'
+            ["-vt4", "snmp", "h", "-A", "sek"],  # cluster with attached value
+        ],
+    )
+    def test_attached_short_value_does_not_hide_subcommand(self, argv):
+        # The value is inside the token; checking only its trailing char made
+        # "-o/tmp/out" swallow "snmp", so snmp's -A secret reached the URL argv.
+        out = crash_report.sanitize_argv(argv)
+        assert out[-2:] == ["-A", "***"], out
