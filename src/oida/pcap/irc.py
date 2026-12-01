@@ -110,6 +110,12 @@ class IRCPassiveListener(PySharkListenerBase):
             return
 
         command_upper = str(command).upper().strip()
+        param_list = self._occurrences(irc, f"{direction}_command_parameter")
+        trailer = str(self.get_field(irc, f"{direction}_trailer", "") or "").strip()
+        if not parameter and trailer:
+            # ``PASS :secret`` puts the argument in the trailer, not a parameter.
+            parameter = trailer
+            param_list = [trailer]
         param_str = str(parameter).strip()
 
         # Don't leak the raw server password into the always-on operations
@@ -145,7 +151,8 @@ class IRCPassiveListener(PySharkListenerBase):
         session["server"] = dst_ip
 
         if command_upper == "PASS" and parameter:
-            password = str(parameter).strip()
+            # A password may legally contain commas; never split it.
+            password = (param_list[0] if len(param_list) == 1 else str(parameter)).strip()
             if password and not self._is_duplicate("plaintext", password, src_ip, dst_ip):
                 nick = session.get("nick", "")
                 cred = IRCCredential(
@@ -177,10 +184,21 @@ class IRCPassiveListener(PySharkListenerBase):
                 self._update_devices(src_ip, dst_ip, src_mac, dst_mac)
 
         elif command_upper == "USER" and parameter:
-            # USER params: <username> <mode> <unused> :<realname>
-            parts = str(parameter).strip().split(" ", 3)
-            username = parts[0] if parts else ""
-            realname = parts[3].lstrip(":") if len(parts) > 3 else ""
+            # RFC 2812 3.1.3: USER <username> <mode> <unused> :<realname>.
+            # tshark emits one command_parameter occurrence per middle
+            # parameter (comma-joined in the scalar view) and the realname
+            # as the trailer.
+            if len(param_list) > 1 or trailer:
+                username = param_list[0].strip() if param_list else ""
+                if len(param_list) == 1:
+                    # Scalar view without per-occurrence fields: tshark joined
+                    # <username>,<mode>,<unused> with commas.
+                    username = username.split(",")[0]
+                realname = trailer
+            else:
+                parts = str(parameter).strip().split(" ", 3)
+                username = parts[0] if parts else ""
+                realname = parts[3].lstrip(":") if len(parts) > 3 else ""
             session["user"] = username
 
             if username and not self._is_duplicate("user", username, src_ip, dst_ip):
@@ -196,6 +214,27 @@ class IRCPassiveListener(PySharkListenerBase):
                 )
                 self.credentials.append(cred)
                 self._update_devices(src_ip, dst_ip, src_mac, dst_mac)
+
+    def _occurrences(self, layer: Any, field_name: str) -> List[str]:
+        """Return every occurrence of a repeated tshark field as a list.
+
+        pyshark comma-joins repeated fields in the scalar view, which is
+        ambiguous when a value itself contains a comma; the container's
+        ``all_fields`` keeps them apart.
+        """
+        try:
+            raw = getattr(layer, field_name, None)
+        except Exception:
+            return []
+        if raw is None:
+            return []
+        fields = getattr(raw, "all_fields", None)
+        if fields:
+            return [str(f.get_default_value()) for f in fields]
+        if isinstance(raw, list):
+            return [str(v) for v in raw]
+        text = str(raw)
+        return [text] if text else []
 
     def _format_protocol_columns(self, ix: ProtocolInteraction) -> List[Any]:
         """Format a single interaction as a table row matching PROTOCOL_COLUMNS."""

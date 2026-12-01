@@ -159,15 +159,15 @@ class TestPSKBruteforce(unittest.TestCase):
         assert result is False
         instance.logger.debug.assert_any_call("No PSK key provided, skipping DTLS bruteforce")
 
-    def test_wordlist_with_comments_and_blanks(self):
-        """Wordlist files with comments and blank lines are parsed correctly."""
+    def test_wordlist_with_hash_lines_and_blanks(self):
+        """A "#" line is a key, not a comment; blank lines are skipped."""
         instance = self._make_coap_instance()
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
-            f.write("# This is a comment\n")
+            f.write("#key0\n")
             f.write("key1\n")
             f.write("\n")
-            f.write("# Another comment\n")
+            f.write("\n")
             f.write("key2\n")
             f.write("\n")
             key_file = f.name
@@ -184,8 +184,8 @@ class TestPSKBruteforce(unittest.TestCase):
                 result = instance._bruteforce_dtls_psk(key_file, "id1")
 
             assert result is False
-            # Only 2 actual keys (comments and blanks skipped)
-            assert call_count == 2
+            # 3 keys: a leading "#" is part of the key, blanks are skipped
+            assert call_count == 3
         finally:
             os.unlink(key_file)
 
@@ -425,14 +425,12 @@ class TestProbePathsWordlist(unittest.TestCase):
             os.unlink(wordlist_path)
 
     def test_wordlist_comments_and_blanks_skipped(self):
-        """Comments and blank lines in wordlist are ignored."""
+        """Blank lines in a probe wordlist are skipped."""
         instance = self._make_coap_instance()
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
-            f.write("# Comment line\n")
             f.write("\n")
             f.write("/sensor/temperature\n")
-            f.write("# Another comment\n")
             f.write("\n")
             wordlist_path = f.name
 
@@ -445,7 +443,7 @@ class TestProbePathsWordlist(unittest.TestCase):
                 }
                 found = instance._probe_paths_wordlist(wordlist_path)
 
-            # Only 1 actual path (comments and blanks skipped)
+            # Only 1 actual path (blanks skipped)
             assert len(found) == 1
             assert mock_run.call_count == 1
         finally:
@@ -662,8 +660,8 @@ class TestCredentialParsing(unittest.TestCase):
         finally:
             os.unlink(path)
 
-    def test_file_skips_comments(self):
-        """Comments in wordlist files should be skipped."""
+    def test_file_keeps_hash_lines(self):
+        """Lines starting with "#" are credentials, not comments."""
         from oida.utils.default_credentials import parse_credential_input
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
@@ -672,7 +670,7 @@ class TestCredentialParsing(unittest.TestCase):
 
         try:
             values, is_file = parse_credential_input(path)
-            assert values == ["key1", "key2"]
+            assert values == ["# comment", "key1", "# another", "key2"]
             assert is_file is True
         finally:
             os.unlink(path)
@@ -684,3 +682,45 @@ class TestCredentialParsing(unittest.TestCase):
         values, is_file = parse_credential_input(None)
         assert values == []
         assert is_file is False
+
+
+class TestPSKInterpretations(unittest.TestCase):
+    """The brute force sends, and counts, each PSK interpretation separately."""
+
+    def _instance(self):
+        return TestPSKBruteforce()._make_coap_instance(psk="1234", psk_identity="id")
+
+    def _run(self, instance, key, results):
+        sent = []
+
+        def fake_try(host, port, identity, raw, timeout=5):
+            sent.append(raw)
+            return raw
+
+        with (
+            # plain function, not AsyncMock: the coroutine is handed to run_async
+            patch("oida.protocols.coap.cli_runner.try_dtls_psk", new=fake_try),
+            patch("oida.protocols.coap.cli_runner.run_async", side_effect=results),
+        ):
+            ok = instance._bruteforce_dtls_psk(key, "id")
+        return ok, sent
+
+    def test_hex_like_text_key_is_sent_as_text_then_bytes(self):
+        instance = self._instance()
+        ok, sent = self._run(instance, "1234", [(False, None, "no"), (False, None, "no")])
+        assert ok is False
+        assert sent == [b"1234", b"\x12\x34"]
+
+    def test_text_form_hit_records_encoding(self):
+        instance = self._instance()
+        ctx = Mock()
+        ok, sent = self._run(instance, "1234", [(True, ctx, "2.05 Content")])
+        assert ok is True
+        assert sent == [b"1234"]
+        assert instance.results["data"]["dtls_psk"]["key_encoding"] == "text"
+
+    def test_invalid_hex_prefix_sends_nothing(self):
+        instance = self._instance()
+        ok, sent = self._run(instance, "hex:zz", [])
+        assert ok is False
+        assert sent == []

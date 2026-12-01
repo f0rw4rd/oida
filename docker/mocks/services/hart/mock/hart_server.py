@@ -21,7 +21,7 @@ import os
 import struct
 import random
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Any, Dict, List, Optional, Tuple, Union
 from enum import IntEnum
 
 logging.basicConfig(
@@ -61,6 +61,8 @@ class HARTCommand(IntEnum):
     PERFORM_SELF_TEST = 41
     PERFORM_MASTER_RESET = 42
     READ_ADDITIONAL_STATUS = 48
+    LOCK_DEVICE = 71
+    READ_LOCK_STATE = 76
     # WirelessHART commands
     READ_SUB_DEVICE_IDENTITY = 84
     READ_SUB_DEVICE_COUNT = 85
@@ -162,6 +164,8 @@ class HARTDevice:
     # State
     write_protect: bool = False
     config_changed: bool = False
+    # Cmd 76 lock status bitfield: 0x01 locked, 0x02 permanent, 0x04 by primary master
+    lock_status: int = 0
 
     # WirelessHART gateway mode
     is_gateway: bool = False
@@ -350,8 +354,12 @@ def pack_ascii(text: str, length: int = 8) -> bytes:
     return bytes(result)
 
 
-def parse_pdu(data: bytes) -> Tuple[int, int, int, bytes]:
-    """Parse HART PDU, return (delimiter, address, command, data)"""
+def parse_pdu(data: bytes) -> Tuple[int, Union[int, bytes], int, bytes]:
+    """Parse HART PDU, return (delimiter, address, command, data)
+
+    The address is the poll-address byte for a short frame and the full
+    5-byte unique address for a long frame.
+    """
     if len(data) < 4:
         raise ValueError("PDU too short")
 
@@ -373,15 +381,20 @@ def parse_pdu(data: bytes) -> Tuple[int, int, int, bytes]:
     data_start = 3 + addr_len
     cmd_data = data[data_start : data_start + byte_count]
 
-    return delimiter, address if addr_len == 1 else address[0], command, cmd_data
+    return delimiter, address, command, cmd_data
 
 
 def build_response_pdu(
-    delimiter: int, address: int, command: int, response_code: int, device_status: int, data: bytes
+    delimiter: int,
+    address: Union[int, bytes],
+    command: int,
+    response_code: int,
+    device_status: int,
+    data: bytes,
 ) -> bytes:
     """Build HART response PDU"""
-    if delimiter & 0x80:  # Long frame
-        addr_bytes = bytes([address]) + bytes(4)  # Simplified
+    if delimiter & 0x80:  # Long frame: echo the unique address
+        addr_bytes = bytes(address)
     else:
         addr_bytes = bytes([address & 0x0F])
 
@@ -405,11 +418,24 @@ class HARTCommandHandler:
     def __init__(self, devices: Dict[int, HARTDevice]):
         self.devices = devices
 
-    def get_device(self, address: int) -> Optional[HARTDevice]:
-        """Get device by poll address"""
-        return self.devices.get(address & 0x0F)
+    def get_device(self, address: Union[int, bytes]) -> Optional[HARTDevice]:
+        """Get device by poll address (short frame) or unique address (long frame)"""
+        if isinstance(address, int):
+            return self.devices.get(address & 0x0F)
+        # Long address: byte 0 = master/burst bits + manufacturer ID (6 bits),
+        # byte 1 = device type, bytes 2-4 = device ID.
+        for device in self.devices.values():
+            if (
+                address[0] & 0x3F == device.manufacturer_id & 0x3F
+                and address[1] == device.device_type & 0xFF
+                and address[2:5] == device.unique_id
+            ):
+                return device
+        return None
 
-    def handle_command(self, address: int, command: int, data: bytes) -> Tuple[int, int, bytes]:
+    def handle_command(
+        self, address: Union[int, bytes], command: int, data: bytes
+    ) -> Tuple[int, int, bytes]:
         """
         Handle HART command, return (response_code, device_status, response_data)
         """
@@ -434,6 +460,8 @@ class HARTCommandHandler:
             HARTCommand.PERFORM_SELF_TEST: self._cmd_41_self_test,
             HARTCommand.PERFORM_MASTER_RESET: self._cmd_42_master_reset,
             HARTCommand.READ_ADDITIONAL_STATUS: self._cmd_48_additional_status,
+            HARTCommand.LOCK_DEVICE: self._cmd_71_lock_device,
+            HARTCommand.READ_LOCK_STATE: self._cmd_76_read_lock_state,
             # WirelessHART commands
             HARTCommand.READ_LONG_TAG: self._cmd_20_read_long_tag,
             HARTCommand.READ_SUB_DEVICE_IDENTITY: self._cmd_84_read_sub_device_identity,
@@ -593,6 +621,31 @@ class HARTCommandHandler:
     def _cmd_41_self_test(self, device: HARTDevice, data: bytes) -> Tuple[int, int, bytes]:
         """Command 41: Perform Self-Test"""
         return HARTResponseCode.SUCCESS, 0, b""
+
+    def _cmd_71_lock_device(self, device: HARTDevice, data: bytes) -> Tuple[int, int, bytes]:
+        """Command 71: Lock Device (HART 6+)
+
+        Request and response carry one byte, the lock code: 0 unlock,
+        1 lock (temporary), 2 lock (permanent), 3 lock all. There is no
+        password. Extra request bytes are ignored (HART forward compatibility),
+        so a request padded with a "lock code" string still unlocks.
+        """
+        if device.protocol_revision <= 5:
+            return HARTResponseCode.CMD_NOT_IMPLEMENTED, 0, b""
+        if len(data) < 1:
+            return HARTResponseCode.TOO_FEW_DATA_BYTES, 0, b""
+        code = data[0]
+        if code > 3:
+            return HARTResponseCode.INVALID_SELECTION, 0, b""
+        # The mock serves a single (primary) master, so locks are always ours.
+        device.lock_status = {0: 0x00, 1: 0x05, 2: 0x07, 3: 0x05}[code]
+        return HARTResponseCode.SUCCESS, 0, bytes([code])
+
+    def _cmd_76_read_lock_state(self, device: HARTDevice, data: bytes) -> Tuple[int, int, bytes]:
+        """Command 76: Read Lock Device State (HART 6+), one status bitfield byte"""
+        if device.protocol_revision <= 5:
+            return HARTResponseCode.CMD_NOT_IMPLEMENTED, 0, b""
+        return HARTResponseCode.SUCCESS, 0, bytes([device.lock_status])
 
     def _cmd_42_master_reset(self, device: HARTDevice, data: bytes) -> Tuple[int, int, bytes]:
         """Command 42: Perform Master Reset"""

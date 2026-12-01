@@ -233,6 +233,37 @@ class TestCreateClient:
         assert client.username == "admin"
         assert client.password == "secret"
 
+    def test_password_without_username_is_still_set(self, install_fake_paho):
+        install_fake_paho(lambda **kw: FakeClient(**kw))
+        host = MqttHost()
+        client = host._create_mqtt_client(username="", password="secret")
+        assert client.username == ""
+        assert client.password == "secret"
+
+    @pytest.mark.parametrize("version", [3, 4, 5])
+    def test_password_only_connect_packet_carries_password(self, version):
+        # Real paho: assert the CONNECT bytes (user flag 0x80 + pass flag 0x40,
+        # empty user name, then the password).
+        mqtt = pytest.importorskip("paho.mqtt.client")
+        proto = {3: mqtt.MQTTv31, 4: mqtt.MQTTv311, 5: mqtt.MQTTv5}[version]
+        sent = []
+
+        class Capture(mqtt.Client):
+            def _packet_queue(self, command, packet, mid, qos, info=None):
+                sent.append(bytes(packet))
+                return 0
+
+        c = Capture(
+            callback_api_version=mqtt.CallbackAPIVersion.VERSION2, client_id="x", protocol=proto
+        )
+        c.username_pw_set("", "secret")
+        c._send_connect(60)
+        assert sent[0].endswith(b"\x00\x00\x00\x06secret")
+        flags_idx = (
+            4 + len(b"MQIsdp" if version == 3 else b"MQTT") + 1
+        )  # cmd, rem-len, 2-byte name len, name, version
+        assert sent[0][flags_idx] & 0xC0 == 0xC0
+
     def test_no_auth_leaves_credentials_unset(self, install_fake_paho):
         install_fake_paho(lambda **kw: FakeClient(**kw))
         host = MqttHost()

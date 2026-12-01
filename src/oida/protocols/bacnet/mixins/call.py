@@ -648,6 +648,11 @@ class CallMixin:
         mode = parts[0].lower()
         minutes = int(parts[1]) if len(parts) > 1 and parts[1] else 0
         password = parts[2] if len(parts) > 2 else getattr(self.args, "password", None)
+        if password and len(password) > 20:
+            # ASHRAE 135: password CharacterString (SIZE(1..20)); never send it
+            raise ValueError(
+                "password longer than 20 characters is invalid for DeviceCommunicationControl"
+            )
         types = _load_bacpypes3()
         Unsigned = types["Unsigned"]
         CharacterString = types["CharacterString"]
@@ -681,6 +686,9 @@ class CallMixin:
         parts = argv[0].split(":")
         state = parts[0].lower()
         password = parts[1] if len(parts) > 1 else getattr(self.args, "password", None)
+        if password and len(password) > 20:
+            # ASHRAE 135: password CharacterString (SIZE(1..20)); never send it
+            raise ValueError("password longer than 20 characters is invalid for ReinitializeDevice")
         types = _load_bacpypes3()
         CharacterString = types["CharacterString"]
         from bacpypes3.apdu import ReinitializeDeviceRequest

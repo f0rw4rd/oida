@@ -13,6 +13,7 @@ from oida.protocols.coap.helpers import (
     parse_payload,
     coap_request,
     try_dtls_psk,
+    psk_candidates,
     try_dtls_cert,
     try_dtls_rpk,
     run_async,
@@ -548,8 +549,19 @@ class coap(NetworkConnection):
         dtls_port = self._resolve_dtls_port()
         timeout = getattr(self.args, "timeout", 5) or 5
 
-        combinations = [(ident, key) for ident in identities for key in keys]
+        # One attempt per interpretation actually sent (text and/or hex bytes).
+        combinations = []
+        for ident in identities:
+            for key in keys:
+                cands = psk_candidates(key)
+                if not cands:
+                    self.logger.warning("Skipping PSK entry with invalid hex: not sent")
+                for enc, raw in cands:
+                    combinations.append((ident, key, enc, raw))
         total = len(combinations)
+        if not total:
+            self.logger.warning("DTLS-PSK: no usable PSK candidates (nothing sent)")
+            return False
         success_count = 0
         fail_count = 0
         conn_err_count = 0  # attempts that never reached the DTLS service
@@ -560,14 +572,14 @@ class coap(NetworkConnection):
         else:
             self.logger.info("Trying DTLS-PSK authentication")
 
-        for idx, (identity, key) in enumerate(combinations, 1):
-            self.logger.debug("Trying PSK identity=%s key=%s", identity, key)
+        for idx, (identity, key, enc, raw) in enumerate(combinations, 1):
+            self.logger.debug("Trying PSK identity=%s key=%s as %s", identity, key, enc)
 
             if total > 1:
                 self.logger.progress(idx, total, success=success_count, failed=fail_count)
 
             ok, ctx, detail = run_async(
-                try_dtls_psk(self.host, dtls_port, identity, key, timeout=timeout)
+                try_dtls_psk(self.host, dtls_port, identity, raw, timeout=timeout)
             )
 
             if ok:
@@ -582,6 +594,7 @@ class coap(NetworkConnection):
                 self.results["data"]["dtls_psk"] = {
                     "identity": identity,
                     "key": key,
+                    "key_encoding": enc,
                     "response": detail,
                 }
                 if total > 1:

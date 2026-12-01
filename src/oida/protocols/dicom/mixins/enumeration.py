@@ -73,10 +73,10 @@ class EnumerationMixin(_ScannerBase):
                 f"Loading AET wordlist from: {format_wordlist_source(wordlist_file)}"
             )
             try:
-                # _load_file_lines reads bytes and decodes per line (latin-1
-                # fallback round-trips every byte) so a single non-UTF-8 byte
-                # doesn't abort iteration and silently truncate the wordlist --
-                # see oida.utils.login_scanner._load_file_lines.
+                # Operator file: read literally, decoded per line so a single
+                # non-UTF-8 byte doesn't truncate the wordlist (see
+                # oida.utils.wordlist). The bundled list below opts into '#'
+                # comments; this one never does.
                 aet_list = _load_file_lines(wordlist_file)
             except Exception as e:
                 self.logger.debug("aet brute force failed: %s", e)
@@ -90,7 +90,7 @@ class EnumerationMixin(_ScannerBase):
                 try:
                     from oida.utils.login_scanner import _load_file_lines
 
-                    aet_list = _load_file_lines(str(wordlist_path))
+                    aet_list = _load_file_lines(str(wordlist_path), comments=True)
                     self.logger.display(f"Loaded {len(aet_list)} AE Titles from wordlist")
                 except Exception as e:
                     self.logger.debug(f"Failed to load wordlist from {wordlist_path}: {e}")

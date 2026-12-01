@@ -49,36 +49,31 @@ def format_wordlist_source(path: Optional[str], default_label: str = "built-in d
     return os.path.basename(path)
 
 
-def _load_file_lines(filepath: str) -> List[str]:
-    """Load non-empty, non-comment lines from a file.
+def _load_file_lines(filepath: str, *, comments: bool = False) -> List[str]:
+    """Load the non-empty lines of a wordlist file, taken literally.
 
-    Reads bytes and decodes per line (latin-1 fallback round-trips every
-    byte): a text-mode read raises UnicodeDecodeError on the first non-UTF-8
-    byte, and although the handler below catches it, iteration stops there --
-    silently truncating the wordlist so every password after the bad line
-    goes untested.
+    Only the line terminator is removed (no strip, no comment syntax) unless
+    ``comments=True``, which bundled data files use. Decoding is per line so a
+    non-UTF-8 byte cannot truncate the list; see ``oida.utils.wordlist`` for
+    what the latin-1 fallback does and does not preserve.
     """
-    lines = []
+    from oida.utils.wordlist import read_wordlist_lines
+
     try:
-        with open(filepath, "rb") as f:
-            for raw in f:
-                try:
-                    line = raw.decode("utf-8")
-                except UnicodeDecodeError:
-                    line = raw.decode("latin-1")
-                line = line.strip()
-                if line and not line.startswith("#"):
-                    lines.append(line)
+        return read_wordlist_lines(filepath, comments=comments)
     except Exception as e:
         log(f"Failed to read file {filepath}: {e}", level="error")
-    return lines
+        return []
 
 
 def load_passwords(source: Optional[str], protocol: str = "generic") -> List[str]:
     """Load passwords from source or fall back to protocol defaults.
 
     Args:
-        source: File path (file:path), comma-separated list, or None for defaults
+        source: File path (file:path), comma-separated list, or None for defaults.
+            A file is read literally (no strip, no comment syntax). An inline
+            list splits on ',' and strips each item, so a password containing
+            ',' or padding spaces must come from a file.
         protocol: Protocol name for default credentials lookup
 
     Returns:

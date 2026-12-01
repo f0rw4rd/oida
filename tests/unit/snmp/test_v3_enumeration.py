@@ -55,9 +55,16 @@ class TestProbeV3Classifier:
             )
         assert res == "WRONG_PRIV"
 
-    def test_short_key_skipped(self, scanner):
-        # < 8 char passphrase -> SHORT_KEY without any network call
-        assert scanner._probe_v3("admin", auth_pass="short", sec_level="authNoPriv") == "SHORT_KEY"
+    def test_short_key_is_sent(self, scanner):
+        # < 8 char passphrase is valid per RFC 3414 A.3: it must reach the wire
+        with self._patch_run((None, 0, 0)) as run:
+            res = scanner._probe_v3("admin", auth_pass="public", sec_level="authNoPriv")
+        assert res == "SUCCESS"
+        assert run.called
+
+    def test_empty_key_skipped(self, scanner):
+        # an empty passphrase cannot be localized: SKIPPED, no network call
+        assert scanner._probe_v3("admin", auth_pass="", sec_level="authNoPriv") == "SKIPPED"
 
     def test_timeout_on_exception(self, scanner):
         with patch(

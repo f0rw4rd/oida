@@ -16,6 +16,7 @@ Supports:
 import asyncio
 import base64
 import json
+import re
 import ssl
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
@@ -40,6 +41,28 @@ _websockets = lazy_import("websockets", "OCPP", install_hint="pip install oida-i
 
 # Backward compatibility flag
 dependencies_missing = not _websockets.is_available
+
+# OCPP 1.6 security whitepaper (ed. 4) A00.FR.205 / A00.FR.304: the Basic-auth password
+# is stored in the AuthorizationKey configuration key, "Hexadecimal represented (20 bytes
+# maximum, represented as a string of up to 40 hexadecimal digits)", minimum 16 bytes.
+# The whitepaper does not say whether the wire password is that text or the decoded bytes:
+# libocpp sends the text, MicroOcpp and Zaptec (default) send the decoded bytes.
+_AUTH_KEY_HEX_RE = re.compile(r"^(?:[0-9a-fA-F]{2}){16,20}$")
+
+
+def basic_auth_candidates(username: str, password: Any) -> List[tuple]:
+    """Return ``(form, base64_value)`` Authorization candidates for one credential.
+
+    The literal form (``user:password`` as UTF-8, RFC 7617) always comes first. When the
+    password is an even-length hex string of 32-40 digits (a 16-20 byte AuthorizationKey)
+    a second ``hex-decoded`` form is appended that carries the key as raw bytes.
+    """
+    user_b = str(username).encode("utf-8")
+    pw = "" if password is None else str(password)
+    out = [("literal", base64.b64encode(user_b + b":" + pw.encode("utf-8")).decode())]
+    if _AUTH_KEY_HEX_RE.match(pw):
+        out.append(("hex-decoded", base64.b64encode(user_b + b":" + bytes.fromhex(pw)).decode()))
+    return out
 
 
 class OCPPScanner(NetworkScanner):
@@ -188,13 +211,42 @@ class OCPPScanner(NetworkScanner):
 
         return ctx
 
+    def _basic_auth_value(self) -> Optional[str]:
+        """Base64 Basic credential for the configured username/password, or None.
+
+        Uses the form (literal or hex-decoded AuthorizationKey) that connect() found
+        accepted, defaulting to the literal form.
+        """
+        if not self.username:
+            return None
+        cands = dict(basic_auth_candidates(self.username, self.password))
+        form = getattr(self, "_auth_form", "literal")
+        return cands.get(form) or cands["literal"]
+
     def connect(self) -> Any:
         """
         Establish WebSocket connection to the OCPP endpoint.
 
+        A hex AuthorizationKey (16-20 bytes) is tried literally first and, if the server
+        rejects it with 401/403, again as the hex-decoded bytes.
+
         Returns:
             WebSocket connection object or None on failure
         """
+        if not self.username:
+            return self._connect_once(None)
+        for form, value in basic_auth_candidates(self.username, self.password):
+            conn = self._connect_once(value)
+            if conn is not None:
+                self._auth_form = form
+                return conn
+            err = getattr(self, "_last_connect_error", None)
+            if not (err and err[0] == "HTTP" and err[1] in (401, 403)):
+                break
+        return None
+
+    def _connect_once(self, auth_value: Optional[str]) -> Any:
+        """One WebSocket connection attempt with an optional Basic credential."""
         self.check_dependencies()
         _ = _websockets()  # Ensure module is loaded
 
@@ -215,10 +267,9 @@ class OCPPScanner(NetworkScanner):
             connect_kwargs["ssl"] = ssl_context
 
         # Add HTTP Basic Auth headers if credentials provided
-        if self.username:
-            credentials = base64.b64encode(f"{self.username}:{self.password}".encode()).decode()
+        if auth_value:
             connect_kwargs["additional_headers"] = {
-                "Authorization": f"Basic {credentials}",
+                "Authorization": f"Basic {auth_value}",
             }
 
         try:
@@ -754,7 +805,7 @@ class OCPPScanner(NetworkScanner):
             connect_kwargs["ssl"] = ssl_context
 
         if self.username:
-            credentials = base64.b64encode(f"{self.username}:{self.password}".encode()).decode()
+            credentials = self._basic_auth_value()
             connect_kwargs["additional_headers"] = {
                 "Authorization": f"Basic {credentials}",
             }
@@ -850,7 +901,7 @@ class OCPPScanner(NetworkScanner):
 
         # Add HTTP Basic Auth if configured
         if self.username:
-            credentials = base64.b64encode(f"{self.username}:{self.password}".encode()).decode()
+            credentials = self._basic_auth_value()
             connect_kwargs["additional_headers"] = {
                 "Authorization": f"Basic {credentials}",
             }
@@ -1024,7 +1075,7 @@ class OCPPScanner(NetworkScanner):
                 "Authorization": f"Basic {auth_header}",
             }
         elif self.username:
-            credentials = base64.b64encode(f"{self.username}:{self.password}".encode()).decode()
+            credentials = self._basic_auth_value()
             connect_kwargs["additional_headers"] = {
                 "Authorization": f"Basic {credentials}",
             }

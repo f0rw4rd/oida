@@ -9,6 +9,7 @@ import base64
 import time
 
 
+from oida.protocols.ocpp.scanner import basic_auth_candidates
 from oida.protocols.ocpp.constants import (
     SECURITY_CONFIG_KEYS,
     SENSITIVE_CONFIG_KEYS,
@@ -1233,13 +1234,20 @@ class SecurityMixin:
         continue_on_success = getattr(self.args, "continue_on_success", False)
         target_url = self.results["data"].get("target_url", "")
 
-        credentials = [(u, p) for u in usernames for p in passwords]
+        # One attempt per Authorization form actually sent: a 16-20 byte hex
+        # AuthorizationKey is tried literally and as its hex-decoded bytes.
+        credentials = [
+            (u, p, form, value)
+            for u in usernames
+            for p in passwords
+            for form, value in basic_auth_candidates(u, p)
+        ]
         self.logger.debug(
-            f"HTTP auth brute: {len(credentials)} pairs, delay={delay}s, "
+            f"HTTP auth brute: {len(credentials)} attempts, delay={delay}s, "
             f"continue_on_success={continue_on_success}"
         )
         self.logger.display(
-            f"[Brute] HTTP Basic Auth: {len(credentials)} pairs "
+            f"[Brute] HTTP Basic Auth: {len(credentials)} attempts "
             f"({len(usernames)} users x {len(passwords)} passwords)"
         )
 
@@ -1300,12 +1308,13 @@ class SecurityMixin:
 
         progress = ProgressTracker(len(credentials), logger=self.logger)
 
-        for index, (username, password) in enumerate(credentials, start=1):
+        hit_pairs = set()
+        for index, (username, password, form, auth_value) in enumerate(credentials, start=1):
+            if (username, password) in hit_pairs:
+                # Already valid in an earlier form; do not send (or count) the other form.
+                progress.update(pos=index)
+                continue
             try:
-                # Build auth header
-                cred_bytes = f"{username}:{password}".encode()
-                auth_value = base64.b64encode(cred_bytes).decode()
-
                 # Attempt WebSocket connection with these credentials
                 conn = self.scanner._connect_with_auth(target_url, auth_value)
                 reason = getattr(self.scanner, "_last_probe_reason", "auth")
@@ -1316,9 +1325,10 @@ class SecurityMixin:
                     progress.success += 1
                     self.logger.security_finding(
                         "Default credentials",
-                        detail=f"Valid HTTP Basic Auth: {username}:{password}",
+                        detail=f"Valid HTTP Basic Auth: {username}:{password} ({form} form)",
                     )
-                    valid_creds.append({"username": username, "password": password})
+                    valid_creds.append({"username": username, "password": password, "form": form})
+                    hit_pairs.add((username, password))
 
                     # Clean up test connection
                     try:
@@ -1399,7 +1409,9 @@ class SecurityMixin:
         }
 
         if valid_creds:
-            cred_summary = ", ".join(f"{c['username']}:{c['password']}" for c in valid_creds[:3])
+            cred_summary = ", ".join(
+                f"{c['username']}:{c['password']} ({c['form']})" for c in valid_creds[:3]
+            )
             self._add_finding(
                 f"Valid HTTP Basic Auth credentials found ({len(valid_creds)})",
                 f"Credentials: {cred_summary}",

@@ -55,8 +55,8 @@ def test_raw_command_ok_succeeds():
 @pytest.mark.parametrize(
     "action,method",
     [
-        ({"unlock": "0000"}, "try_unlock"),
-        ({"lock": "0000"}, "try_lock"),
+        ({"unlock": True}, "try_unlock"),
+        ({"lock": True}, "try_lock"),
         ({"write_tag": "TAG1"}, "write_tag"),
         ({"self_test": True}, "perform_self_test"),
     ],

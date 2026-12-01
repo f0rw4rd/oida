@@ -279,3 +279,16 @@ class TestRTSPPassiveEK:
             if data:
                 assert "role" in data, f"Missing 'role' in rtsp_passive_data: {data}"
                 assert "protocol" in data, f"Missing 'protocol' in rtsp_passive_data: {data}"
+
+    def test_rtsp_digest_keeps_hash_material(self):
+        """Digest credential carries realm/nonce/uri/response and a crackable line."""
+        listener, _devices, _result = _run_listener_test(
+            "rtsp", "RTSPPassiveListener", "rtsp", "rtsp/generated_rtsp.pcap"
+        )
+        (cred,) = [c for c in listener.credentials if c.auth_type == "Digest"]
+        assert (cred.realm, cred.nonce, cred.method) == ("IP Camera", "abcdef123456", "DESCRIBE")
+        assert cred.response == "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
+        assert listener.get_hashcat_hashes() == [
+            "$sip$*192.168.1.100*192.168.1.20*operator*IP Camera*DESCRIBE*rtsp*"
+            "//192.168.1.100:554/live/ch1**abcdef123456****MD5*a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
+        ]

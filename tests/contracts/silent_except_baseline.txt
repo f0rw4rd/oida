@@ -18,7 +18,7 @@ fuzz/protocols/ads.py:251
 fuzz/protocols/ftp.py:536
 fuzz_cli.py:1204
 mocks/manager.py:687
-pcap/hartip.py:382
+pcap/hartip.py:384
 pcap/mms.py:1052
 pcap/nmea0183.py:436
 pcap/nmea0183.py:451
@@ -47,7 +47,6 @@ protocols/discovery/active/wsdiscovery.py:85
 protocols/discovery/passive/lldp.py:305
 protocols/dnp3/scanner.py:617
 protocols/knx/ets.py:140
-protocols/ocpp/mixins/discovery.py:1044
 protocols/opcua/cli_runner.py:107
 protocols/opcua/mixins/security.py:380
 protocols/pcap/scanner.py:1191

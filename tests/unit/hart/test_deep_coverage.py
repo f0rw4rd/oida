@@ -315,33 +315,44 @@ class TestLockState:
         scanner = make_scanner(client=None)
         assert scanner.read_lock_state() == LockState.UNKNOWN
 
-    def test_try_unlock_builds_command_71_with_unlock_byte(self):
-        """try_unlock builds Cmd 71 payload: 0x00 (unlock) + 6-byte packed code."""
-        from hartip import pack_ascii
+    @pytest.mark.parametrize(
+        "status, expected",
+        [
+            (0x00, LockState.UNLOCKED),
+            (0x01, LockState.LOCKED),
+            (0x05, LockState.LOCKED),  # locked by the primary master
+            (0x09, LockState.LOCKED),  # locked, configuration locked
+            (0x11, LockState.LOCKED),  # locked by a gateway
+            (0x03, LockState.PERMANENTLY_LOCKED),
+            (0x07, LockState.PERMANENTLY_LOCKED),
+            (0x02, LockState.UNLOCKED),  # "permanent" without "locked" is not a lock
+            (0x04, LockState.UNLOCKED),
+        ],
+    )
+    def test_read_lock_state_decodes_cmd76_bitfield(self, status, expected):
+        """Cmd 76 returns a bitfield, not a 0/1/2 enum."""
+        client = FakeClient(responses={76: FakeResponse(response_code=0, payload=bytes([status]))})
+        scanner = make_scanner(client=client)
+        assert scanner.read_lock_state() == expected
 
+    def test_try_unlock_sends_one_byte_lock_code_zero(self):
+        """Cmd 71 request data is exactly the lock-code byte; HART has no lock password."""
         client = FakeClient(responses={71: FakeResponse(response_code=0)})
         scanner = make_scanner(client=client)
-        ok = scanner.try_unlock("SECRET")
-        assert ok is True
-        cmd, addr, data = client.sent[-1]
-        assert cmd == 71
-        assert data[0] == 0  # 0 = unlock
-        expected_code = pack_ascii("SECRET"[:8].ljust(8).upper())
-        assert data[1:] == expected_code
+        assert scanner.try_unlock() is True
+        assert client.sent[-1] == (71, 0, b"\x00")
 
-    def test_try_lock_builds_command_71_with_lock_byte(self):
+    def test_try_lock_sends_one_byte_lock_code_one(self):
         client = FakeClient(responses={71: FakeResponse(response_code=0)})
         scanner = make_scanner(client=client)
-        ok = scanner.try_lock("KEY")
-        assert ok is True
-        cmd, addr, data = client.sent[-1]
-        assert cmd == 71
-        assert data[0] == 1  # 1 = lock
+        assert scanner.try_lock() is True
+        assert client.sent[-1] == (71, 0, b"\x01")
 
     def test_try_unlock_failure_returns_false(self):
-        client = FakeClient(responses={71: FakeResponse(response_code=7)})
+        # 16 = access restricted: locked by another master
+        client = FakeClient(responses={71: FakeResponse(response_code=16)})
         scanner = make_scanner(client=client)
-        assert scanner.try_unlock("nope") is False
+        assert scanner.try_unlock() is False
 
 
 # ===========================================================================
@@ -686,26 +697,6 @@ class TestNxcConfirmGating:
         h._handle_raw_command()
         scanner.send_raw_command.assert_not_called()
 
-    def test_bruteforce_blocked_without_confirm(self):
-        scanner = MagicMock()
-        h = make_nxc(
-            {"confirm": False, "bruteforce_lock": "codes.txt", "bruteforce_delay": 0.1},
-            scanner=scanner,
-        )
-        h._handle_bruteforce_lock()
-        scanner.bruteforce_lock.assert_not_called()
-
-    def test_bruteforce_runs_with_confirm_and_emits_finding(self):
-        scanner = MagicMock()
-        scanner.bruteforce_lock.return_value = {"success": True, "password": "1234", "tested": 5}
-        h = make_nxc(
-            {"confirm": True, "bruteforce_lock": "codes.txt", "bruteforce_delay": 0.2},
-            scanner=scanner,
-        )
-        h._handle_bruteforce_lock()
-        scanner.bruteforce_lock.assert_called_once_with(wordlist="codes.txt", delay=0.2)
-        assert h.results["data"]["bruteforce"]["password"] == "1234"
-
     def test_write_operations_all_gated_without_confirm(self):
         scanner = MagicMock()
         h = make_nxc(
@@ -751,7 +742,7 @@ class TestNxcConfirmGating:
 
     def test_lock_operations_gated_without_confirm(self):
         scanner = MagicMock()
-        h = make_nxc({"confirm": False, "unlock": "1234", "lock": "5678"}, scanner=scanner)
+        h = make_nxc({"confirm": False, "unlock": True, "lock": True}, scanner=scanner)
         h._handle_lock_operations()
         scanner.try_unlock.assert_not_called()
         scanner.try_lock.assert_not_called()
@@ -760,10 +751,10 @@ class TestNxcConfirmGating:
         scanner = MagicMock()
         scanner.try_unlock.return_value = True
         scanner.try_lock.return_value = True
-        h = make_nxc({"confirm": True, "unlock": "abc", "lock": "def"}, scanner=scanner)
+        h = make_nxc({"confirm": True, "unlock": True, "lock": True}, scanner=scanner)
         h._handle_lock_operations()
-        scanner.try_unlock.assert_called_once_with("abc")
-        scanner.try_lock.assert_called_once_with("def")
+        scanner.try_unlock.assert_called_once_with()
+        scanner.try_lock.assert_called_once_with()
 
 
 # ===========================================================================
@@ -816,21 +807,25 @@ class TestNxcDispatchHelpers:
 
     def test_check_lock_unlocked_emits_security_finding(self):
         scanner = MagicMock()
-        scanner.read_lock_state.return_value = LockState.UNLOCKED
+        scanner.read_lock_status.return_value = 0x00
         h = make_nxc({}, scanner=scanner)
         h.logger.clear_findings()
         h._handle_check_lock()
         assert h.results["data"]["lock_state"] == LockState.UNLOCKED
+        assert h.results["data"]["lock_status"]["device_locked"] is False
         findings = h.logger.to_list()
         assert any("No authentication" in str(f) for f in findings)
 
     def test_check_lock_locked_no_finding(self):
         scanner = MagicMock()
-        scanner.read_lock_state.return_value = LockState.LOCKED
+        scanner.read_lock_status.return_value = 0x0D  # locked, by primary, config locked
         h = make_nxc({}, scanner=scanner)
         h.logger.clear_findings()
         h._handle_check_lock()
         assert h.results["data"]["lock_state"] == LockState.LOCKED
+        status = h.results["data"]["lock_status"]
+        assert status["raw"] == 0x0D
+        assert status["locked_by_primary"] and status["configuration_locked"]
         # A locked device should not emit the "No authentication" finding.
         findings = h.logger.to_list()
         assert not any("No authentication" in str(f) for f in findings)

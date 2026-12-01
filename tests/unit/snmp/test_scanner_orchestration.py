@@ -37,21 +37,38 @@ def make_scanner(**kw):
 
 
 class TestValidateSnmpKey:
-    def test_short_key_raises(self):
+    def test_short_key_passes_through(self):
         from oida.protocols.snmp.scanner import _validate_snmp_key
 
-        with pytest.raises(ValueError, match="at least 8"):
-            _validate_snmp_key("short", "auth password")
+        assert _validate_snmp_key("public", "auth password") == "public"
+        assert _validate_snmp_key("a", "auth password") == "a"
 
     def test_valid_key_passes_through(self):
         from oida.protocols.snmp.scanner import _validate_snmp_key
 
         assert _validate_snmp_key("longenough", "auth password") == "longenough"
 
-    def test_empty_key_allowed(self):
+    def test_empty_key_raises(self):
         from oida.protocols.snmp.scanner import _validate_snmp_key
 
-        assert _validate_snmp_key("", "auth password") == ""
+        with pytest.raises(ValueError, match="empty"):
+            _validate_snmp_key("", "auth password")
+
+    def test_short_key_localizes_per_rfc3414_a3(self):
+        """pysnmp's key for a short passphrase equals RFC 3414 A.3 (repeat the
+        passphrase to 1 MB, hash, localize), so a short key is sent correctly."""
+        import hashlib
+
+        from pysnmp.proto.rfc1902 import OctetString
+        from pysnmp.proto.secmod.rfc3414.localkey import password_to_key
+
+        eng = bytes.fromhex("000000000000000000000002")
+        for pw in ("public", "private", "a"):
+            raw = pw.encode()
+            ku = hashlib.sha1((raw * (1048576 // len(raw) + 1))[:1048576]).digest()
+            want = hashlib.sha1(ku + eng + ku).digest()
+            got = password_to_key(pw, OctetString(eng), hashlib.sha1).asOctets()
+            assert got == want
 
 
 # ---------------------------------------------------------------------------
@@ -61,7 +78,7 @@ class TestValidateSnmpKey:
 
 class TestAuthParsing:
     def test_colon_auth_becomes_v3(self):
-        s = make_scanner(auth="admin:authpass1:privpass1")
+        s = make_scanner(auth="admin:authpass1:privpass1", snmp_version="auto")
         assert s.version == "3"
         assert s.username == "admin"
         assert s.auth_pass == "authpass1"
@@ -69,9 +86,25 @@ class TestAuthParsing:
         assert s.security_level == "authPriv"
 
     def test_user_authpass_only_is_authnopriv(self):
-        s = make_scanner(auth="admin:authpass1")
+        s = make_scanner(auth="admin:authpass1", snmp_version="auto")
         assert s.security_level == "authNoPriv"
         assert s.priv_pass == ""
+
+    @pytest.mark.parametrize("ver", ["1", "2c"])
+    def test_colon_community_is_literal_for_v1_v2c(self, ver):
+        s = make_scanner(auth="pub:lic", snmp_version=ver)
+        assert s.version == ver
+        assert s.community == "pub:lic"
+        assert s.username == ""
+
+    def test_escaped_colon_in_v3_password(self):
+        s = make_scanner(auth=r"admin:pa\:ss1234:pr\:iv5678", snmp_version="auto")
+        assert s.version == "3"
+        assert (s.username, s.auth_pass, s.priv_pass) == ("admin", "pa:ss1234", "pr:iv5678")
+
+    def test_escaped_backslash_and_extra_colon_in_priv(self):
+        s = make_scanner(auth=r"admin:pw\\:a:b", snmp_version="3")
+        assert (s.auth_pass, s.priv_pass) == ("pw\\", "a:b")
 
     def test_plain_community(self):
         s = make_scanner(community="private")
@@ -121,10 +154,16 @@ class TestGetAuthData:
         warned = " ".join(str(c.args[0]) for c in s.logger.warning.call_args_list)
         assert "credentials" in warned
 
-    def test_v3_short_key_fails_gracefully(self):
+    def test_v3_short_key_is_used(self):
         s = make_scanner(snmp_version="3", snmp_user="admin")
         s.security_level = "authNoPriv"
-        s.auth_pass = "short"  # < 8 chars -> ValueError caught -> None
+        s.auth_pass = "short"  # < 8 chars is valid per RFC 3414 A.3
+        assert s._get_auth_data() is not None
+
+    def test_v3_empty_key_fails_gracefully(self):
+        s = make_scanner(snmp_version="3", snmp_user="admin")
+        s.security_level = "authNoPriv"
+        s.auth_pass = ""
         assert s._get_auth_data() is None
         s.logger.fail.assert_called()
 

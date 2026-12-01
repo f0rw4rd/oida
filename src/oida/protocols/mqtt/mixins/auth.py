@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from oida.protocols.mqtt.scanner import DEFAULT_CREDENTIALS, DEFAULT_WORDLIST_PATHS
+from oida.utils.wordlist import read_wordlist_lines
 
 
 class AuthMixin:
@@ -58,32 +59,26 @@ class AuthMixin:
 
         # Load from credentials file (user:pass format)
         if self.credentials_path and Path(self.credentials_path).exists():
-            with open(self.credentials_path) as f:
-                for line in f:
-                    line = line.strip()
-                    if ":" in line and not line.startswith("#"):
-                        user, passwd = line.split(":", 1)
-                        credentials.append((user, passwd))
+            for line in read_wordlist_lines(self.credentials_path):
+                if ":" in line:
+                    user, passwd = line.split(":", 1)
+                    credentials.append((user, passwd))
 
         # Load from wordlist (password only, use provided username)
         if self.wordlist_path and Path(self.wordlist_path).exists():
             user = self.username or "admin"
-            with open(self.wordlist_path) as f:
-                for line in f:
-                    passwd = line.strip()
-                    if passwd and not passwd.startswith("#"):
-                        credentials.append((user, passwd))
+            for passwd in read_wordlist_lines(self.wordlist_path):
+                credentials.append((user, passwd))
 
         # Try default wordlist file if no credentials loaded
         if not credentials:
             for wordlist_path in DEFAULT_WORDLIST_PATHS:
                 if wordlist_path.exists():
-                    with open(wordlist_path) as f:
-                        for line in f:
-                            line = line.strip()
-                            if ":" in line and not line.startswith("#"):
-                                user, passwd = line.split(":", 1)
-                                credentials.append((user, passwd))
+                    # Bundled file (or an operator copy of it): '#' comments.
+                    for line in read_wordlist_lines(str(wordlist_path), comments=True):
+                        if ":" in line:
+                            user, passwd = line.split(":", 1)
+                            credentials.append((user, passwd))
                     if credentials:
                         self.logger.display(
                             f"Loaded {len(credentials)} credentials from {wordlist_path}"

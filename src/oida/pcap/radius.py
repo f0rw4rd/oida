@@ -118,9 +118,10 @@ class RADIUSCredential:
         """Crackable hash line for RADIUS auth.
 
         - MS-CHAPv2 (MS-CHAP-Challenge + MS-CHAP2-Response) -> NetNTLMv1
-          (hashcat 5500): ``user::::<NTresponse>:<8-byte challenge>`` where the
-          8-byte challenge = SHA1(PeerChallenge ‖ AuthenticatorChallenge ‖
-          username)[:8]. (asleap/chapcrack derivation.)
+          (hashcat 5500): ``user::[domain]::<NTresponse>:<8-byte challenge>`` where
+          the 8-byte challenge = SHA1(PeerChallenge ‖ AuthenticatorChallenge ‖
+          bare username)[:8]; a ``DOMAIN\\`` prefix is excluded from the hash
+          and moved to the domain slot (RFC 2759 s8.2). (asleap/chapcrack derivation.)
         - CHAP-Password -> generic CHAP-MD5 (hashcat 4800):
           ``<MD5 response>:<challenge>:<id>`` where the challenge is the
           CHAP-Challenge attribute, or the Request-Authenticator if absent.
@@ -140,11 +141,15 @@ class RADIUSCredential:
                 # SHA-1 here is the RFC 2759 ChallengeHash, mandated by MSCHAPv2.
                 # usedforsecurity=False states that we are reproducing a protocol
                 # construction, not choosing SHA-1 as a security primitive.
+                # RFC 2759 s8.2: only the bare user name is hashed; a DOMAIN\\
+                # prefix is stripped (hostapd mschapv2_remove_domain, asleap).
+                domain, _, bare_user = self.username.rpartition("\\")
                 challenge8 = hashlib.sha1(
-                    peer_challenge + bytes.fromhex(authchal[:32]) + self.username.encode(),
+                    peer_challenge + bytes.fromhex(authchal[:32]) + bare_user.encode(),
                     usedforsecurity=False,
                 ).digest()[:8]
-                return f"{self.username}::::{nt_response}:{challenge8.hex()}"
+                # NetNTLMv1 layout user::domain:LM:NT:challenge (LM left empty).
+                return f"{bare_user}::{domain}::{nt_response}:{challenge8.hex()}"
 
         if self.chap_password and len(self.chap_password) >= 34:
             cid = self.chap_password[:2]

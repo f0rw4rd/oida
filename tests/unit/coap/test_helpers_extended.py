@@ -799,3 +799,27 @@ class TestModuleHelpers:
             return 3 + 4
 
         assert helpers.run_async(_add()) == 7
+
+
+class TestPskCandidates:
+    """Which bytes a user-supplied DTLS PSK goes out as."""
+
+    def test_all_hex_digits_text_is_sent_as_text_first(self):
+        # "1234" used to go out only as 12 34; a device keyed "1234" never matched.
+        assert helpers.psk_candidates("1234") == [("text", b"1234"), ("hex", b"\x12\x34")]
+
+    def test_non_hex_text_is_text_only(self):
+        assert helpers.psk_candidates("secretPSK123") == [("text", b"secretPSK123")]
+
+    def test_odd_length_hex_digits_are_text_only(self):
+        assert helpers.psk_candidates("123") == [("text", b"123")]
+
+    def test_hex_prefix_is_binary_only(self):
+        assert helpers.psk_candidates("hex:0102") == [("hex", b"\x01\x02")]
+        assert helpers.psk_candidates("HEX:0a") == [("hex", b"\x0a")]
+
+    def test_invalid_hex_prefix_sends_nothing(self):
+        assert helpers.psk_candidates("hex:zz") == []
+
+    def test_non_ascii_text_is_utf8(self):
+        assert helpers.psk_candidates("pä") == [("text", "pä".encode("utf-8"))]

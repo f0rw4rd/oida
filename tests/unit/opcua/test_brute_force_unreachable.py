@@ -60,6 +60,27 @@ def test_server_that_rejects_credentials_leaves_success_to_runner():
     assert h.results["success"] is None
 
 
+def test_empty_username_is_skipped_not_tested_as_anonymous():
+    """asyncua turns an empty username into an anonymous activation, so the
+    pair must not reach connect() nor count as tested."""
+    h = _Harness()
+    clients = []
+
+    def make(url, timeout):
+        client = MagicMock()
+        client.connect = AsyncMock()
+        client.disconnect = AsyncMock()
+        clients.append(client)
+        return client
+
+    with patch("oida.protocols.opcua.mixins.credentials._get_client_class", return_value=make):
+        asyncio.run(h._brute_force_credentials([":hunter2"], []))
+    assert clients == []
+    bf = h.results["data"]["brute_force"]
+    assert bf["tested"] == 0 and bf["valid"] == [] and bf["skipped_unsendable"] == 1
+    assert h.results["success"] is False
+
+
 def _parse(argv):
     import argparse
     from pathlib import Path

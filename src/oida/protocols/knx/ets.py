@@ -282,8 +282,9 @@ def crack_knxproj(
     """
     logger.debug(f"crack_knxproj: wordlist={wordlist}, threads={threads}, fast={use_fast_mode}")
     try:
-        with open(wordlist, "r", errors="ignore") as f:
-            passwords = [line.strip() for line in f if line.strip()]
+        from oida.utils.wordlist import read_wordlist_lines
+
+        passwords = read_wordlist_lines(wordlist)
     except Exception as e:
         logger.fail(f"Error reading wordlist: {e}")
         return None

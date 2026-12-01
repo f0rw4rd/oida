@@ -518,3 +518,51 @@ class TestHARTScannerAdditionalStatus:
 # TestHARTScannerIntegration removed - its scanner.connect()/read_device_info()/
 # read_all_variables() class-API checks are covered by test_hart_integration.py
 # against the FieldComm C hipserver (see note above).
+
+
+class TestHARTMockDeviceLock:
+    """Command 71 (Lock Device) and 76 (Read Lock Device State).
+
+    Cmd 71 carries one lock-code byte and no password; Cmd 76 returns a status
+    bitfield. The FieldComm hipserver/hipflowapp stacks implement neither, so
+    this mock is the only lock target. hartip-py sends these as long frames
+    once it knows the unique ID, which also covers long-frame addressing.
+    """
+
+    def test_lock_unlock_round_trip(self):
+        from oida.protocols.hart.mixins.security import (
+            LOCK_STATUS_BY_PRIMARY,
+            LOCK_STATUS_LOCKED,
+        )
+        from oida.protocols.hart.scanner import HARTScanner, LockState
+
+        scanner = HARTScanner(
+            {"rhost": "127.0.0.1", "rport": PYMOCK_UDP, "protocol": "udp", "timeout": 5}
+        )
+        scanner.connect()
+        try:
+            assert scanner.read_device_info() is not None
+            assert scanner.read_lock_state() == LockState.UNLOCKED
+
+            assert scanner.try_lock() is True
+            assert scanner.read_lock_status() == LOCK_STATUS_LOCKED | LOCK_STATUS_BY_PRIMARY
+            assert scanner.read_lock_state() == LockState.LOCKED
+        finally:
+            assert scanner.try_unlock() is True
+            scanner.disconnect()
+
+    def test_cmd71_ignores_trailing_bytes(self):
+        """Extra request bytes are ignored, so OIDA's old 7-byte "lock code"
+        payload unlocked any device and every wordlist entry "worked"."""
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(5)
+        try:
+            pdu = short_frame_pdu(71, 0, bytes.fromhex("00c72cf4820820"))
+            sock.sendto(hartip_frame(MSG_PASS_THROUGH, pdu), ("127.0.0.1", PYMOCK_UDP))
+            data, _ = sock.recvfrom(1024)
+        finally:
+            sock.close()
+        response = TestHARTMockBasic().parse_response(data)
+        assert response["command"] == 71
+        assert response["response_code"] == 0
+        assert response["payload"] == b"\x00"

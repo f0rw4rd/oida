@@ -51,9 +51,9 @@ Flag Coverage Matrix (oida hart -h):
   --wireless-info             [B] test_wireless_info
   --list-sub-devices          [B] test_list_sub_devices
   --check-lock                [B] test_check_lock
-  --bruteforce-lock (no conf) [C] test_bruteforce_lock_without_confirm
   --unlock (no confirm)       [C] test_unlock_without_confirm
   --lock (no confirm)         [C] test_lock_without_confirm
+  --bruteforce-lock (removed) [C] test_bruteforce_lock_flag_removed
   --write-poll-addr (no conf) [C] test_write_poll_addr_without_confirm
   --write-poll-addr + confirm [B] test_write_poll_addr_with_confirm
   --write-tag (no confirm)    [C] test_write_tag_without_confirm
@@ -91,7 +91,6 @@ Flag Coverage Matrix (oida hart -h):
   (security: outdated rev5)   [B] test_security_finding_outdated_protocol_rev5
   (security: outdated rev6)   [B] test_security_finding_outdated_protocol_rev6
   (security: no auth unlock)  [B] test_security_finding_no_authentication_unlocked
-  (security: weak password)   [B] test_security_finding_weak_password_bruteforce
   (combined: sec+enum)        [B] test_security_with_enumerate_commands
   (combined: full+security)   [B] test_full_with_security_analysis
 """
@@ -909,75 +908,6 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
                     f"UNLOCKED device should produce 'No authentication' finding: {findings}"
                 )
 
-    @pytest.mark.security
-    @pytest.mark.flaky(reruns=2, reruns_delay=3)
-    def test_security_finding_weak_password_bruteforce(self, cli_runner, target, port, tmp_path):
-        """Test --bruteforce-lock reports 'Weak password' on successful brute-force [Category B]
-
-        Triggers _handle_bruteforce_lock() in __init__.py (line ~583). When bruteforce
-        succeeds, the scanner emits: security_finding('Weak password',
-        f"Device lock code found: '{code}'").
-
-        The basic mock does NOT implement Command 76/71 (lock read/write), so
-        bruteforce_lock() in scanner.py will return early with either NOT_SUPPORTED
-        or UNLOCKED (already unlocked). The test verifies the scanner attempts the
-        bruteforce operation and reports results.
-        """
-        wordlist = tmp_path / "lock_codes.txt"
-        wordlist.write_text("0000\n1234\n5678\nABCD\n")
-
-        result = cli_runner.run(
-            self.protocol_name,
-            target,
-            "--port",
-            str(port),
-            "--bruteforce-lock",
-            str(wordlist),
-            "--bruteforce-delay",
-            "0.05",
-            "--confirm",
-            format="json",
-            json_log=True,
-            timeout=45,
-        )
-
-        assert result.returncode in [0, 1]
-        text = _combined_text(result, result.scan_log)
-        # Scanner must attempt bruteforce and report outcome. Possible outputs:
-        # "Device lock code found" (success), "No valid code found" (failure),
-        # "Device lock not supported" (HART 5), "already unlocked" (UNLOCKED state)
-        assert any(
-            term in text
-            for term in [
-                "bruteforce",
-                "bruteforc",
-                "lock code",
-                "no valid",
-                "not supported",
-                "already unlocked",
-                "weak password",
-                "tested",
-                "attempt",
-            ]
-        ), f"Expected bruteforce result output: {text[:500]}"
-
-        # If bruteforce succeeded, verify the 'Weak password' finding was emitted
-        if result.scan_log:
-            findings = result.scan_log.get_security_findings()
-            if "lock code found" in text or "weak password" in text.lower():
-                has_weak_pw_finding = any(
-                    "weak password" in str(f.get("data", {})).lower()
-                    or "lock code found" in str(f.get("data", {})).lower()
-                    for f in findings
-                )
-                assert has_weak_pw_finding, (
-                    f"Successful bruteforce should produce 'Weak password' finding: {findings}"
-                )
-
-    # ========================================================================
-    # WirelessHART Tests
-    # ========================================================================
-
     @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_detect_wireless(self, cli_runner, target, port):
         """Test --detect-wireless detects WirelessHART capabilities [Category B]"""
@@ -1101,38 +1031,6 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
         ), f"Expected lock check output: {text[:500]}"
 
     @pytest.mark.security
-    def test_bruteforce_lock_without_confirm(self, cli_runner, target, port, tmp_path):
-        """Test --bruteforce-lock without --confirm is rejected [Category C]"""
-        wordlist = tmp_path / "codes.txt"
-        wordlist.write_text("0000\n1234\n9999\n")
-
-        result = cli_runner.run(
-            self.protocol_name,
-            target,
-            "--port",
-            str(port),
-            "--bruteforce-lock",
-            str(wordlist),
-            format="json",
-            json_log=True,
-            timeout=45,
-        )
-
-        assert result.returncode == 1, result.combined_output[-2000:]
-        assert "requires --confirm" in result.combined_output
-        text = _combined_text(result, result.scan_log)
-        assert any(
-            term in text
-            for term in [
-                "confirm",
-                "requires",
-                "bruteforce",
-                "hart",
-                "connected",
-            ]
-        ), f"Expected --confirm requirement message: {text[:500]}"
-
-    @pytest.mark.security
     def test_unlock_without_confirm(self, cli_runner, target, port):
         """Test --unlock without --confirm is rejected [Category C]"""
         result = cli_runner.run(
@@ -1141,7 +1039,6 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             "--port",
             str(port),
             "--unlock",
-            "1234",
             format="json",
             json_log=True,
             timeout=45,
@@ -1171,7 +1068,6 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             "--port",
             str(port),
             "--lock",
-            "1234",
             format="json",
             json_log=True,
             timeout=45,
@@ -1194,53 +1090,14 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
 
     @pytest.mark.security
     @pytest.mark.flaky(reruns=2, reruns_delay=3)
-    def test_bruteforce_lock_with_confirm_wrong_codes(self, cli_runner, target, port, tmp_path):
-        """Test --bruteforce-lock with --confirm and wrong codes [Category B]"""
-        wordlist = tmp_path / "wrong_codes.txt"
-        wordlist.write_text("0000\n1111\n9999\nAAAA\n")
-
-        result = cli_runner.run(
-            self.protocol_name,
-            target,
-            "--port",
-            str(port),
-            "--bruteforce-lock",
-            str(wordlist),
-            "--bruteforce-delay",
-            "0.05",
-            "--confirm",
-            format="json",
-            json_log=True,
-            timeout=45,
-        )
-
-        assert result.returncode in [0, 1]
-        text = _combined_text(result, result.scan_log)
-        assert any(
-            term in text
-            for term in [
-                "bruteforce",
-                "no valid",
-                "attempt",
-                "tested",
-                "lock",
-                "hart",
-                "connected",
-                "fail",
-            ]
-        ), f"Expected bruteforce failure output: {text[:500]}"
-
-    @pytest.mark.security
-    @pytest.mark.flaky(reruns=2, reruns_delay=3)
-    def test_unlock_with_confirm_wrong_code(self, cli_runner, target, port):
-        """Test --unlock with --confirm and wrong code fails gracefully [Category B]"""
+    def test_unlock_with_confirm(self, cli_runner, target, port):
+        """Test --unlock with --confirm runs Command 71 and reports the outcome [Category B]"""
         result = cli_runner.run(
             self.protocol_name,
             target,
             "--port",
             str(port),
             "--unlock",
-            "0000",
             "--confirm",
             format="json",
             json_log=True,
@@ -1271,7 +1128,6 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
             "--port",
             str(port),
             "--lock",
-            "1234",
             "--confirm",
             format="json",
             json_log=True,
@@ -1290,6 +1146,27 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
                 "device",
             ]
         ), f"Expected lock attempt output: {text[:500]}"
+
+    @pytest.mark.security
+    def test_bruteforce_lock_flag_removed(self, cli_runner, target, port):
+        """--bruteforce-lock is gone: HART has no lock password to guess [Category C]
+
+        It used to append a packed 'lock code' to Command 71; devices ignore
+        the extra bytes, so the first wordlist entry was always reported as
+        the lock code.
+        """
+        result = cli_runner.run(
+            self.protocol_name,
+            target,
+            "--port",
+            str(port),
+            "--bruteforce-lock",
+            "codes.txt",
+            "--confirm",
+            timeout=45,
+        )
+        assert result.returncode == 2
+        assert "unrecognized arguments: --bruteforce-lock" in result.combined_output
 
     # ========================================================================
     # Write Operation Tests

@@ -45,6 +45,7 @@ PyShark RTSP field reference (packet.rtsp.*):
 """
 
 import base64
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -70,11 +71,66 @@ class RTSPCredential:
     client_ip: str = ""
     url: str = ""
     timestamp: str = ""
+    # Digest material (RFC 2617/7616); empty for Basic credentials.
+    realm: str = ""
+    nonce: str = ""
+    uri: str = ""
+    response: str = ""
+    qop: str = ""
+    nc: str = ""
+    cnonce: str = ""
+    algorithm: str = ""
+    method: str = ""
 
     @property
     def auth_method(self) -> str:
         """Scanner credential loop compatibility."""
         return f"RTSP-{self.auth_type}"
+
+    @property
+    def hash_value(self) -> str:
+        """Digest response hash."""
+        return self.response
+
+    @property
+    def hashcat_format(self) -> str:
+        """Hashcat mode 11400 line for an RTSP Digest credential.
+
+        RTSP Digest is HTTP Digest (RFC 2617/7616 via RFC 2326 sec. 14/D.1):
+        response = MD5(HA1:nonce[:nc:cnonce:qop]:MD5(method:uri)). hashcat's
+        SIP mode computes exactly that with HA2 = MD5(method:prefix:resource),
+        so the digest ``uri`` (``rtsp://host/path``) is split at the first
+        colon into prefix ``rtsp`` and resource ``//host/path``.
+        Format: ``$sip$*server*client*user*realm*method*prefix*resource*suffix*
+        nonce*cnonce*nc*qop*directive*response`` (14 fields after ``$sip$*``).
+        Only MD5 digests are representable.
+        """
+        if self.auth_type != "Digest" or not (self.response and self.nonce):
+            return ""
+        if self.algorithm and self.algorithm.upper() not in ("MD5", ""):
+            return ""
+        prefix, sep, resource = self.uri.partition(":")
+        if not sep:
+            prefix, resource = "rtsp", self.uri
+        fields = [
+            self.server_ip,
+            self.client_ip,
+            self.username,
+            self.realm,
+            self.method,
+            prefix,
+            resource,
+            "",
+            self.nonce,
+            self.cnonce,
+            self.nc,
+            self.qop,
+            "MD5",
+            self.response,
+        ]
+        if any("*" in f for f in fields):
+            return ""
+        return "$sip$*" + "*".join(fields)
 
 
 class RTSPPassiveListener(PySharkListenerBase):
@@ -115,7 +171,7 @@ class RTSPPassiveListener(PySharkListenerBase):
     ):
         super().__init__(interface, timeout, nxc_logger)
         self.credentials: List[RTSPCredential] = []
-        self._seen_creds: Set[Tuple[str, str, str]] = set()
+        self._seen_creds: Set[Tuple[str, ...]] = set()
 
     def _format_protocol_columns(self, ix: ProtocolInteraction) -> List[Any]:
         """Format RTSP interaction as protocol-specific table columns."""
@@ -266,6 +322,7 @@ class RTSPPassiveListener(PySharkListenerBase):
                 dst_port,
                 url,
                 now,
+                method=method,
             )
 
         # Update device tracking.  Roles come from the resolved direction: the
@@ -353,6 +410,7 @@ class RTSPPassiveListener(PySharkListenerBase):
         dst_port: int,
         url: str,
         timestamp: str,
+        method: str = "",
     ) -> None:
         """Extract credentials from RTSP Authorization header."""
         auth_str = authorization.strip()
@@ -378,8 +436,8 @@ class RTSPPassiveListener(PySharkListenerBase):
                 self.logger.debug(f"Failed to get decoded: {e}")
 
         elif auth_str.lower().startswith("digest "):
-            # Extract username from Digest auth header
-            username = self._extract_digest_field(auth_str, "username")
+            params = self._parse_digest_params(auth_str[7:])
+            username = params.get("username", "")
             if username:
                 self._record_credential(
                     username,
@@ -391,22 +449,32 @@ class RTSPPassiveListener(PySharkListenerBase):
                     dst_port,
                     url,
                     timestamp,
+                    digest={
+                        "realm": params.get("realm", ""),
+                        "nonce": params.get("nonce", ""),
+                        "uri": params.get("uri", ""),
+                        "response": params.get("response", ""),
+                        "qop": params.get("qop", ""),
+                        "nc": params.get("nc", ""),
+                        "cnonce": params.get("cnonce", ""),
+                        "algorithm": params.get("algorithm", ""),
+                        "method": method,
+                    },
                 )
 
-    def _extract_digest_field(self, auth_header: str, field_name: str) -> str:
-        """Extract a field value from a Digest authorization header."""
-        import re
+    _DIGEST_PARAM_RE = re.compile(r'([\w-]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^,\s]*))')
 
-        pattern = rf'{field_name}="([^"]*)"'
-        match = re.search(pattern, auth_header, re.IGNORECASE)
-        if match:
-            return match.group(1)
-        # Try without quotes
-        pattern = rf"{field_name}=([^,\s]*)"
-        match = re.search(pattern, auth_header, re.IGNORECASE)
-        if match:
-            return match.group(1).strip('"')
-        return ""
+    @classmethod
+    def _parse_digest_params(cls, header_value: str) -> Dict[str, str]:
+        """Parse ``key=value`` / ``key="value"`` pairs, unquoting quoted strings.
+
+        Keys are matched whole (``nonce`` never matches inside ``cnonce``).
+        """
+        params: Dict[str, str] = {}
+        for m in cls._DIGEST_PARAM_RE.finditer(header_value):
+            value = m.group(2) if m.group(2) is not None else m.group(3)
+            params.setdefault(m.group(1).lower(), re.sub(r"\\(.)", r"\1", value))
+        return params
 
     def _record_credential(
         self,
@@ -419,9 +487,13 @@ class RTSPPassiveListener(PySharkListenerBase):
         server_port: int,
         url: str,
         timestamp: str,
+        digest: Optional[Dict[str, str]] = None,
     ) -> None:
         """Record extracted RTSP credential."""
-        cred_key = (username, client_ip, server_ip)
+        # The secret is part of the key: a later different password (or a new
+        # digest response) for the same user is a distinct capture.
+        digest = digest or {}
+        cred_key = (username, client_ip, server_ip, password, digest.get("response", ""))
         if cred_key in self._seen_creds:
             return
         self._seen_creds.add(cred_key)
@@ -436,6 +508,7 @@ class RTSPPassiveListener(PySharkListenerBase):
             client_ip=client_ip,
             url=url,
             timestamp=timestamp,
+            **digest,
         )
         self.credentials.append(cred)
         self.logger.info(f"RTSP {auth_type}: {username} @ {server_ip}:{server_port} ({url})")
@@ -499,8 +572,9 @@ class RTSPPassiveListener(PySharkListenerBase):
 
     def get_credentials_summary(self) -> List[Dict[str, Any]]:
         """Get summary of all extracted credentials."""
-        return [
-            {
+        result = []
+        for cred in self.credentials:
+            entry: Dict[str, Any] = {
                 "protocol": "RTSP",
                 "credential_type": cred.credential_type,
                 "auth_method": cred.auth_method,
@@ -512,5 +586,38 @@ class RTSPPassiveListener(PySharkListenerBase):
                 "url": cred.url,
                 "timestamp": cred.timestamp,
             }
-            for cred in self.credentials
+            if cred.auth_type == "Digest":
+                entry.update(
+                    realm=cred.realm,
+                    nonce=cred.nonce,
+                    uri=cred.uri,
+                    qop=cred.qop,
+                    nc=cred.nc,
+                    cnonce=cred.cnonce,
+                    response=cred.response,
+                    method=cred.method,
+                    algorithm=cred.algorithm,
+                    hashcat_format=cred.hashcat_format,
+                )
+            result.append(entry)
+        return result
+
+    def get_hashcat_hashes(self) -> List[str]:
+        """Get RTSP Digest cracking lines (hashcat mode 11400)."""
+        return [c.hashcat_format for c in self.credentials if c.hashcat_format]
+
+    def get_hashes_summary(self) -> List[Dict[str, Any]]:
+        """Digest hashes for the base class harvest()."""
+        return [
+            {
+                "protocol": "RTSP",
+                "hash_type": f"Digest-{c.algorithm or 'MD5'}",
+                "username": c.username,
+                "domain": c.realm,
+                "server_ip": c.server_ip,
+                "client_ip": c.client_ip,
+                "hashcat_format": c.hashcat_format,
+            }
+            for c in self.credentials
+            if c.auth_type == "Digest"
         ]
