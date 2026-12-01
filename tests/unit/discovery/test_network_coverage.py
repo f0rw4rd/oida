@@ -440,20 +440,14 @@ class TestLLMNRParse:
 
         return LLMNRScanner(interface="eth0", timeout=1)
 
-    def test_parse_llmnr_query_creates_device(self, scanner):
+    def test_parse_llmnr_query_is_not_registered_as_device(self, scanner):
         from scapy.layers.dns import DNS, DNSQR
 
-        # An LLMNR query for "WORKSTATION" from 10.0.0.50
+        # A query's qname is the looked-up name, not the sender's hostname
         query = DNS(id=0x1234, qr=0, qd=DNSQR(qname="WORKSTATION", qtype="A", qclass="IN"))
         scanner._parse_llmnr_response(bytes(query), "10.0.0.50")
 
-        assert "10.0.0.50" in scanner.discovered_devices
-        device = scanner.discovered_devices["10.0.0.50"]
-        assert device.name == "WORKSTATION"
-        assert device.llmnr_data["name"] == "WORKSTATION"
-        assert device.llmnr_data["is_response"] is False
-        assert device.llmnr_data["transaction_id"] == 0x1234
-        assert "llmnr" in device.discovered_by
+        assert "10.0.0.50" not in scanner.discovered_devices
 
     def test_parse_llmnr_response_flag(self, scanner):
         from scapy.layers.dns import DNS, DNSQR
