@@ -558,49 +558,63 @@ class ICMPv6Fuzzer(BaseFuzzer):
         # Touches all ICMPv6 types once for rapid breadth coverage
         # ============================================================
 
+        def framed_checksummed(values):
+            """Raw ICMPv6 Group values with a real RFC 8200 s8.1 checksum in
+            framed mode (include_ethernet=true), unchanged in kernel mode.
+
+            Framed mode has no kernel step to fix a literal 0x0000 checksum,
+            and every IPv6 stack drops a bad-checksum message before ICMPv6
+            parsing, so the case would never reach the code it targets.
+            """
+            if not include_ethernet:
+                return values
+            return [self._icmpv6_with_real_checksum(v, source_ip, dest_ip) for v in values]
+
         quick_coverage = Request(
             "ICMPv6_Quick_Coverage",
             children=(
                 Group(
                     "all_types",
-                    values=[
-                        # Error Messages (Types 1-4)
-                        b"\x01\x00\x00\x00" + b"\x00" * 48,  # Type 1: Dest Unreachable
-                        b"\x02\x00\x00\x00"
-                        + struct.pack(">I", 1280)
-                        + b"\x00" * 40,  # Type 2: Packet Too Big
-                        b"\x03\x00\x00\x00" + b"\x00" * 48,  # Type 3: Time Exceeded
-                        b"\x04\x00\x00\x00" + b"\x00" * 48,  # Type 4: Parameter Problem
-                        # Informational (Types 128-129)
-                        b"\x80\x00\x00\x00\x00\x01\x00\x01" + b"ping",  # Type 128: Echo Request
-                        b"\x81\x00\x00\x00\x00\x01\x00\x01" + b"pong",  # Type 129: Echo Reply
-                        # MLD (Types 130-132, 143)
-                        b"\x82\x00\x00\x00" + b"\x00" * 20,  # Type 130: MLD Query
-                        b"\x83\x00\x00\x00" + b"\x00" * 20,  # Type 131: MLD Report v1
-                        b"\x84\x00\x00\x00" + b"\x00" * 20,  # Type 132: MLD Done
-                        b"\x8f\x00\x00\x00" + b"\x00" * 8,  # Type 143: MLDv2 Report
-                        # NDP (Types 133-137)
-                        b"\x85\x00\x00\x00" + b"\x00" * 4,  # Type 133: Router Solicitation
-                        b"\x86\x00\x00\x00" + b"\x00" * 12,  # Type 134: Router Advertisement
-                        b"\x87\x00\x00\x00" + b"\x00" * 20,  # Type 135: Neighbor Solicitation
-                        b"\x88\x00\x00\x00" + b"\x00" * 20,  # Type 136: Neighbor Advertisement
-                        b"\x89\x00\x00\x00" + b"\x00" * 36,  # Type 137: Redirect
-                        # Node Information (Types 139-140)
-                        b"\x8b\x00\x00\x00" + b"\x00" * 16,  # Type 139: NI Query
-                        b"\x8c\x00\x00\x00" + b"\x00" * 16,  # Type 140: NI Reply
-                        # Mobile IPv6 (Types 144-147)
-                        b"\x90\x00\x00\x00" + b"\x00" * 4,  # Type 144: HAAD Request
-                        b"\x91\x00\x00\x00" + b"\x00" * 4,  # Type 145: HAAD Reply
-                        b"\x92\x00\x00\x00" + b"\x00" * 4,  # Type 146: Mobile Prefix Sol
-                        b"\x93\x00\x00\x00" + b"\x00" * 4,  # Type 147: Mobile Prefix Adv
-                        # SEND (Types 148-149)
-                        b"\x94\x00\x00\x00" + b"\x00" * 4,  # Type 148: Cert Path Sol
-                        b"\x95\x00\x00\x00" + b"\x00" * 4,  # Type 149: Cert Path Adv
-                        # MRD (Types 151-153)
-                        b"\x97\x00\x00\x00" + b"\x00" * 4,  # Type 151: MRD Advertisement
-                        b"\x98\x00\x00\x00" + b"\x00" * 4,  # Type 152: MRD Solicitation
-                        b"\x99\x00\x00\x00" + b"\x00" * 4,  # Type 153: MRD Termination
-                    ],
+                    values=framed_checksummed(
+                        [
+                            # Error Messages (Types 1-4)
+                            b"\x01\x00\x00\x00" + b"\x00" * 48,  # Type 1: Dest Unreachable
+                            b"\x02\x00\x00\x00"
+                            + struct.pack(">I", 1280)
+                            + b"\x00" * 40,  # Type 2: Packet Too Big
+                            b"\x03\x00\x00\x00" + b"\x00" * 48,  # Type 3: Time Exceeded
+                            b"\x04\x00\x00\x00" + b"\x00" * 48,  # Type 4: Parameter Problem
+                            # Informational (Types 128-129)
+                            b"\x80\x00\x00\x00\x00\x01\x00\x01" + b"ping",  # Type 128: Echo Request
+                            b"\x81\x00\x00\x00\x00\x01\x00\x01" + b"pong",  # Type 129: Echo Reply
+                            # MLD (Types 130-132, 143)
+                            b"\x82\x00\x00\x00" + b"\x00" * 20,  # Type 130: MLD Query
+                            b"\x83\x00\x00\x00" + b"\x00" * 20,  # Type 131: MLD Report v1
+                            b"\x84\x00\x00\x00" + b"\x00" * 20,  # Type 132: MLD Done
+                            b"\x8f\x00\x00\x00" + b"\x00" * 8,  # Type 143: MLDv2 Report
+                            # NDP (Types 133-137)
+                            b"\x85\x00\x00\x00" + b"\x00" * 4,  # Type 133: Router Solicitation
+                            b"\x86\x00\x00\x00" + b"\x00" * 12,  # Type 134: Router Advertisement
+                            b"\x87\x00\x00\x00" + b"\x00" * 20,  # Type 135: Neighbor Solicitation
+                            b"\x88\x00\x00\x00" + b"\x00" * 20,  # Type 136: Neighbor Advertisement
+                            b"\x89\x00\x00\x00" + b"\x00" * 36,  # Type 137: Redirect
+                            # Node Information (Types 139-140)
+                            b"\x8b\x00\x00\x00" + b"\x00" * 16,  # Type 139: NI Query
+                            b"\x8c\x00\x00\x00" + b"\x00" * 16,  # Type 140: NI Reply
+                            # Mobile IPv6 (Types 144-147)
+                            b"\x90\x00\x00\x00" + b"\x00" * 4,  # Type 144: HAAD Request
+                            b"\x91\x00\x00\x00" + b"\x00" * 4,  # Type 145: HAAD Reply
+                            b"\x92\x00\x00\x00" + b"\x00" * 4,  # Type 146: Mobile Prefix Sol
+                            b"\x93\x00\x00\x00" + b"\x00" * 4,  # Type 147: Mobile Prefix Adv
+                            # SEND (Types 148-149)
+                            b"\x94\x00\x00\x00" + b"\x00" * 4,  # Type 148: Cert Path Sol
+                            b"\x95\x00\x00\x00" + b"\x00" * 4,  # Type 149: Cert Path Adv
+                            # MRD (Types 151-153)
+                            b"\x97\x00\x00\x00" + b"\x00" * 4,  # Type 151: MRD Advertisement
+                            b"\x98\x00\x00\x00" + b"\x00" * 4,  # Type 152: MRD Solicitation
+                            b"\x99\x00\x00\x00" + b"\x00" * 4,  # Type 153: MRD Termination
+                        ]
+                    ),
                 ),
             ),
         )
@@ -682,7 +696,18 @@ class ICMPv6Fuzzer(BaseFuzzer):
                     children=(
                         Byte("Type", 135, fuzzable=False),  # Neighbor Solicitation
                         Byte("Code", 0, fuzzable=False),
-                        Word("Checksum", 0, endian=">", fuzzable=False),
+                        # Real Checksum primitive, as in RDNSS_Overflow: a literal 0x0000
+                        # is dropped by every stack in framed mode (wire() widens this to
+                        # cover the trailing option block); the kernel overwrites it
+                        # in kernel mode regardless.
+                        Checksum(
+                            "Checksum",
+                            block_name="NS_Header",
+                            algorithm=self._icmpv6_checksum_wrapper,
+                            length=2,
+                            endian=">",
+                            fuzzable=False,
+                        ),
                         DWord("Reserved", 0, endian=">", fuzzable=False),
                         SmartBytes(
                             "Target_Address", self._ipv6_to_bytes(dest_ip), size=16, fuzzable=False
@@ -719,28 +744,34 @@ class ICMPv6Fuzzer(BaseFuzzer):
         malformed_icmpv6 = Request(
             "ICMPv6_Malformed",
             children=(
+                # The corruption here is structural (type, length, truncation), never
+                # the checksum (ICMPv6_Corrupted_Checksum covers that), so in framed
+                # mode every case carries a valid checksum: with a bad one the
+                # receiver drops it before parsing and the structure is never tested.
                 Group(
                     "malformed",
-                    values=[
-                        # Invalid ICMPv6 type
-                        b"\xff\x00\x00\x00" + b"A" * 100,
-                        # Truncated Neighbor Discovery
-                        b"\x87\x00\x00\x00",  # NS without target
-                        # Truncated Router Advertisement
-                        b"\x86\x00\x00\x00\x40",  # RA incomplete
-                        # Oversized Router Advertisement
-                        b"\x86\x00\x00\x00" + b"\xff" * 20 + b"B" * 1500,
-                        # Invalid option lengths (THC-IPv6 technique)
-                        b"\x87\x00\x00\x00" + b"\x00" * 16 + b"\x01\xff" + b"C" * 255,
-                        # Option overflow
-                        b"\x86\x00\x00\x00"
-                        + b"\x00" * 12
-                        + (b"\x01\x01\x00\x11\x22\x33\x44\x55" * 50),
-                        # Invalid type with valid structure
-                        b"\xfe\x00\x00\x00" + b"\x00" * 48,
-                        # Reserved type
-                        b"\x7f\x00\x00\x00" + b"\x00" * 48,
-                    ],
+                    values=framed_checksummed(
+                        [
+                            # Invalid ICMPv6 type
+                            b"\xff\x00\x00\x00" + b"A" * 100,
+                            # Truncated Neighbor Discovery
+                            b"\x87\x00\x00\x00",  # NS without target
+                            # Truncated Router Advertisement
+                            b"\x86\x00\x00\x00\x40",  # RA incomplete
+                            # Oversized Router Advertisement
+                            b"\x86\x00\x00\x00" + b"\xff" * 20 + b"B" * 1500,
+                            # Invalid option lengths (THC-IPv6 technique)
+                            b"\x87\x00\x00\x00" + b"\x00" * 16 + b"\x01\xff" + b"C" * 255,
+                            # Option overflow
+                            b"\x86\x00\x00\x00"
+                            + b"\x00" * 12
+                            + (b"\x01\x01\x00\x11\x22\x33\x44\x55" * 50),
+                            # Invalid type with valid structure
+                            b"\xfe\x00\x00\x00" + b"\x00" * 48,
+                            # Reserved type
+                            b"\x7f\x00\x00\x00" + b"\x00" * 48,
+                        ]
+                    ),
                 ),
             ),
         )

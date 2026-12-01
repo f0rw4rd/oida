@@ -1,5 +1,7 @@
 """Regression tests from the fuzz-protocols review (MMS/TASE.2 association, ICMPv6 framed checksum)."""
 
+import struct
+
 import pytest
 
 from oida.fuzz.protocols.mms import COTPHandshakeMixin, apply_cotp_handshake
@@ -116,3 +118,67 @@ def test_fuzzers_hand_their_initiate_to_the_connection(which, monkeypatch):
     f._create_socket()
     pkt = seen["pkt"]
     assert pkt is not None and pkt[4:8] == b"\x02\xf0\x80\x0d"
+
+
+# ---------------------------------------------------------------------------
+# ICMPv6 framed mode: baseline requests need a real RFC 8200 s8.1 checksum
+# ---------------------------------------------------------------------------
+
+
+def _ck(src, dst, m):
+    m = bytearray(m)
+    m[2:4] = b"\0\0"
+    d = src + dst + struct.pack(">I", len(m)) + b"\0\0\0\x3a" + bytes(m)
+    if len(d) % 2:
+        d += b"\0"
+    t = sum((d[i] << 8) + d[i + 1] for i in range(0, len(d), 2))
+    t = (t >> 16) + (t & 0xFFFF)
+    t += t >> 16
+    return ~t & 0xFFFF
+
+
+def _icmp_nodes(framed):
+    from oida.fuzz.core.config import FuzzerConfig, ProtocolType
+    from oida.fuzz.core.connections import MockConnectionFactory
+    from oida.fuzz.protocols.icmpv6 import ICMPv6Fuzzer
+
+    cfg = FuzzerConfig(
+        target_ip="fe80::2", target_port=0, protocol_type=ProtocolType.ICMPV6, enumerate=False
+    )
+    cfg.log_session = False
+    cfg.console_output = False
+    cfg.skip_pre_send_checks = True
+    cfg.web_interface = False
+    cfg.protocol_options = {"source_ip": "fe80::1", "dest_ip": "fe80::2"}
+    if framed:
+        cfg.protocol_options["include_ethernet"] = True
+    f = ICMPv6Fuzzer(config=cfg, connection_factory=MockConnectionFactory())
+    return {n.name: n for n in f.session.nodes.values() if n is not f.session.root}
+
+
+def _valid(frame):
+    ip = frame[14:]
+    src, dst, m = ip[8:24], ip[24:40], ip[40:]
+    return struct.unpack(">H", m[2:4])[0] == _ck(src, dst, m)
+
+
+@pytest.mark.parametrize("name", ["ICMPv6_Quick_Coverage", "ICMPv6_Option_Length_Attack"])
+def test_framed_baseline_has_valid_checksum(name):
+    assert _valid(bytes(_icmp_nodes(True)[name].render()))
+
+
+@pytest.mark.parametrize("name", ["ICMPv6_Quick_Coverage", "ICMPv6_Malformed"])
+def test_framed_group_values_have_valid_checksum(name):
+    """Every Group value (not just the default render) carries a valid checksum."""
+    req = _icmp_nodes(True)[name]
+    seen = 0
+    for _ in req.get_mutations():
+        seen += 1
+        assert _valid(bytes(req.render())), f"{name} mutation {seen} has a bad checksum"
+    assert seen >= 7
+
+
+def test_kernel_mode_group_values_keep_zero_checksum():
+    """Kernel (non-framed) mode is unchanged: the kernel fills the checksum."""
+    d = bytes(_icmp_nodes(False)["ICMPv6_Quick_Coverage"].render())
+    assert d[2:4] == b"\x00\x00"
