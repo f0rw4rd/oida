@@ -47,6 +47,7 @@ from oida.protocols.discovery.netutil import (
     lookup_mac_vendor,
     mac_to_eui64,
     eui64_to_mac,
+    normalize_mac,
 )
 from oida.protocols.discovery.active.enrich import (
     PingEnrichScanner,
@@ -1187,9 +1188,15 @@ class DiscoveryScanner(SerialScanner):
         """Merge devices with live status updates (NEW/UPD)."""
         with self._lock:
             for key, device in devices.items():
-                # Skip local interface MAC
+                # Normalize first: scanners report dash/upper-case forms
+                # (e.g. Hikvision SADP) that must key the same device as the
+                # colon/lower-case form.
+                if device.mac_address:
+                    device.mac_address = normalize_mac(device.mac_address)
                 mac = device.mac_address
-                if mac and self.local_mac and mac.lower() == self.local_mac:
+
+                # Skip local interface MAC
+                if mac and self.local_mac and mac == self.local_mac:
                     continue
 
                 # Find existing device using correlation (same logic as _merge_devices)
@@ -1702,11 +1709,13 @@ class DiscoveryScanner(SerialScanner):
         """Merge newly discovered devices into main collection with status tracking."""
         with self._lock:
             for key, device in new_devices.items():
+                if device.mac_address:
+                    device.mac_address = normalize_mac(device.mac_address)
                 mac = device.mac_address
                 ip = device.ip_addresses[0] if device.ip_addresses else None
 
                 # Skip local interface MAC
-                if mac and self.local_mac and mac.lower() == self.local_mac:
+                if mac and self.local_mac and mac == self.local_mac:
                     logger.debug(f"Filtering local interface MAC: {mac}")
                     continue
 
