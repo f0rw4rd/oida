@@ -24,7 +24,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import IntEnum
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any, Dict, Optional, Union
 
 
 # Windows FILETIME epoch constants
@@ -220,19 +220,6 @@ class OPCUACodec:
 
     # ========================================================================
     # PRIMITIVE DECODING
-    # ========================================================================
-
-    @staticmethod
-    def decode_string(data: bytes, offset: int = 0) -> Tuple[Optional[str], int]:
-        """Decode String. Returns (value, new_offset)."""
-        length = struct.unpack_from("<i", data, offset)[0]
-        if length == -1:
-            return None, offset + 4
-        string_data = data[offset + 4 : offset + 4 + length]
-        return string_data.decode("utf-8"), offset + 4 + length
-
-    # ========================================================================
-    # NODEID ENCODING
     # ========================================================================
 
     @staticmethod

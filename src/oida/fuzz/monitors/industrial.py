@@ -498,9 +498,6 @@ class MMSMonitor(ProtocolMonitor):
         ]
     )
 
-    # COTP DT (Data Transfer)
-    COTP_DT = bytes([0x02, 0xF0, 0x80])  # Length, DT, EOT
-
     def __init__(
         self,
         host: str,
