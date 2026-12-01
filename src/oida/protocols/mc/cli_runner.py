@@ -253,6 +253,7 @@ class mc(NetworkConnection):
                 if e.end_code:
                     entry["end_code"] = e.end_code
                 self.logger.fail(f"remote_{name} failed: {e}")
+                self._stamp_read_failure(f"remote_{name} failed: {e}")
                 # Password end codes prove a configured remote password
                 # exists - the opposite of the no-auth default and itself a
                 # finding when it is a weak guess.
@@ -269,6 +270,7 @@ class mc(NetworkConnection):
                 # operation instead of letting it abort the finished scan.
                 entry["error"] = str(e)
                 self.logger.fail(f"remote_{name} rejected: {e}")
+                self._stamp_read_failure(f"remote_{name} rejected: {e}")
             results.append(entry)
         self.results["data"]["remote_ops"] = results
         return True
