@@ -10,6 +10,7 @@ from oida.protocols.discovery.model import DiscoveredDevice
 from oida.protocols.discovery.netutil import (
     create_udp_socket,
     get_all_broadcast_addresses,
+    is_valid_mac,
     validate_interface,
     validate_subnet,
     validate_timeout,
@@ -229,7 +230,11 @@ class NetBIOSScanner:
             mac_address = None
             if offset + 6 <= len(data):
                 mac_bytes = data[offset : offset + 6]
-                mac_address = ":".join(f"{b:02x}" for b in mac_bytes)
+                candidate = ":".join(f"{b:02x}" for b in mac_bytes)
+                # Samba and others report an all-zero unit ID; storing it
+                # would merge distinct hosts into one device.
+                if is_valid_mac(candidate):
+                    mac_address = candidate
 
             return DiscoveredDevice(
                 ip_addresses=[ip],
