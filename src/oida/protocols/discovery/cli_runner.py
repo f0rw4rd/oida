@@ -627,6 +627,7 @@ class DiscoveryScanner(SerialScanner):
             "scan_mode": [],
             "statistics": {},
             "security_analysis": {},
+            "task_errors": {},
         }
 
         # Check if interface was validated
@@ -809,6 +810,7 @@ class DiscoveryScanner(SerialScanner):
 
         if not scan_tasks:
             self.logger.warning("No discovery methods enabled")
+            results["error"] = "no discovery methods enabled"
             return results
 
         # Group tasks by category from registry (no more hardcoded lists)
@@ -860,6 +862,7 @@ class DiscoveryScanner(SerialScanner):
                                 self.logger.success(f"ARP: {len(devices)} hosts found")
                         except Exception as e:
                             logger.debug(f"{task_name}: {e}")
+                            results["task_errors"][task_name] = f"{type(e).__name__}: {e}"
                 except (TimeoutError, FutureTimeoutError):
                     # as_completed(timeout=...) raises concurrent.futures.
                     # TimeoutError, which is NOT a builtin TimeoutError on
@@ -901,6 +904,12 @@ class DiscoveryScanner(SerialScanner):
             self.logger.info(f"Active scanning {self.interface} ({total_scan_time}s)...")
             self.logger.info(f"Excluding locals: {self._format_excluded_locals()}")
             run_tasks(active_tasks, timeout_per_task=max(total_scan_time + 15, 30))
+
+        # A run where no task completed (all raised or timed out) did not
+        # discover anything: record why so get_results() reports failure.
+        # Zero devices from tasks that did complete is still success.
+        if not results["protocols_used"]:
+            results["error"] = self._no_task_completed_error(results["task_errors"])
 
         # Correlate IP-only devices with MACs from ARP results
         self._correlate_ips_to_macs()
@@ -990,6 +999,14 @@ class DiscoveryScanner(SerialScanner):
             )
 
         return results
+
+    @staticmethod
+    def _no_task_completed_error(task_errors: Dict[str, str]) -> str:
+        """Error text for a run in which no scan task completed."""
+        if task_errors:
+            detail = "; ".join(f"{n}: {e}" for n, e in list(task_errors.items())[:5])
+            return f"no discovery task completed ({detail})"
+        return "no discovery task completed (timed out or interrupted)"
 
     def _run_continuous(self, results: Dict[str, Any]) -> Dict[str, Any]:
         """Run discovery continuously until Ctrl+C.
@@ -1115,6 +1132,7 @@ class DiscoveryScanner(SerialScanner):
                                     results["protocols_used"].append(task_name)
                             except Exception as e:
                                 logger.debug(f"{task_name}: {e}")
+                                results["task_errors"][task_name] = f"{type(e).__name__}: {e}"
 
                 # Show status periodically
                 current_count = len(self.discovered_devices)
@@ -1150,6 +1168,8 @@ class DiscoveryScanner(SerialScanner):
             results["statistics"] = self._generate_statistics()
             results["security_analysis"] = self._analyze_security(results)
             results["scan_mode"] = ["continuous"]
+            if not results["protocols_used"]:
+                results["error"] = self._no_task_completed_error(results.get("task_errors", {}))
 
             # Stop pcap capture
             if self._pcap_capture:
@@ -2504,7 +2524,9 @@ class discovery(SerialConnection):
             # socket denial) return a results dict with keys but an empty
             # scan_mode - a discovery that ran nothing must not export as
             # success.
-            scan_ran = bool(self._scan_results.get("scan_mode"))
+            scan_ran = bool(self._scan_results.get("scan_mode")) and not self._scan_results.get(
+                "error"
+            )
             return {
                 "host": self.interface,
                 "protocol": "discovery",
