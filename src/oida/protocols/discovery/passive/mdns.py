@@ -215,7 +215,24 @@ class MDNSPassiveListener:
                 self.discovered_devices[device_key] = device
                 logger.debug(f"mDNS: {ip_addr} -> {hostname}")
             else:
-                self.discovered_devices[device_key].last_seen = datetime.now().isoformat()
+                self._fill_existing(self.discovered_devices[device_key], hostname, ip_addr)
+
+    def _fill_existing(self, device, hostname: str, ip_addr: str) -> None:
+        """Complete a device created earlier (e.g. by _track_querier) from an A/AAAA record.
+
+        Caller holds ``self._lock``. A non-empty name is never overwritten.
+        """
+        if hostname and not device.name:
+            device.name = hostname
+        if ip_addr and ip_addr not in device.ip_addresses:
+            device.ip_addresses.append(ip_addr)
+        data = getattr(device, "mdns_data", None)
+        if not isinstance(data, dict):
+            data = {"services": [], "protocol": "mDNS/UDP"}
+            device.mdns_data = data
+        if hostname and not data.get("hostname"):
+            data["hostname"] = hostname
+        device.last_seen = datetime.now().isoformat()
 
     def _handle_aaaa_record(
         self, rrname: str, ip_addr: str, src_ip: str, src_mac: str = ""
@@ -245,6 +262,8 @@ class MDNSPassiveListener:
                     "ipv6": True,
                 }
                 self.discovered_devices[device_key] = device
+            else:
+                self._fill_existing(self.discovered_devices[device_key], hostname, ip_addr)
 
     def _handle_srv_record(self, rrname: str, rr, src_ip: str) -> None:
         """Handle SRV record (service location)."""
