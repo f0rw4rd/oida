@@ -426,5 +426,16 @@ def test_szl_normalize_leaves_non_3x_data_alone():
         assert SZLParser.normalize(data) == (data, False)
 
 
+def test_szl_normalize_leaves_zero_record_header_alone():
+    # python-snap7's own server answers 0x001C with the wire LENTHDR/N_DR
+    # zeroed over a 210-byte payload. Converting that to "0 records" turned a
+    # readable SZL into an error (and --enumerate-szl into exit 1).
+    payload = bytearray(210)
+    payload[6:18] = b"SNAP7-SERVER"
+    data = struct.pack("<HH", len(payload), 1) + bytes(payload)
+    assert SZLParser.normalize(data) == (data, False)
+    assert "error" not in SZLParser.parse(0x001C, 1, data)
+
+
 if __name__ == "__main__":
     unittest.main()

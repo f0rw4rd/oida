@@ -38,6 +38,11 @@ class SZLParser:
         lenthdr = int.from_bytes(data[4:6], "big")
         n_dr = int.from_bytes(data[6:8], "big")
         total = lenthdr * n_dr
+        # A header declaring zero records over a non-empty payload is not
+        # the wire layout (python-snap7's own server sends 0x001C that way,
+        # header bytes zeroed): leave such data untouched, as before.
+        if total == 0 and length_dr > 4:
+            return data, False
         if total + 4 > length_dr:
             return data, False
         header = lenthdr.to_bytes(2, "little") + n_dr.to_bytes(2, "little")
