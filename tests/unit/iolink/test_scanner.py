@@ -33,6 +33,13 @@ class FakeResponse:
         self.status_code = status_code
         self.url = "http://127.0.0.1:80/"
 
+    def iter_content(self, chunk_size=1):
+        for i in range(0, len(self.content), chunk_size):
+            yield self.content[i : i + chunk_size]
+
+    def close(self):
+        pass
+
 
 def _subtree(identifier, sub_ids):
     # gettree return shape, manual p.39
@@ -56,7 +63,7 @@ class FakeIoTCore:
         self.requests = []
         self.gettree_code = 200
 
-    def post(self, url, json=None, timeout=None):  # noqa: A002 - requests signature
+    def post(self, url, json=None, timeout=None, stream=False):  # noqa: A002 - requests signature
         self.requests.append((url, json))
         cid = json["cid"]
         adr = json["adr"].strip("/")
