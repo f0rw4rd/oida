@@ -257,7 +257,9 @@ class TestFinsIntegration(BaseProtocolIntegrationTest):
             json_log=True,
             timeout=45,
         )
-        assert result.success  # connect + model read still succeed
+        # A requested read the PLC rejects with an end code is a failed scan
+        # (cee0d1be), but the end code must still be surfaced, not zeros.
+        assert not result.success
         text = _combined_text(result, result.scan_log)
         assert "0x1103" in text
         assert "address range error" in text
