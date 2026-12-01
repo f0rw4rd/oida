@@ -58,6 +58,9 @@ class _CotpServer:
                     seq.append(kind)
                     if kind == 0xE0:
                         conn.sendall(b"\x03\x00\x00\x0b\x06\xd0\x00\x01\x00\x01\x00")
+                    elif kind == 0xF0 and pkt[7:8] == b"\x0d":
+                        # session CONNECT (MMS Initiate): answer with ACCEPT + AARE
+                        conn.sendall(bytes.fromhex("0300001002f0800e0605061301610230"))
                     elif kind == 0xF0:
                         self.done.set()
                         break
@@ -92,7 +95,8 @@ def test_fuzz_connection_sends_cotp_cr_before_first_dt(cotp_server):
         assert cotp_server.done.wait(3)
     finally:
         conn.close()
-    assert cotp_server.sessions[0] == [0xE0, 0xF0]
+    # CR, then the association Initiate (DT), then the fuzz payload (DT)
+    assert cotp_server.sessions[0] == [0xE0, 0xF0, 0xF0]
 
 
 def test_cotp_cr_not_sent_when_osi_stack_disabled(cotp_server):

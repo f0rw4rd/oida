@@ -10,7 +10,7 @@ Test ordering follows the 5-phase optimization strategy:
 """
 
 import struct
-from typing import Any, List
+from typing import Any, List, Optional
 
 from boofuzz import (
     Block,
@@ -27,6 +27,7 @@ from boofuzz import (
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, RequestInfo
 from oida.fuzz.core.config import FuzzerConfig, ProtocolType
+from oida.fuzz.core.codecs.mms import MMSCodec
 from oida.fuzz.core.connections.tcp import ResilientTCPConnection
 from oida.fuzz.core.session.state_context import StateContext
 from oida.fuzz.core.session.sequence import SequenceConfig, SequenceDirection
@@ -59,10 +60,15 @@ class COTPHandshakeMixin:
     the transport layer before MMS/ACSE/Presentation ever parse it.
     """
 
+    #: Complete OSI Initiate packet (session CONNECT + CP + AARQ + MMS Initiate)
+    #: sent after the CC; None builds a default one. Set by apply_cotp_handshake.
+    _initiate_packet: Optional[bytes] = None
+
     def open(self):
         super().open()  # type: ignore[misc]
         try:
             self._cotp_handshake()
+            self._mms_association()
         except Exception:
             super().close()  # type: ignore[misc]
             raise
@@ -85,6 +91,29 @@ class COTPHandshakeMixin:
         if len(body) < 2 or (body[1] & 0xF0) != 0xD0:
             raise ConnectionError("COTP Connection Confirm not received")
 
+    def _mms_association(self) -> None:
+        """Send the MMS Initiate and consume the response (association).
+
+        A conformant server rejects session-DT confirmed-requests that arrive
+        before session CONNECT / ACSE AARQ / MMS Initiate (verified live
+        against libiec61850: a bare Read gets no reply, the same Read after an
+        Initiate gets a ReadResponse), so each per-case connection must
+        associate before the fuzz request is sent. A failed or rejected
+        association raises so the case is not fuzzed against a dead session.
+        """
+        pkt = self._initiate_packet
+        if pkt is None:
+            pkt = MMSStackBuilder().build_initiate_request(MMSCodec().build_initiate_request())
+        self._sock.sendall(pkt)
+        hdr = self._recv_exact(4)
+        if hdr[0] != 0x03:
+            raise ConnectionError("invalid TPKT header in MMS Initiate response")
+        body = self._recv_exact(max(int.from_bytes(hdr[2:4], "big") - 4, 0))
+        # Session ACCEPT SPDU (0x0e) after COTP DT header (02 f0 80) carrying an
+        # ACSE AARE (0x61); anything else (REFUSE 0x0c, ABORT, reject) fails.
+        if body[:3] != b"\x02\xf0\x80" or body[3:4] != b"\x0e" or b"\x61" not in body[4:]:
+            raise ConnectionError("MMS association rejected (no session ACCEPT/AARE)")
+
 
 class MMSCOTPConnection(COTPHandshakeMixin, ResilientTCPConnection):
     """Plaintext TCP connection that does COTP CR/CC on open()."""
@@ -94,17 +123,23 @@ class MMSCOTPTLSConnection(COTPHandshakeMixin, SSLSocketConnection):
     """TLS connection that does COTP CR/CC inside the TLS channel on open()."""
 
 
-def apply_cotp_handshake(conn):
-    """Upgrade a plain or TLS fuzz connection in place so open() does COTP CR/CC.
+def apply_cotp_handshake(conn, initiate_packet: Optional[bytes] = None):
+    """Upgrade a plain or TLS fuzz connection in place so open() does COTP CR/CC
+    followed by the MMS Initiate (association).
 
-    Other connection types (mocks, already-upgraded) are returned untouched.
+    initiate_packet is the full OSI Initiate sent after the CC (default: a
+    stock one). Other connection types (mocks) are returned untouched.
     """
     if isinstance(conn, COTPHandshakeMixin):
+        conn._initiate_packet = initiate_packet
         return conn
     if isinstance(conn, SSLSocketConnection):
         conn.__class__ = MMSCOTPTLSConnection
     elif isinstance(conn, ResilientTCPConnection):
         conn.__class__ = MMSCOTPConnection
+    else:
+        return conn
+    conn._initiate_packet = initiate_packet
     return conn
 
 
@@ -498,7 +533,9 @@ class MMSFuzzer(BaseFuzzer):
         """Fuzz connections do COTP CR/CC on open so DT TPDUs are accepted."""
         conn = super()._create_socket()
         if self.use_osi_stack:
-            apply_cotp_handshake(conn)
+            apply_cotp_handshake(
+                conn, self.osi_stack.build_initiate_request(self._create_initiate_request())
+            )
         return conn
 
     @property
