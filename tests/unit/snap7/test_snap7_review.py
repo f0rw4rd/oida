@@ -16,8 +16,13 @@ probes.
 Fixture/mocking style follows tests/unit/snap7/test_slot_scan.py.
 """
 
+import argparse
 import unittest
 from unittest.mock import Mock, patch
+
+import pytest
+
+from oida.protocols.snap7.cli_runner import s7
 
 from oida.protocols.snap7.mixins.slot_scan import SlotScanMixin
 from oida.protocols.snap7.mixins.device_info import DeviceInfoMixin
@@ -118,6 +123,67 @@ class TestScanSingleSlotDisconnectOnError(unittest.TestCase):
         self.assertEqual(result["rack"], 0)
         self.assertEqual(result["slot"], 1)
         mock_client_instance.disconnect.assert_called_once()
+
+
+from oida.protocols.snap7.cli_runner import s7
+
+_S7PLUS_ONLY_FLAGS = [
+    "browse",
+    "explore_xml",
+    "explore_tree",
+    "refresh_catalog",
+    "invalidate_catalog",
+    "read_tag",
+    "resolve_tag",
+    "write_tag",
+    "read_db_multi",
+    "write_db_multi",
+    "subscribe_alarms",
+]
+
+
+def _classic_runner(**kw):
+    args = argparse.Namespace(port=102, timeout=2, s7pp=False, s7_classic=True, confirm=True, **kw)
+    with patch.object(s7, "__init__", lambda self, a, d, h: None):
+        r = s7(args, None, "plc.test")
+    r.args = args
+    r.host = "plc.test"
+    r.ip = "10.0.0.1"
+    r.logger = Mock()
+    r.results = {"success": None, "data": {}, "error": None}
+    r.conn = Mock()
+    r.scanner = Mock()
+    return r
+
+
+@pytest.mark.parametrize("flag", _S7PLUS_ONLY_FLAGS)
+def test_classic_engine_rejects_s7plus_only_flag(flag):
+    value = True if flag in ("browse", "explore_xml", "explore_tree") else ["x"]
+    r = _classic_runner(**{flag: value})
+    with (
+        patch("oida.protocols.snap7.cli_runner.Snap7Scanner"),
+        patch.object(s7, "create_conn_obj") as conn,
+    ):
+        r.proto_flow()
+    assert r.results["success"] is False, r.results
+    assert flag.replace("_", "-") in r.results["error"]
+    assert "S7+ engine" in r.results["error"]
+    conn.assert_not_called()  # fails before connecting
+
+
+def test_classic_complex_action_fallthrough_stamps_failure():
+    # An action attr set that no classic branch handles must not stay None.
+    r = _classic_runner()
+    with patch.object(s7, "_has_action", return_value=True):
+        assert r._execute_complex_action() is None
+    assert r.results["success"] is False
+    assert r.results["error"]
+
+
+def test_classic_no_action_complex_fallthrough_keeps_success_unset():
+    r = _classic_runner()
+    assert r._execute_complex_action() is None
+    assert r.results["success"] is None
 
 
 if __name__ == "__main__":
