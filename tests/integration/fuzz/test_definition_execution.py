@@ -65,6 +65,23 @@ _NON_FUZZING_CATEGORIES = {"baseline", "quick"}
 MODBUS_REQUESTS = _get_request_names("modbus")
 
 
+# Definitions the Modbus fuzzer only builds when the operator opts in
+# (enable_write / enable_broadcast, since 1851ffa6). The tests opt in so these
+# definitions actually run; the mock/in-process servers are disposable.
+_MODBUS_OPT_IN = {
+    "Modbus_Write_Operations",
+    "Modbus_File_Record",
+    "Modbus_System_Functions",
+    "Modbus_Broadcast",
+}
+
+
+def _modbus_protocol_options(request_name):
+    if request_name in _MODBUS_OPT_IN:
+        return {"enable_write": True, "enable_broadcast": True}
+    return {}
+
+
 class TestModbusDefinitionExecution:
     """Test that each Modbus request definition executes without error."""
 
@@ -87,6 +104,7 @@ class TestModbusDefinitionExecution:
                 "modbus",
                 fuzz_session,
                 enabled_requests=[request_name],
+                protocol_options=_modbus_protocol_options(request_name),
             )
             fuzzer = None
             try:
