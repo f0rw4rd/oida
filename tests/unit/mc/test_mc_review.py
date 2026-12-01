@@ -261,7 +261,8 @@ class TestRemoteOps:
         s = _scanner(port)
         try:
             s.connect()
-            s.remote_reset()  # CPU dropped the link: accepted
+            assert s.remote_reset() is None  # CPU dropped the link: accepted
+            assert s._client is None  # session dropped so the next op reconnects
         finally:
             s.disconnect(None)
 
@@ -270,6 +271,7 @@ class TestRemoteOps:
         s = _scanner(port)
         try:
             s.connect()
-            s.remote_reset()
+            assert s.remote_reset() is None
+            assert s._client is None
         finally:
             s.disconnect(None)

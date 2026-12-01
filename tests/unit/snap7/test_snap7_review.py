@@ -215,7 +215,8 @@ def _with_alarm(fn, *a):
 def test_probe_null_sparse_array_with_huge_count_does_not_spin():
     # A3 attr_id=5 flags=0x10 (sparse array) datatype=0x00 (NULL) count=VLQ(2^35-1)
     payload = bytes([0xA3, 0x05, 0x10, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F])
-    _with_alarm(parse_create_object_response, payload)
+    ident = _with_alarm(parse_create_object_response, payload)
+    assert ident.protocol_version is None and ident.extras == {}
 
 
 def test_probe_skip_pvalue_rejects_zero_width_and_oversized_arrays():
@@ -234,13 +235,15 @@ _STRUCT_LEVEL = bytes.fromhex("00000001") + b"\x01" + bytes([0x00, 0x17])  # id,
 
 def test_probe_nested_struct_does_not_raise_recursion_error():
     payload = bytes([0xA3, 0x05, 0x00, 0x17]) + _STRUCT_LEVEL * 800
-    parse_create_object_response(payload)  # tolerant: no exception
+    ident = parse_create_object_response(payload)  # tolerant: no exception
+    assert ident.protocol_version is None and ident.extras == {}
 
 
 def test_probe_nested_session_version_struct_does_not_raise_recursion_error():
     # attr 306 (ServerSessionVersion) goes through _scan_session_version_struct.
     payload = bytes([0xA3, 0x82, 0x32, 0x00, 0x17]) + _STRUCT_LEVEL * 800
-    parse_create_object_response(payload)
+    ident = parse_create_object_response(payload)
+    assert ident.protocol_version is None and ident.extras == {}
 
 
 def test_probe_skip_struct_depth_limit_raises_value_error():

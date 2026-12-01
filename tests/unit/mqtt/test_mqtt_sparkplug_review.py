@@ -105,13 +105,17 @@ class TestMalformedMetricValues:
     @pytest.mark.parametrize("name", sorted(BAD))
     def test_decode_payload_only_raises_decodeerror(self, name):
         try:
-            decode_payload(BAD[name])
+            decoded = decode_payload(BAD[name])
         except DecodeError:
-            pass  # documented contract
+            return  # documented contract
+        # Tolerated: the metric survives with whatever value the wire carried.
+        assert [m["name"] for m in decoded["metrics"]] == ["m"]
 
     @pytest.mark.parametrize("name", sorted(BAD))
     def test_enumerate_callback_does_not_raise(self, name):
-        _enumerate([("spBv1.0/g/NDATA/n", BAD[name])])
+        result = _enumerate([("spBv1.0/g/NDATA/n", BAD[name])])
+        assert list(result["nodes"]) == ["g/n"]
+        assert [(m["name"], m["node"]) for m in result["metrics"]] == [("m", "g/n")]
 
     def test_signed_int_still_reinterpreted(self):
         raw = _metric(3, _varint(10 << 3) + _varint(0xFFFFFFFF))
