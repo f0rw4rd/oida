@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_804.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group lithium_ion_string_module: first instance expanded, rest not decoded",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group lithium_ion_string_module: first instance mapped, later instances decoded from the model length",
   "registers": {
     "model_id": {
       "address": 0,
@@ -473,5 +473,11 @@
       "access": "r",
       "description": "Pad register."
     }
+  },
+  "sunspec_repeating_group": {
+    "name": "lithium_ion_string_module",
+    "prefix": "lithium_ion_string_module_",
+    "start": 48,
+    "length": 16
   }
 }

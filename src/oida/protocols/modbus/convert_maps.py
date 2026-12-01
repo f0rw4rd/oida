@@ -44,11 +44,18 @@ SunSpec model JSON:
     The fixed block of a model is converted, plus the FIRST instance of a
     repeating group (a group with 'count' of 0, an integer above 1, or naming a
     count point), so per-module data (for example the MPPT inputs of model 160)
-    is decoded for instance 0. Later instances are not expanded: their count is
-    a run-time value, and because nothing after a repeating group has a fixed
-    offset, every later sibling group is skipped. Each such group is recorded in
-    the map's 'notes' as "repeating group <name>: first instance expanded, rest
-    not decoded", and skipped siblings as "group <name> skipped". Models whose
+    is decoded for instance 0. Later instances get no fixed address: their count
+    is a run-time value, and because nothing after a repeating group has a fixed
+    offset, every later sibling group is skipped. When the repeating group is
+    the last thing in the model (model 160's MPPT modules), its instances run
+    back to back to the end of the model, so the map records it under
+    'sunspec_repeating_group' (snake-cased key prefix, start address, instance
+    length) and the runtime SunSpec walk expands instances 2..N from the
+    model length L; its note reads "first instance mapped, later instances
+    decoded from the model length". Any other repeating group (followed by
+    something, or nested in another repeating group) is noted as "repeating
+    group <name>: first instance expanded, rest not decoded", and skipped
+    siblings as "group <name> skipped". Models whose
     length is variable (for example 701-715 and 64410-64415) still convert.
     Unmapped upstream point types raise ValueError and the model is reported as
     failed, never silently dropped. Access: R or absent -> 'r', RW -> 'rw',
@@ -585,6 +592,20 @@ def convert_sunspec_model(filepath: Path, warnings: Optional[List[str]] = None) 
         registers[key] = reg
         return width
 
+    # The one repeating group that ends the model, if any: its instances follow
+    # each other up to the end of the model, so the decoder can derive the
+    # instance count from the model length L at run time.
+    trailing: Dict[str, Any] = {}
+
+    def drop_trailing() -> None:
+        # Undo a group recorded as trailing that turns out not to end the
+        # model: restore its note so the map does not promise a decode.
+        if trailing:
+            notes[trailing["note"]] = (
+                f"repeating group {trailing['name']}: first instance expanded, rest not decoded"
+            )
+            trailing.clear()
+
     def walk(group: Dict[str, Any], offset: int, prefix: str, scope: _SunSpecScope, top: bool):
         """Lay out ``group``; returns (next offset, True while offsets stay known)."""
         for i, point in enumerate(group.get("points", [])):
@@ -593,9 +614,32 @@ def convert_sunspec_model(filepath: Path, warnings: Optional[List[str]] = None) 
         for idx, sub in enumerate(subs):
             sname = sub.get("name", f"group{idx}")
             if _sunspec_group_is_repeating(sub):
+                later_subs = subs[idx + 1 :]
+                gprefix = f"{prefix}{sname}_"
+                note_idx = len(notes)
                 notes.append(f"repeating group {sname}: first instance expanded, rest not decoded")
-                walk(sub, offset, f"{prefix}{sname}_", _SunSpecScope(scope), False)
-                for later in subs[idx + 1 :]:
+                end, known = walk(sub, offset, gprefix, _SunSpecScope(scope), False)
+                if known and not later_subs and end > offset:
+                    # Register keys are snake-cased, so the prefix the decoder
+                    # strips must be too (IV_ -> iv_).
+                    trailing.update(
+                        {
+                            "name": sname,
+                            "prefix": sunspec_snake_case(gprefix) + "_",
+                            "start": offset + shift,
+                            "length": end - offset,
+                            "note": note_idx,
+                        }
+                    )
+                    notes[note_idx] = (
+                        f"repeating group {sname}: first instance mapped, later instances "
+                        "decoded from the model length"
+                    )
+                else:
+                    # A repeating group nested in this one interleaves with this
+                    # group's instances, so it is not the model's tail either.
+                    drop_trailing()
+                for later in later_subs:
                     notes.append(
                         f"group {later.get('name', '?')} skipped (follows repeating group {sname})"
                     )
@@ -603,7 +647,12 @@ def convert_sunspec_model(filepath: Path, warnings: Optional[List[str]] = None) 
             child = _SunSpecScope(scope)
             offset, known = walk(sub, offset, f"{prefix}{sname}_", child, False)
             if not known:
-                for later in subs[idx + 1 :]:
+                later_subs = subs[idx + 1 :]
+                if later_subs:
+                    # Something follows the repeating group: its instances do not
+                    # run to the end of the model, so L cannot give their count.
+                    drop_trailing()
+                for later in later_subs:
                     notes.append(
                         f"group {later.get('name', '?')} skipped (offset unknown after {sname})"
                     )
@@ -639,6 +688,8 @@ def convert_sunspec_model(filepath: Path, warnings: Optional[List[str]] = None) 
         "notes": "; ".join([header_note, *notes]),
         "registers": registers,
     }
+    if trailing:
+        result["sunspec_repeating_group"] = {k: v for k, v in trailing.items() if k != "note"}
     return result
 
 

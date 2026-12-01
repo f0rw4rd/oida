@@ -1023,17 +1023,22 @@ def test_sunspec_enum_bits_units_description():
 
 def test_sunspec_groups_flatten_skip_and_all_models_convert(tmp_path):
     # fixed block of a model with one repeating group
-    for mid, skipped in (
-        (160, "module"),
-        (126, "curve"),
-        (63001, "repeating"),
-        (64410, "Prof"),
+    # trailing=True: the group ends the model, so later instances are decoded
+    # at run time from L (sunspec_repeating_group); 64410's Prof nests a
+    # repeating Pt group and stays first-instance only.
+    for mid, skipped, trailing in (
+        (160, "module", True),
+        (126, "curve", True),
+        (63001, "repeating", True),
+        (64410, "Prof", False),
     ):
         w = []
         m = _convert_fixture(mid, w)
         model = load_fixture(mid)
         _assert_layout_matches(m, model)
-        assert f"repeating group {skipped}: first instance expanded" in json.dumps(m["notes"]), mid
+        note = "first instance mapped" if trailing else "first instance expanded"
+        assert f"repeating group {skipped}: {note}" in json.dumps(m["notes"]), mid
+        assert ("sunspec_repeating_group" in m) is trailing, mid
         # the first instance starts right after the fixed block; later ones are not mapped
         fixed_end = expected_map_addr(mid, fixed_length(model))
         assert reg_at(m, fixed_end) is not None, mid

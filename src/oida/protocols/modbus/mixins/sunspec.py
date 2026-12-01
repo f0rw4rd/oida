@@ -130,6 +130,57 @@ def _raw_regs_to_value(regs: List[int], dtype: str) -> Optional[Any]:
     return decoded[0]["value"] if decoded else None
 
 
+def _expand_repeating_group(
+    reg_map: dict, registers_def: Dict[str, dict], data_len: int, data_offset: int
+) -> Dict[str, dict]:
+    """
+    Add the 2nd..Nth instance of the map's trailing repeating group.
+
+    Generated maps carry only instance 0 of a repeating group (its count is a
+    run-time value). When the group ends the model (``sunspec_repeating_group``
+    in the map), its instances run back to back up to the end of the model, so
+    N = (registers after the group start) // instance length, with the data
+    length taken from the model's own L. Instance k (0-based) is named
+    ``<prefix><k+1>_<point>`` (model 160: module_2_dca) at instance 0's
+    addresses plus k * length; a scale factor inside the group shifts with it,
+    one in the fixed block stays shared.
+    """
+    group = reg_map.get("sunspec_repeating_group")
+    if not isinstance(group, dict):
+        return registers_def
+    prefix, start, length = group.get("prefix"), group.get("start"), group.get("length")
+    if not (isinstance(prefix, str) and isinstance(start, int) and isinstance(length, int)):
+        return registers_def
+    if length < 1 or start < data_offset:
+        return registers_def
+    count = (data_len - (start - data_offset)) // length
+    if count <= 1:
+        return registers_def
+
+    first = {
+        name: reg
+        for name, reg in registers_def.items()
+        if isinstance(reg.get("address"), int) and start <= reg["address"] < start + length
+    }
+    expanded = dict(registers_def)
+    for k in range(1, count):
+        shift = k * length
+        for name, reg in first.items():
+            if name.startswith(prefix):
+                new_name = f"{prefix}{k + 1}_{name[len(prefix) :]}"
+            else:
+                new_name = f"{name}_{k + 1}"
+            if new_name in expanded:
+                continue
+            clone = dict(reg)
+            clone["address"] = reg["address"] + shift
+            sf_addr = reg.get("scale_factor_register")
+            if isinstance(sf_addr, int) and start <= sf_addr < start + length:
+                clone["scale_factor_register"] = sf_addr + shift
+            expanded[new_name] = clone
+    return expanded
+
+
 class SunSpecMixin(_ScannerBase):
     """Mixin providing SunSpec runtime model discovery for Modbus connections."""
 
@@ -474,6 +525,8 @@ class SunSpecMixin(_ScannerBase):
         elif "model_length" in registers_def:
             header_end = registers_def["model_length"].get("address", 0) + 1
         data_offset = header_end  # JSON address of first data register
+
+        registers_def = _expand_repeating_group(reg_map, registers_def, len(raw_data), data_offset)
 
         # Filter to only data registers (skip header fields in the JSON)
         data_regs = {k: v for k, v in registers_def.items() if v.get("address", 0) >= data_offset}

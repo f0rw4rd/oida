@@ -23,7 +23,7 @@ def test_model_160_maps_first_module_instance():
     assert regs["module_dcv"]["address"] == 20
     assert regs["module_dcw"]["address"] == 21
     assert regs["module_dca"]["scale_factor_register"] == regs["dca_sf"]["address"]
-    assert "first instance expanded" in _map(160)["notes"]
+    assert "first instance mapped" in _map(160)["notes"]
 
 
 def test_model_160_first_module_decodes_with_scale_factor():
@@ -40,5 +40,5 @@ def test_model_160_first_module_decodes_with_scale_factor():
 def test_repeating_groups_expand_first_instance_in_every_map():
     for path in sorted(MAPS_DIR.glob("sunspec-*.json")):
         m = json.loads(path.read_text())
-        if "first instance expanded" in m["notes"]:
+        if "repeating group" in m["notes"]:
             assert len(m["registers"]) > 2, path.name

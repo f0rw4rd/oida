@@ -7,7 +7,7 @@
   "base_address": 40000,
   "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_805.json",
   "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
-  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group lithium-ion-module-cell: first instance expanded, rest not decoded",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group lithium-ion-module-cell: first instance mapped, later instances decoded from the model length",
   "registers": {
     "model_id": {
       "address": 0,
@@ -223,5 +223,11 @@
         "0": "CELL_IS_BALANCING"
       }
     }
+  },
+  "sunspec_repeating_group": {
+    "name": "lithium-ion-module-cell",
+    "prefix": "lithium_ion_module_cell_",
+    "start": 44,
+    "length": 4
   }
 }

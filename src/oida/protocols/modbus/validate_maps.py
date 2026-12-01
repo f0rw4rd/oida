@@ -47,6 +47,7 @@ VALID_TOP_KEYS: Set[str] = {
     "source",
     "sunspec_models_revision",
     "sunspec_model_name",
+    "sunspec_repeating_group",
     # Register sections
     "holding_registers",
     "input_registers",
