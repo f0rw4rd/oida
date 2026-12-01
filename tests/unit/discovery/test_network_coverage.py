@@ -34,8 +34,8 @@ def _nbstat_response(names, mac=(0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF)):
 
     names: list of (name, suffix, flags) tuples.
     """
-    header = struct.pack(">HHHHHH", 0x1234, 0x8400, 1, 1, 0, 0)
-    question = _label("ENCNAME") + struct.pack(">HH", 0x0021, 0x0001)
+    # RFC 1002 4.2.18: QDCOUNT=0, no question section in the response
+    header = struct.pack(">HHHHHH", 0x1234, 0x8400, 0, 1, 0, 0)
     answer = _label("ENCNAME") + struct.pack(">HHIH", 0x0021, 0x0001, 0, 0)
 
     body = bytes([len(names)])
@@ -44,7 +44,7 @@ def _nbstat_response(names, mac=(0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF)):
         body += bytes([suffix])
         body += struct.pack(">H", flags)
     body += bytes(mac)
-    return header + question + answer + body
+    return header + answer + body
 
 
 class TestNetBIOSParseNbstat:
