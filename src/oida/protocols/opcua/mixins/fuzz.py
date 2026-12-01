@@ -241,8 +241,11 @@ class FuzzMixin:
             # Restore original. read_value() always returns bytes (b"" for an
             # empty/None-valued node), so guard on `is not None`, not truthiness,
             # to avoid leaving an empty-but-valid node holding the last payload.
+            # Only when a fuzz write actually landed: a node that rejected every
+            # write was never modified, and its (equally rejected) restore is
+            # not a "device left in modified state" failure.
             restore_failures = 0
-            if original is not None:
+            if original is not None and successful > 0:
                 restored = await write_value(original)
                 if restored is None:
                     restore_failures = 1
