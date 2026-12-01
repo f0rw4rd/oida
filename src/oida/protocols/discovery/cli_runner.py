@@ -622,7 +622,7 @@ class DiscoveryScanner(SerialScanner):
 
     def discover(self, connection: Any = None) -> Dict[str, Any]:
         """Run discovery based on active/passive modes"""
-        results = {
+        results: Dict[str, Any] = {
             "devices": [],
             "protocols_used": [],
             "scan_mode": [],
