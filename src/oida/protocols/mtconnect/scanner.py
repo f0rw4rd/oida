@@ -44,7 +44,7 @@ def guard_dtd(head: str, source: str) -> None:
     refused. stdlib ElementTree resolves no external entities; with DTDs
     barred there is no expansion vector at all.
     """
-    lowered = head[:4096].lower()
+    lowered = head.lower()
     if "<!doctype" in lowered or "<!entity" in lowered:
         raise ValueError(
             f"MTConnect agent at {source} returned XML with a DTD/entity "

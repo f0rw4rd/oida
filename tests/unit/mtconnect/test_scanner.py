@@ -117,10 +117,9 @@ class TestGuardDtd:
         with pytest.raises(ValueError):
             guard_dtd("<!DocType a><b/>", "test")
 
-    def test_guard_is_prefix_scoped(self):
-        # Only the first 4096 chars are inspected; a DTD past that is caught
-        # by the whole-body second call in _http_get, not the head check.
-        assert guard_dtd("<a>" + "x" * 5000 + "<!doctype b>", "test") is None
+    def test_guard_covers_whole_input(self):
+        with pytest.raises(ValueError):
+            guard_dtd("<a>" + "x" * 5000 + "<!doctype b>", "test")
 
 
 class TestProbeWalker:
