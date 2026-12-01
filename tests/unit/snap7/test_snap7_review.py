@@ -18,6 +18,7 @@ Fixture/mocking style follows tests/unit/snap7/test_slot_scan.py.
 
 import argparse
 import signal
+import struct
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -26,6 +27,7 @@ import pytest
 
 from oida.protocols.snap7.cli_runner import s7
 from oida.protocols.snap7.s7plus_probe import parse_create_object_response
+from oida.protocols.snap7.szl_parser import SZLParser
 
 from oida.protocols.snap7.mixins.slot_scan import SlotScanMixin
 from oida.protocols.snap7.mixins.device_info import DeviceInfoMixin
@@ -130,6 +132,7 @@ class TestScanSingleSlotDisconnectOnError(unittest.TestCase):
 
 from oida.protocols.snap7.cli_runner import s7
 from oida.protocols.snap7.s7plus_probe import parse_create_object_response
+from oida.protocols.snap7.szl_parser import SZLParser
 
 _S7PLUS_ONLY_FLAGS = [
     "browse",
@@ -306,6 +309,121 @@ def test_s7plus_read_tags_partial_failure_is_tolerated():
     r.scanner.read_tags.return_value = [good, bad]
     r._s7plus_session_action()
     assert r.results["success"] is None
+
+
+def _lib_szl_bytes(szl_id, index, lenthdr, records):
+    """bytes(S7SZL) exactly as python-snap7 3.x Client.read_szl builds it."""
+    from snap7.client import Client
+
+    wire = szl_id.to_bytes(2, "big") + index.to_bytes(2, "big")
+    wire += lenthdr.to_bytes(2, "big") + len(records).to_bytes(2, "big") + b"".join(records)
+    c = Client.__new__(Client)
+    c.get_connected = lambda: True
+    c._get_connection = lambda: Mock()
+    c.protocol = Mock()
+    c.protocol.build_read_szl_request.return_value = b""
+    c.protocol.parse_read_szl_response.return_value = {"data": wire[4:]}
+    c._send_receive = lambda req: {
+        "data": {"return_code": 0xFF, "data": wire},
+        "parameters": {"last_data_unit": 0x00},
+    }
+    return bytes(c.read_szl(szl_id, index))
+
+
+def _text_rec(rec_index, text, size):
+    return rec_index.to_bytes(2, "big") + text.encode("ascii").ljust(size - 2, b"\x00")
+
+
+def test_szl_lib_layout_is_what_the_normalizer_assumes():
+    raw = _lib_szl_bytes(0x001C, 1, 34, [_text_rec(1, "X", 34)])
+    assert len(raw) == 0x4000
+    assert int.from_bytes(raw[0:2], "little") == 4 + 34  # total accumulated length
+    assert int.from_bytes(raw[2:4], "little") == 1  # NDR
+    assert raw[4:8] == (34).to_bytes(2, "big") + (1).to_bytes(2, "big")
+
+
+def test_szl_0x001c_pinned_lib_layout():
+    recs = [
+        _text_rec(1, "Plant A", 34),
+        _text_rec(4, "Original Siemens Equipment", 34),
+        _text_rec(5, "S C-X1234567", 34),
+        _text_rec(7, "CPU 315-2 PN/DP", 34),
+    ]
+    parsed = SZLParser.parse(0x001C, 1, _lib_szl_bytes(0x001C, 1, 34, recs))
+    assert parsed["parsed"] is True, parsed
+    assert parsed["record_len"] == 34
+    assert parsed["partial_list_len"] == 4
+    assert parsed["plant_identification"] == "Plant A"
+    assert parsed["manufacturer"] == "Original Siemens Equipment"
+    assert parsed["serial_number"] == "S C-X1234567"
+    assert parsed["module_type"] == "CPU 315-2 PN/DP"
+    assert set(parsed["records"]) == {1, 4, 5, 7}
+
+
+def test_szl_0x0011_pinned_lib_layout():
+    def rec(i, text):
+        return i.to_bytes(2, "big") + text.encode("ascii").ljust(20, b"\x00") + b"\x00" * 6
+
+    recs = [rec(1, "CPU 315-2 PN/DP"), rec(6, "6ES7 315-2EH14-0AB0"), rec(7, "S C-X1234567")]
+    parsed = SZLParser.parse(0x0011, 0, _lib_szl_bytes(0x0011, 0, 28, recs))
+    assert parsed["parsed"] is True, parsed
+    assert parsed["module_name"] == "CPU 315-2 PN/DP"
+    assert parsed["order_code"] == "6ES7 315-2EH14-0AB0"
+    assert parsed["serial_number"] == "S C-X1234567"
+    assert set(parsed["records"]) == {1, 6, 7}
+
+
+def test_szl_0x0132_pinned_lib_layout():
+    # index word 0x0004, then sch_schal, sch_par, sch_rel, bart_sch, anl_sch (BE words)
+    rec = b"".join(w.to_bytes(2, "big") for w in (4, 1, 2, 3, 4, 5))
+    parsed = SZLParser.parse(0x0132, 4, _lib_szl_bytes(0x0132, 4, 12, [rec]))
+    assert parsed["parsed"] is True, parsed
+    assert (parsed["sch_schal"], parsed["sch_par"], parsed["sch_rel"]) == (1, 2, 3)
+    assert (parsed["bart_sch"], parsed["anl_sch"]) == (4, 5)
+    assert parsed["protection_level"] == 3
+
+
+def test_szl_0x00a0_pinned_lib_layout():
+    ts = bytes([0x24, 0x05, 0x17, 0x12, 0x30, 0x15, 0x00, 0x02])
+
+    def rec(event_id):
+        return event_id.to_bytes(2, "big") + bytes([0x00, 0x01]) + b"\x00" * 8 + ts
+
+    parsed = SZLParser.parse(0x00A0, 0, _lib_szl_bytes(0x00A0, 0, 20, [rec(0x4302), rec(0x3501)]))
+    assert parsed["entry_count"] == 2, parsed  # no phantom entries from the zero padding
+    assert [e["event_id"] for e in parsed["entries"]] == [0x4302, 0x3501]
+
+
+def test_device_info_firmware_method_uses_normalized_szl():
+    # get_firmware_version Method 2 reads 0x001C through the same normalizer.
+    recs = [_text_rec(1, "Plant", 34), _text_rec(7, "CPU 315-2 PN/DP", 34)]
+    raw = _lib_szl_bytes(0x001C, 1, 34, recs)
+    host = DeviceInfoMixin.__new__(DeviceInfoMixin)
+    host.logger = Mock()
+    conn = Mock()
+    conn.get_order_code.side_effect = RuntimeError("no order code")
+    conn.read_szl.return_value = raw
+    conn.get_cpu_info.side_effect = RuntimeError("no cpu info")
+    with patch.object(SZLParser, "parse", wraps=SZLParser.parse) as spy:
+        host.get_firmware_version(conn)
+    spy.assert_called_once_with(0x001C, 1, raw)
+
+
+def test_szl_classic_layout_still_parses():
+    # libsnap7 C layout: [record_len LE][count LE][records], hand-built.
+    data = struct.pack("<HH", 34, 1) + _text_rec(7, "CPU 315", 34)
+    parsed = SZLParser.parse(0x001C, 1, data)
+    assert parsed["module_type"] == "CPU 315"
+
+
+def test_szl_normalize_leaves_non_3x_data_alone():
+    for data in (
+        b"",
+        bytes(12),
+        struct.pack("<HH", 28, 1),
+        b"\x22\x00\x01\x00" + b"\x00\x07CPU 315" * 4,
+    ):
+        assert SZLParser.normalize(data) == (data, False)
 
 
 if __name__ == "__main__":
