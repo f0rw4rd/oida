@@ -191,7 +191,8 @@ class ARPProbeMonitor(_L2ProbeMonitor):
         except OSError as e:
             raise MonitorSetupError(f"ARPProbeMonitor needs an IPv4 host, got {host!r}") from e
         super().__init__(interface=interface, host=host, **kwargs)
-        self.src_ip = get_interface_ip(interface)
+        # the base refuses a missing interface, so self.interface is set
+        self.src_ip = get_interface_ip(self.interface)
 
     def _build_request(self) -> bytes:
         """Ethernet(ff:..:ff, src, 0x0806) + ARP(1, 0x0800, 6, 4, op=1, sha, spa, 0, tpa)."""

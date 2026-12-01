@@ -1699,7 +1699,7 @@ class BaseFuzzer(ABC):
         if getattr(monitor, "crashed", False):
             return True
         tracker = getattr(monitor, "crash_tracker", None)
-        if tracker is not None and getattr(tracker, "crash_count", 0):
+        if tracker is not None and getattr(tracker, "crash_count", None):
             return True
         return any(
             getattr(child, "crashed", False) for child in getattr(monitor, "monitors", None) or []

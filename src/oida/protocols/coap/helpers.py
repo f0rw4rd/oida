@@ -469,8 +469,9 @@ async def try_dtls_psk(
 
         # bytes are sent as-is; a str is the first psk_candidates() reading
         # (UTF-8 text unless it carries an explicit "hex:" prefix).
-        psk_bytes = psk_key
-        if not isinstance(psk_bytes, bytes):
+        if isinstance(psk_key, bytes):
+            psk_bytes = psk_key
+        else:
             cands = psk_candidates(psk_key)
             if not cands:
                 return False, None, "invalid hex PSK (not sent)"
