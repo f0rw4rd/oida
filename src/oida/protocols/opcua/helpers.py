@@ -27,6 +27,22 @@ def stamp_failure(results, reason: str) -> None:
         results["error"] = reason
 
 
+SCAN_CLIENT_NAME = "oida-scan"
+
+
+def make_scan_client(client_cls, url, timeout):
+    """Build a Client whose CreateSession SessionName starts with SCAN_CLIENT_NAME.
+
+    asyncua copies ``name`` into ``description`` only in ``__init__`` and
+    builds SessionName from ``description``, so both are set; otherwise the
+    prefix filter in ``_check_server_security()`` never matches our session.
+    """
+    client = client_cls(url=url, timeout=timeout)
+    client.name = SCAN_CLIENT_NAME
+    client.description = SCAN_CLIENT_NAME
+    return client
+
+
 # Supported OPC UA URL scheme
 OPCUA_SCHEME = "opc.tcp://"
 

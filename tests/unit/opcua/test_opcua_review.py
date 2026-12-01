@@ -465,3 +465,27 @@ class TestFuzzExplicitTargetFailureStamped:
         )
         asyncio.run(FuzzMixin._handle_fuzz(h))
         assert h.results["success"] is False
+
+
+# ---------------------------------------------------------------------------
+# Own-session filter: SessionName must start with the scan client's name
+# ---------------------------------------------------------------------------
+
+
+def test_scan_client_session_name_starts_with_client_name():
+    from asyncua import Client
+
+    from oida.protocols.opcua.helpers import make_scan_client
+
+    c = make_scan_client(Client, "opc.tcp://127.0.0.1:4840", 1)
+    captured = {}
+
+    async def fake_create_session(params):
+        captured["name"] = params.SessionName
+        raise RuntimeError("stop")
+
+    c.uaclient = MagicMock()
+    c.uaclient.create_session = fake_create_session
+    with pytest.raises(RuntimeError):
+        asyncio.run(c.create_session())
+    assert captured["name"].startswith(c.name), captured["name"]

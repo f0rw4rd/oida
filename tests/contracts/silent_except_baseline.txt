@@ -47,7 +47,7 @@ protocols/discovery/active/wsdiscovery.py:85
 protocols/discovery/passive/lldp.py:305
 protocols/dnp3/scanner.py:617
 protocols/knx/ets.py:140
-protocols/opcua/cli_runner.py:108
+protocols/opcua/cli_runner.py:109
 protocols/opcua/mixins/security.py:380
 protocols/pcap/scanner.py:1191
 utils/crash_report.py:160
