@@ -253,11 +253,13 @@ class mc(NetworkConnection):
                 if e.end_code:
                     entry["end_code"] = e.end_code
                 self.logger.fail(f"remote_{name} failed: {e}")
-                self._stamp_read_failure(f"remote_{name} failed: {e}")
                 # Password end codes prove a configured remote password
                 # exists - the opposite of the no-auth default and itself a
-                # finding when it is a weak guess.
-                if e.end_code in _REMOTE_PASSWORD_END_CODES:
+                # finding when it is a weak guess. That answer IS the probe
+                # result, so only other rejections fail the scan.
+                if e.end_code not in _REMOTE_PASSWORD_END_CODES:
+                    self._stamp_read_failure(f"remote_{name} failed: {e}")
+                else:
                     self.logger.security_finding(
                         "Remote password configured",
                         detail=f"remote_{name} was rejected with a remote-password "

@@ -222,6 +222,15 @@ class TestRemoteOps:
         c.proto_flow()
         assert c.results["success"] is False
 
+    def test_password_end_code_is_a_finding_not_a_failure(self, serve):
+        # 0xC810 (wrong remote password) proves a password is configured:
+        # that answer is the probe result, so the scan stays successful.
+        port = serve(_plc({0x1630: 0xC810}))  # 0x1630 = remote unlock
+        c = _conn(port, remote_unlock=True, mc_password="9999")
+        c.proto_flow()
+        assert c.results["data"]["remote_ops"][0]["end_code"] == "0xC810"
+        assert c.results["success"] is None
+
     def test_successful_stop_still_succeeds(self, serve):
         port = serve(_plc())
         c = _conn(port, remote_stop=True)
