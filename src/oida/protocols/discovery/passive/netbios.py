@@ -269,7 +269,8 @@ class NetBIOSPassiveListener:
 
                     # Check if group flag is set
                     flags = node.NAME_FLAGS if hasattr(node, "NAME_FLAGS") else 0
-                    is_group = bool(flags & 0x8000)
+                    # scapy's NAME_FLAGS is the high byte of NB_FLAGS: G bit is 0x80
+                    is_group = bool(flags & 0x80)
 
                     suffix_desc = self.SUFFIX_TYPES.get(suffix, f"Unknown (0x{suffix:02X})")
 
