@@ -1669,6 +1669,16 @@ class BaseFuzzer(ABC):
                         "Check target is reachable and listening on the specified port"
                     )
 
+            self._post_fuzz_hook()
+
+    def _post_fuzz_hook(self) -> None:
+        """Called once after the fuzz loop ends (also on error), before return.
+
+        For protocol-specific end-of-run reporting, e.g. test cases a
+        per-connection handshake kept from reaching the target. Subclasses
+        may extend (calling super()).
+        """
+
     @classmethod
     def _reconcile_crash_count(cls, manager, monitor) -> None:
         """Floor the manager's de-bounced crash count with the monitor's binary view.
