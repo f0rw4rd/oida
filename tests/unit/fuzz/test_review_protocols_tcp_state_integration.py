@@ -31,6 +31,21 @@ def test_callbacks_accept_boofuzz_keyword_invocation():
     assert not lg.log_error.called, lg.log_error.call_args_list
     tracker._on_pre_send.assert_called_once_with(sess)
     tracker._on_post_send.assert_called_once_with(sess)
+    assert len(cm.on_pre_send) == 1 and len(cm.on_post_send) == 1
+
+
+def test_keyword_invoked_pre_send_drives_real_state_transition():
+    """The keyword-invoked callback reaches the real _on_pre_send and moves state."""
+    tracker, cm, sess = _registered_tracker()
+    tracker.fuzzer.state_machine.get_current_state_name.return_value = "CLOSED"
+    transitions = []
+    tracker._transition_to = lambda state, trigger, force=False: transitions.append(
+        (state, trigger)
+    )
+    sess.fuzz_node.name = "TCP_SYN"
+    sess.targets = []
+    cm.pre_send(target=MagicMock(), fuzz_data_logger=MagicMock(), session=sess)
+    assert transitions == [("SYN_SENT", "sent_TCP_SYN")]
 
 
 def _syn_packet() -> bytes:

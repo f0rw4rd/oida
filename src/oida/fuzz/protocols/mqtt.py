@@ -369,11 +369,14 @@ class MQTTFuzzer(StatefulFuzzer):
             return super()._ensure_state_for_request(request_info)
         conn = self.session.targets[0]._target_connection
         authenticator = self.authenticator
+        if authenticator is None:  # unreachable: _needs_fresh_connect needs one
+            return super()._ensure_state_for_request(request_info)
         if request_info.name in self._V5_SESSION_REQUESTS:
             # The v5 property/reason-code bytes are only parsed as such on a
             # session whose CONNECT said protocol level 5.
-            if self._v5_authenticator is None:
-                self._v5_authenticator = MQTTAuthenticator(
+            v5_authenticator = self._v5_authenticator
+            if v5_authenticator is None:
+                v5_authenticator = MQTTAuthenticator(
                     client_id=self.client_id,
                     username=self.username,
                     password=self.password,
@@ -381,7 +384,8 @@ class MQTTFuzzer(StatefulFuzzer):
                     clean_session=True,
                     protocol_name="MQTT",
                 )
-            authenticator = self._v5_authenticator
+                self._v5_authenticator = v5_authenticator
+            authenticator = v5_authenticator
         try:
             ok = authenticator.authenticate(conn)
         except Exception as e:

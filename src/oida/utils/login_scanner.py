@@ -2,17 +2,11 @@
 """
 Login scanner utility for ICS protocol modules.
 
-Provides scanner factories for different authentication patterns:
-- make_password_scanner: Password-only protocols (S7, etc.)
-
-All scanners support:
-- Loading credentials from files
-- Rate limiting to avoid lockouts
-- Automatic fallback to default credentials
+Wordlist helpers shared by the protocol brute-force code: literal file
+loading, the password source parser and the wordlist source label.
 """
 
-import time
-from typing import List, Callable, Dict, Any, Optional
+from typing import List, Optional
 
 from oida.utils.ics_logger import log, get_module_logger
 
@@ -93,76 +87,3 @@ def load_passwords(source: Optional[str], protocol: str = "generic") -> List[str
         return _load_file_lines(source[5:])
 
     return [p.strip() for p in source.split(",") if p.strip()]
-
-
-def make_password_scanner(
-    login_function: Callable[[str, int, str], bool],
-    protocol: str = "generic",
-    rate_limit: float = 0.0,
-) -> Callable[[Dict[str, Any]], Dict[str, Any]]:
-    """Create scanner for password-only protocols (S7, etc.).
-
-    Args:
-        login_function: func(host, port, password) -> bool
-        protocol: Protocol name for default credentials (s7, snap7, etc.)
-        rate_limit: Delay between attempts in seconds
-
-    Returns:
-        Scanner function that processes args dict
-    """
-
-    def scanner(args: Dict[str, Any]) -> Dict[str, Any]:
-        host = args.get("rhost", args.get("host", ""))
-        port = args.get("rport", args.get("port", 102))
-        password_source = args.get("passwords", args.get("wordlist"))
-        continue_on_success = args.get("continue_on_success", False)
-        custom_rate = args.get("rate_limit", rate_limit)
-
-        # Load passwords - falls back to defaults if None
-        passwords = load_passwords(password_source, protocol)
-
-        if not passwords:
-            log("No passwords to test", level="error")
-            return {"success": False, "tested": 0}
-
-        log(f"Testing {len(passwords)} passwords against {host}:{port}")
-
-        results: Dict[str, Any] = {
-            "success": False,
-            "tested": 0,
-            "password": None,
-            "found": [],
-        }
-
-        for password in passwords:
-            results["tested"] += 1
-
-            try:
-                if login_function(host, port, password):
-                    # RECOVERED credential - surface to operator (the feature).
-                    log(f"[+] Password found: '{password}'", level="good")
-                    _logger.info("Valid password found: %s:%d", host, port)
-                    results["success"] = True
-                    results["password"] = password
-                    results["found"].append(password)
-
-                    if not continue_on_success:
-                        return results
-                else:
-                    # INPUT credential - never echo the candidate value back.
-                    log("[-] Failed (candidate masked)", level="debug")
-                    _logger.debug("Password attempt failed: %s:%d", host, port)
-
-            except Exception as e:
-                # INPUT credential - exception text only; don't include candidate.
-                log(f"Error testing candidate (masked): {e}", level="debug")
-
-            if custom_rate > 0:
-                time.sleep(custom_rate)
-
-        if not results["success"]:
-            log(f"Password not found after {results['tested']} attempts", level="warning")
-
-        return results
-
-    return scanner

@@ -1399,6 +1399,21 @@ class SMTPFuzzer(BaseFuzzer):
             self.log.fail(f"Exception validating TLS: {e}")
             return False
 
+    def _post_fuzz_hook(self) -> None:
+        """Report test cases the per-connection STARTTLS/AUTH handshake dropped.
+
+        A failed handshake closes the socket so the payload never goes out
+        pre-AUTH or in cleartext; without this line a run where every
+        handshake failed would end looking like a clean campaign.
+        """
+        super()._post_fuzz_hook()
+        dropped = getattr(self, "_smtp_handshake_failures", 0)
+        if dropped:
+            self.log.warning(
+                f"{dropped} test case(s) not delivered: the STARTTLS/AUTH handshake "
+                "on their connection failed, so their payload was not sent"
+            )
+
     def _handshake_on_fuzz_connection(self, conn) -> bool:
         """Run the STARTTLS/AUTH handshake on a boofuzz connection's own socket.
 
@@ -1479,7 +1494,6 @@ class SMTPFuzzer(BaseFuzzer):
 
         if needs_handshake and not isinstance(self.connection_factory, MockConnectionFactory):
             self._smtp_handshaken_sock = None
-            self._smtp_handshake_failed = False
             self._smtp_handshake_failures = 0
 
             def smtp_handshake_pre_send(target, fuzz_data_logger, session, sock):
@@ -1492,7 +1506,6 @@ class SMTPFuzzer(BaseFuzzer):
                     # still sends the payload. Close the socket so the payload cannot
                     # reach the server pre-AUTH / in cleartext; the next test case
                     # reconnects and retries the handshake (no sticky failure flag).
-                    self._smtp_handshake_failed = True
                     self._smtp_handshake_failures += 1
                     sock = getattr(conn, "_sock", None)
                     if sock is not None:
