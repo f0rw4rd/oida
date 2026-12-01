@@ -813,8 +813,9 @@ class TestIDScan:
         args = _make_args(no_sniff=True, id_scan=True, id_scan_range="invalid", confirm=True)
         instance = _instantiate_can_nxc(args, mock_bus)
 
-        # Should not crash, may log error
-        assert instance.results["success"] is True
+        # Invalid range is an input-validation refusal: success=False + error
+        assert instance.results["success"] is False
+        assert "Invalid scan range: invalid" in instance.results["error"]
 
 
 # ============================================================================
@@ -953,8 +954,9 @@ class TestXCPScan:
         # No xcp_req_id or xcp_resp_id set
         instance = _instantiate_can_nxc(args, mock_bus)
 
-        # Overall scan succeeds, but xcp_info is skipped due to missing IDs
-        assert instance.results["success"] is True
+        # Missing IDs is a precondition refusal: success=False + error
+        assert instance.results["success"] is False
+        assert "--xcp-req-id" in instance.results["error"]
         xcp_info = instance.results["data"].get("xcp_info")
         assert xcp_info is None, "XCP info should fail without required IDs"
 
@@ -1367,8 +1369,9 @@ class TestCANopen:
         args = _make_args(no_sniff=True, canopen_sdo_read="invalid-spec")
         instance = _instantiate_can_nxc(args, mock_bus)
 
-        # Should not crash
-        assert instance.results["success"] is True
+        # Invalid spec is an input-validation refusal: success=False + error
+        assert instance.results["success"] is False
+        assert "Invalid SDO read spec: invalid-spec" in instance.results["error"]
 
 
 # ============================================================================
@@ -1583,8 +1586,9 @@ class TestFuzzing:
         )
         instance = _instantiate_can_nxc(args, mock_bus)
 
-        # Overall scan succeeds, but fuzzing fails without --fuzz-id
-        assert instance.results["success"] is True
+        # Missing --fuzz-id is a precondition refusal: success=False + error
+        assert instance.results["success"] is False
+        assert "--fuzz-id" in instance.results["error"]
         fuzz_results = instance.results["data"].get("fuzz_results")
         assert fuzz_results is None, "Fuzzing should fail without --fuzz-id"
 
