@@ -8,7 +8,7 @@ Sparkplug B namespace discovery, and common topic bruteforce.
 import json
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from oida.protocols.mqtt.scanner import COMMON_TOPICS, MQTTMessage
 from oida.protocols.mqtt.sparkplug import DecodeError, decode_payload, learn_aliases
@@ -149,11 +149,25 @@ class TopicDiscoveryMixin:
             "devices": [],
             "metrics": [],
         }
-        # alias -> name per node, learned from NBIRTH/DBIRTH
-        alias_maps: Dict[str, Dict[int, str]] = {}
+        # alias -> name, learned from NBIRTH/DBIRTH. Aliases are scoped per
+        # Edge Node AND Device (each DBIRTH declares its own table and devices
+        # reuse alias 1,2,3...), so key by (node, device); NBIRTH/NDATA use
+        # device None.
+        alias_maps: Dict[Tuple[str, Optional[str]], Dict[int, str]] = {}
         seq_last: Dict[str, Optional[int]] = {}
+        malformed = 0
 
         def on_message(client, userdata, msg):
+            # Runs on paho's network thread: an escaping exception kills the
+            # loop and enumeration silently stops. Count and move on.
+            nonlocal malformed
+            try:
+                handle_message(msg)
+            except Exception as e:  # noqa: BLE001 - hostile payloads must never kill the loop
+                malformed += 1
+                logger.debug(f"Sparkplug message on {getattr(msg, 'topic', '?')} dropped: {e}")
+
+        def handle_message(msg):
             topic = msg.topic
             if not topic.startswith("spBv1.0/"):
                 return
@@ -192,7 +206,8 @@ class TopicDiscoveryMixin:
             metrics = []
             seq = None
             try:
-                decoded = decode_payload(msg.payload, alias_maps.get(node_key))
+                alias_key = (node_key, device_id)
+                decoded = decode_payload(msg.payload, alias_maps.get(alias_key))
                 metrics = decoded["metrics"]
                 seq = decoded.get("seq")
                 if msg_type in ("NBIRTH", "DBIRTH"):
@@ -202,19 +217,33 @@ class TopicDiscoveryMixin:
                         # spec): REPLACE the node's map, don't merge - a
                         # merge would keep resolving NDATA aliases to
                         # obsolete names from the previous birth session.
-                        alias_maps[node_key] = fresh
+                        # An NBIRTH also restarts every device under the node.
+                        for key in [k for k in alias_maps if k[0] == node_key]:
+                            del alias_maps[key]
+                        alias_maps[alias_key] = fresh
                         # NBIRTH restarts the node's seq counter.
                         seq_last[node_key] = None
                     else:
-                        alias_maps.setdefault(node_key, {}).update(fresh)
+                        # DBIRTH declares this device's complete table.
+                        alias_maps[alias_key] = fresh
             except DecodeError:
                 try:
                     payload = json.loads(msg.payload.decode("utf-8"))
-                    metrics = payload.get("metrics", [])
+                    if not isinstance(payload, dict):
+                        return
+                    raw_metrics = payload.get("metrics", [])
+                    metrics = (
+                        [m for m in raw_metrics if isinstance(m, dict)]
+                        if isinstance(raw_metrics, list)
+                        else []
+                    )
                     seq = payload.get("seq")
                 except Exception as e:
                     logger.debug(f"Failed to get payload: {e}")
                     return
+
+            if isinstance(seq, bool) or not isinstance(seq, int):
+                seq = None
 
             for m in metrics[:MAX_SPB_METRICS_PER_MSG]:
                 name = m.get("name")
@@ -255,6 +284,9 @@ class TopicDiscoveryMixin:
 
         conn.unsubscribe("spBv1.0/#")
         conn.loop_stop()
+
+        if malformed:
+            sparkplug["malformed_messages"] = malformed
 
         # Convert sets to lists for JSON serialization
         sparkplug["groups"] = list(sparkplug["groups"])
