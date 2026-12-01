@@ -17,12 +17,14 @@ Fixture/mocking style follows tests/unit/snap7/test_slot_scan.py.
 """
 
 import argparse
+import signal
 import unittest
 from unittest.mock import Mock, patch
 
 import pytest
 
 from oida.protocols.snap7.cli_runner import s7
+from oida.protocols.snap7.s7plus_probe import parse_create_object_response
 
 from oida.protocols.snap7.mixins.slot_scan import SlotScanMixin
 from oida.protocols.snap7.mixins.device_info import DeviceInfoMixin
@@ -126,6 +128,7 @@ class TestScanSingleSlotDisconnectOnError(unittest.TestCase):
 
 
 from oida.protocols.snap7.cli_runner import s7
+from oida.protocols.snap7.s7plus_probe import parse_create_object_response
 
 _S7PLUS_ONLY_FLAGS = [
     "browse",
@@ -184,6 +187,73 @@ def test_classic_no_action_complex_fallthrough_keeps_success_unset():
     r = _classic_runner()
     assert r._execute_complex_action() is None
     assert r.results["success"] is None
+
+
+class _Hang(Exception):
+    pass
+
+
+def _alarm(signum, frame):
+    raise _Hang("parse did not return in 3s")
+
+
+def _with_alarm(fn, *a):
+    signal.signal(signal.SIGALRM, _alarm)
+    signal.alarm(3)
+    try:
+        return fn(*a)
+    except _Hang as exc:
+        pytest.fail(str(exc))
+    finally:
+        signal.alarm(0)
+
+
+def test_probe_null_sparse_array_with_huge_count_does_not_spin():
+    # A3 attr_id=5 flags=0x10 (sparse array) datatype=0x00 (NULL) count=VLQ(2^35-1)
+    payload = bytes([0xA3, 0x05, 0x10, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F])
+    _with_alarm(parse_create_object_response, payload)
+
+
+def test_probe_skip_pvalue_rejects_zero_width_and_oversized_arrays():
+    from oida.protocols.snap7.s7plus_probe import _skip_pvalue
+
+    # DT_NULL elements are zero-width: even a small count must be rejected.
+    with pytest.raises(ValueError):
+        _with_alarm(_skip_pvalue, bytes([0x05, 0x00]), 0, 0x10, 0x00)
+    # count (VLQ 0x7F = 127) larger than the remaining bytes of a non-fixed type.
+    with pytest.raises(ValueError):
+        _with_alarm(_skip_pvalue, bytes([0x7F, 0x00]), 0, 0x10, 0x17)
+
+
+_STRUCT_LEVEL = bytes.fromhex("00000001") + b"\x01" + bytes([0x00, 0x17])  # id, key, flags, STRUCT
+
+
+def test_probe_nested_struct_does_not_raise_recursion_error():
+    payload = bytes([0xA3, 0x05, 0x00, 0x17]) + _STRUCT_LEVEL * 800
+    parse_create_object_response(payload)  # tolerant: no exception
+
+
+def test_probe_nested_session_version_struct_does_not_raise_recursion_error():
+    # attr 306 (ServerSessionVersion) goes through _scan_session_version_struct.
+    payload = bytes([0xA3, 0x82, 0x32, 0x00, 0x17]) + _STRUCT_LEVEL * 800
+    parse_create_object_response(payload)
+
+
+def test_probe_skip_struct_depth_limit_raises_value_error():
+    from oida.protocols.snap7.s7plus_probe import _skip_struct
+
+    data = _STRUCT_LEVEL * 800
+    with pytest.raises(ValueError):
+        _skip_struct(data, 0)
+
+
+def test_probe_moderately_nested_struct_still_parses():
+    # 5 levels, innermost terminated by key 0: well under the depth cap.
+    inner = bytes.fromhex("00000001") + b"\x00"
+    data = _STRUCT_LEVEL * 5 + inner + b"\x00" * 5
+    from oida.protocols.snap7.s7plus_probe import _skip_struct
+
+    assert _skip_struct(data, 0) == len(data)
 
 
 if __name__ == "__main__":

@@ -221,21 +221,37 @@ def _vlq_decode(data: bytes, offset: int, width: int = 5) -> tuple[int, int]:
     raise ValueError("overlong VLQ")
 
 
-def _skip_pvalue(data: bytes, offset: int, flags: int, datatype: int) -> int:
+# Hostile responses can nest structs arbitrarily deep; cap the recursion so a
+# crafted CreateObject reply raises ValueError (tolerated) not RecursionError.
+_MAX_SKIP_DEPTH = 32
+
+
+def _skip_pvalue(data: bytes, offset: int, flags: int, datatype: int, depth: int = 0) -> int:
     """Skip one PValue (flags+datatype already consumed); return end offset.
 
     Mirrors decode_pvalue_to_bytes in the s7commplus codec: sparse arrays
     (flags & 0x10) lead with a VLQ element count; scalars follow the type's
     wire form (VLQ ints, fixed-size numerics, VLQ-length WString/BLOB).
+    Raises ValueError on hostile shapes (nesting past _MAX_SKIP_DEPTH, element
+    counts larger than the remaining bytes, zero-width elements).
     """
+    if depth > _MAX_SKIP_DEPTH:
+        raise ValueError("pvalue nesting too deep")
     if flags & 0x10:
         count, consumed = _vlq_decode(data, offset)
         end = offset + consumed
         elem = _FIXED_SIZE.get(datatype, 0)
         if elem:
             return end + count * elem
+        # Every element is at least one byte on the wire except DT_NULL, which
+        # is zero-width: a huge count of those would spin without consuming.
+        if count > len(data) - end:
+            raise ValueError("array element count exceeds remaining bytes")
         for _ in range(count):
-            end = _skip_pvalue(data, end, 0, datatype)
+            nxt = _skip_pvalue(data, end, 0, datatype, depth + 1)
+            if nxt <= end:
+                raise ValueError("zero-width array element")
+            end = nxt
         return end
     if datatype in _FIXED_SIZE:
         return offset + _FIXED_SIZE[datatype]
@@ -248,11 +264,11 @@ def _skip_pvalue(data: bytes, offset: int, flags: int, datatype: int) -> int:
     if datatype == DT_NULL:
         return offset
     if datatype == DT_STRUCT:
-        return _skip_struct(data, offset)
+        return _skip_struct(data, offset, depth + 1)
     raise ValueError(f"unsupported datatype 0x{datatype:02x}")
 
 
-def _skip_struct(data: bytes, offset: int) -> int:
+def _skip_struct(data: bytes, offset: int, depth: int = 0) -> int:
     """Skip a struct value (struct id already consumed); return end offset.
 
     Mirrors the s7commplus codec: fixed UInt32 struct id, then either a packed
@@ -260,6 +276,8 @@ def _skip_struct(data: bytes, offset: int) -> int:
     optional second count, raw bytes) or normal members as [VLQ key][PValue]
     terminated by key 0.
     """
+    if depth > _MAX_SKIP_DEPTH:
+        raise ValueError("struct nesting too deep")
     end = offset + 4
     struct_id = int.from_bytes(data[offset : offset + 4], "big")
     if 0x90000000 < struct_id < 0x9FFFFFFF or 0x02000000 < struct_id < 0x02FFFFFF:
@@ -278,7 +296,7 @@ def _skip_struct(data: bytes, offset: int) -> int:
         if end + 2 > len(data):
             raise ValueError("truncated struct member")
         flags, datatype = data[end], data[end + 1]
-        end = _skip_pvalue(data, end + 2, flags, datatype)
+        end = _skip_pvalue(data, end + 2, flags, datatype, depth + 1)
         key, c = _vlq_decode(data, end)
         end += c
     return end
@@ -426,7 +444,7 @@ def _scan_session_version_struct(payload: bytes, offset: int, ident: S7PlusIdent
             ident.module_string = raw.decode("utf-8", errors="replace")
             end += 2 + c + length
         else:
-            end = _skip_pvalue(payload, end + 2, flags, datatype)
+            end = _skip_pvalue(payload, end + 2, flags, datatype, 1)
         key, c = _vlq_decode(payload, end)
         end += c
     return end
