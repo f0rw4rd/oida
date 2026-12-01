@@ -114,6 +114,20 @@ pytestmark = pytest.mark.xdist_group("hart_service")
 # ---------------------------------------------------------------------------
 
 
+# Default tag of the FieldComm hipflowapp device behind the hart-mock service.
+_MOCK_DEFAULT_TAG = "@ATIVEPI"
+
+
+def _restore_mock(cli_runner, target, port, *args) -> None:
+    """Undo a confirmed write so later tests see the shared mock's defaults.
+
+    The hart-mock container is shared by every test in this group and by
+    later suites; a write left in place (e.g. poll address 1) makes every
+    following Command 0 at address 0 go unanswered.
+    """
+    cli_runner.run("hart", target, "--port", str(port), *args, "--confirm", timeout=45)
+
+
 def _all_messages(log) -> str:
     """Concatenate all log messages into a single lowercase string for searching."""
     return " ".join(e.get("message", "") for e in log.events).lower()
@@ -1207,18 +1221,21 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_write_poll_addr_with_confirm(self, cli_runner, target, port):
         """Test --write-poll-addr with --confirm attempts write [Category B]"""
-        result = cli_runner.run(
-            self.protocol_name,
-            target,
-            "--port",
-            str(port),
-            "--write-poll-addr",
-            "1",
-            "--confirm",
-            format="json",
-            json_log=True,
-            timeout=45,
-        )
+        try:
+            result = cli_runner.run(
+                self.protocol_name,
+                target,
+                "--port",
+                str(port),
+                "--write-poll-addr",
+                "1",
+                "--confirm",
+                format="json",
+                json_log=True,
+                timeout=45,
+            )
+        finally:
+            _restore_mock(cli_runner, target, port, "--poll-addr", "1", "--write-poll-addr", "0")
 
         assert result.returncode in [0, 1]
         text = _combined_text(result, result.scan_log)
@@ -1270,18 +1287,21 @@ class TestHARTIntegration(BaseProtocolIntegrationTest):
     @pytest.mark.flaky(reruns=2, reruns_delay=3)
     def test_write_tag_with_confirm(self, cli_runner, target, port):
         """Test --write-tag with --confirm attempts tag write [Category B]"""
-        result = cli_runner.run(
-            self.protocol_name,
-            target,
-            "--port",
-            str(port),
-            "--write-tag",
-            "TEST01",
-            "--confirm",
-            format="json",
-            json_log=True,
-            timeout=45,
-        )
+        try:
+            result = cli_runner.run(
+                self.protocol_name,
+                target,
+                "--port",
+                str(port),
+                "--write-tag",
+                "TEST01",
+                "--confirm",
+                format="json",
+                json_log=True,
+                timeout=45,
+            )
+        finally:
+            _restore_mock(cli_runner, target, port, "--write-tag", _MOCK_DEFAULT_TAG)
 
         assert result.returncode in [0, 1]
         text = _combined_text(result, result.scan_log)
