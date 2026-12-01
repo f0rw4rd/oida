@@ -1,10 +1,14 @@
 """Regression tests from the bug hunt: Sparkplug alias scoping and hostile metrics."""
 
+import json
+import struct
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 
 from oida.protocols.mqtt.mixins.topic_discovery import TopicDiscoveryMixin
+from oida.protocols.mqtt.sparkplug import DecodeError, decode_payload
 
 
 def _varint(n):
@@ -83,3 +87,53 @@ class TestAliasScopePerDevice:
             ]
         )
         assert [m["name"] for m in result["metrics"] if m["value"] == 9] == ["Node/M"]
+
+
+def _metric(datatype, value_field_bytes):
+    return _ld(2, _ld(1, b"m") + _varint(4 << 3) + _varint(datatype) + value_field_bytes)
+
+
+BAD = {
+    "string_in_int32": _metric(3, _ld(15, b"abc")),
+    "bytes_in_int32": _metric(3, _ld(16, b"\x01\x02")),
+    "nan_float_in_int32": _metric(3, _varint(12 << 3 | 5) + struct.pack("<f", float("nan"))),
+    "inf_double_in_int64": _metric(4, _varint(13 << 3 | 1) + struct.pack("<d", float("inf"))),
+}
+
+
+class TestMalformedMetricValues:
+    @pytest.mark.parametrize("name", sorted(BAD))
+    def test_decode_payload_only_raises_decodeerror(self, name):
+        try:
+            decode_payload(BAD[name])
+        except DecodeError:
+            pass  # documented contract
+
+    @pytest.mark.parametrize("name", sorted(BAD))
+    def test_enumerate_callback_does_not_raise(self, name):
+        _enumerate([("spBv1.0/g/NDATA/n", BAD[name])])
+
+    def test_signed_int_still_reinterpreted(self):
+        raw = _metric(3, _varint(10 << 3) + _varint(0xFFFFFFFF))
+        assert decode_payload(raw)["metrics"][0]["value"] == -1
+
+    def test_callback_swallows_any_exception_and_counts_it(self, monkeypatch):
+        def boom(*a, **k):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr("oida.protocols.mqtt.mixins.topic_discovery.decode_payload", boom)
+        result = _enumerate([("spBv1.0/g/NDATA/n", b"x"), ("spBv1.0/g/NDATA/n", b"y")])
+        assert result["malformed_messages"] == 2
+
+    @pytest.mark.parametrize(
+        "doc",
+        [
+            {"metrics": [1, "x", None, {"name": "ok", "value": 3}], "seq": 1},
+            {"metrics": "nope"},
+            {"metrics": [{"name": 5}], "seq": "7"},
+            [1, 2, 3],
+        ],
+    )
+    def test_json_fallback_tolerates_odd_shapes(self, doc):
+        result = _enumerate([("spBv1.0/g/NDATA/n", json.dumps(doc).encode())])
+        assert isinstance(result["metrics"], list)
