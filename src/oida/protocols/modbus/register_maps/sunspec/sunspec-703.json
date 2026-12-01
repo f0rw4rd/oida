@@ -1,0 +1,107 @@
+{
+  "vendor": "SunSpec",
+  "model": "Enter Service",
+  "sunspec_model_name": "Enter Service",
+  "standard": "sunspec",
+  "sunspec_model_id": 703,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_703.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Enter service model ID."
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Enter service model length."
+    },
+    "es": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Permit enter service.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "esv_hi": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Enter service voltage high threshold as percent of normal voltage.",
+      "unit": "Pct",
+      "scale_factor_register": 17
+    },
+    "esv_lo": {
+      "address": 4,
+      "type": "u16",
+      "access": "rw",
+      "description": "Enter service voltage low threshold as percent of normal voltage.",
+      "unit": "Pct",
+      "scale_factor_register": 17
+    },
+    "es_hz_hi": {
+      "address": 5,
+      "type": "u32",
+      "access": "rw",
+      "description": "Enter service frequency high threshold.",
+      "unit": "Hz",
+      "scale_factor_register": 18
+    },
+    "es_hz_lo": {
+      "address": 7,
+      "type": "u32",
+      "access": "rw",
+      "description": "Enter service frequency low threshold.",
+      "unit": "Hz",
+      "scale_factor_register": 18
+    },
+    "es_dly_tms": {
+      "address": 9,
+      "type": "u32",
+      "access": "rw",
+      "description": "Enter service delay time in seconds.",
+      "unit": "Secs"
+    },
+    "es_rnd_tms": {
+      "address": 11,
+      "type": "u32",
+      "access": "rw",
+      "description": "Enter service random delay in seconds.",
+      "unit": "Secs"
+    },
+    "es_rmp_tms": {
+      "address": 13,
+      "type": "u32",
+      "access": "rw",
+      "description": "Enter service ramp time in seconds.",
+      "unit": "Secs"
+    },
+    "es_dly_rem_tms": {
+      "address": 15,
+      "type": "u32",
+      "access": "r",
+      "description": "Enter service delay time remaining in seconds.",
+      "unit": "Secs"
+    },
+    "v_sf": {
+      "address": 17,
+      "type": "i16",
+      "access": "r",
+      "description": "Voltage percentage scale factor."
+    },
+    "hz_sf": {
+      "address": 18,
+      "type": "i16",
+      "access": "r",
+      "description": "Frequency scale factor."
+    }
+  }
+}

@@ -1,0 +1,208 @@
+{
+  "vendor": "SunSpec",
+  "model": "Storage",
+  "sunspec_model_name": "Storage",
+  "standard": "sunspec",
+  "sunspec_model_id": 124,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_124.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "w_cha_max": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setpoint for maximum charge.",
+      "unit": "W",
+      "scale_factor_register": 18
+    },
+    "w_cha_gra": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setpoint for maximum charging rate. Default is MaxChaRte.",
+      "unit": "% WChaMax/sec",
+      "scale_factor_register": 19
+    },
+    "w_dis_cha_gra": {
+      "address": 4,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setpoint for maximum discharge rate. Default is MaxDisChaRte.",
+      "unit": "% WChaMax/sec",
+      "scale_factor_register": 19
+    },
+    "stor_ctl_mod": {
+      "address": 5,
+      "type": "u16",
+      "access": "rw",
+      "description": "Activate hold/discharge/charge storage control mode.",
+      "bits": {
+        "0": "CHARGE",
+        "1": "DiSCHARGE"
+      }
+    },
+    "va_cha_max": {
+      "address": 6,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setpoint for maximum charging VA.",
+      "unit": "VA",
+      "scale_factor_register": 20
+    },
+    "min_rsv_pct": {
+      "address": 7,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setpoint for minimum reserve for storage as a percentage of the nominal maximum storage.",
+      "unit": "% WChaMax",
+      "scale_factor_register": 21
+    },
+    "cha_state": {
+      "address": 8,
+      "type": "u16",
+      "access": "r",
+      "description": "Currently available energy as a percent of the capacity rating.",
+      "unit": "% AhrRtg",
+      "scale_factor_register": 22
+    },
+    "stor_aval": {
+      "address": 9,
+      "type": "u16",
+      "access": "r",
+      "description": "State of charge (ChaState) minus storage reserve (MinRsvPct) times capacity rating (AhrRtg).",
+      "unit": "AH",
+      "scale_factor_register": 23
+    },
+    "in_bat_v": {
+      "address": 10,
+      "type": "u16",
+      "access": "r",
+      "description": "Internal battery voltage.",
+      "unit": "V",
+      "scale_factor_register": 24
+    },
+    "cha_st": {
+      "address": 11,
+      "type": "u16",
+      "access": "r",
+      "description": "Charge status of storage device.",
+      "enum": {
+        "1": "OFF",
+        "2": "EMPTY",
+        "3": "DISCHARGING",
+        "4": "CHARGING",
+        "5": "FULL",
+        "6": "HOLDING",
+        "7": "TESTING"
+      }
+    },
+    "out_w_rte": {
+      "address": 12,
+      "type": "i16",
+      "access": "rw",
+      "description": "Percent of max discharge rate.",
+      "unit": "% WDisChaMax",
+      "scale_factor_register": 25
+    },
+    "in_w_rte": {
+      "address": 13,
+      "type": "i16",
+      "access": "rw",
+      "description": "Percent of max charging rate.",
+      "unit": " % WChaMax",
+      "scale_factor_register": 25
+    },
+    "in_out_w_rte_win_tms": {
+      "address": 14,
+      "type": "u16",
+      "access": "rw",
+      "description": "Time window for charge/discharge rate change.",
+      "unit": "Secs"
+    },
+    "in_out_w_rte_rvrt_tms": {
+      "address": 15,
+      "type": "u16",
+      "access": "rw",
+      "description": "Timeout period for charge/discharge rate.",
+      "unit": "Secs"
+    },
+    "in_out_w_rte_rmp_tms": {
+      "address": 16,
+      "type": "u16",
+      "access": "rw",
+      "description": "Ramp time for moving from current setpoint to new setpoint.",
+      "unit": "Secs"
+    },
+    "cha_gri_set": {
+      "address": 17,
+      "type": "u16",
+      "access": "rw",
+      "enum": {
+        "0": "PV",
+        "1": "GRID"
+      }
+    },
+    "w_cha_max_sf": {
+      "address": 18,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for maximum charge."
+    },
+    "w_cha_dis_cha_gra_sf": {
+      "address": 19,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for maximum charge and discharge rate."
+    },
+    "va_cha_max_sf": {
+      "address": 20,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for maximum charging VA."
+    },
+    "min_rsv_pct_sf": {
+      "address": 21,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for minimum reserve percentage."
+    },
+    "cha_state_sf": {
+      "address": 22,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for available energy percent."
+    },
+    "stor_aval_sf": {
+      "address": 23,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for state of charge."
+    },
+    "in_bat_v_sf": {
+      "address": 24,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for battery voltage."
+    },
+    "in_out_w_rte_sf": {
+      "address": 25,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for percent charge/discharge rate."
+    }
+  }
+}

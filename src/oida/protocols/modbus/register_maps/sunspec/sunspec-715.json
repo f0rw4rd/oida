@@ -1,0 +1,65 @@
+{
+  "vendor": "SunSpec",
+  "model": "DERCtl",
+  "sunspec_model_name": "DERCtl",
+  "standard": "sunspec",
+  "sunspec_model_id": 715,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_715.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "DER control model ID."
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "DER control model length."
+    },
+    "loc_rem_ctl": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "DER control mode. Enumeration.",
+      "enum": {
+        "0": "REMOTE",
+        "1": "LOCAL"
+      }
+    },
+    "der_hb": {
+      "address": 3,
+      "type": "u32",
+      "access": "r",
+      "description": "Value is incremented every second by the DER with periodic resets to zero."
+    },
+    "controller_hb": {
+      "address": 5,
+      "type": "u32",
+      "access": "rw",
+      "description": "Value is incremented every second by the controller with periodic resets to zero."
+    },
+    "alarm_reset": {
+      "address": 7,
+      "type": "u16",
+      "access": "rw",
+      "description": "Used to reset any latched alarms. 1 = Reset."
+    },
+    "op_ctl": {
+      "address": 8,
+      "type": "u16",
+      "access": "rw",
+      "description": "Commands to PCS.",
+      "enum": {
+        "0": "STOP",
+        "1": "START",
+        "2": "ENTER_STANDBY",
+        "3": "EXIT_STANDBY"
+      }
+    }
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "vendor": "SunSpec",
+  "model": "GPS",
+  "sunspec_model_name": "GPS",
+  "standard": "sunspec",
+  "sunspec_model_id": 305,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_305.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "tm": {
+      "address": 2,
+      "type": "str",
+      "length": 12,
+      "access": "r",
+      "description": "UTC 24 hour time stamp to millisecond hhmmss.sssZ format",
+      "unit": "hhmmss.sssZ"
+    },
+    "date": {
+      "address": 8,
+      "type": "str",
+      "length": 8,
+      "access": "r",
+      "description": "UTC Date string YYYYMMDD format",
+      "unit": "YYYYMMDD"
+    },
+    "loc": {
+      "address": 12,
+      "type": "str",
+      "length": 40,
+      "access": "r",
+      "description": "Location string (40 chars max)",
+      "unit": "text"
+    },
+    "lat": {
+      "address": 32,
+      "type": "i32",
+      "access": "r",
+      "description": "Latitude with seven degrees of precision",
+      "unit": "Degrees",
+      "scale": 1e-07
+    },
+    "long": {
+      "address": 34,
+      "type": "i32",
+      "access": "r",
+      "description": "Longitude with seven degrees of precision",
+      "unit": "Degrees",
+      "scale": 1e-07
+    },
+    "alt": {
+      "address": 36,
+      "type": "i32",
+      "access": "r",
+      "description": "Altitude measurement in meters",
+      "unit": "meters"
+    }
+  }
+}

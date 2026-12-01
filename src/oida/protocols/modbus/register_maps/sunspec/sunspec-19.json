@@ -1,0 +1,107 @@
+{
+  "vendor": "SunSpec",
+  "model": "PPP Link",
+  "sunspec_model_name": "PPP Link",
+  "standard": "sunspec",
+  "sunspec_model_id": 19,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_19.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "nam": {
+      "address": 2,
+      "type": "str",
+      "length": 8,
+      "access": "rw",
+      "description": "Interface name"
+    },
+    "rte": {
+      "address": 6,
+      "type": "u32",
+      "access": "rw",
+      "description": "Interface baud rate in bits per second",
+      "unit": "bps"
+    },
+    "bits": {
+      "address": 8,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of data bits per character"
+    },
+    "pty": {
+      "address": 9,
+      "type": "u16",
+      "access": "rw",
+      "description": "Parity setting",
+      "enum": {
+        "0": "NONE",
+        "1": "ODD",
+        "2": "EVEN"
+      }
+    },
+    "dup": {
+      "address": 10,
+      "type": "u16",
+      "access": "rw",
+      "description": "Duplex mode",
+      "enum": {
+        "0": "FULL",
+        "1": "HALF"
+      }
+    },
+    "flw": {
+      "address": 11,
+      "type": "u16",
+      "access": "rw",
+      "description": "Flow Control Method",
+      "enum": {
+        "0": "NONE",
+        "1": "HW",
+        "2": "XONXOFF"
+      }
+    },
+    "auth": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "description": "Authentication method",
+      "enum": {
+        "0": "NONE",
+        "1": "PAP",
+        "2": "CHAP"
+      }
+    },
+    "usr_nam": {
+      "address": 13,
+      "type": "str",
+      "length": 24,
+      "access": "r",
+      "description": "Username for authentication"
+    },
+    "pw": {
+      "address": 25,
+      "type": "str",
+      "length": 12,
+      "access": "r",
+      "description": "Password for authentication"
+    },
+    "pad": {
+      "address": 31,
+      "type": "u16",
+      "access": "r"
+    }
+  }
+}

@@ -8,11 +8,30 @@ concrete OIDA-format output values (addresses, types, scales, function
 codes, byte/word order, enums) rather than just shapes.
 """
 
+import ast
 import json
+import shutil
+import sys
+from pathlib import Path
 
 import pytest
 
 from oida.protocols.modbus import convert_maps
+from tests.unit.modbus._sunspec_support import (
+    FIXTURE_DIR,
+    MAPS_DIR,
+    PINNED_SHA,
+    Harness,
+    expected_map_addr,
+    fixed_layout,
+    fixed_length,
+    load_fixture,
+    map_shift,
+    model_data,
+    point_named,
+    reg_at,
+    reg_width,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -664,5 +683,477 @@ def test_constant_maps_round_trip():
     assert convert_maps.NYMEA_REGTYPE_TO_FC["discreteInput"] == 2
 
 
+# ---------------------------------------------------------------------------
+# SunSpec JSON model generator (upstream sunspec/models json -> OIDA map)
+# ---------------------------------------------------------------------------
+#
+# Pinned decisions (the tests below are the contract):
+# - public API: convert_maps.sunspec_snake_case(name) -> str and
+#   convert_maps.convert_sunspec_model(path, warnings=None) -> dict
+#   (raises ValueError on an unmapped upstream type; appends human readable
+#   strings to ``warnings`` when given).
+# - CLI/driver: ``convert_directory(src, out, "sunspec")`` writes
+#   ``out/sunspec/sunspec-<id>.json`` for every ``model_*.json`` in ``src``.
+# - Repeating groups: the FIRST instance is expanded after the fixed block
+#   (model 160 keeps its per-module MPPT data). The map's ``notes`` carries
+#   "repeating group <name>: first instance expanded, rest not decoded", and so
+#   does the module docstring (checked below). Everything after a repeating
+#   group in the same parent has no fixed offset and is skipped.
+# - acc16/32/64 stay acc* (their not-implemented value is 0, not the unsigned
+#   0xFFFF.. sentinel); sunssf becomes i16; enum/bitfield become unsigned ints.
+# - ``model`` is the upstream group label (fallback desc, then "Model <id>").
+
+_UPSTREAM_TYPE_TO_OIDA = {
+    "int16": "i16",
+    "uint16": "u16",
+    "int32": "i32",
+    "uint32": "u32",
+    "int64": "i64",
+    "uint64": "u64",
+    "float32": "f32",
+    "acc16": "acc16",
+    "acc32": "acc32",
+    "acc64": "acc64",
+    "enum16": "u16",
+    "enum32": "u32",
+    "bitfield16": "u16",
+    "bitfield32": "u32",
+    "bitfield64": "u64",
+    "sunssf": "i16",
+    "count": "u16",
+    "pad": "u16",
+}
+
+
+def _pt(name, ptype, size=1, **kw):
+    point = {"name": name, "type": ptype, "size": size}
+    point.update(kw)
+    return point
+
+
+def _synthetic(model_id, points, groups=None, label="Synthetic Model"):
+    group = {
+        "name": f"synthetic_{model_id}",
+        "type": "group",
+        "points": [_pt("ID", "uint16", value=model_id), _pt("L", "uint16")] + points,
+    }
+    if label is not None:
+        group["label"] = label
+    if groups:
+        group["groups"] = groups
+    return {"id": model_id, "group": group}
+
+
+def _write_model(directory, model):
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"model_{model['id']}.json"
+    path.write_text(json.dumps(model, indent=2))
+    return path
+
+
+def _convert(path, warnings=None):
+    return convert_maps.convert_sunspec_model(Path(path), warnings=warnings)
+
+
+def _convert_fixture(model_id, warnings=None):
+    return _convert(FIXTURE_DIR / f"model_{model_id}.json", warnings)
+
+
+def _convert_dict(tmp_path, model, warnings=None):
+    return _convert(_write_model(tmp_path / "src", model), warnings)
+
+
+def _assert_layout_matches(m, model):
+    """Every fixed-block point has a register at the right address and width."""
+    mid = m["sunspec_model_id"]
+    for point, off in fixed_layout(model):
+        addr = expected_map_addr(mid, off)
+        found = reg_at(m, addr)
+        assert found is not None, f"model {mid}: no register at {addr} for {point['name']}"
+        assert reg_width(found[1]) == point["size"], (mid, point["name"], found)
+
+
+def _run_main(monkeypatch, argv):
+    monkeypatch.setattr(sys, "argv", ["convert_maps", *argv])
+    try:
+        rc = convert_maps.main()
+    except SystemExit as exc:
+        rc = exc.code
+    return 0 if rc is None else rc
+
+
+def test_sunspec_snake_case_pairs_idempotent_nonempty():
+    pairs = {
+        "A": "a",
+        "AphA": "aph_a",
+        "A_SF": "a_sf",
+        "WMaxLimPct_SF": "w_max_lim_pct_sf",
+        "PPVphAB": "pp_vph_ab",
+        "VArAval": "v_ar_aval",
+    }
+    for src, want in pairs.items():
+        assert convert_maps.sunspec_snake_case(src) == want
+    samples = [*pairs, *pairs.values(), "WMaxLim_Ena", "___", "", "Abc__Def", "123", "A1B2"]
+    for s in samples:
+        once = convert_maps.sunspec_snake_case(s)
+        assert once, f"empty result for {s!r}"
+        assert convert_maps.sunspec_snake_case(once) == once, s
+
+
+def test_convert_model_103_shape_and_addresses():
+    m = _convert_fixture(103)
+    assert m["sunspec_model_id"] == 103
+    assert m["standard"] == "sunspec"
+    assert m["sunspec_models_revision"] == PINNED_SHA
+    assert "github.com/sunspec/models" in str(m["source"])
+    assert m["vendor"] == "SunSpec"
+    assert m["model"] == "Inverter (Three Phase)"
+    regs = m["registers"]
+    assert regs["model_id"]["address"] == 0
+    assert regs["model_length"]["address"] == 1
+    assert regs["a"]["address"] == 2
+    for name, reg in regs.items():
+        assert isinstance(reg["address"], int), name
+        assert isinstance(reg["type"], str), name
+        assert reg["access"] in {"r", "rw"}, name
+    _assert_layout_matches(m, load_fixture(103))
+
+
+def test_convert_model_1_keeps_marker_and_shifts_ids():
+    m = _convert_fixture(1)
+    regs = m["registers"]
+    assert regs["sunspec_id"]["address"] == 0
+    assert regs["sunspec_id"]["type"] == "u32"
+    assert regs["model_id"]["address"] == 2
+    assert regs["model_length"]["address"] == 3
+    assert regs["mn"]["address"] == 4
+    assert regs["mn"]["type"] == "str" and regs["mn"]["length"] == 32
+    assert regs["da"]["access"] == "rw"
+    assert m["model"] == "Common"
+    _assert_layout_matches(m, load_fixture(1))
+
+
+def test_convert_model_name_fallbacks(tmp_path):
+    no_label = _synthetic(63990, [_pt("X", "uint16")], label=None)
+    no_label["group"]["desc"] = "Only a description"
+    assert _convert_dict(tmp_path / "a", no_label)["model"] == "Only a description"
+    bare = _synthetic(63991, [_pt("X", "uint16")], label=None)
+    assert _convert_dict(tmp_path / "b", bare)["model"] == "Model 63991"
+
+
+def test_sunspec_type_mapping_each_type(tmp_path):
+    points = [_pt(f"P_{t}", t) for t in ("int16", "uint16", "sunssf", "count", "pad")]
+    points += [_pt(f"P_{t}", t, 2) for t in ("int32", "uint32", "float32", "acc32")]
+    points += [_pt(f"P_{t}", t, 2) for t in ("enum32", "bitfield32", "ipaddr")]
+    points += [_pt(f"P_{t}", t, 4) for t in ("int64", "uint64", "acc64", "bitfield64")]
+    points += [_pt("P_acc16", "acc16"), _pt("P_enum16", "enum16")]
+    points += [_pt("P_bitfield16", "bitfield16"), _pt("P_eui48", "eui48", 4)]
+    points += [_pt("P_ipv6addr", "ipv6addr", 8), _pt("P_string", "string", 5)]
+    model = _synthetic(63980, points)
+    m = _convert_dict(tmp_path, model)
+    _assert_layout_matches(m, model)
+    lay = fixed_layout(model)
+    for point, off in lay[2:]:
+        reg = reg_at(m, off)[1]
+        upstream = point["type"]
+        if upstream in _UPSTREAM_TYPE_TO_OIDA:
+            assert reg["type"] == _UPSTREAM_TYPE_TO_OIDA[upstream], upstream
+        elif upstream == "string":
+            assert reg["type"] == "str" and reg["length"] == 2 * point["size"]
+        else:
+            assert reg_width(reg) == point["size"], upstream
+    total = sum(reg_width(r) for r in m["registers"].values())
+    assert total == fixed_length(model)
+    # every register stays decodable / raw-displayable by the real mixin
+    data = [(i % 7) + 1 for i in range(fixed_length(model) - 2)]
+    result = Harness().display_mapped(63980, m, data)
+    for name, reg in m["registers"].items():
+        if reg["address"] >= 2:
+            assert name in result["registers"], name
+
+
+def test_sunspec_unmapped_type_is_never_silently_dropped(tmp_path):
+    bad = _synthetic(63981, [_pt("Weird", "bogus")])
+    good = _synthetic(63982, [_pt("Fine", "uint16")])
+    with pytest.raises(ValueError):
+        _convert_dict(tmp_path / "one", bad)
+    src, out = tmp_path / "src", tmp_path / "out"
+    _write_model(src, bad)
+    _write_model(src, good)
+    success, total = convert_maps.convert_directory(src, out, "sunspec")
+    assert (success, total) == (1, 2)
+    assert [p.name for p in (out / "sunspec").glob("*.json")] == ["sunspec-63982.json"]
+
+
+def test_sunspec_scale_factor_binding_and_dangling(tmp_path):
+    warnings = []
+    m = _convert_fixture(103, warnings)
+    model = load_fixture(103)
+    bound = 0
+    for point, off in fixed_layout(model):
+        if isinstance(point.get("sf"), str):
+            sf_point, sf_off = point_named(model, point["sf"])
+            reg = reg_at(m, off)[1]
+            assert reg["scale_factor_register"] == sf_off, point["name"]
+            assert reg_at(m, sf_off)[1]["type"] in {"i16", "sunssf"}
+            bound += 1
+    assert bound >= 20
+    assert not warnings
+
+    # literal numeric sf -> 10**sf scale, no scale_factor_register
+    lit = _synthetic(63983, [_pt("Lat", "int32", 2, sf=-2), _pt("Hi", "uint16", sf=3)])
+    ml = _convert_dict(tmp_path / "lit", lit)
+    assert ml["registers"]["lat"]["scale"] == pytest.approx(0.01)
+    assert "scale_factor_register" not in ml["registers"]["lat"]
+    assert ml["registers"]["hi"]["scale"] == pytest.approx(1000)
+
+    # missing target and a target that lives in a skipped repeating group
+    rep = {
+        "name": "rep",
+        "type": "group",
+        "count": "N",
+        "points": [_pt("Inner_SF", "sunssf")],
+    }
+    dangling = _synthetic(
+        63984,
+        [
+            _pt("N", "count"),
+            _pt("Gone", "uint16", sf="NOPE"),
+            _pt("Far", "uint16", sf="Inner_SF"),
+        ],
+        groups=[rep],
+    )
+    w = []
+    md = _convert_dict(tmp_path / "dangling", dangling, w)
+    assert w, "dangling scale factors must be reported"
+    valid = {r["address"] for r in md["registers"].values() if r["type"] in {"i16", "sunssf"}}
+    for name in ("gone", "far"):
+        assert "scale_factor_register" not in md["registers"][name], name
+    for reg in md["registers"].values():
+        if "scale_factor_register" in reg:
+            assert reg["scale_factor_register"] in valid
+    assert "NOPE" in json.dumps(md["notes"]) or any("NOPE" in s for s in w)
+
+
+def test_sunspec_scale_factor_parent_scope_resolves():
+    m = _convert_fixture(704)
+    model = load_fixture(704)
+    pf_sf, pf_sf_off = point_named(model, "PF_SF")
+    sub = [g for g in model["group"]["groups"] if g["name"] == "PFWInj"][0]
+    # offset of the first sub-group point = fixed length of the parent points
+    off = sum(p["size"] for p in model["group"]["points"])
+    assert sub["points"][0]["sf"] == "PF_SF"
+    reg = reg_at(m, off)[1]
+    assert reg["scale_factor_register"] == pf_sf_off
+
+
+def test_sunspec_sf_points_not_named_sf_are_scale_factors_in_decoder(tmp_path):
+    m = _convert_fixture(63001)
+    model = load_fixture(63001)
+    val, val_off = point_named(model, "int16_1")
+    sf, sf_off = point_named(model, "sunssf_1")
+    assert val["sf"] == "sunssf_1" and not sf["name"].lower().endswith("_sf")
+    data = model_data(model, {"sunssf_1": -1, "int16_1": 50})
+    result = Harness().display_mapped(63001, m, data)
+    name = reg_at(m, val_off)[0]
+    assert result["registers"][name]["value"] == pytest.approx(5.0)
+
+
+def test_sunspec_decoder_binds_scale_by_register_not_name():
+    reg_map = {
+        "registers": {
+            "model_id": {"address": 0, "type": "u16"},
+            "model_length": {"address": 1, "type": "u16"},
+            "val": {"address": 2, "type": "u16", "scale_factor_register": 3},
+            "knob": {"address": 3, "type": "sunssf"},
+        }
+    }
+    result = Harness().display_mapped(9999, reg_map, [105, 0xFFFF])
+    assert result["registers"]["val"]["value"] == pytest.approx(10.5)
+
+
+def test_sunspec_decoder_applies_numeric_scale():
+    reg_map = {
+        "registers": {
+            "model_id": {"address": 0, "type": "u16"},
+            "model_length": {"address": 1, "type": "u16"},
+            "val": {"address": 2, "type": "u16", "scale": 0.01},
+        }
+    }
+    result = Harness().display_mapped(9999, reg_map, [250])
+    assert result["registers"]["val"]["value"] == pytest.approx(2.5)
+
+
+def test_sunspec_enum_bits_units_description():
+    m = _convert_fixture(103)
+    st = m["registers"]["st"]
+    assert st["enum"] == {
+        "1": "OFF",
+        "2": "SLEEPING",
+        "3": "STARTING",
+        "4": "MPPT",
+        "5": "THROTTLED",
+        "6": "SHUTTING_DOWN",
+        "7": "FAULT",
+        "8": "STANDBY",
+    }
+    evt = m["registers"]["evt1"]
+    assert "enum" not in evt
+    bits = evt["bits"]
+    assert bits and all(isinstance(v, str) for v in bits.values())
+    assert {int(k) for k in bits} >= {0, 1, 15}
+    assert bits["0"] == "GROUND_FAULT"
+    assert m["registers"]["a"]["unit"] == "A"
+    assert m["registers"]["w"]["unit"] == "W"
+    desc = m["registers"]["a"]["description"]
+    assert "AC Current" in desc or "Amps" in desc
+    conn = _convert_fixture(123)["registers"]["conn"]
+    assert conn["enum"] == {"0": "DISCONNECT", "1": "CONNECT"}
+    assert conn["access"] == "rw"
+    # the mixin looks the label up as str(int(raw)): decoding keeps working
+    reg_map = {
+        "registers": {
+            "model_id": {"address": 0, "type": "u16"},
+            "model_length": {"address": 1, "type": "u16"},
+            "st": dict(st, address=2),
+        }
+    }
+    assert Harness().display_mapped(103, reg_map, [4])["registers"]["st"]["raw"] == 4
+
+
+def test_sunspec_groups_flatten_skip_and_all_models_convert(tmp_path):
+    # fixed block of a model with one repeating group
+    # trailing=True: the group ends the model, so later instances are decoded
+    # at run time from L (sunspec_repeating_group); 64410's Prof nests a
+    # repeating Pt group and stays first-instance only.
+    for mid, skipped, trailing in (
+        (160, "module", True),
+        (126, "curve", True),
+        (63001, "repeating", True),
+        (64410, "Prof", False),
+    ):
+        w = []
+        m = _convert_fixture(mid, w)
+        model = load_fixture(mid)
+        _assert_layout_matches(m, model)
+        note = "first instance mapped" if trailing else "first instance expanded"
+        assert f"repeating group {skipped}: {note}" in json.dumps(m["notes"]), mid
+        assert ("sunspec_repeating_group" in m) is trailing, mid
+        # the first instance starts right after the fixed block; later ones are not mapped
+        fixed_end = expected_map_addr(mid, fixed_length(model))
+        assert reg_at(m, fixed_end) is not None, mid
+    # a non-repeating nested group is flattened inline (704)
+    _assert_layout_matches(_convert_fixture(704), load_fixture(704))
+    # siblings after a repeating group have no fixed offset and are skipped
+    rep = {"name": "rep", "type": "group", "count": "N", "points": [_pt("R1", "uint16")]}
+    after = {"name": "after", "type": "group", "points": [_pt("Late", "uint16")]}
+    model = _synthetic(63985, [_pt("N", "count"), _pt("Early", "uint16")], [rep, after])
+    m = _convert_dict(tmp_path, model)
+    assert {r["address"] for r in m["registers"].values()} == {0, 1, 2, 3, 4}
+    assert "repeating group rep: first instance expanded" in json.dumps(m["notes"])
+    # the choice is documented in the module docstring as well
+    assert "repeating group" in (convert_maps.__doc__ or "").lower()
+    assert "skip" in (convert_maps.__doc__ or "").lower()
+    # every upstream model has a committed map starting with the header
+    committed = sorted(MAPS_DIR.glob("sunspec-*.json"))
+    assert len(committed) == 112
+    for path in committed:
+        reg_map = json.loads(path.read_text())
+        mid = reg_map["sunspec_model_id"]
+        shift = map_shift(mid)
+        regs = reg_map["registers"]
+        assert regs["model_id"]["address"] == shift
+        assert regs["model_length"]["address"] == shift + 1
+
+
+def test_sunspec_cli_exit_codes_and_no_network(tmp_path, monkeypatch):
+    good_src = tmp_path / "good"
+    for mid in (103, 123):
+        shutil.copy(FIXTURE_DIR / f"model_{mid}.json", _mkdir(good_src))
+    out = tmp_path / "out"
+    assert _run_main(monkeypatch, ["sunspec", str(good_src), "-o", str(out)]) == 0
+    written = sorted(p.name for p in (out / "sunspec").glob("*.json"))
+    assert written == ["sunspec-103.json", "sunspec-123.json"]
+    assert json.loads((out / "sunspec" / "sunspec-103.json").read_text())["sunspec_model_id"] == 103
+
+    # missing and empty source directory: non-zero, nothing written
+    for name, make in (("missing", False), ("empty", True)):
+        src, dest = tmp_path / name, tmp_path / f"out_{name}"
+        if make:
+            src.mkdir()
+        rc = _run_main(monkeypatch, ["sunspec", str(src), "-o", str(dest)])
+        assert rc != 0, name
+        assert not dest.exists(), name
+
+    # a malformed file is reported and counted, the others still convert
+    mixed = tmp_path / "mixed"
+    shutil.copy(FIXTURE_DIR / "model_103.json", _mkdir(mixed))
+    (mixed / "model_999.json").write_text("{ not json")
+    mixed_out = tmp_path / "out_mixed"
+    assert _run_main(monkeypatch, ["sunspec", str(mixed), "-o", str(mixed_out)]) != 0
+    assert [p.name for p in (mixed_out / "sunspec").glob("*.json")] == ["sunspec-103.json"]
+    assert convert_maps.convert_directory(mixed, tmp_path / "o2", "sunspec") == (1, 2)
+
+    # stdlib json only: no network modules, and nothing imports the converter
+    tree = ast.parse(Path(convert_maps.__file__).read_text())
+    banned = {"urllib", "urllib3", "requests", "socket", "http", "httpx", "ssl", "aiohttp"}
+    for node in ast.walk(tree):
+        mods = []
+        if isinstance(node, ast.Import):
+            mods = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            mods = [node.module or ""]
+        for mod in mods:
+            assert mod.split(".")[0] not in banned, mod
+    src_root = Path(convert_maps.__file__).resolve().parents[2]
+    for path in src_root.rglob("*.py"):
+        if path.name == "convert_maps.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.ImportFrom):
+                names = [node.module or "", *(a.name for a in node.names)]
+            elif isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            else:
+                continue
+            assert not any("convert_maps" in n for n in names), path
+
+
+def _mkdir(path):
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+@pytest.mark.parametrize(
+    "fmt, rel, content",
+    [
+        ("solarman", "a.yaml", "parameters: 5\n"),
+        ("nymea", "sma/a-registers.json", '{"registers": 5}'),
+        ("mbmd", "a.go", "func x( {\n"),
+        ("sunspec", "model_996.json", None),
+    ],
+)
+def test_malformed_source_file_never_aborts_the_batch(tmp_path, fmt, rel, content):
+    """Every format logs and counts a bad file as failed instead of raising."""
+    src = tmp_path / "src"
+    bad = src / rel
+    bad.parent.mkdir(parents=True)
+    if fmt == "sunspec":
+        shutil.copy(FIXTURE_DIR / "model_103.json", src)
+        header = [
+            {"name": "ID", "type": "uint16", "size": 1, "value": 996},
+            {"name": "L", "type": "uint16", "size": 1},
+        ]
+        content = json.dumps({"id": 996, "group": {"name": "m", "points": [*header, "oops"]}})
+    bad.write_text(content)
+
+    success, total = convert_maps.convert_directory(src, tmp_path / "out", fmt)
+
+    if fmt == "sunspec":
+        assert (success, total) == (1, 2)
+    else:
+        assert (success, total) == (0, 1)

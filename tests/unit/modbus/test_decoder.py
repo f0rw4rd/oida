@@ -2082,7 +2082,7 @@ class TestLoadRegisterMap:
 
     def test_load_nested_path(self):
         """Load register map from subdirectory."""
-        result = load_register_map("sunspec/sunspec-common")
+        result = load_register_map("sunspec/sunspec-1")
         assert result is not None
         assert "registers" in result
 

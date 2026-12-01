@@ -411,8 +411,8 @@ class TestSunspecAssessSecurity:
     def test_active_production_with_controls(self):
         """Should emit operational risk when inverter is producing + controls exposed."""
         inv_regs = {
-            "operating_state": {"raw": 4, "value": 4},
-            "ac_power": {"value": 5000.0, "raw": 5000},
+            "st": {"raw": 4, "value": 4},
+            "w": {"value": 5000.0, "raw": 5000},
         }
         ctrl_regs = {"conn": {"value": 1, "access": "rw", "raw": 1}}
         mixin = FakeSunSpecMixin(
@@ -428,8 +428,8 @@ class TestSunspecAssessSecurity:
     def test_no_active_production_without_controls(self):
         """Active production without writable controls should not trigger finding."""
         inv_regs = {
-            "operating_state": {"raw": 4, "value": 4},
-            "ac_power": {"value": 5000.0, "raw": 5000},
+            "st": {"raw": 4, "value": 4},
+            "w": {"value": 5000.0, "raw": 5000},
         }
         mixin = FakeSunSpecMixin([self._make_model(103, inv_regs)])
         mixin.assess()
@@ -551,3 +551,105 @@ class TestSunspecConstants:
         expected_types = {"u16", "i16", "u32", "i32", "u64", "i64", "f32", "str", "sunssf"}
         for t in expected_types:
             assert t in SUNSPEC_NOT_IMPLEMENTED, f"Missing sentinel for type {t}"
+
+
+# =============================================================================
+# New models decode by name from the generated maps; assessment on real walks
+# =============================================================================
+
+from tests.unit.modbus._sunspec_support import (  # noqa: E402
+    Harness,
+    build_space,
+    load_fixture,
+    model_data,
+    name_at,
+    point_named,
+)
+
+_PRODUCING = "Inverter actively producing with writable controls exposed"
+_CONN_WRITABLE = "Inverter connect/disconnect register (Conn) is writable"
+
+
+@pytest.fixture
+def _quiet_tables(monkeypatch):
+    import oida.utils.export_utils as eu
+
+    monkeypatch.setattr(eu, "print_table", lambda *a, **k: None)
+
+
+def _titles(harness):
+    return [f["title"] for f in harness.results["data"]["sunspec"].get("security_findings", [])]
+
+
+def test_model_64101_is_named_and_decoded(_quiet_tables):
+    from oida.protocols.modbus.mixins.sunspec_constants import SUNSPEC_MODEL_NAMES
+
+    model = load_fixture(64101)
+    data = model_data(model, {"Eltek_Country_Code": 7, "Eltek_RPS_CosPhi_Ref": -3})
+    h = Harness(build_space([(64101, data)]))
+    (entry,) = h.walk()
+    assert entry["name"] == SUNSPEC_MODEL_NAMES[64101] != "Unknown"
+    assert entry["has_map"] is True
+    reg_map = _load_sunspec_maps()[64101]
+    regs = entry["registers"]
+    assert regs[name_at(reg_map, point_named(model, "Eltek_Country_Code")[1])]["value"] == 7
+    assert regs[name_at(reg_map, point_named(model, "Eltek_RPS_CosPhi_Ref")[1])]["value"] == -3
+
+
+def test_model_701_fixed_block_is_named_and_decoded_with_scale_factors(_quiet_tables):
+    from oida.protocols.modbus.mixins.sunspec_constants import SUNSPEC_MODEL_NAMES
+
+    model = load_fixture(701)
+    values = {"W": 450, "W_SF": 1, "Hz": 5000, "Hz_SF": -2, "St": 4}
+    h = Harness(build_space([(701, model_data(model, values))]))
+    (entry,) = h.walk()
+    assert entry["name"] == SUNSPEC_MODEL_NAMES[701] != "Unknown"
+    reg_map = _load_sunspec_maps()[701]
+    regs = entry["registers"]
+    w = regs[name_at(reg_map, point_named(model, "W")[1])]
+    hz = regs[name_at(reg_map, point_named(model, "Hz")[1])]
+    assert w["value"] == 4500
+    assert hz["value"] == pytest.approx(50.0)
+    assert regs[name_at(reg_map, point_named(model, "St")[1])]["raw"] == 4
+
+
+@pytest.mark.parametrize(
+    "model_id,values",
+    [
+        (103, {"St": 4, "W": 5000, "W_SF": 0}),
+        (113, {"St": 4, "W": 5000.0}),
+    ],
+)
+def test_assess_fires_from_real_walk_output(model_id, values, _quiet_tables):
+    inverter = model_data(load_fixture(model_id), values)
+    controls = model_data(load_fixture(123), {"Conn": 1})
+    h = Harness(build_space([(model_id, inverter), (123, controls)]), sunspec_assess=True)
+    h.walk()
+    titles = _titles(h)
+    assert _PRODUCING in titles
+    assert _CONN_WRITABLE in titles
+    detail = [
+        f for f in h.results["data"]["sunspec"]["security_findings"] if f["title"] == _PRODUCING
+    ][0]["detail"]
+    assert "state=MPPT" in detail
+    assert "AC power=5000W" in detail
+
+
+@pytest.mark.parametrize("access,expect_finding", [("rw", True), ("r", False)])
+def test_conn_writable_finding_follows_access(access, expect_finding, monkeypatch, _quiet_tables):
+    import copy
+
+    import oida.protocols.modbus.mixins.sunspec as sunspec_module
+
+    reg_map = copy.deepcopy(_load_sunspec_maps()[123])
+    conn_name = name_at(reg_map, 4)
+    assert conn_name == "conn"
+    for reg in reg_map["registers"].values():
+        reg["access"] = "r"
+    reg_map["registers"][conn_name]["access"] = access
+    monkeypatch.setattr(sunspec_module, "_load_sunspec_maps", lambda: {123: reg_map})
+    controls = model_data(load_fixture(123), {"Conn": 1})
+    h = Harness(build_space([(123, controls)]), sunspec_assess=True)
+    (entry,) = h.walk()
+    assert entry["registers"]["conn"]["access"] == access
+    assert (_CONN_WRITABLE in _titles(h)) is expect_finding

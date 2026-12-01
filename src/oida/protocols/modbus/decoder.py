@@ -120,6 +120,15 @@ TYPE_ALIASES = {
     "bool": "bool",
     "boolean": "bool",
     "coil": "bool",
+    # SunSpec point types (read-only decode)
+    "sunssf": "i16",
+    "acc16": "u16",
+    "acc32": "u32",
+    "acc64": "u64",
+    "eui48": "eui48",
+    "sunspec_eui48": "sunspec_eui48",
+    "ipaddr": "ipaddr",
+    "ipv6addr": "ipv6addr",
 }
 
 # Registers required per data type
@@ -137,6 +146,12 @@ REGISTERS_PER_TYPE = {
     "bits": 1,
     "bcd": 1,
     "bool": 1,
+    # SunSpec hex-style types: MAC (6 bytes), IPv4, IPv6
+    "eui48": 3,
+    # SunSpec eui48 point: 2 pad bytes + 6 address bytes in 4 registers
+    "sunspec_eui48": 4,
+    "ipaddr": 2,
+    "ipv6addr": 8,
 }
 
 # strN / stringN (e.g. "str7", "string16") -- fixed-length string types
@@ -158,6 +173,40 @@ def _normalize_type(data_type: Any) -> str:
     if strn:
         return "str"
     return TYPE_ALIASES.get(lowered, lowered)
+
+
+def register_count(data_type: Any, reg_def: Optional[Dict[str, Any]] = None) -> int:
+    """Number of 16-bit registers a register of *data_type* occupies.
+
+    ``str`` types use ``(length + 1) // 2`` from ``reg_def['length']`` (or the
+    ``strN`` suffix); everything else comes from :data:`REGISTERS_PER_TYPE`
+    after alias normalisation. Unknown or variable-width types count as 1.
+    """
+    normalized = _normalize_type(data_type)
+    if normalized == "str":
+        char_length = (reg_def or {}).get("length")
+        if char_length is None:
+            char_length = _strn_length(data_type, default=2)
+        return (int(char_length) + 1) // 2
+    return REGISTERS_PER_TYPE.get(normalized, 1) or 1
+
+
+def bitfield_labels(bits: Any, raw: Any) -> Optional[List[str]]:
+    """Labels of the bits set in *raw*, per a map entry's ``bits`` table.
+
+    ``bits`` maps a bit index (as a string, the form register maps use) to its
+    label. Returns None when there is no usable table or *raw* is not an
+    integer, so callers can tell "not a bitfield" from "no bit set".
+    """
+    if not isinstance(bits, dict) or isinstance(raw, bool) or not isinstance(raw, int):
+        return None
+    table = {}
+    for key, label in bits.items():
+        try:
+            table[int(key)] = str(label)
+        except (TypeError, ValueError):
+            continue
+    return [table[bit] for bit in sorted(table) if bit >= 0 and raw >> bit & 1]
 
 
 def _strn_length(data_type: Any, default: int = 2) -> int:
@@ -305,6 +354,8 @@ class ModbusDecoder:
             return self._decode_bcd(registers, count)
         elif data_type == "bool":
             return self._decode_bool(registers, count)
+        elif data_type in ("eui48", "sunspec_eui48", "ipaddr", "ipv6addr"):
+            return self._decode_address(registers, data_type)
 
         # Standard numeric types via pymodbus convert API
         Mixin = _get_modbus_mixin()
@@ -400,6 +451,23 @@ class ModbusDecoder:
                     "error": "decode_failed",
                 }
             ]
+
+    def _decode_address(self, registers: List[int], data_type: str) -> List[Dict[str, Any]]:
+        """Decode a fixed-width MAC / IPv4 / IPv6 address from its registers."""
+        need = REGISTERS_PER_TYPE[data_type]
+        if len(registers) < need:
+            return []
+        regs = registers[:need]
+        raw = b"".join(r.to_bytes(2, byteorder="big") for r in regs)
+        if data_type == "eui48":
+            value = ":".join(f"{b:02X}" for b in raw)
+        elif data_type == "sunspec_eui48":
+            value = ":".join(f"{b:02X}" for b in raw[2:])
+        elif data_type == "ipaddr":
+            value = ".".join(str(b) for b in raw)
+        else:
+            value = ":".join(f"{r:04x}" for r in regs)
+        return [{"value": value, "type": data_type, "registers": regs, "offset": 0}]
 
     def _decode_hex(self, registers: List[int]) -> List[Dict[str, Any]]:
         """Decode registers as hexadecimal string"""
@@ -722,16 +790,9 @@ class ModbusEncoder:
 
 def _required_registers(definition: Dict[str, Any]) -> int:
     """Number of 16-bit registers a typed register definition occupies."""
-    raw_type = definition.get("type", "u16")
-    data_type = _normalize_type(raw_type)
-    if data_type == "str":
-        # For strings, length = char count, need (length+1)//2 registers.
-        # A strN-style type ("str7") carries its own length.
-        char_length = definition.get("length")
-        if char_length is None:
-            char_length = _strn_length(raw_type, default=2)
-        return (int(char_length) + 1) // 2
-    return REGISTERS_PER_TYPE.get(data_type, 1) or 1
+    # Strings: length = char count, (length+1)//2 registers; a strN-style
+    # type ("str7") carries its own length.
+    return register_count(definition.get("type", "u16"), definition)
 
 
 def _decode_map_entry(

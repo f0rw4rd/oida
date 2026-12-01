@@ -1,0 +1,473 @@
+{
+  "vendor": "SunSpec",
+  "model": "AC Simulator Control Interface",
+  "sunspec_model_name": "AC Simulator Control Interface",
+  "standard": "sunspec",
+  "sunspec_model_id": 64411,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_64411.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group Prof: first instance expanded, rest not decoded; repeating group Pt: first instance expanded, rest not decoded",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length."
+    },
+    "phases": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Set the number of active phases for the power supply"
+    },
+    "phase_angle": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Phase angle (deg) between phases. 0 for signle phase, 120 for two phase, 120 for three phase."
+    },
+    "v_nom": {
+      "address": 4,
+      "type": "u16",
+      "access": "rw",
+      "description": "Nominal L-N Voltage",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "v_max": {
+      "address": 5,
+      "type": "u16",
+      "access": "rw",
+      "description": "Maximum Voltage Protection Level",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "i_max": {
+      "address": 6,
+      "type": "u16",
+      "access": "rw",
+      "description": "Maximum Current Protection Level",
+      "unit": "A",
+      "scale_factor_register": 1392
+    },
+    "freq": {
+      "address": 7,
+      "type": "u16",
+      "access": "rw",
+      "description": "Frequency Setpoint",
+      "unit": "Hz",
+      "scale_factor_register": 1394
+    },
+    "output": {
+      "address": 8,
+      "type": "u16",
+      "access": "rw",
+      "description": "AC Output State",
+      "enum": {
+        "0": "OFF",
+        "1": "ON"
+      }
+    },
+    "relay": {
+      "address": 9,
+      "type": "u16",
+      "access": "rw",
+      "description": "AC Relay State",
+      "enum": {
+        "0": "OPEN",
+        "1": "CLOSED"
+      }
+    },
+    "regen": {
+      "address": 10,
+      "type": "u16",
+      "access": "rw",
+      "description": "Regeneration State",
+      "enum": {
+        "0": "OFF",
+        "1": "ON"
+      }
+    },
+    "v_set": {
+      "address": 11,
+      "type": "u16",
+      "access": "rw",
+      "description": "Voltage Setpoint (all phases)",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "v_set_a": {
+      "address": 12,
+      "type": "u16",
+      "access": "rw",
+      "description": "Voltage Setpoint Phase A",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "v_set_b": {
+      "address": 13,
+      "type": "u16",
+      "access": "rw",
+      "description": "Voltage Setpoint Phase B",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "v_set_c": {
+      "address": 14,
+      "type": "u16",
+      "access": "rw",
+      "description": "Voltage Setpoint Phase C",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "freq_slew": {
+      "address": 15,
+      "type": "u16",
+      "access": "rw",
+      "description": "Frequency Slew Rate",
+      "unit": "Hz/s",
+      "scale_factor_register": 1395
+    },
+    "v_slew": {
+      "address": 16,
+      "type": "u16",
+      "access": "rw",
+      "description": "Voltage Slew Rate",
+      "unit": "V/s",
+      "scale_factor_register": 1396
+    },
+    "va": {
+      "address": 17,
+      "type": "i32",
+      "access": "r",
+      "description": "Measured Voltage Phase A",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "vb": {
+      "address": 19,
+      "type": "i32",
+      "access": "r",
+      "description": "Measured Voltage Phase B",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "vc": {
+      "address": 21,
+      "type": "i32",
+      "access": "r",
+      "description": "Measured Voltage Phase C",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "hz": {
+      "address": 23,
+      "type": "i32",
+      "access": "r",
+      "description": "Measured Frequency",
+      "unit": "Hz",
+      "scale_factor_register": 1394
+    },
+    "ia": {
+      "address": 25,
+      "type": "i32",
+      "access": "r",
+      "description": "Measured Current Phase A",
+      "unit": "A",
+      "scale_factor_register": 1392
+    },
+    "ib": {
+      "address": 27,
+      "type": "i32",
+      "access": "r",
+      "description": "Measured Current Phase B",
+      "unit": "A",
+      "scale_factor_register": 1392
+    },
+    "ic": {
+      "address": 29,
+      "type": "i32",
+      "access": "r",
+      "description": "Measured Current Phase C",
+      "unit": "A",
+      "scale_factor_register": 1392
+    },
+    "v_har_a": {
+      "address": 31,
+      "type": "str",
+      "length": 300,
+      "access": "r",
+      "description": "Voltage Harmonics Pct, Phase A (comma seperated string for harmonics 1-50)",
+      "unit": "V"
+    },
+    "v_har_b": {
+      "address": 181,
+      "type": "str",
+      "length": 300,
+      "access": "r",
+      "description": "Voltage Harmonics Pct, Phase B (comma seperated string for harmonics 1-50)",
+      "unit": "V"
+    },
+    "v_har_c": {
+      "address": 331,
+      "type": "str",
+      "length": 300,
+      "access": "r",
+      "description": "Voltage Harmonics Pct, Phase C (comma seperated string for harmonics 1-50)",
+      "unit": "V"
+    },
+    "i_har_a": {
+      "address": 481,
+      "type": "str",
+      "length": 300,
+      "access": "r",
+      "description": "Current Harmonics Pct, Phase A (comma seperated string for harmonics 1-50)",
+      "unit": "A"
+    },
+    "i_har_b": {
+      "address": 631,
+      "type": "str",
+      "length": 300,
+      "access": "r",
+      "description": "Current Harmonics Pct, Phase B (comma seperated string for harmonics 1-50)",
+      "unit": "A"
+    },
+    "i_har_c": {
+      "address": 781,
+      "type": "str",
+      "length": 300,
+      "access": "r",
+      "description": "Current Harmonics Pct, Phase C (comma seperated string for harmonics 1-50)",
+      "unit": "A"
+    },
+    "i_int_har_a": {
+      "address": 931,
+      "type": "str",
+      "length": 300,
+      "access": "r",
+      "description": "Current Interharmonics Pct, Phase A (comma seperated string for interharmonics 1-50)",
+      "unit": "A"
+    },
+    "i_int_har_b": {
+      "address": 1081,
+      "type": "str",
+      "length": 300,
+      "access": "r",
+      "description": "Current Interharmonics Pct, Phase B (comma seperated string for interharmonics 1-50)",
+      "unit": "A"
+    },
+    "i_int_har_c": {
+      "address": 1231,
+      "type": "str",
+      "length": 300,
+      "access": "r",
+      "description": "Current Interharmonics Pct, Phase C (comma seperated string for interharmonics 1-50)",
+      "unit": "A"
+    },
+    "v_thd_a": {
+      "address": 1381,
+      "type": "u16",
+      "access": "r",
+      "description": "Voltage THD Phase A",
+      "unit": "%",
+      "scale_factor_register": 1397
+    },
+    "v_thd_b": {
+      "address": 1382,
+      "type": "u16",
+      "access": "r",
+      "description": "Voltage THD Phase B",
+      "unit": "%",
+      "scale_factor_register": 1397
+    },
+    "v_thd_c": {
+      "address": 1383,
+      "type": "u16",
+      "access": "r",
+      "description": "Voltage THD Phase C",
+      "unit": "%",
+      "scale_factor_register": 1397
+    },
+    "i_thd_a": {
+      "address": 1384,
+      "type": "u16",
+      "access": "r",
+      "description": "Current THD Phase A",
+      "unit": "%",
+      "scale_factor_register": 1397
+    },
+    "i_thd_b": {
+      "address": 1385,
+      "type": "u16",
+      "access": "r",
+      "description": "Current THD Phase B",
+      "unit": "%",
+      "scale_factor_register": 1397
+    },
+    "i_thd_c": {
+      "address": 1386,
+      "type": "u16",
+      "access": "r",
+      "description": "Current THD Phase C",
+      "unit": "%",
+      "scale_factor_register": 1397
+    },
+    "ena_prof": {
+      "address": 1387,
+      "type": "u16",
+      "access": "rw",
+      "description": "Start/Stop the AC Profile",
+      "enum": {
+        "0": "STOP",
+        "1": "START",
+        "2": "TRIGGER"
+      }
+    },
+    "prof_rslt": {
+      "address": 1388,
+      "type": "u16",
+      "access": "r",
+      "description": "Result of last profile operation.",
+      "enum": {
+        "0": "IN_PROGRESS",
+        "1": "COMPLETED",
+        "2": "FAILED"
+      }
+    },
+    "n_prof": {
+      "address": 1389,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of stored profiles supported."
+    },
+    "n_pt": {
+      "address": 1390,
+      "type": "u16",
+      "access": "r",
+      "description": "Max profile points in the profiles."
+    },
+    "v_sf": {
+      "address": 1391,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for voltage points."
+    },
+    "a_sf": {
+      "address": 1392,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for current points."
+    },
+    "tms_sf": {
+      "address": 1393,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for time points."
+    },
+    "hz_sf": {
+      "address": 1394,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for frequency points."
+    },
+    "hz_slew_sf": {
+      "address": 1395,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for frequency slew rate."
+    },
+    "v_slew_sf": {
+      "address": 1396,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for voltage slew rate."
+    },
+    "thd_sf": {
+      "address": 1397,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for THD values."
+    },
+    "prof_name": {
+      "address": 1398,
+      "type": "str",
+      "length": 64,
+      "access": "rw",
+      "description": "Profile name."
+    },
+    "prof_act_pt": {
+      "address": 1430,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of active points."
+    },
+    "prof_pt_tms": {
+      "address": 1431,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile time.",
+      "unit": "Sec",
+      "scale_factor_register": 1393
+    },
+    "prof_pt_va": {
+      "address": 1432,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile voltage phase A point in Volts.",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "prof_pt_vb": {
+      "address": 1433,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile voltage phase B point in Volts.",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "prof_pt_vc": {
+      "address": 1434,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile voltage phase C point in Volts.",
+      "unit": "V",
+      "scale_factor_register": 1391
+    },
+    "prof_pt_hz": {
+      "address": 1435,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile frequency point in Hz.",
+      "unit": "Hz",
+      "scale_factor_register": 1394
+    },
+    "prof_pt_phase_angle_a": {
+      "address": 1436,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile phase A angle in degrees.",
+      "unit": "Degrees"
+    },
+    "prof_pt_phase_angle_b": {
+      "address": 1437,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile phase B angle in degrees.",
+      "unit": "Degrees"
+    },
+    "prof_pt_phase_angle_c": {
+      "address": 1438,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile phase C angle in degrees.",
+      "unit": "Degrees"
+    }
+  }
+}

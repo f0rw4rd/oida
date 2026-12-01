@@ -1,0 +1,130 @@
+{
+  "vendor": "SunSpec",
+  "model": "Dynamic Reactive Current",
+  "sunspec_model_name": "Dynamic Reactive Current",
+  "standard": "sunspec",
+  "sunspec_model_id": 128,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_128.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "ar_gra_mod": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Indicates if gradients trend toward zero at the edges of the deadband or trend toward zero at the center of the deadband.",
+      "enum": {
+        "0": "EDGE",
+        "1": "CENTER"
+      }
+    },
+    "ar_gra_sag": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "The gradient used to increase capacitive dynamic current. A value of 0 indicates no additional reactive current support.",
+      "unit": "%ARtg/%dV",
+      "scale_factor_register": 13
+    },
+    "ar_gra_swell": {
+      "address": 4,
+      "type": "u16",
+      "access": "rw",
+      "description": "The gradient used to increase inductive dynamic current. A value of 0 indicates no additional reactive current support.",
+      "unit": "%ARtg/%dV",
+      "scale_factor_register": 13
+    },
+    "mod_ena": {
+      "address": 5,
+      "type": "u16",
+      "access": "rw",
+      "description": "Activate dynamic reactive current model",
+      "bits": {
+        "0": "ENABLED"
+      }
+    },
+    "fil_tms": {
+      "address": 6,
+      "type": "u16",
+      "access": "rw",
+      "description": "The time window used to calculate the moving average voltage.",
+      "unit": "Secs"
+    },
+    "db_v_min": {
+      "address": 7,
+      "type": "u16",
+      "access": "rw",
+      "description": "The lower delta voltage limit for which negative voltage deviations less than this value no dynamic vars are produced.",
+      "unit": "% VRef",
+      "scale_factor_register": 14
+    },
+    "db_v_max": {
+      "address": 8,
+      "type": "u16",
+      "access": "rw",
+      "description": "The upper delta voltage limit for which positive voltage deviations less than this value no dynamic current produced.",
+      "unit": "% VRef",
+      "scale_factor_register": 14
+    },
+    "blk_zn_v": {
+      "address": 9,
+      "type": "u16",
+      "access": "rw",
+      "description": "Block zone voltage which defines a lower voltage boundary below which no dynamic current is produced.",
+      "unit": "% VRef",
+      "scale_factor_register": 14
+    },
+    "hys_blk_zn_v": {
+      "address": 10,
+      "type": "u16",
+      "access": "rw",
+      "description": "Hysteresis voltage used with BlkZnV.",
+      "unit": "% VRef",
+      "scale_factor_register": 14
+    },
+    "blk_zn_tmms": {
+      "address": 11,
+      "type": "u16",
+      "access": "rw",
+      "description": "Block zone time the time before which reactive current support remains active regardless of how low the voltage drops.",
+      "unit": "mSecs"
+    },
+    "hold_tmms": {
+      "address": 12,
+      "type": "u16",
+      "access": "rw",
+      "description": "Hold time during which reactive current support continues after the average voltage has entered the dead zone.",
+      "unit": "mSecs"
+    },
+    "ar_gra_sf": {
+      "address": 13,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for the gradients."
+    },
+    "v_ref_pct_sf": {
+      "address": 14,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for the voltage zone and limit settings."
+    },
+    "pad": {
+      "address": 15,
+      "type": "u16",
+      "access": "r"
+    }
+  }
+}

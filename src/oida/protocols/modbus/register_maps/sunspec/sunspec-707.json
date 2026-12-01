@@ -1,0 +1,108 @@
+{
+  "vendor": "SunSpec",
+  "model": "DER Trip LV",
+  "sunspec_model_name": "DER Trip LV",
+  "standard": "sunspec",
+  "sunspec_model_id": 707,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_707.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group Crv: first instance expanded, rest not decoded; repeating group Pt: first instance expanded, rest not decoded; group MayTrip skipped (offset unknown after MustTrip); group MomCess skipped (offset unknown after MustTrip)",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "DER low voltage trip model ID."
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "DER low voltage trip model length."
+    },
+    "ena": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "DER low voltage trip control enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "adpt_crv_req": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Index of curve points to adopt. First curve index is 1."
+    },
+    "adpt_crv_rslt": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Result of last adopt curve operation.",
+      "enum": {
+        "0": "IN_PROGRESS",
+        "1": "COMPLETED",
+        "2": "FAILED"
+      }
+    },
+    "n_pt": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of curve points supported."
+    },
+    "n_crv_set": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of stored curves supported."
+    },
+    "v_sf": {
+      "address": 7,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for curve voltage points."
+    },
+    "tms_sf": {
+      "address": 8,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for curve time points."
+    },
+    "crv_read_only": {
+      "address": 9,
+      "type": "u16",
+      "access": "r",
+      "description": "Curve read-write access.",
+      "enum": {
+        "0": "RW",
+        "1": "R"
+      }
+    },
+    "crv_must_trip_act_pt": {
+      "address": 10,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of active points in must trip curve."
+    },
+    "crv_must_trip_pt_v": {
+      "address": 11,
+      "type": "u16",
+      "access": "rw",
+      "description": "Curve voltage point as percentage.",
+      "unit": "VNomPct",
+      "scale_factor_register": 7
+    },
+    "crv_must_trip_pt_tms": {
+      "address": 12,
+      "type": "u32",
+      "access": "rw",
+      "description": "Curve time point in seconds.",
+      "unit": "Secs",
+      "scale_factor_register": 8
+    }
+  }
+}

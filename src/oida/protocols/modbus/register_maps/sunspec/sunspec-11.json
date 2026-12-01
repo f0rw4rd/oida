@@ -1,0 +1,89 @@
+{
+  "vendor": "SunSpec",
+  "model": "Ethernet Link Layer",
+  "sunspec_model_name": "Ethernet Link Layer",
+  "standard": "sunspec",
+  "sunspec_model_id": 11,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_11.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "spd": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Interface speed in Mb/s",
+      "unit": "Mbps"
+    },
+    "cfg_st": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Interface flags.",
+      "bits": {
+        "0": "LINK",
+        "1": "FULL_DUPLEX",
+        "2": "AUTO_NEG1",
+        "3": "AUTO_NEG2",
+        "4": "AUTO_NEG3",
+        "5": "RESET_REQUIRED",
+        "6": "HW_FAULT"
+      }
+    },
+    "st": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "State information for this interface",
+      "enum": {
+        "0": "UNKNOWN",
+        "1": "ENABLED",
+        "2": "DISABLED",
+        "3": "TESTING"
+      }
+    },
+    "mac": {
+      "address": 5,
+      "type": "sunspec_eui48",
+      "access": "r",
+      "description": "IEEE MAC address of this interface"
+    },
+    "nam": {
+      "address": 9,
+      "type": "str",
+      "length": 8,
+      "access": "rw",
+      "description": "Interface name (8 chars)"
+    },
+    "ctl": {
+      "address": 13,
+      "type": "u16",
+      "access": "rw",
+      "description": "Control flags",
+      "bits": {
+        "0": "AUTO",
+        "1": "FULL_DUPLEX"
+      }
+    },
+    "frc_spd": {
+      "address": 14,
+      "type": "u16",
+      "access": "rw",
+      "description": "Forced interface speed in Mb/s when AUTO is disabled",
+      "unit": "Mbps"
+    }
+  }
+}

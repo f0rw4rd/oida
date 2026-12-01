@@ -1,0 +1,157 @@
+{
+  "vendor": "SunSpec",
+  "model": "DER Frequency Droop",
+  "sunspec_model_name": "DER Frequency Droop",
+  "standard": "sunspec",
+  "sunspec_model_id": 711,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_711.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group Ctl: first instance mapped, later instances decoded from the model length",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "DER Frequency Droop model ID."
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "DER Frequency Droop model length."
+    },
+    "ena": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "DER Frequency-Watt (Frequency-Droop) control enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "adpt_ctl_req": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Set active control. 0 = No active control."
+    },
+    "adpt_ctl_rslt": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Result of last set active control operation.",
+      "enum": {
+        "0": "IN_PROGRESS",
+        "1": "COMPLETED",
+        "2": "FAILED"
+      }
+    },
+    "n_ctl": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of stored controls supported."
+    },
+    "rvrt_tms": {
+      "address": 6,
+      "type": "u32",
+      "access": "rw",
+      "description": "Reversion time in seconds. 0 = No reversion time.",
+      "unit": "Secs"
+    },
+    "rvrt_rem": {
+      "address": 8,
+      "type": "u32",
+      "access": "r",
+      "description": "Reversion time remaining in seconds.",
+      "unit": "Secs"
+    },
+    "rvrt_ctl": {
+      "address": 10,
+      "type": "u16",
+      "access": "rw",
+      "description": "Default control after reversion timeout."
+    },
+    "db_sf": {
+      "address": 11,
+      "type": "i16",
+      "access": "r",
+      "description": "Deadband scale factor."
+    },
+    "k_sf": {
+      "address": 12,
+      "type": "i16",
+      "access": "r",
+      "description": "Frequency change scale factor."
+    },
+    "rsp_tms_sf": {
+      "address": 13,
+      "type": "i16",
+      "access": "r",
+      "description": "Open loop response time scale factor."
+    },
+    "ctl_db_of": {
+      "address": 14,
+      "type": "u32",
+      "access": "rw",
+      "description": "The deadband value for over-frequency conditions in Hz.",
+      "unit": "Hz",
+      "scale_factor_register": 11
+    },
+    "ctl_db_uf": {
+      "address": 16,
+      "type": "u32",
+      "access": "rw",
+      "description": "The deadband value for under-frequency conditions in Hz.",
+      "unit": "Hz",
+      "scale_factor_register": 11
+    },
+    "ctl_k_of": {
+      "address": 18,
+      "type": "u16",
+      "access": "rw",
+      "description": "Frequency droop per-unit frequency change for over-frequency conditions corresponding to 1 per-unit power output change.",
+      "scale_factor_register": 12
+    },
+    "ctl_k_uf": {
+      "address": 19,
+      "type": "u16",
+      "access": "rw",
+      "description": "Frequency droop per-unit frequency change for under-frequency conditions corresponding to 1 per-unit power output change.",
+      "scale_factor_register": 12
+    },
+    "ctl_rsp_tms": {
+      "address": 20,
+      "type": "u32",
+      "access": "rw",
+      "description": "The open-loop response time in seconds.",
+      "unit": "Secs",
+      "scale_factor_register": 13
+    },
+    "ctl_p_min": {
+      "address": 22,
+      "type": "i16",
+      "access": "rw",
+      "description": "The minimum active power output due to DER prime mover constraints, in percent of the DER active power rating. The valid range is -100 to 100. This setting applies only to the frequency droop control.",
+      "unit": "Pct"
+    },
+    "ctl_read_only": {
+      "address": 23,
+      "type": "u16",
+      "access": "r",
+      "description": "Control read-write access.",
+      "enum": {
+        "0": "RW",
+        "1": "R"
+      }
+    }
+  },
+  "sunspec_repeating_group": {
+    "name": "Ctl",
+    "prefix": "ctl_",
+    "start": 14,
+    "length": 10
+  }
+}

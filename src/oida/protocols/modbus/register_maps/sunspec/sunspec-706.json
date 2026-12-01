@@ -1,0 +1,152 @@
+{
+  "vendor": "SunSpec",
+  "model": "DER Volt-Watt",
+  "sunspec_model_name": "DER Volt-Watt",
+  "standard": "sunspec",
+  "sunspec_model_id": 706,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_706.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group Crv: first instance expanded, rest not decoded; repeating group Pt: first instance expanded, rest not decoded",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "DER Volt-Watt model ID."
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "DER Volt-Watt model length."
+    },
+    "ena": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Volt-Watt control enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "adpt_crv_req": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Index of curve points to adopt. First curve index is 1."
+    },
+    "adpt_crv_rslt": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Result of last adopt curve operation.",
+      "enum": {
+        "0": "IN_PROGRESS",
+        "1": "COMPLETED",
+        "2": "FAILED"
+      }
+    },
+    "n_pt": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of curve points supported."
+    },
+    "n_crv": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of stored curves supported."
+    },
+    "rvrt_tms": {
+      "address": 7,
+      "type": "u32",
+      "access": "rw",
+      "description": "Reversion time in seconds. 0 = No reversion time.",
+      "unit": "Secs"
+    },
+    "rvrt_rem": {
+      "address": 9,
+      "type": "u32",
+      "access": "r",
+      "description": "Reversion time remaining in seconds.",
+      "unit": "Secs"
+    },
+    "rvrt_crv": {
+      "address": 11,
+      "type": "u16",
+      "access": "rw",
+      "description": "Default curve after reversion timeout."
+    },
+    "v_sf": {
+      "address": 12,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for curve voltage points."
+    },
+    "dept_ref_sf": {
+      "address": 13,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for curve watt points."
+    },
+    "rsp_tms_sf": {
+      "address": 14,
+      "type": "i16",
+      "access": "r",
+      "description": "Open loop response time scale factor."
+    },
+    "crv_act_pt": {
+      "address": 15,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of active points."
+    },
+    "crv_dept_ref": {
+      "address": 16,
+      "type": "u16",
+      "access": "rw",
+      "description": "Curve dependent reference.",
+      "enum": {
+        "0": "W_MAX_PCT",
+        "1": "W_AVAL_PCT"
+      }
+    },
+    "crv_rsp_tms": {
+      "address": 17,
+      "type": "u32",
+      "access": "rw",
+      "description": "Open loop response time.",
+      "unit": "Secs",
+      "scale_factor_register": 14
+    },
+    "crv_read_only": {
+      "address": 19,
+      "type": "u16",
+      "access": "r",
+      "description": "Curve read-write access.",
+      "enum": {
+        "0": "RW",
+        "1": "R"
+      }
+    },
+    "crv_pt_v": {
+      "address": 20,
+      "type": "u16",
+      "access": "rw",
+      "description": "Curve voltage point as percentage.",
+      "unit": "VNomPct",
+      "scale_factor_register": 12
+    },
+    "crv_pt_w": {
+      "address": 21,
+      "type": "i16",
+      "access": "rw",
+      "description": "Active power in percent of rated active power.",
+      "unit": "DeptRef",
+      "scale_factor_register": 13
+    }
+  }
+}

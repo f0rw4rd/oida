@@ -1,0 +1,447 @@
+{
+  "vendor": "SunSpec",
+  "model": "DER AC Controls",
+  "sunspec_model_name": "DER AC Controls",
+  "standard": "sunspec",
+  "sunspec_model_id": 704,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_704.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "DER AC controls model ID."
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "DER AC controls model length."
+    },
+    "pfw_inj_ena": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power factor enable when injecting active power.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "pfw_inj_ena_rvrt": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power factor reversion timer when injecting active power enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "pfw_inj_rvrt_tms": {
+      "address": 4,
+      "type": "u32",
+      "access": "rw",
+      "description": "Power factor reversion timer when injecting active power.",
+      "unit": "Secs"
+    },
+    "pfw_inj_rvrt_rem": {
+      "address": 6,
+      "type": "u32",
+      "access": "r",
+      "description": "Power factor reversion time remaining when injecting active power.",
+      "unit": "Secs"
+    },
+    "pfw_abs_ena": {
+      "address": 8,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power factor enable when absorbing active power.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "pfw_abs_ena_rvrt": {
+      "address": 9,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power factor reversion timer when absorbing active power enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "pfw_abs_rvrt_tms": {
+      "address": 10,
+      "type": "u32",
+      "access": "rw",
+      "description": "Power factor reversion timer when absorbing active power.",
+      "unit": "Secs"
+    },
+    "pfw_abs_rvrt_rem": {
+      "address": 12,
+      "type": "u32",
+      "access": "r",
+      "description": "Power factor reversion time remaining when absorbing active power.",
+      "unit": "Secs"
+    },
+    "w_max_lim_pct_ena": {
+      "address": 14,
+      "type": "u16",
+      "access": "rw",
+      "description": "Limit maximum active power percent enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "w_max_lim_pct": {
+      "address": 15,
+      "type": "u16",
+      "access": "rw",
+      "description": "Limit maximum active power percent value.",
+      "unit": "Pct",
+      "scale_factor_register": 54
+    },
+    "w_max_lim_pct_rvrt": {
+      "address": 16,
+      "type": "u16",
+      "access": "rw",
+      "description": "Reversion limit maximum active power percent value.",
+      "unit": "Pct",
+      "scale_factor_register": 54
+    },
+    "w_max_lim_pct_ena_rvrt": {
+      "address": 17,
+      "type": "u16",
+      "access": "rw",
+      "description": "Reversion limit maximum active power percent value enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "w_max_lim_pct_rvrt_tms": {
+      "address": 18,
+      "type": "u32",
+      "access": "rw",
+      "description": "Limit maximum active power percent reversion time.",
+      "unit": "Secs"
+    },
+    "w_max_lim_pct_rvrt_rem": {
+      "address": 20,
+      "type": "u32",
+      "access": "r",
+      "description": "Limit maximum active power percent reversion time remaining.",
+      "unit": "Secs"
+    },
+    "w_set_ena": {
+      "address": 22,
+      "type": "u16",
+      "access": "rw",
+      "description": "Set active power enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "w_set_mod": {
+      "address": 23,
+      "type": "u16",
+      "access": "rw",
+      "description": "Set active power mode.",
+      "enum": {
+        "0": "W_MAX_PCT",
+        "1": "WATTS"
+      }
+    },
+    "w_set": {
+      "address": 24,
+      "type": "i32",
+      "access": "rw",
+      "description": "Active power setting value in watts.",
+      "unit": "W",
+      "scale_factor_register": 55
+    },
+    "w_set_rvrt": {
+      "address": 26,
+      "type": "i32",
+      "access": "rw",
+      "description": "Reversion active power setting value in watts.",
+      "unit": "W",
+      "scale_factor_register": 55
+    },
+    "w_set_pct": {
+      "address": 28,
+      "type": "i16",
+      "access": "rw",
+      "description": "Active power setting value as percent.",
+      "unit": "Pct",
+      "scale_factor_register": 56
+    },
+    "w_set_pct_rvrt": {
+      "address": 29,
+      "type": "i16",
+      "access": "rw",
+      "description": "Reversion active power setting value as percent.",
+      "unit": "Pct",
+      "scale_factor_register": 56
+    },
+    "w_set_ena_rvrt": {
+      "address": 30,
+      "type": "u16",
+      "access": "rw",
+      "description": "Reversion active power function enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "w_set_rvrt_tms": {
+      "address": 31,
+      "type": "u32",
+      "access": "rw",
+      "description": "Set active power reversion time.",
+      "unit": "Secs"
+    },
+    "w_set_rvrt_rem": {
+      "address": 33,
+      "type": "u32",
+      "access": "r",
+      "description": "Set active power reversion time remaining.",
+      "unit": "Secs"
+    },
+    "var_set_ena": {
+      "address": 35,
+      "type": "u16",
+      "access": "rw",
+      "description": "Set reactive power enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "var_set_mod": {
+      "address": 36,
+      "type": "u16",
+      "access": "rw",
+      "description": "Set reactive power mode.",
+      "enum": {
+        "0": "W_MAX_PCT",
+        "1": "VAR_MAX_PCT",
+        "2": "VAR_AVAIL_PCT",
+        "3": "VA_MAX_PCT",
+        "4": "VARS"
+      }
+    },
+    "var_set_pri": {
+      "address": 37,
+      "type": "u16",
+      "access": "rw",
+      "description": "Reactive power priority.",
+      "enum": {
+        "0": "ACTIVE",
+        "1": "REACTIVE",
+        "2": "VENDOR"
+      }
+    },
+    "var_set": {
+      "address": 38,
+      "type": "i32",
+      "access": "rw",
+      "description": "Reactive power setting value in vars.",
+      "unit": "Var",
+      "scale_factor_register": 57
+    },
+    "var_set_rvrt": {
+      "address": 40,
+      "type": "i32",
+      "access": "rw",
+      "description": "Reversion reactive power setting value in vars.",
+      "unit": "Var",
+      "scale_factor_register": 57
+    },
+    "var_set_pct": {
+      "address": 42,
+      "type": "i16",
+      "access": "rw",
+      "description": "Reactive power setting value as percent.",
+      "unit": "Pct",
+      "scale_factor_register": 58
+    },
+    "var_set_pct_rvrt": {
+      "address": 43,
+      "type": "i16",
+      "access": "rw",
+      "description": "Reversion reactive power setting value as percent.",
+      "unit": "Pct",
+      "scale_factor_register": 58
+    },
+    "var_set_ena_rvrt": {
+      "address": 44,
+      "type": "u16",
+      "access": "rw",
+      "description": "Reversion reactive power function enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "var_set_rvrt_tms": {
+      "address": 45,
+      "type": "u32",
+      "access": "rw",
+      "description": "Set reactive power reversion time.",
+      "unit": "Secs"
+    },
+    "var_set_rvrt_rem": {
+      "address": 47,
+      "type": "u32",
+      "access": "r",
+      "description": "Set reactive power reversion time remaining.",
+      "unit": "Secs"
+    },
+    "w_rmp": {
+      "address": 49,
+      "type": "u16",
+      "access": "rw",
+      "description": "Ramp rate for increases in active power during normal generation.",
+      "unit": "%Max/Sec"
+    },
+    "w_rmp_ref": {
+      "address": 50,
+      "type": "u16",
+      "access": "rw",
+      "description": "Ramp rate reference unit for increases in active power or current during normal generation.",
+      "enum": {
+        "0": "A_MAX",
+        "1": "W_MAX"
+      }
+    },
+    "var_rmp": {
+      "address": 51,
+      "type": "u16",
+      "access": "rw",
+      "description": "Ramp rate based on max reactive power per second.",
+      "unit": "%Max/Sec"
+    },
+    "anti_isl_ena": {
+      "address": 52,
+      "type": "u16",
+      "access": "rw",
+      "description": "Anti-islanding enable.",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "pf_sf": {
+      "address": 53,
+      "type": "i16",
+      "access": "r",
+      "description": "Power factor scale factor."
+    },
+    "w_max_lim_pct_sf": {
+      "address": 54,
+      "type": "i16",
+      "access": "r",
+      "description": "Limit maximum power scale factor."
+    },
+    "w_set_sf": {
+      "address": 55,
+      "type": "i16",
+      "access": "r",
+      "description": "Active power scale factor."
+    },
+    "w_set_pct_sf": {
+      "address": 56,
+      "type": "i16",
+      "access": "r",
+      "description": "Active power pct scale factor."
+    },
+    "var_set_sf": {
+      "address": 57,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive power scale factor."
+    },
+    "var_set_pct_sf": {
+      "address": 58,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive power pct scale factor."
+    },
+    "pfw_inj_pf": {
+      "address": 59,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power factor setpoint when injecting active power.",
+      "scale_factor_register": 53
+    },
+    "pfw_inj_ext": {
+      "address": 60,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power factor excitation setpoint when injecting active power.",
+      "enum": {
+        "0": "OVER_EXCITED",
+        "1": "UNDER_EXCITED"
+      }
+    },
+    "pfw_inj_rvrt_pf": {
+      "address": 61,
+      "type": "u16",
+      "access": "rw",
+      "description": "Reversion power factor setpoint when injecting active power.",
+      "scale_factor_register": 53
+    },
+    "pfw_inj_rvrt_ext": {
+      "address": 62,
+      "type": "u16",
+      "access": "rw",
+      "description": "Reversion power factor excitation setpoint when injecting active power.",
+      "enum": {
+        "0": "OVER_EXCITED",
+        "1": "UNDER_EXCITED"
+      }
+    },
+    "pfw_abs_pf": {
+      "address": 63,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power factor setpoint when absorbing active power.",
+      "scale_factor_register": 53
+    },
+    "pfw_abs_ext": {
+      "address": 64,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power factor excitation setpoint when absorbing active power.",
+      "enum": {
+        "0": "OVER_EXCITED",
+        "1": "UNDER_EXCITED"
+      }
+    },
+    "pfw_abs_rvrt_pf": {
+      "address": 65,
+      "type": "u16",
+      "access": "rw",
+      "description": "Reversion power factor setpoint when absorbing active power.",
+      "scale_factor_register": 53
+    },
+    "pfw_abs_rvrt_ext": {
+      "address": 66,
+      "type": "u16",
+      "access": "rw",
+      "description": "Reversion power factor excitation setpoint when absorbing active power.",
+      "enum": {
+        "0": "OVER_EXCITED",
+        "1": "UNDER_EXCITED"
+      }
+    }
+  }
+}

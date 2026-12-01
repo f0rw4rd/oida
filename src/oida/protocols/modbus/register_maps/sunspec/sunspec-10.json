@@ -1,0 +1,60 @@
+{
+  "vendor": "SunSpec",
+  "model": "Communication Interface Header",
+  "sunspec_model_name": "Communication Interface Header",
+  "standard": "sunspec",
+  "sunspec_model_id": 10,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_10.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "st": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Overall interface status",
+      "enum": {
+        "0": "DOWN",
+        "1": "UP",
+        "2": "FAULT"
+      }
+    },
+    "ctl": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Overall interface control (TBD)"
+    },
+    "typ": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Type of physical media",
+      "enum": {
+        "0": "UNKNOWN",
+        "1": "INTERNAL",
+        "2": "TWISTED_PAIR",
+        "3": "FIBER",
+        "4": "WIRELESS"
+      }
+    },
+    "pad": {
+      "address": 5,
+      "type": "u16",
+      "access": "r"
+    }
+  }
+}

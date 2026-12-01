@@ -1,0 +1,252 @@
+{
+  "vendor": "SunSpec",
+  "model": "Basic Settings",
+  "sunspec_model_name": "Basic Settings",
+  "standard": "sunspec",
+  "sunspec_model_id": 121,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_121.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "w_max": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setting for maximum power output. Default to WRtg.",
+      "unit": "W",
+      "scale_factor_register": 22
+    },
+    "v_ref": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Voltage at the PCC.",
+      "unit": "V",
+      "scale_factor_register": 23
+    },
+    "v_ref_ofs": {
+      "address": 4,
+      "type": "i16",
+      "access": "rw",
+      "description": "Offset from PCC to inverter.",
+      "unit": "V",
+      "scale_factor_register": 24
+    },
+    "v_max": {
+      "address": 5,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setpoint for maximum voltage.",
+      "unit": "V",
+      "scale_factor_register": 25
+    },
+    "v_min": {
+      "address": 6,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setpoint for minimum voltage.",
+      "unit": "V",
+      "scale_factor_register": 25
+    },
+    "va_max": {
+      "address": 7,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setpoint for maximum apparent power. Default to VARtg.",
+      "unit": "VA",
+      "scale_factor_register": 26
+    },
+    "v_ar_max_q1": {
+      "address": 8,
+      "type": "i16",
+      "access": "rw",
+      "description": "Setting for maximum reactive power in quadrant 1. Default to VArRtgQ1.",
+      "unit": "var",
+      "scale_factor_register": 27
+    },
+    "v_ar_max_q2": {
+      "address": 9,
+      "type": "i16",
+      "access": "rw",
+      "description": "Setting for maximum reactive power in quadrant 2. Default to VArRtgQ2.",
+      "unit": "var",
+      "scale_factor_register": 27
+    },
+    "v_ar_max_q3": {
+      "address": 10,
+      "type": "i16",
+      "access": "rw",
+      "description": "Setting for maximum reactive power in quadrant 3. Default to VArRtgQ3.",
+      "unit": "var",
+      "scale_factor_register": 27
+    },
+    "v_ar_max_q4": {
+      "address": 11,
+      "type": "i16",
+      "access": "rw",
+      "description": "Setting for maximum reactive power in quadrant 4. Default to VArRtgQ4.",
+      "unit": "var",
+      "scale_factor_register": 27
+    },
+    "w_gra": {
+      "address": 12,
+      "type": "u16",
+      "access": "rw",
+      "description": "Default ramp rate of change of active power due to command or internal action.",
+      "unit": "% WMax/sec",
+      "scale_factor_register": 28
+    },
+    "pf_min_q1": {
+      "address": 13,
+      "type": "i16",
+      "access": "rw",
+      "description": "Setpoint for minimum power factor value in quadrant 1. Default to PFRtgQ1.",
+      "unit": "cos()",
+      "scale_factor_register": 29
+    },
+    "pf_min_q2": {
+      "address": 14,
+      "type": "i16",
+      "access": "rw",
+      "description": "Setpoint for minimum power factor value in quadrant 2. Default to PFRtgQ2.",
+      "unit": "cos()",
+      "scale_factor_register": 29
+    },
+    "pf_min_q3": {
+      "address": 15,
+      "type": "i16",
+      "access": "rw",
+      "description": "Setpoint for minimum power factor value in quadrant 3. Default to PFRtgQ3.",
+      "unit": "cos()",
+      "scale_factor_register": 29
+    },
+    "pf_min_q4": {
+      "address": 16,
+      "type": "i16",
+      "access": "rw",
+      "description": "Setpoint for minimum power factor value in quadrant 4. Default to PFRtgQ4.",
+      "unit": "cos()",
+      "scale_factor_register": 29
+    },
+    "v_ar_act": {
+      "address": 17,
+      "type": "u16",
+      "access": "rw",
+      "description": "VAR action on change between charging and discharging: 1=switch 2=maintain VAR characterization.",
+      "enum": {
+        "1": "SWITCH",
+        "2": "MAINTAIN"
+      }
+    },
+    "clc_tot_va": {
+      "address": 18,
+      "type": "u16",
+      "access": "rw",
+      "description": "Calculation method for total apparent power. 1=vector 2=arithmetic.",
+      "enum": {
+        "1": "VECTOR",
+        "2": "ARITHMETIC"
+      }
+    },
+    "max_rmp_rte": {
+      "address": 19,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setpoint for maximum ramp rate as percentage of nominal maximum ramp rate. This setting will limit the rate that watts delivery to the grid can increase or decrease in response to intermittent PV generation.",
+      "unit": "% WGra",
+      "scale_factor_register": 30
+    },
+    "ecp_nom_hz": {
+      "address": 20,
+      "type": "u16",
+      "access": "rw",
+      "description": "Setpoint for nominal frequency at the ECP.",
+      "unit": "Hz",
+      "scale_factor_register": 31
+    },
+    "conn_ph": {
+      "address": 21,
+      "type": "u16",
+      "access": "rw",
+      "description": "Identity of connected phase for single phase inverters. A=1 B=2 C=3.",
+      "enum": {
+        "1": "A",
+        "2": "B",
+        "3": "C"
+      }
+    },
+    "w_max_sf": {
+      "address": 22,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for real power."
+    },
+    "v_ref_sf": {
+      "address": 23,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for voltage at the PCC."
+    },
+    "v_ref_ofs_sf": {
+      "address": 24,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for offset voltage."
+    },
+    "v_min_max_sf": {
+      "address": 25,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for min/max voltages."
+    },
+    "va_max_sf": {
+      "address": 26,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for apparent power."
+    },
+    "v_ar_max_sf": {
+      "address": 27,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for reactive power."
+    },
+    "w_gra_sf": {
+      "address": 28,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for default ramp rate."
+    },
+    "pf_min_sf": {
+      "address": 29,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for minimum power factor."
+    },
+    "max_rmp_rte_sf": {
+      "address": 30,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for maximum ramp percentage."
+    },
+    "ecp_nom_hz_sf": {
+      "address": 31,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for nominal frequency."
+    }
+  }
+}

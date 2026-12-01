@@ -1,0 +1,609 @@
+{
+  "vendor": "SunSpec",
+  "model": "DER AC Measurement",
+  "sunspec_model_name": "DER AC Measurement",
+  "standard": "sunspec",
+  "sunspec_model_id": 701,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_701.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "DER AC measurement model ID."
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "DER AC measurement model length."
+    },
+    "ac_type": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "AC wiring type.",
+      "enum": {
+        "0": "SINGLE_PHASE",
+        "1": "SPLIT_PHASE",
+        "2": "THREE_PHASE"
+      }
+    },
+    "st": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Operating state of the DER.",
+      "enum": {
+        "0": "OFF",
+        "1": "ON"
+      }
+    },
+    "inv_st": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Inverter state.",
+      "enum": {
+        "0": "OFF",
+        "1": "SLEEPING",
+        "2": "STARTING",
+        "3": "RUNNING",
+        "4": "THROTTLED",
+        "5": "SHUTTING_DOWN",
+        "6": "FAULT",
+        "7": "STANDBY"
+      }
+    },
+    "conn_st": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Grid connection state of the DER.",
+      "enum": {
+        "0": "DISCONNECTED",
+        "1": "CONNECTED"
+      }
+    },
+    "alrm": {
+      "address": 6,
+      "type": "u32",
+      "access": "r",
+      "description": "Active alarms for the DER.",
+      "bits": {
+        "0": "GROUND_FAULT",
+        "1": "DC_OVER_VOLT",
+        "2": "AC_DISCONNECT",
+        "3": "DC_DISCONNECT",
+        "4": "GRID_DISCONNECT",
+        "5": "CABINET_OPEN",
+        "6": "MANUAL_SHUTDOWN",
+        "7": "OVER_TEMP",
+        "8": "OVER_FREQUENCY",
+        "9": "UNDER_FREQUENCY",
+        "10": "AC_OVER_VOLT",
+        "11": "AC_UNDER_VOLT",
+        "12": "BLOWN_STRING_FUSE",
+        "13": "UNDER_TEMP",
+        "14": "MEMORY_LOSS",
+        "15": "HW_TEST_FAILURE",
+        "16": "MANUFACTURER_ALRM"
+      }
+    },
+    "der_mode": {
+      "address": 8,
+      "type": "u32",
+      "access": "r",
+      "description": "Current operational characteristics of the DER.",
+      "bits": {
+        "0": "GRID_FOLLOWING",
+        "1": "GRID_FORMING",
+        "2": "PV_CLIPPED"
+      }
+    },
+    "w": {
+      "address": 10,
+      "type": "i16",
+      "access": "r",
+      "description": "Total active power. Active power is positive for DER generation and negative for absorption.",
+      "unit": "W",
+      "scale_factor_register": 116
+    },
+    "va": {
+      "address": 11,
+      "type": "i16",
+      "access": "r",
+      "description": "Total apparent power.",
+      "unit": "VA",
+      "scale_factor_register": 118
+    },
+    "var": {
+      "address": 12,
+      "type": "i16",
+      "access": "r",
+      "description": "Total reactive power.",
+      "unit": "Var",
+      "scale_factor_register": 119
+    },
+    "pf": {
+      "address": 13,
+      "type": "i16",
+      "access": "r",
+      "description": "Power factor. The sign of power factor should be the sign of active power.",
+      "scale_factor_register": 117
+    },
+    "a": {
+      "address": 14,
+      "type": "i16",
+      "access": "r",
+      "description": "Total AC current.",
+      "unit": "A",
+      "scale_factor_register": 113
+    },
+    "llv": {
+      "address": 15,
+      "type": "u16",
+      "access": "r",
+      "description": "Line to line AC voltage as an average of active phases.",
+      "unit": "V",
+      "scale_factor_register": 114
+    },
+    "lnv": {
+      "address": 16,
+      "type": "u16",
+      "access": "r",
+      "description": "Line to neutral AC voltage as an average of active phases.",
+      "unit": "V",
+      "scale_factor_register": 114
+    },
+    "hz": {
+      "address": 17,
+      "type": "u32",
+      "access": "r",
+      "description": "AC frequency.",
+      "unit": "Hz",
+      "scale_factor_register": 115
+    },
+    "tot_wh_inj": {
+      "address": 19,
+      "type": "u64",
+      "access": "r",
+      "description": "Total active energy injected (Quadrants 1 & 4).",
+      "unit": "Wh",
+      "scale_factor_register": 120
+    },
+    "tot_wh_abs": {
+      "address": 23,
+      "type": "u64",
+      "access": "r",
+      "description": "Total active energy absorbed (Quadrants 2 & 3).",
+      "unit": "Wh",
+      "scale_factor_register": 120
+    },
+    "tot_varh_inj": {
+      "address": 27,
+      "type": "u64",
+      "access": "r",
+      "description": "Total reactive energy injected (Quadrants 1 & 2).",
+      "unit": "Varh",
+      "scale_factor_register": 121
+    },
+    "tot_varh_abs": {
+      "address": 31,
+      "type": "u64",
+      "access": "r",
+      "description": "Total reactive energy absorbed (Quadrants 3 & 4).",
+      "unit": "Varh",
+      "scale_factor_register": 121
+    },
+    "tmp_amb": {
+      "address": 35,
+      "type": "i16",
+      "access": "r",
+      "description": "Ambient temperature.",
+      "unit": "C",
+      "scale_factor_register": 122
+    },
+    "tmp_cab": {
+      "address": 36,
+      "type": "i16",
+      "access": "r",
+      "description": "Cabinet temperature.",
+      "unit": "C",
+      "scale_factor_register": 122
+    },
+    "tmp_snk": {
+      "address": 37,
+      "type": "i16",
+      "access": "r",
+      "description": "Heat sink temperature.",
+      "unit": "C",
+      "scale_factor_register": 122
+    },
+    "tmp_trns": {
+      "address": 38,
+      "type": "i16",
+      "access": "r",
+      "description": "Transformer temperature.",
+      "unit": "C",
+      "scale_factor_register": 122
+    },
+    "tmp_sw": {
+      "address": 39,
+      "type": "i16",
+      "access": "r",
+      "description": "IGBT/MOSFET temperature.",
+      "unit": "C",
+      "scale_factor_register": 122
+    },
+    "tmp_ot": {
+      "address": 40,
+      "type": "i16",
+      "access": "r",
+      "description": "Other temperature.",
+      "unit": "C",
+      "scale_factor_register": 122
+    },
+    "wl1": {
+      "address": 41,
+      "type": "i16",
+      "access": "r",
+      "description": "Active power L1.",
+      "unit": "W",
+      "scale_factor_register": 116
+    },
+    "val1": {
+      "address": 42,
+      "type": "i16",
+      "access": "r",
+      "description": "Apparent power L1.",
+      "unit": "VA",
+      "scale_factor_register": 118
+    },
+    "var_l1": {
+      "address": 43,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive power L1.",
+      "unit": "Var",
+      "scale_factor_register": 119
+    },
+    "pfl1": {
+      "address": 44,
+      "type": "i16",
+      "access": "r",
+      "description": "Power factor phase L1.",
+      "scale_factor_register": 117
+    },
+    "al1": {
+      "address": 45,
+      "type": "i16",
+      "access": "r",
+      "description": "Current phase L1.",
+      "unit": "A",
+      "scale_factor_register": 113
+    },
+    "vl1_l2": {
+      "address": 46,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase voltage L1-L2.",
+      "unit": "V",
+      "scale_factor_register": 114
+    },
+    "vl1": {
+      "address": 47,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase voltage L1-N.",
+      "unit": "V",
+      "scale_factor_register": 114
+    },
+    "tot_wh_inj_l1": {
+      "address": 48,
+      "type": "u64",
+      "access": "r",
+      "description": "Total active energy injected L1.",
+      "unit": "Wh",
+      "scale_factor_register": 120
+    },
+    "tot_wh_abs_l1": {
+      "address": 52,
+      "type": "u64",
+      "access": "r",
+      "description": "Total active energy absorbed L1.",
+      "unit": "Wh",
+      "scale_factor_register": 120
+    },
+    "tot_varh_inj_l1": {
+      "address": 56,
+      "type": "u64",
+      "access": "r",
+      "description": "Total reactive energy injected L1.",
+      "unit": "Varh",
+      "scale_factor_register": 121
+    },
+    "tot_varh_abs_l1": {
+      "address": 60,
+      "type": "u64",
+      "access": "r",
+      "description": "Total reactive energy absorbed L1.",
+      "unit": "Varh",
+      "scale_factor_register": 121
+    },
+    "wl2": {
+      "address": 64,
+      "type": "i16",
+      "access": "r",
+      "description": "Active power L2.",
+      "unit": "W",
+      "scale_factor_register": 116
+    },
+    "val2": {
+      "address": 65,
+      "type": "i16",
+      "access": "r",
+      "description": "Apparent power L2.",
+      "unit": "VA",
+      "scale_factor_register": 118
+    },
+    "var_l2": {
+      "address": 66,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive power L2.",
+      "unit": "Var",
+      "scale_factor_register": 119
+    },
+    "pfl2": {
+      "address": 67,
+      "type": "i16",
+      "access": "r",
+      "description": "Power factor L2.",
+      "scale_factor_register": 117
+    },
+    "al2": {
+      "address": 68,
+      "type": "i16",
+      "access": "r",
+      "description": "Current L2.",
+      "unit": "A",
+      "scale_factor_register": 113
+    },
+    "vl2_l3": {
+      "address": 69,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase voltage L2-L3.",
+      "unit": "V",
+      "scale_factor_register": 114
+    },
+    "vl2": {
+      "address": 70,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase voltage L2-N.",
+      "unit": "V",
+      "scale_factor_register": 114
+    },
+    "tot_wh_inj_l2": {
+      "address": 71,
+      "type": "u64",
+      "access": "r",
+      "description": "Total active energy injected L2.",
+      "unit": "Wh",
+      "scale_factor_register": 120
+    },
+    "tot_wh_abs_l2": {
+      "address": 75,
+      "type": "u64",
+      "access": "r",
+      "description": "Total active energy absorbed L2.",
+      "unit": "Wh",
+      "scale_factor_register": 120
+    },
+    "tot_varh_inj_l2": {
+      "address": 79,
+      "type": "u64",
+      "access": "r",
+      "description": "Total reactive energy injected L2.",
+      "unit": "Varh",
+      "scale_factor_register": 121
+    },
+    "tot_varh_abs_l2": {
+      "address": 83,
+      "type": "u64",
+      "access": "r",
+      "description": "Total reactive energy absorbed L2.",
+      "unit": "Varh",
+      "scale_factor_register": 121
+    },
+    "wl3": {
+      "address": 87,
+      "type": "i16",
+      "access": "r",
+      "description": "Active power L3.",
+      "unit": "W",
+      "scale_factor_register": 116
+    },
+    "val3": {
+      "address": 88,
+      "type": "i16",
+      "access": "r",
+      "description": "Apparent power L3.",
+      "unit": "VA",
+      "scale_factor_register": 118
+    },
+    "var_l3": {
+      "address": 89,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive power L3.",
+      "unit": "Var",
+      "scale_factor_register": 119
+    },
+    "pfl3": {
+      "address": 90,
+      "type": "i16",
+      "access": "r",
+      "description": "Power factor L3.",
+      "scale_factor_register": 117
+    },
+    "al3": {
+      "address": 91,
+      "type": "i16",
+      "access": "r",
+      "description": "Current L3.",
+      "unit": "A",
+      "scale_factor_register": 113
+    },
+    "vl3_l1": {
+      "address": 92,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase voltage L3-L1.",
+      "unit": "V",
+      "scale_factor_register": 114
+    },
+    "vl3": {
+      "address": 93,
+      "type": "u16",
+      "access": "r",
+      "description": "Phase voltage L3-N.",
+      "unit": "V",
+      "scale_factor_register": 114
+    },
+    "tot_wh_inj_l3": {
+      "address": 94,
+      "type": "u64",
+      "access": "r",
+      "description": "Total active energy injected L3.",
+      "unit": "Wh",
+      "scale_factor_register": 120
+    },
+    "tot_wh_abs_l3": {
+      "address": 98,
+      "type": "u64",
+      "access": "r",
+      "description": "Total active energy absorbed L3.",
+      "unit": "Wh",
+      "scale_factor_register": 120
+    },
+    "tot_varh_inj_l3": {
+      "address": 102,
+      "type": "u64",
+      "access": "r",
+      "description": "Total reactive energy injected L3.",
+      "unit": "Varh",
+      "scale_factor_register": 121
+    },
+    "tot_varh_abs_l3": {
+      "address": 106,
+      "type": "u64",
+      "access": "r",
+      "description": "Total reactive energy absorbed L3.",
+      "unit": "Varh",
+      "scale_factor_register": 121
+    },
+    "throt_pct": {
+      "address": 110,
+      "type": "u16",
+      "access": "r",
+      "description": "Throttling in pct of maximum active power.",
+      "unit": "Pct"
+    },
+    "throt_src": {
+      "address": 111,
+      "type": "u32",
+      "access": "r",
+      "description": "Active throttling source.",
+      "bits": {
+        "0": "MAX_W",
+        "1": "FIXED_W",
+        "2": "FIXED_VAR",
+        "3": "FIXED_PF",
+        "4": "VOLT_VAR",
+        "5": "FREQ_WATT",
+        "6": "DYN_REACT_CURR",
+        "7": "LVRT",
+        "8": "HVRT",
+        "9": "WATT_VAR",
+        "10": "VOLT_WATT",
+        "11": "SCHEDULED",
+        "12": "LFRT",
+        "13": "HFRT",
+        "14": "DERATED"
+      }
+    },
+    "a_sf": {
+      "address": 113,
+      "type": "i16",
+      "access": "r",
+      "description": "Current scale factor."
+    },
+    "v_sf": {
+      "address": 114,
+      "type": "i16",
+      "access": "r",
+      "description": "Voltage scale factor."
+    },
+    "hz_sf": {
+      "address": 115,
+      "type": "i16",
+      "access": "r",
+      "description": "Frequency scale factor."
+    },
+    "w_sf": {
+      "address": 116,
+      "type": "i16",
+      "access": "r",
+      "description": "Active power scale factor."
+    },
+    "pf_sf": {
+      "address": 117,
+      "type": "i16",
+      "access": "r",
+      "description": "Power factor scale factor."
+    },
+    "va_sf": {
+      "address": 118,
+      "type": "i16",
+      "access": "r",
+      "description": "Apparent power scale factor."
+    },
+    "var_sf": {
+      "address": 119,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive power scale factor."
+    },
+    "tot_wh_sf": {
+      "address": 120,
+      "type": "i16",
+      "access": "r",
+      "description": "Active energy scale factor."
+    },
+    "tot_varh_sf": {
+      "address": 121,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive energy scale factor."
+    },
+    "tmp_sf": {
+      "address": 122,
+      "type": "i16",
+      "access": "r",
+      "description": "Temperature scale factor."
+    },
+    "mn_alrm_info": {
+      "address": 123,
+      "type": "str",
+      "length": 64,
+      "access": "r",
+      "description": "Manufacturer alarm information. Valid if MANUFACTURER_ALRM indication is active."
+    }
+  }
+}

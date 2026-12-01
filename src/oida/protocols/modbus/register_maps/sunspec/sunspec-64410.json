@@ -1,0 +1,337 @@
+{
+  "vendor": "SunSpec",
+  "model": "DC Simulator Control Interface",
+  "sunspec_model_name": "DC Simulator Control Interface",
+  "standard": "sunspec",
+  "sunspec_model_id": 64410,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_64410.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group Prof: first instance expanded, rest not decoded; repeating group Pt: first instance expanded, rest not decoded",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length."
+    },
+    "v_max_lim": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Upper Voltage Protection Limit",
+      "unit": "V",
+      "scale_factor_register": 62
+    },
+    "p_max_lim": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Upper Power Protection Limit",
+      "unit": "W",
+      "scale_factor_register": 61
+    },
+    "i_max_lim": {
+      "address": 4,
+      "type": "u16",
+      "access": "rw",
+      "description": "Upper Current Protection Limit",
+      "unit": "A",
+      "scale_factor_register": 63
+    },
+    "mode": {
+      "address": 5,
+      "type": "u16",
+      "access": "rw",
+      "description": "Constant Voltage (CV) or Constant Current (CC) Mode",
+      "enum": {
+        "0": "CV",
+        "1": "CC"
+      }
+    },
+    "ena": {
+      "address": 6,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power On/Off",
+      "enum": {
+        "1": "ON",
+        "0": "OFF"
+      }
+    },
+    "reset": {
+      "address": 7,
+      "type": "u16",
+      "access": "rw",
+      "description": "Reset Device",
+      "enum": {
+        "1": "RESET",
+        "0": "DO_NOT_RESET"
+      }
+    },
+    "v_set": {
+      "address": 8,
+      "type": "u16",
+      "access": "rw",
+      "description": "Voltage Setpoint",
+      "unit": "V",
+      "scale_factor_register": 62
+    },
+    "p_set": {
+      "address": 9,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power Setpoint",
+      "unit": "W",
+      "scale_factor_register": 61
+    },
+    "i_set": {
+      "address": 10,
+      "type": "u16",
+      "access": "rw",
+      "description": "Current Setpoint",
+      "unit": "A",
+      "scale_factor_register": 63
+    },
+    "en50530": {
+      "address": 11,
+      "type": "u16",
+      "access": "rw",
+      "description": "EN50530 Mode - Enable or disable EN50530 profile mode",
+      "enum": {
+        "1": "EN50530",
+        "0": "DO_NOT_EN50530"
+      }
+    },
+    "vmpp": {
+      "address": 12,
+      "type": "u16",
+      "access": "rw",
+      "description": "EN50530 MPP Voltage",
+      "unit": "V",
+      "scale_factor_register": 62
+    },
+    "pmpp": {
+      "address": 13,
+      "type": "u16",
+      "access": "rw",
+      "description": "EN50530 MPP Power",
+      "unit": "W",
+      "scale_factor_register": 61
+    },
+    "g_set": {
+      "address": 14,
+      "type": "u16",
+      "access": "rw",
+      "description": "Irradiance Setpoint",
+      "unit": "W/m^2",
+      "scale_factor_register": 64
+    },
+    "v_slew_rate": {
+      "address": 15,
+      "type": "u16",
+      "access": "rw",
+      "description": "Voltage Slew Rate",
+      "unit": "V/s",
+      "scale_factor_register": 66
+    },
+    "p_slew_rate": {
+      "address": 16,
+      "type": "u16",
+      "access": "rw",
+      "description": "Power Slew Rate",
+      "unit": "W/s",
+      "scale_factor_register": 67
+    },
+    "i_slew_rate": {
+      "address": 17,
+      "type": "u16",
+      "access": "rw",
+      "description": "Current Slew Rate",
+      "unit": "A/s",
+      "scale_factor_register": 68
+    },
+    "ena_prof": {
+      "address": 18,
+      "type": "u16",
+      "access": "rw",
+      "description": "Start/Stop the Profile",
+      "enum": {
+        "1": "START",
+        "0": "STOP"
+      }
+    },
+    "adpt_prof_req": {
+      "address": 19,
+      "type": "u16",
+      "access": "rw",
+      "description": "Index of profile points to adopt. First curve index is 1."
+    },
+    "adpt_prof_rslt": {
+      "address": 20,
+      "type": "u16",
+      "access": "r",
+      "description": "Result of last adopt profile operation.",
+      "enum": {
+        "0": "IN_PROGRESS",
+        "1": "COMPLETED",
+        "2": "FAILED"
+      }
+    },
+    "v": {
+      "address": 21,
+      "type": "i32",
+      "access": "r",
+      "description": "Measured Voltage"
+    },
+    "p": {
+      "address": 23,
+      "type": "i32",
+      "access": "r",
+      "description": "Measured Power"
+    },
+    "i": {
+      "address": 25,
+      "type": "i32",
+      "access": "r",
+      "description": "Measured Current"
+    },
+    "errors": {
+      "address": 27,
+      "type": "str",
+      "length": 64,
+      "access": "r",
+      "description": "Error States"
+    },
+    "n_pt": {
+      "address": 59,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of profile points supported."
+    },
+    "n_prof": {
+      "address": 60,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of stored profiles supported."
+    },
+    "w_sf": {
+      "address": 61,
+      "type": "i16",
+      "access": "rw",
+      "description": "Scale factor for power points."
+    },
+    "v_sf": {
+      "address": 62,
+      "type": "i16",
+      "access": "rw",
+      "description": "Scale factor for voltage points."
+    },
+    "a_sf": {
+      "address": 63,
+      "type": "i16",
+      "access": "rw",
+      "description": "Scale factor for current points."
+    },
+    "g_sf": {
+      "address": 64,
+      "type": "i16",
+      "access": "rw",
+      "description": "Scale factor for irradiance."
+    },
+    "tms_sf": {
+      "address": 65,
+      "type": "i16",
+      "access": "rw",
+      "description": "Scale factor for time points."
+    },
+    "v_slew_sf": {
+      "address": 66,
+      "type": "i16",
+      "access": "rw",
+      "description": "Scale factor for voltage slew rate."
+    },
+    "p_slew_sf": {
+      "address": 67,
+      "type": "i16",
+      "access": "rw",
+      "description": "Scale factor for power slew rate."
+    },
+    "i_slew_sf": {
+      "address": 68,
+      "type": "i16",
+      "access": "rw",
+      "description": "Scale factor for current slew rate."
+    },
+    "pct_sf": {
+      "address": 69,
+      "type": "i16",
+      "access": "rw",
+      "description": "Scale factor for percentages."
+    },
+    "prof_act_pt": {
+      "address": 70,
+      "type": "u16",
+      "access": "rw",
+      "description": "Number of active points."
+    },
+    "prof_dept_ref": {
+      "address": 71,
+      "type": "u32",
+      "access": "rw",
+      "description": "Profile references.",
+      "bits": {
+        "0": "VOLTAGE",
+        "1": "POWER",
+        "2": "CURRENT",
+        "3": "IRRADIANCE"
+      }
+    },
+    "prof_pt_tms": {
+      "address": 73,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile time.",
+      "unit": "Sec",
+      "scale_factor_register": 65
+    },
+    "prof_pt_v": {
+      "address": 74,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile voltage point in Volts.",
+      "unit": "V",
+      "scale_factor_register": 62
+    },
+    "prof_pt_p": {
+      "address": 75,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile power point in Watts.",
+      "unit": "W",
+      "scale_factor_register": 61
+    },
+    "prof_pt_i": {
+      "address": 76,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile current point in Amps.",
+      "unit": "A",
+      "scale_factor_register": 63
+    },
+    "prof_pt_g": {
+      "address": 77,
+      "type": "u16",
+      "access": "rw",
+      "description": "Profile irradiance point as percentage.",
+      "unit": "Pct",
+      "scale_factor_register": 69
+    }
+  }
+}

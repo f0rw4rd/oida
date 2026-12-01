@@ -1,0 +1,43 @@
+{
+  "vendor": "SunSpec",
+  "model": "Flow Battery Stack Model",
+  "sunspec_model_name": "Flow Battery Stack Model",
+  "standard": "sunspec",
+  "sunspec_model_id": 809,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_809.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group cell: first instance mapped, later instances decoded from the model length",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "stack_tbd": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Stack Points To Be Determined"
+    },
+    "cell_cell_tbd": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Cell Points To Be Determined"
+    }
+  },
+  "sunspec_repeating_group": {
+    "name": "cell",
+    "prefix": "cell_",
+    "start": 3,
+    "length": 1
+  }
+}

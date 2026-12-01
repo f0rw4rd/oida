@@ -1,0 +1,246 @@
+{
+  "vendor": "SunSpec",
+  "model": "Veris Status and Configuration",
+  "sunspec_model_name": "Veris Status and Configuration",
+  "standard": "sunspec",
+  "sunspec_model_id": 64001,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_64001.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "cmd": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Command Code"
+    },
+    "hw_rev": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Hardware Revision"
+    },
+    "rsfw_rev": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "RS FW Revision"
+    },
+    "osfw_rev": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "OS FW Revision"
+    },
+    "prod_rev": {
+      "address": 6,
+      "type": "str",
+      "length": 4,
+      "access": "r",
+      "description": "Product Revision"
+    },
+    "boots": {
+      "address": 8,
+      "type": "u16",
+      "access": "r",
+      "description": "Boot Count"
+    },
+    "switch": {
+      "address": 9,
+      "type": "u16",
+      "access": "r",
+      "description": "DIP Switches"
+    },
+    "sensors": {
+      "address": 10,
+      "type": "u16",
+      "access": "r",
+      "description": "Num Detected Sensors"
+    },
+    "talking": {
+      "address": 11,
+      "type": "u16",
+      "access": "r",
+      "description": "Num Communicating Sensors"
+    },
+    "status": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "description": "System Status"
+    },
+    "config": {
+      "address": 13,
+      "type": "u16",
+      "access": "r",
+      "description": "System Configuration"
+    },
+    "le_dblink": {
+      "address": 14,
+      "type": "u16",
+      "access": "r",
+      "description": "LED Blink Threshold",
+      "unit": "Pct"
+    },
+    "le_don": {
+      "address": 15,
+      "type": "u16",
+      "access": "r",
+      "description": "LED On Threshold",
+      "unit": "Pct"
+    },
+    "reserved": {
+      "address": 16,
+      "type": "u16",
+      "access": "r"
+    },
+    "loc": {
+      "address": 17,
+      "type": "str",
+      "length": 32,
+      "access": "r",
+      "description": "Location String"
+    },
+    "s1_id": {
+      "address": 33,
+      "type": "u16",
+      "access": "r",
+      "description": "Sensor 1 Unit ID"
+    },
+    "s1_addr": {
+      "address": 34,
+      "type": "u16",
+      "access": "r",
+      "description": "Sensor 1 Address"
+    },
+    "s1_os_ver": {
+      "address": 35,
+      "type": "u16",
+      "access": "r",
+      "description": "Sensor 1 OS Version"
+    },
+    "s1_ver": {
+      "address": 36,
+      "type": "str",
+      "length": 4,
+      "access": "r",
+      "description": "Sensor 1 Product Version"
+    },
+    "s1_serial": {
+      "address": 38,
+      "type": "str",
+      "length": 10,
+      "access": "r",
+      "description": "Sensor 1 Serial Num"
+    },
+    "s2_id": {
+      "address": 43,
+      "type": "u16",
+      "access": "r",
+      "description": "Sensor 2 Unit ID"
+    },
+    "s2_addr": {
+      "address": 44,
+      "type": "u16",
+      "access": "r",
+      "description": "Sensor 2 Address"
+    },
+    "s2_os_ver": {
+      "address": 45,
+      "type": "u16",
+      "access": "r",
+      "description": "Sensor 2 OS Version"
+    },
+    "s2_ver": {
+      "address": 46,
+      "type": "str",
+      "length": 4,
+      "access": "r",
+      "description": "Sensor 2 Product Version"
+    },
+    "s2_serial": {
+      "address": 48,
+      "type": "str",
+      "length": 10,
+      "access": "r",
+      "description": "Sensor 2 Serial Num"
+    },
+    "s3_id": {
+      "address": 53,
+      "type": "u16",
+      "access": "r",
+      "description": "Sensor 3 Unit ID"
+    },
+    "s3_addr": {
+      "address": 54,
+      "type": "u16",
+      "access": "r",
+      "description": "Sensor 3 Address"
+    },
+    "s3_os_ver": {
+      "address": 55,
+      "type": "u16",
+      "access": "r",
+      "description": "Sensor 3 OS Version"
+    },
+    "s3_ver": {
+      "address": 56,
+      "type": "str",
+      "length": 4,
+      "access": "r",
+      "description": "Sensor 3 Product Version"
+    },
+    "s3_serial": {
+      "address": 58,
+      "type": "str",
+      "length": 10,
+      "access": "r",
+      "description": "Sensor 3 Serial Num"
+    },
+    "s4_id": {
+      "address": 63,
+      "type": "u16",
+      "access": "r",
+      "description": "Sensor 4 Unit ID"
+    },
+    "s4_addr": {
+      "address": 64,
+      "type": "u16",
+      "access": "r",
+      "description": "Sensor 4 Address"
+    },
+    "s4_os_ver": {
+      "address": 65,
+      "type": "u16",
+      "access": "r",
+      "description": "Sensor 4 OS Version"
+    },
+    "s4_ver": {
+      "address": 66,
+      "type": "str",
+      "length": 4,
+      "access": "r",
+      "description": "Sensor 4 Product Version"
+    },
+    "s4_serial": {
+      "address": 68,
+      "type": "str",
+      "length": 10,
+      "access": "r",
+      "description": "Sensor 4 Serial Num"
+    }
+  }
+}

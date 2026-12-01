@@ -1,0 +1,182 @@
+{
+  "vendor": "SunSpec",
+  "model": "String Combiner (Current)",
+  "sunspec_model_name": "String Combiner (Current)",
+  "standard": "sunspec",
+  "sunspec_model_id": 401,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_401.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group string: first instance mapped, later instances decoded from the model length",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "dca_sf": {
+      "address": 2,
+      "type": "i16",
+      "access": "r",
+      "description": "Current scale factor"
+    },
+    "dc_ahr_sf": {
+      "address": 3,
+      "type": "i16",
+      "access": "r",
+      "description": "Amp-hour scale factor"
+    },
+    "dcv_sf": {
+      "address": 4,
+      "type": "i16",
+      "access": "r",
+      "description": "Voltage scale factor"
+    },
+    "dca_max": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum DC Current Rating",
+      "unit": "A",
+      "scale_factor_register": 2
+    },
+    "n": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of Inputs"
+    },
+    "evt": {
+      "address": 7,
+      "type": "u32",
+      "access": "r",
+      "description": "Events",
+      "bits": {
+        "0": "LOW_VOLTAGE",
+        "1": "LOW_POWER",
+        "2": "LOW_EFFICIENCY",
+        "3": "CURRENT",
+        "4": "VOLTAGE",
+        "5": "POWER",
+        "6": "PR",
+        "7": "DISCONNECTED",
+        "8": "FUSE_FAULT",
+        "9": "COMBINER_FUSE_FAULT",
+        "10": "COMBINER_CABINET_OPEN",
+        "11": "TEMP",
+        "12": "GROUNDFAULT",
+        "13": "REVERSED_POLARITY",
+        "14": "INCOMPATIBLE",
+        "15": "COMM_ERROR",
+        "16": "INTERNAL_ERROR",
+        "17": "THEFT",
+        "18": "ARC_DETECTED"
+      }
+    },
+    "evt_vnd": {
+      "address": 9,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events"
+    },
+    "dca": {
+      "address": 11,
+      "type": "i16",
+      "access": "r",
+      "description": "Total measured current",
+      "unit": "A",
+      "scale_factor_register": 2
+    },
+    "dc_ahr": {
+      "address": 12,
+      "type": "u32",
+      "access": "r",
+      "description": "Total metered Amp-hours",
+      "unit": "Ah",
+      "scale_factor_register": 3
+    },
+    "dcv": {
+      "address": 14,
+      "type": "u16",
+      "access": "r",
+      "description": "Output Voltage",
+      "unit": "V",
+      "scale_factor_register": 4
+    },
+    "tmp": {
+      "address": 15,
+      "type": "i16",
+      "access": "r",
+      "description": "Internal operating temperature",
+      "unit": "C"
+    },
+    "string_in_id": {
+      "address": 16,
+      "type": "u16",
+      "access": "r",
+      "description": "Uniquely identifies this input set"
+    },
+    "string_in_evt": {
+      "address": 17,
+      "type": "u32",
+      "access": "r",
+      "description": "String Input Event Flags",
+      "bits": {
+        "0": "LOW_VOLTAGE",
+        "1": "LOW_POWER",
+        "2": "LOW_EFFICIENCY",
+        "3": "CURRENT",
+        "4": "VOLTAGE",
+        "5": "POWER",
+        "6": "PR",
+        "7": "DISCONNECTED",
+        "8": "FUSE_FAULT",
+        "9": "COMBINER_FUSE_FAULT",
+        "10": "COMBINER_CABINET_OPEN",
+        "11": "TEMP",
+        "12": "GROUNDFAULT",
+        "13": "REVERSED_POLARITY",
+        "14": "INCOMPATIBLE",
+        "15": "COMM_ERROR",
+        "16": "INTERNAL_ERROR",
+        "17": "THEFT",
+        "18": "ARC_DETECTED"
+      }
+    },
+    "string_in_evt_vnd": {
+      "address": 19,
+      "type": "u32",
+      "access": "r",
+      "description": "String Input Vendor Event Flags"
+    },
+    "string_in_dca": {
+      "address": 21,
+      "type": "i16",
+      "access": "r",
+      "description": "String Input Current",
+      "unit": "A",
+      "scale_factor_register": 2
+    },
+    "string_in_dc_ahr": {
+      "address": 22,
+      "type": "u32",
+      "access": "r",
+      "description": "String Input Amp-Hours",
+      "unit": "Ah",
+      "scale_factor_register": 3
+    }
+  },
+  "sunspec_repeating_group": {
+    "name": "string",
+    "prefix": "string_",
+    "start": 16,
+    "length": 8
+  }
+}

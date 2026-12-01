@@ -1,0 +1,422 @@
+{
+  "vendor": "SunSpec",
+  "model": "DER Capacity",
+  "sunspec_model_name": "DER Capacity",
+  "standard": "sunspec",
+  "sunspec_model_id": 702,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_702.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "DER capacity model ID."
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "DER capacity model length."
+    },
+    "w_max_rtg": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum active power rating at unity power factor in watts.",
+      "unit": "W",
+      "scale_factor_register": 45
+    },
+    "w_ovr_ext_rtg": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Active power rating at specified over-excited power factor in watts.",
+      "unit": "W",
+      "scale_factor_register": 45
+    },
+    "w_ovr_ext_rtg_pf": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "Specified over-excited power factor.",
+      "scale_factor_register": 46
+    },
+    "w_und_ext_rtg": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Active power rating at specified under-excited power factor in watts.",
+      "unit": "W",
+      "scale_factor_register": 45
+    },
+    "w_und_ext_rtg_pf": {
+      "address": 6,
+      "type": "u16",
+      "access": "r",
+      "description": "Specified under-excited power factor.",
+      "scale_factor_register": 46
+    },
+    "va_max_rtg": {
+      "address": 7,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum apparent power rating in voltamperes.",
+      "unit": "VA",
+      "scale_factor_register": 47
+    },
+    "var_max_inj_rtg": {
+      "address": 8,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum injected reactive power rating in vars.",
+      "unit": "Var",
+      "scale_factor_register": 48
+    },
+    "var_max_abs_rtg": {
+      "address": 9,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum absorbed reactive power rating in vars.",
+      "unit": "Var",
+      "scale_factor_register": 48
+    },
+    "w_cha_rte_max_rtg": {
+      "address": 10,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum active power charge rate in watts.",
+      "unit": "W",
+      "scale_factor_register": 45
+    },
+    "w_dis_cha_rte_max_rtg": {
+      "address": 11,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum active power discharge rate in watts.",
+      "unit": "W",
+      "scale_factor_register": 45
+    },
+    "va_cha_rte_max_rtg": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum apparent power charge rate in voltamperes.",
+      "unit": "VA",
+      "scale_factor_register": 47
+    },
+    "va_dis_cha_rte_max_rtg": {
+      "address": 13,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum apparent power discharge rate in voltamperes.",
+      "unit": "VA",
+      "scale_factor_register": 47
+    },
+    "v_nom_rtg": {
+      "address": 14,
+      "type": "u16",
+      "access": "r",
+      "description": "AC voltage nominal rating.",
+      "unit": "V",
+      "scale_factor_register": 49
+    },
+    "v_max_rtg": {
+      "address": 15,
+      "type": "u16",
+      "access": "r",
+      "description": "AC voltage maximum rating.",
+      "unit": "V",
+      "scale_factor_register": 49
+    },
+    "v_min_rtg": {
+      "address": 16,
+      "type": "u16",
+      "access": "r",
+      "description": "AC voltage minimum rating.",
+      "unit": "V",
+      "scale_factor_register": 49
+    },
+    "a_max_rtg": {
+      "address": 17,
+      "type": "u16",
+      "access": "r",
+      "description": "AC current maximum rating in amps.",
+      "unit": "A",
+      "scale_factor_register": 50
+    },
+    "pf_ovr_ext_rtg": {
+      "address": 18,
+      "type": "u16",
+      "access": "r",
+      "description": "Unused. Please use WOvrExtRtgPF.",
+      "scale_factor_register": 46
+    },
+    "pf_und_ext_rtg": {
+      "address": 19,
+      "type": "u16",
+      "access": "r",
+      "description": "Unused. Please use WUndExtRtgPF.",
+      "scale_factor_register": 46
+    },
+    "react_suscept_rtg": {
+      "address": 20,
+      "type": "u16",
+      "access": "r",
+      "description": "Reactive susceptance that remains connected to the Area EPS in the cease to energize and trip state.",
+      "unit": "S",
+      "scale_factor_register": 51
+    },
+    "nor_op_cat_rtg": {
+      "address": 21,
+      "type": "u16",
+      "access": "r",
+      "description": "Normal operating performance category as specified in IEEE 1547-2018.",
+      "enum": {
+        "0": "CAT_A",
+        "1": "CAT_B"
+      }
+    },
+    "abn_op_cat_rtg": {
+      "address": 22,
+      "type": "u16",
+      "access": "r",
+      "description": "Abnormal operating performance category as specified in IEEE 1547-2018.",
+      "enum": {
+        "0": "CAT_1",
+        "1": "CAT_2",
+        "2": "CAT_3"
+      }
+    },
+    "ctrl_modes": {
+      "address": 23,
+      "type": "u32",
+      "access": "r",
+      "description": "Supported control mode functions.",
+      "bits": {
+        "0": "MAX_W",
+        "1": "FIXED_W",
+        "2": "FIXED_VAR",
+        "3": "FIXED_PF",
+        "4": "VOLT_VAR",
+        "5": "FREQ_WATT",
+        "6": "DYN_REACT_CURR",
+        "7": "LV_TRIP",
+        "8": "HV_TRIP",
+        "9": "WATT_VAR",
+        "10": "VOLT_WATT",
+        "11": "SCHEDULED",
+        "12": "LF_TRIP",
+        "13": "HF_TRIP"
+      }
+    },
+    "int_island_cat_rtg": {
+      "address": 25,
+      "type": "u16",
+      "access": "r",
+      "description": "Intentional island categories.",
+      "bits": {
+        "0": "UNCATEGORIZED",
+        "1": "INT_ISL_CAPABLE",
+        "2": "BLACK_START_CAPABLE",
+        "3": "ISOCH_CAPABLE"
+      }
+    },
+    "w_max": {
+      "address": 26,
+      "type": "u16",
+      "access": "rw",
+      "description": "Maximum active power setting used to adjust maximum active power setting.",
+      "unit": "W",
+      "scale_factor_register": 45
+    },
+    "w_max_ovr_ext": {
+      "address": 27,
+      "type": "u16",
+      "access": "rw",
+      "description": "Active power setting at specified over-excited power factor in watts.",
+      "unit": "W",
+      "scale_factor_register": 45
+    },
+    "w_ovr_ext_pf": {
+      "address": 28,
+      "type": "u16",
+      "access": "rw",
+      "description": "Specified over-excited power factor.",
+      "scale_factor_register": 46
+    },
+    "w_max_und_ext": {
+      "address": 29,
+      "type": "u16",
+      "access": "rw",
+      "description": "Active power setting at specified under-excited power factor in watts.",
+      "unit": "W",
+      "scale_factor_register": 45
+    },
+    "w_und_ext_pf": {
+      "address": 30,
+      "type": "u16",
+      "access": "rw",
+      "description": "Specified under-excited power factor.",
+      "scale_factor_register": 46
+    },
+    "va_max": {
+      "address": 31,
+      "type": "u16",
+      "access": "rw",
+      "description": "Maximum apparent power setting used to adjust maximum apparent power rating.",
+      "unit": "VA",
+      "scale_factor_register": 47
+    },
+    "var_max_inj": {
+      "address": 32,
+      "type": "u16",
+      "access": "rw",
+      "description": "Maximum injected reactive power setting used to adjust maximum injected reactive power rating.",
+      "unit": "Var",
+      "scale_factor_register": 48
+    },
+    "var_max_abs": {
+      "address": 33,
+      "type": "u16",
+      "access": "rw",
+      "description": "Maximum absorbed reactive power setting used to adjust maximum absorbed reactive power rating.",
+      "unit": "Var",
+      "scale_factor_register": 48
+    },
+    "w_cha_rte_max": {
+      "address": 34,
+      "type": "u16",
+      "access": "rw",
+      "description": "Maximum active power charge rate setting used to adjust maximum active power charge rate rating.",
+      "unit": "W",
+      "scale_factor_register": 45
+    },
+    "w_dis_cha_rte_max": {
+      "address": 35,
+      "type": "u16",
+      "access": "rw",
+      "description": "Maximum active power discharge rate setting used to adjust maximum active power discharge rate rating.",
+      "unit": "W",
+      "scale_factor_register": 45
+    },
+    "va_cha_rte_max": {
+      "address": 36,
+      "type": "u16",
+      "access": "rw",
+      "description": "Maximum apparent power charge rate setting used to adjust maximum apparent power charge rate rating.",
+      "unit": "VA",
+      "scale_factor_register": 47
+    },
+    "va_dis_cha_rte_max": {
+      "address": 37,
+      "type": "u16",
+      "access": "rw",
+      "description": "Maximum apparent power discharge rate setting used to adjust maximum apparent power discharge rate rating.",
+      "unit": "VA",
+      "scale_factor_register": 47
+    },
+    "v_nom": {
+      "address": 38,
+      "type": "u16",
+      "access": "rw",
+      "description": "Nominal AC voltage setting.",
+      "unit": "V",
+      "scale_factor_register": 49
+    },
+    "v_max": {
+      "address": 39,
+      "type": "u16",
+      "access": "rw",
+      "description": "AC voltage maximum setting used to adjust AC voltage maximum rating.",
+      "unit": "V",
+      "scale_factor_register": 49
+    },
+    "v_min": {
+      "address": 40,
+      "type": "u16",
+      "access": "rw",
+      "description": "AC voltage minimum setting used to adjust AC voltage minimum rating.",
+      "unit": "V",
+      "scale_factor_register": 49
+    },
+    "a_max": {
+      "address": 41,
+      "type": "u16",
+      "access": "rw",
+      "description": "Maximum AC current setting used to adjust maximum AC current rating.",
+      "unit": "A",
+      "scale_factor_register": 50
+    },
+    "pf_ovr_ext": {
+      "address": 42,
+      "type": "u16",
+      "access": "rw",
+      "description": "Unused. Please use WOvrExtPF.",
+      "scale_factor_register": 46
+    },
+    "pf_und_ext": {
+      "address": 43,
+      "type": "u16",
+      "access": "rw",
+      "description": "Unused. Please use WUndExtPF.",
+      "scale_factor_register": 46
+    },
+    "int_island_cat": {
+      "address": 44,
+      "type": "u16",
+      "access": "rw",
+      "description": "Intentional island categories.",
+      "bits": {
+        "0": "UNCATEGORIZED",
+        "1": "INT_ISL_CAPABLE",
+        "2": "BLACK_START_CAPABLE",
+        "3": "ISOCH_CAPABLE"
+      }
+    },
+    "w_sf": {
+      "address": 45,
+      "type": "i16",
+      "access": "r",
+      "description": "Active power scale factor."
+    },
+    "pf_sf": {
+      "address": 46,
+      "type": "i16",
+      "access": "r",
+      "description": "Power factor scale factor."
+    },
+    "va_sf": {
+      "address": 47,
+      "type": "i16",
+      "access": "r",
+      "description": "Apparent power scale factor."
+    },
+    "var_sf": {
+      "address": 48,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive power scale factor."
+    },
+    "v_sf": {
+      "address": 49,
+      "type": "i16",
+      "access": "r",
+      "description": "Voltage scale factor."
+    },
+    "a_sf": {
+      "address": 50,
+      "type": "i16",
+      "access": "r",
+      "description": "Current scale factor."
+    },
+    "s_sf": {
+      "address": 51,
+      "type": "i16",
+      "access": "r",
+      "description": "Susceptance scale factor."
+    }
+  }
+}

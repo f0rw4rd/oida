@@ -1,0 +1,252 @@
+{
+  "vendor": "SunSpec",
+  "model": "String Combiner (Advanced)",
+  "sunspec_model_name": "String Combiner (Advanced)",
+  "standard": "sunspec",
+  "sunspec_model_id": 402,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_402.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group string: first instance mapped, later instances decoded from the model length",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "dca_sf": {
+      "address": 2,
+      "type": "i16",
+      "access": "r",
+      "description": "Current scale factor"
+    },
+    "dc_ahr_sf": {
+      "address": 3,
+      "type": "i16",
+      "access": "r",
+      "description": "Amp-hour scale factor"
+    },
+    "dcv_sf": {
+      "address": 4,
+      "type": "i16",
+      "access": "r",
+      "description": "Voltage scale factor"
+    },
+    "dcw_sf": {
+      "address": 5,
+      "type": "i16",
+      "access": "r",
+      "description": "Power scale factor"
+    },
+    "dc_wh_sf": {
+      "address": 6,
+      "type": "i16",
+      "access": "r",
+      "description": "Energy scale factor"
+    },
+    "dca_max": {
+      "address": 7,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum DC Current Rating",
+      "unit": "A"
+    },
+    "n": {
+      "address": 8,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of Inputs"
+    },
+    "evt": {
+      "address": 9,
+      "type": "u32",
+      "access": "r",
+      "description": "Events",
+      "bits": {
+        "0": "LOW_VOLTAGE",
+        "1": "LOW_POWER",
+        "2": "LOW_EFFICIENCY",
+        "3": "CURRENT",
+        "4": "VOLTAGE",
+        "5": "POWER",
+        "6": "PR",
+        "7": "DISCONNECTED",
+        "8": "FUSE_FAULT",
+        "9": "COMBINER_FUSE_FAULT",
+        "10": "COMBINER_CABINET_OPEN",
+        "11": "TEMP",
+        "12": "GROUNDFAULT",
+        "13": "REVERSED_POLARITY",
+        "14": "INCOMPATIBLE",
+        "15": "COMM_ERROR",
+        "16": "INTERNAL_ERROR",
+        "17": "THEFT",
+        "18": "ARC_DETECTED"
+      }
+    },
+    "evt_vnd": {
+      "address": 11,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events"
+    },
+    "dca": {
+      "address": 13,
+      "type": "i16",
+      "access": "r",
+      "description": "Total measured current",
+      "unit": "A",
+      "scale_factor_register": 2
+    },
+    "dc_ahr": {
+      "address": 14,
+      "type": "u32",
+      "access": "r",
+      "description": "Total metered Amp-hours",
+      "unit": "Ah",
+      "scale_factor_register": 3
+    },
+    "dcv": {
+      "address": 16,
+      "type": "u16",
+      "access": "r",
+      "description": "Output Voltage",
+      "unit": "V",
+      "scale_factor_register": 4
+    },
+    "tmp": {
+      "address": 17,
+      "type": "i16",
+      "access": "r",
+      "description": "Internal operating temperature",
+      "unit": "C"
+    },
+    "dcw": {
+      "address": 18,
+      "type": "i16",
+      "access": "r",
+      "description": "Output power",
+      "unit": "W",
+      "scale_factor_register": 5
+    },
+    "dcpr": {
+      "address": 19,
+      "type": "u16",
+      "access": "r",
+      "description": "DC Performance ratio value",
+      "unit": "Pct"
+    },
+    "dc_wh": {
+      "address": 20,
+      "type": "u32",
+      "access": "r",
+      "description": "Output energy",
+      "unit": "Wh",
+      "scale_factor_register": 6
+    },
+    "string_in_id": {
+      "address": 22,
+      "type": "u16",
+      "access": "r",
+      "description": "Uniquely identifies this input set"
+    },
+    "string_in_evt": {
+      "address": 23,
+      "type": "u32",
+      "access": "r",
+      "description": "String Input Event Flags",
+      "bits": {
+        "0": "LOW_VOLTAGE",
+        "1": "LOW_POWER",
+        "2": "LOW_EFFICIENCY",
+        "3": "CURRENT",
+        "4": "VOLTAGE",
+        "5": "POWER",
+        "6": "PR",
+        "7": "DISCONNECTED",
+        "8": "FUSE_FAULT",
+        "9": "COMBINER_FUSE_FAULT",
+        "10": "COMBINER_CABINET_OPEN",
+        "11": "TEMP",
+        "12": "GROUNDFAULT",
+        "13": "REVERSED_POLARITY",
+        "14": "INCOMPATIBLE",
+        "15": "COMM_ERROR",
+        "16": "INTERNAL_ERROR",
+        "17": "THEFT",
+        "18": "ARC_DETECTED"
+      }
+    },
+    "string_evt_vnd": {
+      "address": 25,
+      "type": "u32",
+      "access": "r",
+      "description": "Vendor defined events"
+    },
+    "string_in_dca": {
+      "address": 27,
+      "type": "i16",
+      "access": "r",
+      "description": "String Input Current",
+      "unit": "A",
+      "scale_factor_register": 2
+    },
+    "string_in_dc_ahr": {
+      "address": 28,
+      "type": "u32",
+      "access": "r",
+      "description": "String Input Amp-Hours",
+      "unit": "Ah",
+      "scale_factor_register": 3
+    },
+    "string_in_dcv": {
+      "address": 30,
+      "type": "u16",
+      "access": "r",
+      "description": "String Input Voltage",
+      "unit": "V",
+      "scale_factor_register": 4
+    },
+    "string_in_dcw": {
+      "address": 31,
+      "type": "i16",
+      "access": "r",
+      "description": "String Input Power",
+      "unit": "W",
+      "scale_factor_register": 6
+    },
+    "string_in_dc_wh": {
+      "address": 32,
+      "type": "u32",
+      "access": "r",
+      "description": "String Input Energy",
+      "unit": "Wh"
+    },
+    "string_in_dcpr": {
+      "address": 34,
+      "type": "u16",
+      "access": "r",
+      "description": "String Performance Ratio",
+      "unit": "Pct"
+    },
+    "string_in_n": {
+      "address": 35,
+      "type": "u16",
+      "access": "r",
+      "description": "Number of modules in this input string"
+    }
+  },
+  "sunspec_repeating_group": {
+    "name": "string",
+    "prefix": "string_",
+    "start": 22,
+    "length": 14
+  }
+}

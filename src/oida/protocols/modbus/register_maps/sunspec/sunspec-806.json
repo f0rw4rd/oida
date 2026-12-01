@@ -1,0 +1,43 @@
+{
+  "vendor": "SunSpec",
+  "model": "Flow Battery Model",
+  "sunspec_model_name": "Flow Battery Model",
+  "standard": "sunspec",
+  "sunspec_model_id": 806,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_806.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group battery_string: first instance mapped, later instances decoded from the model length",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "bat_tbd": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Battery Points To Be Determined"
+    },
+    "battery_string_bat_st_tbd": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Battery String Points To Be Determined"
+    }
+  },
+  "sunspec_repeating_group": {
+    "name": "battery_string",
+    "prefix": "battery_string_",
+    "start": 3,
+    "length": 1
+  }
+}

@@ -1,0 +1,610 @@
+{
+  "vendor": "SunSpec",
+  "model": "delta-connect three phase (abc) meter",
+  "sunspec_model_name": "delta-connect three phase (abc) meter",
+  "standard": "sunspec",
+  "sunspec_model_id": 204,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_204.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "a": {
+      "address": 2,
+      "type": "i16",
+      "access": "r",
+      "description": "Total AC Current",
+      "unit": "A",
+      "scale_factor_register": 6
+    },
+    "aph_a": {
+      "address": 3,
+      "type": "i16",
+      "access": "r",
+      "description": "Phase A Current",
+      "unit": "A",
+      "scale_factor_register": 6
+    },
+    "aph_b": {
+      "address": 4,
+      "type": "i16",
+      "access": "r",
+      "description": "Phase B Current",
+      "unit": "A",
+      "scale_factor_register": 6
+    },
+    "aph_c": {
+      "address": 5,
+      "type": "i16",
+      "access": "r",
+      "description": "Phase C Current",
+      "unit": "A",
+      "scale_factor_register": 6
+    },
+    "a_sf": {
+      "address": 6,
+      "type": "i16",
+      "access": "r",
+      "description": "Current scale factor"
+    },
+    "ph_v": {
+      "address": 7,
+      "type": "i16",
+      "access": "r",
+      "description": "Line to Neutral AC Voltage (average of active phases)",
+      "unit": "V",
+      "scale_factor_register": 15
+    },
+    "ph_vph_a": {
+      "address": 8,
+      "type": "i16",
+      "access": "r",
+      "description": "Phase Voltage AN",
+      "unit": "V",
+      "scale_factor_register": 15
+    },
+    "ph_vph_b": {
+      "address": 9,
+      "type": "i16",
+      "access": "r",
+      "description": "Phase Voltage BN",
+      "unit": "V",
+      "scale_factor_register": 15
+    },
+    "ph_vph_c": {
+      "address": 10,
+      "type": "i16",
+      "access": "r",
+      "description": "Phase Voltage CN",
+      "unit": "V",
+      "scale_factor_register": 15
+    },
+    "ppv": {
+      "address": 11,
+      "type": "i16",
+      "access": "r",
+      "description": "Line to Line AC Voltage (average of active phases)",
+      "unit": "V",
+      "scale_factor_register": 15
+    },
+    "ph_vph_ab": {
+      "address": 12,
+      "type": "i16",
+      "access": "r",
+      "description": "Phase Voltage AB",
+      "unit": "V",
+      "scale_factor_register": 15
+    },
+    "ph_vph_bc": {
+      "address": 13,
+      "type": "i16",
+      "access": "r",
+      "description": "Phase Voltage BC",
+      "unit": "V",
+      "scale_factor_register": 15
+    },
+    "ph_vph_ca": {
+      "address": 14,
+      "type": "i16",
+      "access": "r",
+      "description": "Phase Voltage CA",
+      "unit": "V",
+      "scale_factor_register": 15
+    },
+    "v_sf": {
+      "address": 15,
+      "type": "i16",
+      "access": "r",
+      "description": "Voltage scale factor"
+    },
+    "hz": {
+      "address": 16,
+      "type": "i16",
+      "access": "r",
+      "description": "Frequency",
+      "unit": "Hz",
+      "scale_factor_register": 17
+    },
+    "hz_sf": {
+      "address": 17,
+      "type": "i16",
+      "access": "r",
+      "description": "Frequency scale factor"
+    },
+    "w": {
+      "address": 18,
+      "type": "i16",
+      "access": "r",
+      "description": "Total Real Power",
+      "unit": "W",
+      "scale_factor_register": 22
+    },
+    "wph_a": {
+      "address": 19,
+      "type": "i16",
+      "access": "r",
+      "description": "Watts phase A",
+      "unit": "W",
+      "scale_factor_register": 22
+    },
+    "wph_b": {
+      "address": 20,
+      "type": "i16",
+      "access": "r",
+      "description": "Watts phase B",
+      "unit": "W",
+      "scale_factor_register": 22
+    },
+    "wph_c": {
+      "address": 21,
+      "type": "i16",
+      "access": "r",
+      "description": "Watts phase C",
+      "unit": "W",
+      "scale_factor_register": 22
+    },
+    "w_sf": {
+      "address": 22,
+      "type": "i16",
+      "access": "r",
+      "description": "Real Power scale factor"
+    },
+    "va": {
+      "address": 23,
+      "type": "i16",
+      "access": "r",
+      "description": "AC Apparent Power",
+      "unit": "VA",
+      "scale_factor_register": 27
+    },
+    "v_aph_a": {
+      "address": 24,
+      "type": "i16",
+      "access": "r",
+      "description": "VA phase A",
+      "unit": "VA",
+      "scale_factor_register": 27
+    },
+    "v_aph_b": {
+      "address": 25,
+      "type": "i16",
+      "access": "r",
+      "description": "VA phase B",
+      "unit": "VA",
+      "scale_factor_register": 27
+    },
+    "v_aph_c": {
+      "address": 26,
+      "type": "i16",
+      "access": "r",
+      "description": "VA phase C",
+      "unit": "VA",
+      "scale_factor_register": 27
+    },
+    "va_sf": {
+      "address": 27,
+      "type": "i16",
+      "access": "r",
+      "description": "Apparent Power scale factor"
+    },
+    "var": {
+      "address": 28,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive Power",
+      "unit": "var",
+      "scale_factor_register": 32
+    },
+    "va_rph_a": {
+      "address": 29,
+      "type": "i16",
+      "access": "r",
+      "description": "VAR phase A",
+      "unit": "var",
+      "scale_factor_register": 32
+    },
+    "va_rph_b": {
+      "address": 30,
+      "type": "i16",
+      "access": "r",
+      "description": "VAR phase B",
+      "unit": "var",
+      "scale_factor_register": 32
+    },
+    "va_rph_c": {
+      "address": 31,
+      "type": "i16",
+      "access": "r",
+      "description": "VAR phase C",
+      "unit": "var",
+      "scale_factor_register": 32
+    },
+    "var_sf": {
+      "address": 32,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive Power scale factor"
+    },
+    "pf": {
+      "address": 33,
+      "type": "i16",
+      "access": "r",
+      "description": "Power Factor",
+      "unit": "Pct",
+      "scale_factor_register": 37
+    },
+    "p_fph_a": {
+      "address": 34,
+      "type": "i16",
+      "access": "r",
+      "description": "PF phase A",
+      "unit": "Pct",
+      "scale_factor_register": 37
+    },
+    "p_fph_b": {
+      "address": 35,
+      "type": "i16",
+      "access": "r",
+      "description": "PF phase B",
+      "unit": "Pct",
+      "scale_factor_register": 37
+    },
+    "p_fph_c": {
+      "address": 36,
+      "type": "i16",
+      "access": "r",
+      "description": "PF phase C",
+      "unit": "Pct",
+      "scale_factor_register": 37
+    },
+    "pf_sf": {
+      "address": 37,
+      "type": "i16",
+      "access": "r",
+      "description": "Power Factor scale factor"
+    },
+    "tot_wh_exp": {
+      "address": 38,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Real Energy Exported",
+      "unit": "Wh",
+      "scale_factor_register": 54
+    },
+    "tot_wh_exp_ph_a": {
+      "address": 40,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Watt-hours Exported phase A",
+      "unit": "Wh",
+      "scale_factor_register": 54
+    },
+    "tot_wh_exp_ph_b": {
+      "address": 42,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Watt-hours Exported phase B",
+      "unit": "Wh",
+      "scale_factor_register": 54
+    },
+    "tot_wh_exp_ph_c": {
+      "address": 44,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Watt-hours Exported phase C",
+      "unit": "Wh",
+      "scale_factor_register": 54
+    },
+    "tot_wh_imp": {
+      "address": 46,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Real Energy Imported",
+      "unit": "Wh",
+      "scale_factor_register": 54
+    },
+    "tot_wh_imp_ph_a": {
+      "address": 48,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Watt-hours Imported phase A",
+      "unit": "Wh",
+      "scale_factor_register": 54
+    },
+    "tot_wh_imp_ph_b": {
+      "address": 50,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Watt-hours Imported phase B",
+      "unit": "Wh",
+      "scale_factor_register": 54
+    },
+    "tot_wh_imp_ph_c": {
+      "address": 52,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Watt-hours Imported phase C",
+      "unit": "Wh",
+      "scale_factor_register": 54
+    },
+    "tot_wh_sf": {
+      "address": 54,
+      "type": "i16",
+      "access": "r",
+      "description": "Real Energy scale factor"
+    },
+    "tot_v_ah_exp": {
+      "address": 55,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Apparent Energy Exported",
+      "unit": "VAh",
+      "scale_factor_register": 71
+    },
+    "tot_v_ah_exp_ph_a": {
+      "address": 57,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VA-hours Exported phase A",
+      "unit": "VAh",
+      "scale_factor_register": 71
+    },
+    "tot_v_ah_exp_ph_b": {
+      "address": 59,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VA-hours Exported phase B",
+      "unit": "VAh",
+      "scale_factor_register": 71
+    },
+    "tot_v_ah_exp_ph_c": {
+      "address": 61,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VA-hours Exported phase C",
+      "unit": "VAh",
+      "scale_factor_register": 71
+    },
+    "tot_v_ah_imp": {
+      "address": 63,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Apparent Energy Imported",
+      "unit": "VAh",
+      "scale_factor_register": 71
+    },
+    "tot_v_ah_imp_ph_a": {
+      "address": 65,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VA-hours Imported phase A",
+      "unit": "VAh",
+      "scale_factor_register": 71
+    },
+    "tot_v_ah_imp_ph_b": {
+      "address": 67,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VA-hours Imported phase B",
+      "unit": "VAh",
+      "scale_factor_register": 71
+    },
+    "tot_v_ah_imp_ph_c": {
+      "address": 69,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VA-hours Imported phase C",
+      "unit": "VAh",
+      "scale_factor_register": 71
+    },
+    "tot_v_ah_sf": {
+      "address": 71,
+      "type": "i16",
+      "access": "r",
+      "description": "Apparent Energy scale factor"
+    },
+    "tot_v_arh_imp_q1": {
+      "address": 72,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Reactive Energy Imported Quadrant 1",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_imp_q1_ph_a": {
+      "address": 74,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VAr-hours Imported Q1 phase A",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_imp_q1_ph_b": {
+      "address": 76,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VAr-hours Imported Q1 phase B",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_imp_q1_ph_c": {
+      "address": 78,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VAr-hours Imported Q1 phase C",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_imp_q2": {
+      "address": 80,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Reactive Power Imported Quadrant 2",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_imp_q2_ph_a": {
+      "address": 82,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VAr-hours Imported Q2 phase A",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_imp_q2_ph_b": {
+      "address": 84,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VAr-hours Imported Q2 phase B",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_imp_q2_ph_c": {
+      "address": 86,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VAr-hours Imported Q2 phase C",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_exp_q3": {
+      "address": 88,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Reactive Power Exported Quadrant 3",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_exp_q3_ph_a": {
+      "address": 90,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VAr-hours Exported Q3 phase A",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_exp_q3_ph_b": {
+      "address": 92,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VAr-hours Exported Q3 phase B",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_exp_q3_ph_c": {
+      "address": 94,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VAr-hours Exported Q3 phase C",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_exp_q4": {
+      "address": 96,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total Reactive Power Exported Quadrant 4",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_exp_q4_ph_a": {
+      "address": 98,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VAr-hours Exported Q4 Imported phase A",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_exp_q4_ph_b": {
+      "address": 100,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VAr-hours Exported Q4 Imported phase B",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_exp_q4_ph_c": {
+      "address": 102,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total VAr-hours Exported Q4 Imported phase C",
+      "unit": "varh",
+      "scale_factor_register": 104
+    },
+    "tot_v_arh_sf": {
+      "address": 104,
+      "type": "i16",
+      "access": "r",
+      "description": "Reactive Energy scale factor"
+    },
+    "evt": {
+      "address": 105,
+      "type": "u32",
+      "access": "r",
+      "description": "Meter Event Flags",
+      "bits": {
+        "2": "M_EVENT_Power_Failure",
+        "3": "M_EVENT_Under_Voltage",
+        "4": "M_EVENT_Low_PF",
+        "5": "M_EVENT_Over_Current",
+        "6": "M_EVENT_Over_Voltage",
+        "7": "M_EVENT_Missing_Sensor",
+        "8": "M_EVENT_Reserved1",
+        "9": "M_EVENT_Reserved2",
+        "10": "M_EVENT_Reserved3",
+        "11": "M_EVENT_Reserved4",
+        "12": "M_EVENT_Reserved5",
+        "13": "M_EVENT_Reserved6",
+        "14": "M_EVENT_Reserved7",
+        "15": "M_EVENT_Reserved8",
+        "16": "M_EVENT_OEM01",
+        "17": "M_EVENT_OEM02",
+        "18": "M_EVENT_OEM03",
+        "19": "M_EVENT_OEM04",
+        "20": "M_EVENT_OEM05",
+        "21": "M_EVENT_OEM06",
+        "22": "M_EVENT_OEM07",
+        "23": "M_EVENT_OEM08",
+        "24": "M_EVENT_OEM09",
+        "25": "M_EVENT_OEM10",
+        "26": "M_EVENT_OEM11",
+        "27": "M_EVENT_OEM12",
+        "28": "M_EVENT_OEM13",
+        "29": "M_EVENT_OEM14",
+        "30": "M_EVENT_OEM15"
+      }
+    }
+  }
+}

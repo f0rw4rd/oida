@@ -26,7 +26,13 @@ from oida.utils.lazy_import import lazy_import
 _pymodbus = lazy_import("pymodbus", "Modbus")
 
 from oida.protocols.modbus.constants import EXCEPTION_CODES
-from oida.protocols.modbus.decoder import ModbusDecoder, REGISTERS_PER_TYPE
+from oida.protocols.modbus.decoder import (
+    SUNSPEC_SF_MAX,
+    SUNSPEC_SF_MIN,
+    ModbusDecoder,
+    bitfield_labels,
+    register_count,
+)
 from oida.protocols.modbus.mixins import (
     IdentificationMixin,
     DiagnosticsMixin,
@@ -667,12 +673,9 @@ class modbus(
             dtype = reg_def.get("type", "u16")
             description = reg_def.get("description", "")
 
-            # Determine register count (handle strings with length field)
-            if dtype in ("str", "string"):
-                char_length = reg_def.get("length", 2)
-                regs_needed = (char_length + 1) // 2
-            else:
-                regs_needed = REGISTERS_PER_TYPE.get(dtype, 1) or 1
+            # Determine register count (aliases such as acc32/acc64 and strN
+            # types resolve through register_count, not the raw table)
+            regs_needed = register_count(dtype, reg_def)
 
             try:
                 if reg_type == "input":
@@ -754,8 +757,13 @@ class modbus(
                             sf_value = all_registers[scale_factor_reg]
                             if sf_value > 32767:
                                 sf_value -= 65536
-                            dynamic_scale = 10**sf_value
-                            value = raw_value * dynamic_scale
+                            if SUNSPEC_SF_MIN <= sf_value <= SUNSPEC_SF_MAX:
+                                value = raw_value * (10**sf_value)
+                            else:
+                                # peer-supplied exponent outside the sunssf range
+                                # (incl. the 0x8000 not-implemented marker): report
+                                # unscaled rather than build a huge int
+                                value = raw_value
                         else:
                             value = raw_value * scale + offset
                         if isinstance(value, float) and value.is_integer():
@@ -769,6 +777,9 @@ class modbus(
                             enum_label = enum_map.get(key)
                             if enum_label:
                                 value_str = f"{value_str} ({enum_label})"
+                        flags = bitfield_labels(reg_def.get("bits"), raw_value)
+                        if flags is not None:
+                            value_str = f"{value_str} ({'|'.join(flags) or 'no flags'})"
                         if unit:
                             value_str = f"{value_str} {unit}"
                     elif isinstance(raw_value, str):

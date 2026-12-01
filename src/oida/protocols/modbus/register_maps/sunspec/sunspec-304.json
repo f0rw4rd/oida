@@ -1,0 +1,55 @@
+{
+  "vendor": "SunSpec",
+  "model": "Inclinometer Model",
+  "sunspec_model_name": "Inclinometer Model",
+  "standard": "sunspec",
+  "sunspec_model_id": 304,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_304.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group incl: first instance mapped, later instances decoded from the model length",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "incl_inclx": {
+      "address": 2,
+      "type": "i32",
+      "access": "r",
+      "description": "X-Axis inclination",
+      "unit": "Degrees",
+      "scale": 0.01
+    },
+    "incl_incly": {
+      "address": 4,
+      "type": "i32",
+      "access": "r",
+      "description": "Y-Axis inclination",
+      "unit": "Degrees",
+      "scale": 0.01
+    },
+    "incl_inclz": {
+      "address": 6,
+      "type": "i32",
+      "access": "r",
+      "description": "Z-Axis inclination",
+      "unit": "Degrees",
+      "scale": 0.01
+    }
+  },
+  "sunspec_repeating_group": {
+    "name": "incl",
+    "prefix": "incl_",
+    "start": 2,
+    "length": 6
+  }
+}

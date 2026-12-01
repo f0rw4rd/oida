@@ -45,6 +45,9 @@ VALID_TOP_KEYS: Set[str] = {
     # Documentation
     "notes",
     "source",
+    "sunspec_models_revision",
+    "sunspec_model_name",
+    "sunspec_repeating_group",
     # Register sections
     "holding_registers",
     "input_registers",
@@ -200,6 +203,15 @@ VALID_TYPES: Set[str] = {
     "coil",
     "bool",
     "boolean",
+    # SunSpec point types
+    "sunssf",
+    "acc16",
+    "acc32",
+    "acc64",
+    "eui48",
+    "sunspec_eui48",
+    "ipaddr",
+    "ipv6addr",
 }
 
 # Valid access modes
@@ -244,6 +256,14 @@ TYPE_REG_COUNT: Dict[str, int] = {
     "f64": 4,
     "double": 4,
     "float64": 4,
+    "sunssf": 1,
+    "acc16": 1,
+    "acc32": 2,
+    "acc64": 4,
+    "eui48": 3,
+    "sunspec_eui48": 4,
+    "ipaddr": 2,
+    "ipv6addr": 8,
 }
 
 

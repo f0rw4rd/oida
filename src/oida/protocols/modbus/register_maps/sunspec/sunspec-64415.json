@@ -1,0 +1,78 @@
+{
+  "vendor": "SunSpec",
+  "model": "CSIP Client Control",
+  "sunspec_model_name": "CSIP Client Control",
+  "standard": "sunspec",
+  "sunspec_model_id": 64415,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_64415.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length."
+    },
+    "log_event_ena": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Enable or disable the LogEvent mode",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "http_msg": {
+      "address": 3,
+      "type": "u16",
+      "access": "rw",
+      "description": "Enable or disable the HTTP Message mode",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    },
+    "comm004_cert": {
+      "address": 4,
+      "type": "u16",
+      "access": "rw",
+      "description": "Select COMM-004 certificate type",
+      "enum": {
+        "0": "Default Certificate",
+        "1": "COMM_004A",
+        "2": "COMM_004B",
+        "3": "COMM_004C",
+        "4": "COMM_004D",
+        "5": "COMM_004E",
+        "6": "COMM_004F",
+        "7": "COMM_004G"
+      }
+    },
+    "subscribed_resource": {
+      "address": 5,
+      "type": "str",
+      "length": 128,
+      "access": "rw",
+      "description": "The URL of the resource to subscribe to"
+    },
+    "subscription_ena": {
+      "address": 69,
+      "type": "u16",
+      "access": "rw",
+      "description": "Enable or disable the Subscription mode",
+      "enum": {
+        "0": "DISABLED",
+        "1": "ENABLED"
+      }
+    }
+  }
+}

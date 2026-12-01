@@ -1,0 +1,82 @@
+{
+  "vendor": "SunSpec",
+  "model": "DER Simulation Controls",
+  "sunspec_model_name": "DER Simulation Controls",
+  "standard": "sunspec",
+  "sunspec_model_id": 64414,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_64414.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length."
+    },
+    "time": {
+      "address": 2,
+      "type": "str",
+      "length": 20,
+      "access": "r",
+      "description": "Time offset for simulation formatted 'HH:MM:SS'"
+    },
+    "temperature": {
+      "address": 12,
+      "type": "f32",
+      "access": "rw",
+      "description": "Ambient temperature (degrees Celsius)"
+    },
+    "grid_model_source": {
+      "address": 14,
+      "type": "str",
+      "length": 64,
+      "access": "rw",
+      "description": "The data source for the grid model. 'csv' or 'const'"
+    },
+    "irradiance_model_source": {
+      "address": 46,
+      "type": "str",
+      "length": 64,
+      "access": "rw",
+      "description": "The data source for the irradiance model. 'csv' or 'const'"
+    },
+    "irradiance": {
+      "address": 78,
+      "type": "f32",
+      "access": "rw",
+      "description": "The irradiance on the DER device (W/m^2) for the 'const' irradiance model"
+    },
+    "grid_voltage_a": {
+      "address": 80,
+      "type": "f32",
+      "access": "rw",
+      "description": "Phase A RMS Voltage (pu) for the 'const' grid model"
+    },
+    "grid_voltage_b": {
+      "address": 82,
+      "type": "f32",
+      "access": "rw",
+      "description": "Phase B RMS Voltage (pu) for the 'const' grid model"
+    },
+    "grid_voltage_c": {
+      "address": 84,
+      "type": "f32",
+      "access": "rw",
+      "description": "Phase C RMS Voltage (pu) for the 'const' grid model"
+    },
+    "grid_frequency": {
+      "address": 86,
+      "type": "f32",
+      "access": "rw",
+      "description": "Grid frequency (Hz) for the 'const' grid model"
+    }
+  }
+}

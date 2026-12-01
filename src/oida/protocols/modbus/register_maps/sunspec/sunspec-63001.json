@@ -1,0 +1,404 @@
+{
+  "vendor": "SunSpec",
+  "model": "SunSpec Test Model 1",
+  "sunspec_model_name": "SunSpec Test Model 1",
+  "standard": "sunspec",
+  "sunspec_model_id": 63001,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_63001.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group; repeating group repeating: first instance mapped, later instances decoded from the model length",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "sunssf_1": {
+      "address": 2,
+      "type": "i16",
+      "access": "r"
+    },
+    "sunssf_2": {
+      "address": 3,
+      "type": "i16",
+      "access": "r"
+    },
+    "sunssf_3": {
+      "address": 4,
+      "type": "i16",
+      "access": "r"
+    },
+    "sunssf_4": {
+      "address": 5,
+      "type": "i16",
+      "access": "r"
+    },
+    "int16_1": {
+      "address": 6,
+      "type": "i16",
+      "access": "r",
+      "scale_factor_register": 2
+    },
+    "int16_2": {
+      "address": 7,
+      "type": "i16",
+      "access": "r",
+      "scale_factor_register": 3
+    },
+    "int16_3": {
+      "address": 8,
+      "type": "i16",
+      "access": "r",
+      "scale_factor_register": 4
+    },
+    "int16_4": {
+      "address": 9,
+      "type": "i16",
+      "access": "rw",
+      "scale_factor_register": 5
+    },
+    "int16_5": {
+      "address": 10,
+      "type": "i16",
+      "access": "r"
+    },
+    "int16_u": {
+      "address": 11,
+      "type": "i16",
+      "access": "r"
+    },
+    "uint16_1": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "scale_factor_register": 2
+    },
+    "uint16_2": {
+      "address": 13,
+      "type": "u16",
+      "access": "r",
+      "scale_factor_register": 3
+    },
+    "uint16_3": {
+      "address": 14,
+      "type": "u16",
+      "access": "r",
+      "scale_factor_register": 4
+    },
+    "uint16_4": {
+      "address": 15,
+      "type": "u16",
+      "access": "rw",
+      "scale_factor_register": 5
+    },
+    "uint16_5": {
+      "address": 16,
+      "type": "u16",
+      "access": "r"
+    },
+    "uint16_u": {
+      "address": 17,
+      "type": "u16",
+      "access": "r"
+    },
+    "acc16": {
+      "address": 18,
+      "type": "acc16",
+      "access": "r"
+    },
+    "acc16_u": {
+      "address": 19,
+      "type": "acc16",
+      "access": "r"
+    },
+    "enum16": {
+      "address": 20,
+      "type": "u16",
+      "access": "r"
+    },
+    "enum16_u": {
+      "address": 21,
+      "type": "u16",
+      "access": "r"
+    },
+    "bitfield16": {
+      "address": 22,
+      "type": "u16",
+      "access": "r"
+    },
+    "bitfield16_u": {
+      "address": 23,
+      "type": "u16",
+      "access": "r"
+    },
+    "int32_1": {
+      "address": 24,
+      "type": "i32",
+      "access": "r",
+      "scale_factor_register": 132
+    },
+    "int32_2": {
+      "address": 26,
+      "type": "i32",
+      "access": "r",
+      "scale_factor_register": 133
+    },
+    "int32_3": {
+      "address": 28,
+      "type": "i32",
+      "access": "rw",
+      "scale_factor_register": 134
+    },
+    "int32_4": {
+      "address": 30,
+      "type": "i32",
+      "access": "r"
+    },
+    "int32_5": {
+      "address": 32,
+      "type": "i32",
+      "access": "r"
+    },
+    "int32_u": {
+      "address": 34,
+      "type": "i32",
+      "access": "r"
+    },
+    "uint32_1": {
+      "address": 36,
+      "type": "u32",
+      "access": "r",
+      "scale_factor_register": 132
+    },
+    "uint32_2": {
+      "address": 38,
+      "type": "u32",
+      "access": "r",
+      "scale_factor_register": 133
+    },
+    "uint32_3": {
+      "address": 40,
+      "type": "u32",
+      "access": "rw",
+      "scale_factor_register": 134
+    },
+    "uint32_4": {
+      "address": 42,
+      "type": "u32",
+      "access": "r",
+      "scale": 10.0
+    },
+    "uint32_5": {
+      "address": 44,
+      "type": "u32",
+      "access": "r"
+    },
+    "uint32_u": {
+      "address": 46,
+      "type": "u32",
+      "access": "r"
+    },
+    "acc32": {
+      "address": 48,
+      "type": "acc32",
+      "access": "r"
+    },
+    "acc32_u": {
+      "address": 50,
+      "type": "acc32",
+      "access": "r"
+    },
+    "enum32": {
+      "address": 52,
+      "type": "u32",
+      "access": "r"
+    },
+    "enum32_u": {
+      "address": 54,
+      "type": "u32",
+      "access": "r"
+    },
+    "bitfield32": {
+      "address": 56,
+      "type": "u32",
+      "access": "r"
+    },
+    "bitfield32_u": {
+      "address": 58,
+      "type": "u32",
+      "access": "r"
+    },
+    "ipaddr": {
+      "address": 60,
+      "type": "ipaddr",
+      "access": "rw"
+    },
+    "ipaddr_u": {
+      "address": 62,
+      "type": "ipaddr",
+      "access": "r"
+    },
+    "int64": {
+      "address": 64,
+      "type": "i64",
+      "access": "rw"
+    },
+    "int64_u": {
+      "address": 68,
+      "type": "i64",
+      "access": "r"
+    },
+    "acc64": {
+      "address": 72,
+      "type": "acc64",
+      "access": "r"
+    },
+    "acc64_u": {
+      "address": 76,
+      "type": "acc64",
+      "access": "r"
+    },
+    "ipv6addr": {
+      "address": 80,
+      "type": "ipv6addr",
+      "access": "r"
+    },
+    "ipv6addr_u": {
+      "address": 88,
+      "type": "ipv6addr",
+      "access": "r"
+    },
+    "float32": {
+      "address": 96,
+      "type": "f32",
+      "access": "rw"
+    },
+    "float32_u": {
+      "address": 98,
+      "type": "f32",
+      "access": "r"
+    },
+    "string": {
+      "address": 100,
+      "type": "str",
+      "length": 32,
+      "access": "rw"
+    },
+    "string_u": {
+      "address": 116,
+      "type": "str",
+      "length": 32,
+      "access": "r"
+    },
+    "sunssf_5": {
+      "address": 132,
+      "type": "i16",
+      "access": "r"
+    },
+    "sunssf_6": {
+      "address": 133,
+      "type": "i16",
+      "access": "r"
+    },
+    "sunssf_7": {
+      "address": 134,
+      "type": "i16",
+      "access": "r"
+    },
+    "pad_1": {
+      "address": 135,
+      "type": "u16",
+      "access": "r"
+    },
+    "repeating_sunssf_8": {
+      "address": 136,
+      "type": "i16",
+      "access": "r"
+    },
+    "repeating_int16_11": {
+      "address": 137,
+      "type": "i16",
+      "access": "rw",
+      "scale_factor_register": 136
+    },
+    "repeating_int16_12": {
+      "address": 138,
+      "type": "i16",
+      "access": "r",
+      "scale_factor_register": 152
+    },
+    "repeating_int16_u": {
+      "address": 139,
+      "type": "i16",
+      "access": "r"
+    },
+    "repeating_uint16_11": {
+      "address": 140,
+      "type": "u16",
+      "access": "rw",
+      "scale_factor_register": 136
+    },
+    "repeating_uint16_12": {
+      "address": 141,
+      "type": "u16",
+      "access": "r",
+      "scale_factor_register": 152
+    },
+    "repeating_uint16_13": {
+      "address": 142,
+      "type": "u16",
+      "access": "r"
+    },
+    "repeating_uint16_u": {
+      "address": 143,
+      "type": "u16",
+      "access": "r"
+    },
+    "repeating_int32": {
+      "address": 144,
+      "type": "i32",
+      "access": "rw",
+      "scale_factor_register": 2
+    },
+    "repeating_int32_u": {
+      "address": 146,
+      "type": "i32",
+      "access": "r"
+    },
+    "repeating_uint32": {
+      "address": 148,
+      "type": "u32",
+      "access": "rw",
+      "scale_factor_register": 152
+    },
+    "repeating_uint32_u": {
+      "address": 150,
+      "type": "u32",
+      "access": "r"
+    },
+    "repeating_sunssf_9": {
+      "address": 152,
+      "type": "i16",
+      "access": "r"
+    },
+    "repeating_pad_2": {
+      "address": 153,
+      "type": "u16",
+      "access": "r"
+    }
+  },
+  "sunspec_repeating_group": {
+    "name": "repeating",
+    "prefix": "repeating_",
+    "start": 136,
+    "length": 18
+  }
+}

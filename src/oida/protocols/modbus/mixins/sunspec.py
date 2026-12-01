@@ -17,12 +17,10 @@ SunSpec Protocol Overview:
 
 from __future__ import annotations
 
-import json
 import math
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
-from oida.protocols.modbus.decoder import REGISTERS_PER_TYPE, ModbusDecoder
+from oida.protocols.modbus.decoder import ModbusDecoder, bitfield_labels, register_count
 
 import logging
 
@@ -33,7 +31,10 @@ if TYPE_CHECKING:
     from oida.utils.mixin_protocol import ScannerMixin as _ScannerBase
 else:
     _ScannerBase = object
+from oida.protocols.modbus.mixins._bookkeeping import stamp_failure
+from oida.protocols.modbus.mixins.sunspec_maps import load_sunspec_maps
 from oida.protocols.modbus.mixins.sunspec_constants import (
+    SUNSPEC_ASSESS_REGISTERS,
     SUNSPEC_ACTIVE_STATES,
     SUNSPEC_BASE_ADDRESSES,
     SUNSPEC_CRITICAL_CONTROLS,
@@ -48,30 +49,8 @@ from oida.protocols.modbus.mixins.sunspec_constants import (
 
 
 def _load_sunspec_maps() -> Dict[int, dict]:
-    """
-    Load all SunSpec register map JSON files and index by model ID.
-
-    Returns:
-        Dictionary mapping model_id -> register map dict
-    """
-    maps = {}
-    sunspec_dir = Path(__file__).parent.parent / "register_maps" / "sunspec"
-
-    if not sunspec_dir.exists():
-        return maps
-
-    for json_file in sunspec_dir.glob("sunspec-*.json"):
-        try:
-            with open(json_file, "r") as f:
-                data = json.load(f)
-            model_id = data.get("sunspec_model_id")
-            if model_id is not None:
-                maps[model_id] = data
-        except (json.JSONDecodeError, KeyError, OSError) as e:
-            logger.debug(f"Failed to load SunSpec map {json_file.name}: {e}")
-            continue
-
-    return maps
+    """Load all SunSpec register maps indexed by model ID (see sunspec_maps)."""
+    return load_sunspec_maps()
 
 
 def _is_not_implemented(value: Any, dtype: str) -> bool:
@@ -151,6 +130,57 @@ def _raw_regs_to_value(regs: List[int], dtype: str) -> Optional[Any]:
     return decoded[0]["value"] if decoded else None
 
 
+def _expand_repeating_group(
+    reg_map: dict, registers_def: Dict[str, dict], data_len: int, data_offset: int
+) -> Dict[str, dict]:
+    """
+    Add the 2nd..Nth instance of the map's trailing repeating group.
+
+    Generated maps carry only instance 0 of a repeating group (its count is a
+    run-time value). When the group ends the model (``sunspec_repeating_group``
+    in the map), its instances run back to back up to the end of the model, so
+    N = (registers after the group start) // instance length, with the data
+    length taken from the model's own L. Instance k (0-based) is named
+    ``<prefix><k+1>_<point>`` (model 160: module_2_dca) at instance 0's
+    addresses plus k * length; a scale factor inside the group shifts with it,
+    one in the fixed block stays shared.
+    """
+    group = reg_map.get("sunspec_repeating_group")
+    if not isinstance(group, dict):
+        return registers_def
+    prefix, start, length = group.get("prefix"), group.get("start"), group.get("length")
+    if not (isinstance(prefix, str) and isinstance(start, int) and isinstance(length, int)):
+        return registers_def
+    if length < 1 or start < data_offset:
+        return registers_def
+    count = (data_len - (start - data_offset)) // length
+    if count <= 1:
+        return registers_def
+
+    first = {
+        name: reg
+        for name, reg in registers_def.items()
+        if isinstance(reg.get("address"), int) and start <= reg["address"] < start + length
+    }
+    expanded = dict(registers_def)
+    for k in range(1, count):
+        shift = k * length
+        for name, reg in first.items():
+            if name.startswith(prefix):
+                new_name = f"{prefix}{k + 1}_{name[len(prefix) :]}"
+            else:
+                new_name = f"{name}_{k + 1}"
+            if new_name in expanded:
+                continue
+            clone = dict(reg)
+            clone["address"] = reg["address"] + shift
+            sf_addr = reg.get("scale_factor_register")
+            if isinstance(sf_addr, int) and start <= sf_addr < start + length:
+                clone["scale_factor_register"] = sf_addr + shift
+            expanded[new_name] = clone
+    return expanded
+
+
 class SunSpecMixin(_ScannerBase):
     """Mixin providing SunSpec runtime model discovery for Modbus connections."""
 
@@ -183,6 +213,12 @@ class SunSpecMixin(_ScannerBase):
 
         # Step 2: Walk the model chain
         models = self._sunspec_walk_models(base_addr, unit_id)
+        # --sunspec / --sunspec-assess asked for this explicitly; under --full it is
+        # opportunistic, and a flaky SunSpec read must not fail the whole scan.
+        explicit = bool(
+            getattr(self.args, "sunspec", False) or getattr(self.args, "sunspec_assess", False)
+        )
+
         if not models:
             self.logger.warning("[SunSpec] No models found after marker")
             self.results["data"]["sunspec"] = {
@@ -190,6 +226,10 @@ class SunSpecMixin(_ScannerBase):
                 "base_address": base_addr,
                 "models": [],
             }
+            if explicit:
+                # Marker present but the chain is unreadable/empty: nothing was
+                # decoded, so do not let run() map success=None -> True.
+                stamp_failure(self, "SunSpec marker found but no models could be read")
             return
 
         self.logger.success(f"[SunSpec] Discovered {len(models)} model(s)")
@@ -218,6 +258,9 @@ class SunSpecMixin(_ScannerBase):
             "base_address": base_addr,
             "models": results_models,
         }
+
+        if explicit and results_models and all(m.get("error") for m in results_models):
+            stamp_failure(self, "SunSpec: every model block read failed")
 
         # Step 5: Security assessment (gated on --sunspec-assess)
         if getattr(self.args, "sunspec_assess", False):
@@ -379,6 +422,7 @@ class SunSpecMixin(_ScannerBase):
         raw_data = self._sunspec_read_block(data_address, model_length, unit_id)
         if raw_data is None:
             self.logger.warning(f"[SunSpec] Failed to read model {model_id} ({name}) data")
+            result_data["error"] = "block read failed"
             return result_data
 
         if reg_map:
@@ -482,18 +526,27 @@ class SunSpecMixin(_ScannerBase):
             header_end = registers_def["model_length"].get("address", 0) + 1
         data_offset = header_end  # JSON address of first data register
 
+        registers_def = _expand_repeating_group(reg_map, registers_def, len(raw_data), data_offset)
+
         # Filter to only data registers (skip header fields in the JSON)
         data_regs = {k: v for k, v in registers_def.items() if v.get("address", 0) >= data_offset}
 
         # First pass: read all scale factor values from the raw data
         # Scale factor registers are relative offsets within the model data
+        # A register is a scale factor if it is typed sunssf or some register
+        # binds to it via scale_factor_register (upstream names are not
+        # guaranteed to contain "_sf").
+        sf_targets = {
+            v["scale_factor_register"]
+            for v in registers_def.values()
+            if v.get("scale_factor_register") is not None
+        }
         sf_values = {}
         for reg_name, reg_def in data_regs.items():
             addr_offset = reg_def.get("address", 0) - data_offset
             dtype = reg_def.get("type", "u16")
-            # Scale factor registers are typically i16 (sunssf)
-            if dtype in ("i16", "sunssf") and "_sf" in reg_name.lower():
-                regs_needed = REGISTERS_PER_TYPE.get(dtype, 1) or 1
+            if dtype == "sunssf" or reg_def.get("address", 0) in sf_targets:
+                regs_needed = 1
                 if addr_offset + regs_needed <= len(raw_data):
                     sf_raw = raw_data[addr_offset : addr_offset + regs_needed]
                     sf_val = _raw_regs_to_value(sf_raw, "i16")
@@ -536,13 +589,16 @@ class SunSpecMixin(_ScannerBase):
             description = reg_def.get("description", "")
             sf_register = reg_def.get("scale_factor_register")
             enum_map = reg_def.get("enum")
+            num_scale = reg_def.get("scale")
+            if not isinstance(num_scale, (int, float)) or isinstance(num_scale, bool):
+                num_scale = None
 
             # Determine register count
             if dtype in ("str", "string"):
                 char_length = reg_def.get("length", 2)
                 regs_needed = (char_length + 1) // 2
             else:
-                regs_needed = REGISTERS_PER_TYPE.get(dtype, 1) or 1
+                regs_needed = register_count(dtype, reg_def)
 
             # Skip if data not available for this register
             if raw_idx < 0 or raw_idx + regs_needed > len(raw_data):
@@ -589,6 +645,8 @@ class SunSpecMixin(_ScannerBase):
                 if sf_register is not None and sf_register in sf_values:
                     sf = sf_values[sf_register]
                     scaled_value = raw_value * (10**sf)
+                elif sf_register is None and num_scale not in (None, 1):
+                    scaled_value = raw_value * num_scale
 
                 # Format the number
                 if isinstance(scaled_value, float) and not math.isfinite(scaled_value):
@@ -610,6 +668,10 @@ class SunSpecMixin(_ScannerBase):
                     if label:
                         value_str = f"{value_str} ({label})"
 
+                flags = bitfield_labels(reg_def.get("bits"), raw_value)
+                if flags is not None:
+                    value_str = f"{value_str} ({'|'.join(flags) or 'no flags'})"
+
                 # Append unit
                 if unit:
                     value_str = f"{value_str} {unit}"
@@ -617,10 +679,12 @@ class SunSpecMixin(_ScannerBase):
                 access = reg_def.get("access", "r")
                 reg_entry: Dict[str, Any] = {
                     "raw": raw_value,
-                    "value": scaled_value if sf_register else raw_value,
+                    "value": scaled_value,
                     "unit": unit,
                     "access": access,
                 }
+                if flags is not None:
+                    reg_entry["flags"] = flags
                 result_data["registers"][reg_name] = reg_entry
 
             if verbose:
@@ -708,6 +772,8 @@ class SunSpecMixin(_ScannerBase):
             else:
                 models_by_id[mid] = m
 
+        _A = SUNSPEC_ASSESS_REGISTERS
+
         # --- 1. Check for security models (3-9) ---
         found_security = model_ids & SUNSPEC_SECURITY_MODELS
         if not found_security:
@@ -763,9 +829,9 @@ class SunSpecMixin(_ScannerBase):
             print_table(writable_controls, headers, logger=self.logger)
 
             # Highlight most dangerous registers
-            conn_exposed = any(r[2] == "conn" for r in writable_controls)
-            set_op_exposed = any(r[2] == "set_op" for r in writable_controls)
-            stor_ctl_exposed = any(r[2] == "stor_ctl_mod" for r in writable_controls)
+            conn_exposed = any(r[2] == _A["conn"] for r in writable_controls)
+            set_op_exposed = any(r[2] == _A["set_op"] for r in writable_controls)
+            stor_ctl_exposed = any(r[2] == _A["stor_ctl_mod"] for r in writable_controls)
 
             if conn_exposed:
                 self.logger.security_finding(
@@ -798,7 +864,7 @@ class SunSpecMixin(_ScannerBase):
             inv_regs = inv_data.get("registers", {})
 
             # Check operating_state
-            op_state = inv_regs.get("operating_state", {})
+            op_state = inv_regs.get(_A["operating_state"], {})
             op_raw = op_state.get("raw") if isinstance(op_state, dict) else None
             if op_raw is not None and op_raw in SUNSPEC_ACTIVE_STATES:
                 active_production = True
@@ -806,7 +872,7 @@ class SunSpecMixin(_ScannerBase):
                 operating_state_str = enum_map.get(op_raw, str(op_raw))
 
             # Check ac_power
-            power_info = inv_regs.get("ac_power", {})
+            power_info = inv_regs.get(_A["ac_power"], {})
             if isinstance(power_info, dict):
                 pv = power_info.get("value")
                 if pv is not None and isinstance(pv, (int, float)) and pv > 0:
@@ -827,7 +893,7 @@ class SunSpecMixin(_ScannerBase):
         bat_data = models_by_id.get(802)
         if bat_data:
             bat_regs = bat_data.get("registers", {})
-            loc_rem = bat_regs.get("loc_rem_ctl", {})
+            loc_rem = bat_regs.get(_A["loc_rem_ctl"], {})
             if isinstance(loc_rem, dict) and loc_rem.get("raw") == 0:
                 self.logger.security_finding(
                     "Battery in REMOTE control mode",
@@ -838,7 +904,7 @@ class SunSpecMixin(_ScannerBase):
         np_data = models_by_id.get(120)
         if np_data:
             np_regs = np_data.get("registers", {})
-            w_rtg_info = np_regs.get("w_rtg", {})
+            w_rtg_info = np_regs.get(_A["w_rtg"], {})
             if isinstance(w_rtg_info, dict):
                 w_rtg = w_rtg_info.get("value")
                 if w_rtg is not None and isinstance(w_rtg, (int, float)) and w_rtg > 0:

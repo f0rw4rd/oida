@@ -1,0 +1,102 @@
+{
+  "vendor": "SunSpec",
+  "model": "Interface Counters Model",
+  "sunspec_model_name": "Interface Counters Model",
+  "standard": "sunspec",
+  "sunspec_model_id": 15,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_15.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "clr": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "Write a \"1\" to clear all counters"
+    },
+    "in_cnt": {
+      "address": 3,
+      "type": "acc32",
+      "access": "r",
+      "description": "Number of bytes received"
+    },
+    "in_uc_cnt": {
+      "address": 5,
+      "type": "acc32",
+      "access": "r",
+      "description": "Number of Unicast packets received"
+    },
+    "in_n_uc_cnt": {
+      "address": 7,
+      "type": "acc32",
+      "access": "r",
+      "description": "Number of non-Unicast packets received"
+    },
+    "in_dsc_cnt": {
+      "address": 9,
+      "type": "acc32",
+      "access": "r",
+      "description": "Number of inbound packets received on the interface but discarded"
+    },
+    "in_err_cnt": {
+      "address": 11,
+      "type": "acc32",
+      "access": "r",
+      "description": "Number of inbound packets that contain errors (excluding discards)"
+    },
+    "in_unk_cnt": {
+      "address": 13,
+      "type": "acc32",
+      "access": "r",
+      "description": "Number of inbound packets with unknown protocol"
+    },
+    "out_cnt": {
+      "address": 15,
+      "type": "acc32",
+      "access": "r",
+      "description": "Total number of bytes transmitted on this interface"
+    },
+    "out_uc_cnt": {
+      "address": 17,
+      "type": "acc32",
+      "access": "r",
+      "description": "Number of Unicast packets transmitted"
+    },
+    "out_n_uc_cnt": {
+      "address": 19,
+      "type": "acc32",
+      "access": "r",
+      "description": "Number of Non-Unicast packets transmitted"
+    },
+    "out_dsc_cnt": {
+      "address": 21,
+      "type": "acc32",
+      "access": "r",
+      "description": "Number of Discarded output packets"
+    },
+    "out_err_cnt": {
+      "address": 23,
+      "type": "acc32",
+      "access": "r",
+      "description": "Number of outbound error packets"
+    },
+    "pad": {
+      "address": 25,
+      "type": "u16",
+      "access": "r"
+    }
+  }
+}

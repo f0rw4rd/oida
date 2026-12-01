@@ -225,10 +225,10 @@ class TestModbusSunSpecSecurityAssessment(BaseProtocolIntegrationTest):
         for model_id in [1, 103, 120, 123, 124, 802]:
             model_name_fragments = {
                 1: "common",
-                103: "three phase inverter",
+                103: "inverter (three phase)",
                 120: "nameplate",
                 123: "immediate controls",
-                124: "basic storage",
+                124: "storage",
                 802: "battery",
             }
             expected_fragment = model_name_fragments.get(model_id, str(model_id))

@@ -1,0 +1,210 @@
+{
+  "vendor": "SunSpec",
+  "model": "Measurements_Status",
+  "sunspec_model_name": "Measurements_Status",
+  "standard": "sunspec",
+  "sunspec_model_id": 122,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_122.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "pv_conn": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "PV inverter present/available status.",
+      "bits": {
+        "0": "CONNECTED",
+        "1": "AVAILABLE",
+        "2": "OPERATING",
+        "3": "TEST"
+      }
+    },
+    "stor_conn": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Storage inverter present/available status.",
+      "bits": {
+        "0": "CONNECTED",
+        "1": "AVAILABLE",
+        "2": "OPERATING",
+        "3": "TEST"
+      }
+    },
+    "ecp_conn": {
+      "address": 4,
+      "type": "u16",
+      "access": "r",
+      "description": "ECP connection status: disconnected=0 connected=1.",
+      "bits": {
+        "0": "DISCONNECTED",
+        "1": "CONNECTED"
+      }
+    },
+    "act_wh": {
+      "address": 5,
+      "type": "acc64",
+      "access": "r",
+      "description": "AC lifetime active (real) energy output.",
+      "unit": "Wh"
+    },
+    "act_v_ah": {
+      "address": 9,
+      "type": "acc64",
+      "access": "r",
+      "description": "AC lifetime apparent energy output.",
+      "unit": "VAh"
+    },
+    "act_v_arh_q1": {
+      "address": 13,
+      "type": "acc64",
+      "access": "r",
+      "description": "AC lifetime reactive energy output in quadrant 1.",
+      "unit": "varh"
+    },
+    "act_v_arh_q2": {
+      "address": 17,
+      "type": "acc64",
+      "access": "r",
+      "description": "AC lifetime reactive energy output in quadrant 2.",
+      "unit": "varh"
+    },
+    "act_v_arh_q3": {
+      "address": 21,
+      "type": "acc64",
+      "access": "r",
+      "description": "AC lifetime negative energy output in quadrant 3.",
+      "unit": "varh"
+    },
+    "act_v_arh_q4": {
+      "address": 25,
+      "type": "acc64",
+      "access": "r",
+      "description": "AC lifetime reactive energy output in quadrant 4.",
+      "unit": "varh"
+    },
+    "v_ar_aval": {
+      "address": 29,
+      "type": "i16",
+      "access": "r",
+      "description": "Amount of VARs available without impacting watts output.",
+      "unit": "var",
+      "scale_factor_register": 30
+    },
+    "v_ar_aval_sf": {
+      "address": 30,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for available VARs."
+    },
+    "w_aval": {
+      "address": 31,
+      "type": "u16",
+      "access": "r",
+      "description": "Amount of Watts available.",
+      "unit": "W",
+      "scale_factor_register": 32
+    },
+    "w_aval_sf": {
+      "address": 32,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for available Watts."
+    },
+    "st_set_lim_msk": {
+      "address": 33,
+      "type": "u32",
+      "access": "r",
+      "description": "Setpoint limit(s) reached.",
+      "bits": {
+        "0": "WMax",
+        "1": "VAMax",
+        "2": "VArAval",
+        "3": "VArMaxQ1",
+        "4": "VArMaxQ2",
+        "5": "VArMaxQ3",
+        "6": "VArMaxQ4",
+        "7": "PFMinQ1",
+        "8": "PFMinQ2",
+        "9": "PFMinQ3",
+        "10": "PFMinQ4"
+      }
+    },
+    "st_act_ctl": {
+      "address": 35,
+      "type": "u32",
+      "access": "r",
+      "description": "Which inverter controls are currently active.",
+      "bits": {
+        "0": "FixedW",
+        "1": "FixedVAR",
+        "2": "FixedPF",
+        "3": "Volt-VAr",
+        "4": "Freq-Watt-Param",
+        "5": "Freq-Watt-Curve",
+        "6": "Dyn-Reactive-Current",
+        "7": "LVRT",
+        "8": "HVRT",
+        "9": "Watt-PF",
+        "10": "Volt-Watt",
+        "12": "Scheduled",
+        "13": "LFRT",
+        "14": "HFRT"
+      }
+    },
+    "tm_src": {
+      "address": 37,
+      "type": "str",
+      "length": 8,
+      "access": "r",
+      "description": "Source of time synchronization."
+    },
+    "tms": {
+      "address": 41,
+      "type": "u32",
+      "access": "r",
+      "description": "Seconds since 01-01-2000 00:00 UTC",
+      "unit": "Secs"
+    },
+    "rt_st": {
+      "address": 43,
+      "type": "u16",
+      "access": "r",
+      "description": "Active ride-through status.",
+      "bits": {
+        "0": "LVRT_ACTIVE",
+        "1": "HVRT_ACTIVE",
+        "2": "LFRT_ACTIVE",
+        "3": "HFRT_ACTIVE"
+      }
+    },
+    "ris": {
+      "address": 44,
+      "type": "u16",
+      "access": "r",
+      "description": "Isolation resistance.",
+      "unit": "ohms",
+      "scale_factor_register": 45
+    },
+    "ris_sf": {
+      "address": 45,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for isolation resistance."
+    }
+  }
+}

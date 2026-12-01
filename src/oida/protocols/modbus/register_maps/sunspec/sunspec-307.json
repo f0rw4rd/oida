@@ -1,0 +1,102 @@
+{
+  "vendor": "SunSpec",
+  "model": "Base Met",
+  "sunspec_model_name": "Base Met",
+  "standard": "sunspec",
+  "sunspec_model_id": 307,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_307.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "tmp_amb": {
+      "address": 2,
+      "type": "i16",
+      "access": "r",
+      "description": "Ambient Temperature",
+      "unit": "C",
+      "scale": 0.1
+    },
+    "rh": {
+      "address": 3,
+      "type": "i16",
+      "access": "r",
+      "description": "Relative Humidity",
+      "unit": "Pct"
+    },
+    "pres": {
+      "address": 4,
+      "type": "i16",
+      "access": "r",
+      "description": "Barometric Pressure",
+      "unit": "HPa"
+    },
+    "wnd_spd": {
+      "address": 5,
+      "type": "i16",
+      "access": "r",
+      "description": "Wind Speed",
+      "unit": "mps"
+    },
+    "wnd_dir": {
+      "address": 6,
+      "type": "i16",
+      "access": "r",
+      "description": "Wind Direction",
+      "unit": "deg"
+    },
+    "rain": {
+      "address": 7,
+      "type": "i16",
+      "access": "r",
+      "description": "Rainfall",
+      "unit": "mm"
+    },
+    "snw": {
+      "address": 8,
+      "type": "i16",
+      "access": "r",
+      "description": "Snow Depth",
+      "unit": "mm"
+    },
+    "ppt": {
+      "address": 9,
+      "type": "i16",
+      "access": "r",
+      "description": "Precipitation Type (WMO 4680 SYNOP code reference)"
+    },
+    "elec_fld": {
+      "address": 10,
+      "type": "i16",
+      "access": "r",
+      "description": "Electric Field",
+      "unit": "Vm"
+    },
+    "sur_wet": {
+      "address": 11,
+      "type": "i16",
+      "access": "r",
+      "description": "Surface Wetness",
+      "unit": "kO"
+    },
+    "soil_wet": {
+      "address": 12,
+      "type": "i16",
+      "access": "r",
+      "description": "Soil Wetness",
+      "unit": "Pct"
+    }
+  }
+}

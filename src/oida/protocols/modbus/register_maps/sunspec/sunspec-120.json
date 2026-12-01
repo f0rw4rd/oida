@@ -1,0 +1,215 @@
+{
+  "vendor": "SunSpec",
+  "model": "Nameplate",
+  "sunspec_model_name": "Nameplate",
+  "standard": "sunspec",
+  "sunspec_model_id": 120,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_120.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "der_typ": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Type of DER device. Default value is 4 to indicate PV device.",
+      "enum": {
+        "4": "PV",
+        "82": "PV_STOR"
+      }
+    },
+    "w_rtg": {
+      "address": 3,
+      "type": "u16",
+      "access": "r",
+      "description": "Continuous power output capability of the inverter.",
+      "unit": "W",
+      "scale_factor_register": 4
+    },
+    "w_rtg_sf": {
+      "address": 4,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor"
+    },
+    "va_rtg": {
+      "address": 5,
+      "type": "u16",
+      "access": "r",
+      "description": "Continuous Volt-Ampere capability of the inverter.",
+      "unit": "VA",
+      "scale_factor_register": 6
+    },
+    "va_rtg_sf": {
+      "address": 6,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor"
+    },
+    "v_ar_rtg_q1": {
+      "address": 7,
+      "type": "i16",
+      "access": "r",
+      "description": "Continuous VAR capability of the inverter in quadrant 1.",
+      "unit": "var",
+      "scale_factor_register": 11
+    },
+    "v_ar_rtg_q2": {
+      "address": 8,
+      "type": "i16",
+      "access": "r",
+      "description": "Continuous VAR capability of the inverter in quadrant 2.",
+      "unit": "var",
+      "scale_factor_register": 11
+    },
+    "v_ar_rtg_q3": {
+      "address": 9,
+      "type": "i16",
+      "access": "r",
+      "description": "Continuous VAR capability of the inverter in quadrant 3.",
+      "unit": "var",
+      "scale_factor_register": 11
+    },
+    "v_ar_rtg_q4": {
+      "address": 10,
+      "type": "i16",
+      "access": "r",
+      "description": "Continuous VAR capability of the inverter in quadrant 4.",
+      "unit": "var",
+      "scale_factor_register": 11
+    },
+    "v_ar_rtg_sf": {
+      "address": 11,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor"
+    },
+    "a_rtg": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum RMS AC current level capability of the inverter.",
+      "unit": "A",
+      "scale_factor_register": 13
+    },
+    "a_rtg_sf": {
+      "address": 13,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor"
+    },
+    "pf_rtg_q1": {
+      "address": 14,
+      "type": "i16",
+      "access": "r",
+      "description": "Minimum power factor capability of the inverter in quadrant 1.",
+      "unit": "cos()",
+      "scale_factor_register": 18
+    },
+    "pf_rtg_q2": {
+      "address": 15,
+      "type": "i16",
+      "access": "r",
+      "description": "Minimum power factor capability of the inverter in quadrant 2.",
+      "unit": "cos()",
+      "scale_factor_register": 18
+    },
+    "pf_rtg_q3": {
+      "address": 16,
+      "type": "i16",
+      "access": "r",
+      "description": "Minimum power factor capability of the inverter in quadrant 3.",
+      "unit": "cos()",
+      "scale_factor_register": 18
+    },
+    "pf_rtg_q4": {
+      "address": 17,
+      "type": "i16",
+      "access": "r",
+      "description": "Minimum power factor capability of the inverter in quadrant 4.",
+      "unit": "cos()",
+      "scale_factor_register": 18
+    },
+    "pf_rtg_sf": {
+      "address": 18,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor"
+    },
+    "wh_rtg": {
+      "address": 19,
+      "type": "u16",
+      "access": "r",
+      "description": "Nominal energy rating of storage device.",
+      "unit": "Wh",
+      "scale_factor_register": 20
+    },
+    "wh_rtg_sf": {
+      "address": 20,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor"
+    },
+    "ahr_rtg": {
+      "address": 21,
+      "type": "u16",
+      "access": "r",
+      "description": "The usable capacity of the battery. Maximum charge minus minimum charge from a technology capability perspective (Amp-hour capacity rating).",
+      "unit": "AH",
+      "scale_factor_register": 22
+    },
+    "ahr_rtg_sf": {
+      "address": 22,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for amp-hour rating."
+    },
+    "max_cha_rte": {
+      "address": 23,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum rate of energy transfer into the storage device.",
+      "unit": "W",
+      "scale_factor_register": 24
+    },
+    "max_cha_rte_sf": {
+      "address": 24,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor"
+    },
+    "max_dis_cha_rte": {
+      "address": 25,
+      "type": "u16",
+      "access": "r",
+      "description": "Maximum rate of energy transfer out of the storage device.",
+      "unit": "W",
+      "scale_factor_register": 26
+    },
+    "max_dis_cha_rte_sf": {
+      "address": 26,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor"
+    },
+    "pad": {
+      "address": 27,
+      "type": "u16",
+      "access": "r",
+      "description": "Pad register."
+    }
+  }
+}

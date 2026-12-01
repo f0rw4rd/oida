@@ -1,0 +1,98 @@
+{
+  "vendor": "SunSpec",
+  "model": "Freq-Watt Param",
+  "sunspec_model_name": "Freq-Watt Param",
+  "standard": "sunspec",
+  "sunspec_model_id": 127,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_127.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "w_gra": {
+      "address": 2,
+      "type": "u16",
+      "access": "rw",
+      "description": "The slope of the reduction in the maximum allowed watts output as a function of frequency.",
+      "unit": "% PM/Hz",
+      "scale_factor_register": 8
+    },
+    "hz_str": {
+      "address": 3,
+      "type": "i16",
+      "access": "rw",
+      "description": "The frequency deviation from nominal frequency (ECPNomHz) at which a snapshot of the instantaneous power output is taken to act as the CAPPED power level (PM) and above which reduction in power output occurs.",
+      "unit": "Hz",
+      "scale_factor_register": 9
+    },
+    "hz_stop": {
+      "address": 4,
+      "type": "i16",
+      "access": "rw",
+      "description": "The frequency deviation from nominal frequency (ECPNomHz) at which curtailed power output may return to normal and the cap on the power level value is removed.",
+      "unit": "Hz",
+      "scale_factor_register": 9
+    },
+    "hys_ena": {
+      "address": 5,
+      "type": "u16",
+      "access": "rw",
+      "description": "Enable hysteresis",
+      "bits": {
+        "0": "ENABLED"
+      }
+    },
+    "mod_ena": {
+      "address": 6,
+      "type": "u16",
+      "access": "rw",
+      "description": "Is Parameterized Frequency-Watt control active.",
+      "bits": {
+        "0": "ENABLED"
+      }
+    },
+    "hz_stop_w_gra": {
+      "address": 7,
+      "type": "u16",
+      "access": "rw",
+      "description": "The maximum time-based rate of change at which power output returns to normal after having been capped by an over frequency event.",
+      "unit": "% WMax/min",
+      "scale_factor_register": 10
+    },
+    "w_gra_sf": {
+      "address": 8,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for output gradient."
+    },
+    "hz_str_stop_sf": {
+      "address": 9,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for frequency deviations."
+    },
+    "rmp_inc_dec_sf": {
+      "address": 10,
+      "type": "i16",
+      "access": "r",
+      "description": "Scale factor for increment and decrement ramps."
+    },
+    "pad": {
+      "address": 11,
+      "type": "u16",
+      "access": "r"
+    }
+  }
+}

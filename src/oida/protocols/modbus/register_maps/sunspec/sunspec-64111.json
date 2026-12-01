@@ -1,0 +1,197 @@
+{
+  "vendor": "SunSpec",
+  "model": "Basic Charge Controller",
+  "sunspec_model_name": "Basic Charge Controller",
+  "standard": "sunspec",
+  "sunspec_model_id": 64111,
+  "base_address": 40000,
+  "source": "https://github.com/sunspec/models/blob/90b4a331dcca1d6eac69c1bead952fddcc5852e0/json/model_64111.json",
+  "sunspec_models_revision": "90b4a331dcca1d6eac69c1bead952fddcc5852e0",
+  "notes": "Generated from upstream sunspec/models json at 90b4a331dcca1d6eac69c1bead952fddcc5852e0; fixed block plus the first instance of each repeating group",
+  "registers": {
+    "model_id": {
+      "address": 0,
+      "type": "u16",
+      "access": "r",
+      "description": "Model identifier"
+    },
+    "model_length": {
+      "address": 1,
+      "type": "u16",
+      "access": "r",
+      "description": "Model length"
+    },
+    "port": {
+      "address": 2,
+      "type": "u16",
+      "access": "r",
+      "description": "Port Number"
+    },
+    "v_sf": {
+      "address": 3,
+      "type": "i16",
+      "access": "r"
+    },
+    "a_sf": {
+      "address": 4,
+      "type": "i16",
+      "access": "r"
+    },
+    "p_sf": {
+      "address": 5,
+      "type": "i16",
+      "access": "r"
+    },
+    "ah_sf": {
+      "address": 6,
+      "type": "i16",
+      "access": "r"
+    },
+    "kwh_sf": {
+      "address": 7,
+      "type": "i16",
+      "access": "r"
+    },
+    "batt_v": {
+      "address": 8,
+      "type": "u16",
+      "access": "r",
+      "description": "Battery Voltage",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "array_v": {
+      "address": 9,
+      "type": "u16",
+      "access": "r",
+      "description": "Array Voltage",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "output_a": {
+      "address": 10,
+      "type": "u16",
+      "access": "r",
+      "description": "Output Current",
+      "unit": "A",
+      "scale_factor_register": 4
+    },
+    "input_a": {
+      "address": 11,
+      "type": "u16",
+      "access": "r",
+      "description": "Array Current",
+      "unit": "A",
+      "scale_factor_register": 5
+    },
+    "charger_st": {
+      "address": 12,
+      "type": "u16",
+      "access": "r",
+      "description": "Operating State",
+      "enum": {
+        "0": "Off",
+        "1": "Float",
+        "2": "Bulk",
+        "3": "Absorb",
+        "4": "EQ"
+      }
+    },
+    "output_w": {
+      "address": 13,
+      "type": "u16",
+      "access": "r",
+      "description": "Output Wattage",
+      "unit": "W",
+      "scale_factor_register": 5
+    },
+    "today_min_bat_v": {
+      "address": 14,
+      "type": "u16",
+      "access": "r",
+      "description": "Today's Minimum Battery Voltage",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "today_max_bat_v": {
+      "address": 15,
+      "type": "u16",
+      "access": "r",
+      "description": "Today's Maximum Battery Voltage",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "vocv": {
+      "address": 16,
+      "type": "u16",
+      "access": "r",
+      "description": "VOC",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "today_max_voc": {
+      "address": 17,
+      "type": "u16",
+      "access": "r",
+      "description": "Today's Maximum VOC",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "todayk_wh_output": {
+      "address": 18,
+      "type": "u16",
+      "access": "r",
+      "description": "Today's kWh",
+      "unit": "kWh",
+      "scale_factor_register": 7
+    },
+    "today_ah_output": {
+      "address": 19,
+      "type": "u16",
+      "access": "r",
+      "description": "Today's AH",
+      "unit": "AH",
+      "scale_factor_register": 6
+    },
+    "life_time_kwh_out": {
+      "address": 20,
+      "type": "u16",
+      "access": "r",
+      "description": "Lifetime kWh",
+      "unit": "kWh",
+      "scale_factor_register": 5
+    },
+    "life_time_ah_out": {
+      "address": 21,
+      "type": "u16",
+      "access": "r",
+      "description": "Lifetime kAH",
+      "unit": "kAH",
+      "scale_factor_register": 7
+    },
+    "life_time_max_out": {
+      "address": 22,
+      "type": "u16",
+      "access": "r",
+      "description": "Lifetime Maximum Output Wattage",
+      "unit": "W",
+      "scale_factor_register": 5
+    },
+    "life_time_max_batt": {
+      "address": 23,
+      "type": "u16",
+      "access": "r",
+      "description": "Lifetime Maximum Battery Voltage",
+      "unit": "V",
+      "scale_factor_register": 3
+    },
+    "life_time_max_voc": {
+      "address": 24,
+      "type": "u16",
+      "access": "r",
+      "description": "Lifetime Maximum VOC Voltage",
+      "unit": "V",
+      "scale_factor_register": 3
+    }
+  }
+}
