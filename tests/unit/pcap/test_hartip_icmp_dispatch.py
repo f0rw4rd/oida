@@ -44,3 +44,28 @@ def test_real_capture_records_both_icmp_quoted_requests():
 def test_crafted_capture_records_the_icmp_quoted_request():
     rows = _rows(CRAFTED)
     assert len(_icmp_rows(rows)) == 1
+
+
+PLAIN_ICMP = FIXTURES_ROOT / "icmp" / "zeek_icmp-ping.pcap"
+
+
+@requires_pyshark
+def test_plain_icmp_is_not_recorded_as_embedded_hartip():
+    # REQUIRED_LAYERS includes "icmp" for routing, so the listener receives
+    # every ICMP packet whenever the combined display filter lets ICMP through
+    # (--stats, --assets, another ICMP-using listener). should_process_packet
+    # must still reject ICMP that quotes no HART-IP, or every ping becomes an
+    # "ICMP 8/0 (embedded HART-IP)" interaction.
+    import pyshark
+
+    from oida.pcap.hartip import HARTIPPassiveListener
+
+    _skip_unless_exists(PLAIN_ICMP)
+    listener = HARTIPPassiveListener(interface="lo", timeout=5)
+    cap = pyshark.FileCapture(str(PLAIN_ICMP), use_ek=True, display_filter="icmp")
+    try:
+        seen = sum(1 for pkt in cap if listener._safe_process_packet(pkt) or True)
+    finally:
+        cap.close()
+    assert seen > 0
+    assert [i.summary for i in listener.interactions if "embedded HART-IP" in i.summary] == []
