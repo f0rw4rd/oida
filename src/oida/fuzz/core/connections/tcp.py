@@ -1154,6 +1154,8 @@ class IEC104SocketConnection(ResilientTCPConnection):
         # FailedError; a bare Exception/timeout/reset here aborts the campaign.
         if isinstance(last_error, boofuzz_exception.BoofuzzError):
             raise last_error
+        if last_error is None:  # max_retries < 0: no attempt was made
+            last_error = RuntimeError("no STARTDT attempt made (max_retries < 0)")
         raise open_failed(last_error, "IEC104 STARTDT handshake") from last_error
 
     @staticmethod

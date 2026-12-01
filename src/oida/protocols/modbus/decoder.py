@@ -455,7 +455,7 @@ class ModbusDecoder:
     def _decode_address(self, registers: List[int], data_type: str) -> List[Dict[str, Any]]:
         """Decode a fixed-width MAC / IPv4 / IPv6 address from its registers."""
         need = REGISTERS_PER_TYPE[data_type]
-        if len(registers) < need:
+        if need is None or len(registers) < need:
             return []
         regs = registers[:need]
         raw = b"".join(r.to_bytes(2, byteorder="big") for r in regs)

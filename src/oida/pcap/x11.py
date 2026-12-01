@@ -32,7 +32,7 @@ PyShark X11 field reference (EK mode short names):
 
 import re
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Literal, Optional, Set, Tuple
 
 from oida.pcap.pyshark_base import ProtocolInteraction, PySharkListenerBase
 from oida.protocols.discovery.netutil import is_valid_discovered_ip, lookup_mac_vendor
@@ -287,7 +287,7 @@ class X11PassiveListener(PySharkListenerBase):
             payload = bytes.fromhex(str(payload_raw).replace(":", ""))
             if len(payload) < 12 or payload[0:1] not in (b"l", b"B"):
                 return ""
-            order = "little" if payload[0:1] == b"l" else "big"
+            order: Literal["little", "big"] = "little" if payload[0:1] == b"l" else "big"
             n = int.from_bytes(payload[6:8], order)
             d = int.from_bytes(payload[8:10], order)
             if d <= 0 or n != len(auth_name.encode("latin-1")):

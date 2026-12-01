@@ -140,6 +140,7 @@ def test_fuzz_node_flushes_final_checkpoint():
         _apply_mutation_seed=lambda: None,
         _calibrate_timeouts=lambda log: None,
         _pre_fuzz_hook=lambda: None,
+        _post_fuzz_hook=lambda: None,
         config=SimpleNamespace(distribution_total=None, distribution_id=None, log_session=False),
         monitor=None,
         session=SimpleNamespace(fuzz=lambda node: None),

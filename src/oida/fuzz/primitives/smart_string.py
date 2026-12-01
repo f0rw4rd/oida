@@ -538,7 +538,7 @@ class SmartStringPrimitive(ReducedString):
             default_bytes = default_value
 
         mutator = self._get_mutator()
-        mutations = []
+        mutations: List[Union[str, bytes]] = []
 
         for i in range(self.radamsa_count):
             try:

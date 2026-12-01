@@ -112,7 +112,7 @@ class modbus(
             port = 802
         else:
             port = self.default_port
-        self.args.port = port
+        setattr(self.args, "port", port)
         if hasattr(self, "results") and self.results.get("port") != port:
             self.results["port"] = port
             extra = getattr(getattr(self, "logger", None), "extra", None)
