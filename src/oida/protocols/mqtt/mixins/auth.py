@@ -110,7 +110,7 @@ class AuthMixin:
                 results["valid"].append({"username": user, "password": passwd})
                 self.logger.security_finding(
                     "Default credentials",
-                    detail=f"Valid MQTT credentials: {user}:***",
+                    detail=f"Valid MQTT credentials: {user}:{passwd}",
                 )
 
                 # Stop on first success unless continue_on_success is set (default: stop)
