@@ -127,6 +127,7 @@ class TestReplayBasic:
                 store_all_payloads=True,  # Enable full payload storage for replay testing
                 index_end=50,  # Limit to 50 test cases for fast test
                 web_interface=False,  # Disable web interface for tests
+                reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
             )
 
             fuzzer_class = PROTOCOL_FUZZERS.get("http")
@@ -179,6 +180,7 @@ class TestReplayBasic:
                 store_all_payloads=True,  # Enable full payload storage for replay testing
                 index_end=30,  # Limit to 30 test cases for fast test
                 web_interface=False,  # Disable web interface for tests
+                reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
             )
 
             fuzzer_class = PROTOCOL_FUZZERS.get("http")
@@ -227,6 +229,7 @@ class TestReplayBasic:
                 store_all_payloads=True,  # Enable full payload storage for replay testing
                 index_end=30,  # Limit to 30 test cases for fast test
                 web_interface=False,  # Disable web interface for tests
+                reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
             )
 
             fuzzer_class = PROTOCOL_FUZZERS.get("http")
@@ -273,6 +276,7 @@ class TestReplayRangeParsing:
             session_filename=temp_session,
             enumerate=False,
             web_interface=False,  # Disable web interface for tests
+            reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
         )
 
         fuzzer_class = PROTOCOL_FUZZERS.get("http")
@@ -306,6 +310,7 @@ class TestReplayRangeParsing:
             session_filename=temp_session,
             enumerate=False,
             web_interface=False,  # Disable web interface for tests
+            reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
         )
 
         fuzzer_class = PROTOCOL_FUZZERS.get("http")
@@ -339,6 +344,7 @@ class TestReplayRangeParsing:
             session_filename=temp_session,
             enumerate=False,
             web_interface=False,  # Disable web interface for tests
+            reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
         )
 
         fuzzer_class = PROTOCOL_FUZZERS.get("http")
@@ -375,6 +381,7 @@ class TestReplayRangeParsing:
             session_filename=temp_session,
             enumerate=False,
             web_interface=False,  # Disable web interface for tests
+            reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
         )
 
         fuzzer_class = PROTOCOL_FUZZERS.get("http")
@@ -419,6 +426,7 @@ class TestReplayLightweightMode:
                 store_all_payloads=True,  # Enable full payload storage for replay testing
                 index_end=30,  # Limit to 30 test cases for fast test
                 web_interface=False,  # Disable web interface for tests
+                reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
             )
 
             fuzzer_class = PROTOCOL_FUZZERS.get("http")
@@ -487,6 +495,7 @@ class TestReplayLightweightMode:
                 store_all_payloads=True,  # Enable full payload storage for replay testing
                 index_end=30,  # Limit to 30 test cases for fast test
                 web_interface=False,  # Disable web interface for tests
+                reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
             )
 
             fuzzer_class = PROTOCOL_FUZZERS.get("http")
@@ -550,6 +559,7 @@ class TestReplayMultiple:
                 store_all_payloads=True,  # Enable full payload storage for replay testing
                 index_end=50,  # Limit to 50 test cases for fast test
                 web_interface=False,  # Disable web interface for tests
+                reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
             )
 
             fuzzer_class = PROTOCOL_FUZZERS.get("http")
@@ -603,6 +613,7 @@ class TestReplayNonexistent:
             session_filename=temp_session,
             enumerate=False,
             web_interface=False,  # Disable web interface for tests
+            reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
         )
 
         fuzzer_class = PROTOCOL_FUZZERS.get("http")
@@ -672,6 +683,7 @@ class TestReplayStoredPayload:
                 monitor_check_interval=10,
                 index_end=100,  # Limit to 100 test cases
                 web_interface=False,  # Disable web interface for tests
+                reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
             )
 
             fuzzer_class = PROTOCOL_FUZZERS.get("http")
@@ -773,6 +785,7 @@ class TestReplayEchoProtocol:
                 store_all_payloads=True,  # Enable full payload storage for replay testing
                 index_end=30,  # Limit to 30 test cases for fast test
                 web_interface=False,  # Disable web interface for tests
+                reuse_target_connection=False,  # per-case connections (CLI default); HTTPServer closes after each reply
             )
 
             fuzzer_class = PROTOCOL_FUZZERS.get("echo")
