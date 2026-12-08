@@ -58,8 +58,9 @@ commit_parsers = [
   { message = "^chore", group = "Chore" },
   { message = "^revert", group = "Reverted" },
   # Merge commits are noise: their subjects duplicate the merged commits and
-  # their bodies would otherwise render as orphaned paragraphs.
-  { message = "^Merge", skip = true },
+  # their bodies would otherwise render as orphaned paragraphs. Both git's
+  # "Merge branch ..." and this repo's "merge: integrate ..." subjects.
+  { message = "^[Mm]erge", skip = true },
   { message = ".*", group = "Other" },
 ]
 
