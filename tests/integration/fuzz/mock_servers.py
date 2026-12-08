@@ -570,7 +570,10 @@ def _mms_handler(conn, addr, stop_event, handle):
                     data_start = 1 + cotp_len
                     if data_start < len(body):
                         app_data = body[data_start:]
-                        if app_data and app_data[0] == 0xA8:  # MMS Initiate-Request
+                        if app_data and app_data[0] in (
+                            0xA8,
+                            0x0D,
+                        ):  # bare Initiate or Session CONNECT
                             # Send MMS Initiate-Response wrapped in TPKT/COTP
                             mms_initiate_resp = bytes(
                                 [
@@ -628,6 +631,10 @@ def _mms_handler(conn, addr, stop_event, handle):
                                 + user_information
                             )
                             mms_resp = bytes([0x61, len(aare_content)]) + aare_content
+                            if app_data[0] == 0x0D:
+                                # Full OSI stack (what the monitors/fuzzer send since
+                                # 1851ffa6): answer with a Session ACCEPT SPDU.
+                                mms_resp = bytes([0x0E, len(mms_resp)]) + mms_resp
                             cotp_dt = bytes([0x02, 0xF0, 0x80])
                             total_len = 4 + len(cotp_dt) + len(mms_resp)
                             tpkt_resp = bytes([0x03, 0x00]) + struct.pack(">H", total_len)
