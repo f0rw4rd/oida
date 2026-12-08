@@ -856,7 +856,13 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
     @pytest.mark.fuzz
     @pytest.mark.slow
     def test_fuzz_with_confirm(self, cli_runner, mock_host, mock_ports, mock_service):
-        """Test fuzzing with --confirm [Category B]"""
+        """--fuzz --confirm with no topics given or discovered is a failed scan [Category B]
+
+        The insecure broker has no retained topics, so the scan discovers none.
+        Since 0edc0bad an empty topic list stamps success=False plus the error
+        instead of reporting a fuzz run that sent nothing. Fuzzing with topics
+        is covered by test_fuzz_specific_topics.
+        """
         port = mock_ports.get("mqtt", 1883)
         result = cli_runner.run(
             self.protocol_name,
@@ -872,11 +878,10 @@ class TestMQTTIntegration(BaseProtocolIntegrationTest):
             timeout=45,
         )
 
-        assert result.returncode == 0, result.combined_output[-2000:]
+        assert result.returncode == 1, result.combined_output[-2000:]
+        assert result.success is False
         text = _combined_text(result, result.scan_log)
-        assert any(term in text for term in ["fuzz", "payload", "topic", "connect"]), (
-            f"Expected fuzzing output: {text[:500]}"
-        )
+        assert "no topics available for fuzzing" in text, text[:500]
 
     @pytest.mark.fuzz
     def test_fuzz_specific_topics(self, cli_runner, mock_host, mock_ports, mock_service):
