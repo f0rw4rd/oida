@@ -271,7 +271,8 @@ class TestMMSDefinitionExecution:
                 # packets are deliberately off by default). Enable it so the
                 # request actually loads when it is the whitelisted one; harmless
                 # for the other request_names (their whitelist excludes auth).
-                protocol_options={"enable_auth": True},
+                # MMS_IED_* are gated behind ied_mode (e440ce14); same reasoning.
+                protocol_options={"enable_auth": True, "ied_mode": True},
             )
             fuzzer = None
             try:

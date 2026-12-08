@@ -173,11 +173,11 @@ class TestMMSRequestDefinitions:
     """Tests for MMS request definitions and their state requirements."""
 
     def test_all_requests_have_requires_state(self):
-        """All 22 request definitions have requires_state set."""
+        """All 25 request definitions have requires_state set."""
         from oida.fuzz.protocols.mms import MMSFuzzer
 
         definitions = MMSFuzzer.get_request_definitions()
-        assert len(definitions) == 22
+        assert len(definitions) == 25
 
         for defn in definitions:
             assert defn.requires_state is not None, f"Request '{defn.name}' missing requires_state"
@@ -234,6 +234,10 @@ class TestMMSRequestDefinitions:
             "MMS_Structured_Nesting",
             "MMS_Write_EmptyVarList",
             "MMS_BER_Length_OOB",
+            # IED-mode requests (gated by -O ied_mode=true, e440ce14)
+            "MMS_IED_GOOSE",
+            "MMS_IED_Setting_Groups",
+            "MMS_IED_Disturbance_Records",
         }
         assert assoc_names == expected
 
