@@ -96,7 +96,7 @@ iec104 = ["c104==2.2.1"]
 knx = ["xknx==3.20.0", "xknxproject==3.12.0"]
 mms = ["pyiec61850-ng==1.6.1.10"]
 mc = ["pymcprotocol==0.3.0"]
-modbus = ["pymodbus==3.16.2", "PyYAML==6.0.4"]
+modbus = ["pymodbus==3.16.3", "PyYAML==6.0.4"]
 secs = ["secsgem==0.3.0"]
 mtconnect = ["requests==2.34.2"]
 iolink = ["requests==2.34.2"]
@@ -113,8 +113,8 @@ profinet = ["profinet-py==0.6.6"]
 # The dir kept its historical name; the extra was renamed so
 # `pip install oida-ics[s7]` reads correctly. `snap7` stays as an alias with
 # identical contents so existing installs keep resolving.
-s7 = ["python-snap7==3.2.0", "s7commplus==0.2.0"]
-snap7 = ["python-snap7==3.2.0", "s7commplus==0.2.0"]
+s7 = ["python-snap7==3.7.0", "s7commplus==0.8.1"]
+snap7 = ["python-snap7==3.7.0", "s7commplus==0.8.1"]
 snmp = ["pysnmp==7.1.31"]
 tase2 = ["pyiec61850-ng==1.6.1.10"]
 astm = []
@@ -122,7 +122,7 @@ ocpp = ["websockets==16.0", "cryptography>=43.0.0"]
 # Serial transports (IEC-101/104 serial, DNP3 serial, generic serial discovery)
 serial = ["pyserial==3.5"]
 # ── Non-protocol extras ──
-fuzz = ["boofuzz==0.4.2", "sqlalchemy==2.0.58", "pyasn1==0.6.5", "crc==7.1.0", "h2==4.4.1", "scapy==2.8.0", "brotli==1.2.1", "cryptography>=43.0.0"]
+fuzz = ["boofuzz==0.4.2", "sqlalchemy==2.0.59", "pyasn1==0.6.5", "crc==7.1.0", "h2==4.4.1", "scapy==2.8.0", "brotli==1.2.1", "cryptography>=43.0.0"]
 all = [
     "oida-ics[ads,astm,bacnet,bacnetsc,can,coap,dicom,discovery,dnp3,ethercat]",
     "oida-ics[ethernetip,fhir,goose,hart,hl7,iec104,iolink,knx,mc,mms,mtconnect,secs]",
