@@ -50,7 +50,7 @@ def _create_real_fuzzer(protocol_name, port, session_path, **protocol_options):
 
     # Extract config-level overrides from protocol_options
     config_overrides = {}
-    for key in ("index_start", "index_end"):
+    for key in ("index_start", "index_end", "enabled_requests"):
         if key in protocol_options:
             config_overrides[key] = protocol_options.pop(key)
 
@@ -374,24 +374,41 @@ class TestOPCUAReal:
         assert nonce is not None, "server_nonce should be stored in CryptoStateManager"
 
     def test_opcua_sequence_numbers_increment(self, tmp_path):
-        """Sequence number and request ID should increment after fuzz_all()."""
-        fuzzer = self._make_fuzzer(tmp_path)
+        """MSG chunks must carry advancing sequence numbers after the OPN handshake.
+
+        The default Quick_Coverage case is a single Hello (connection layer
+        only), which never renders a SequenceNumber, so this selects a MSG
+        request. Every fuzz connection runs HEL + OPN (SequenceNumber 1) in its
+        pre-send handshake and resets the counters to 2, so the stored counter
+        is per connection: assert on the values the MSG chunks actually carried
+        rather than on a cross-connection end value.
+        """
+        require_docker_mock("opcua_insecure")
+        fuzzer = _create_real_fuzzer(
+            "opcua",
+            MOCK_PORTS["opcua_insecure"],
+            str(tmp_path / "session"),
+            use_session=True,
+            enabled_requests=["OPCUA_Read"],
+        )
         sm = _get_inner_state_machine(fuzzer)
         if sm is None:
             pytest.skip("OPC UA state machine not created")
 
-        ctx = fuzzer._state_context
-        seq_mgr = ctx.get_sequence_manager("opcua")
-        initial_seq = seq_mgr.get("sequence_number")
-        initial_req = seq_mgr.get("request_id")
+        seqs, reqs = [], []
+        next_seq, next_req = fuzzer._next_sequence_number, fuzzer._next_request_id
+        fuzzer._next_sequence_number = lambda: seqs.append(next_seq()) or seqs[-1]
+        fuzzer._next_request_id = lambda: reqs.append(next_req()) or reqs[-1]
 
         run_fuzz_capture(fuzzer, timeout_seconds=60)
-        final_seq = seq_mgr.get("sequence_number")
-        final_req = seq_mgr.get("request_id")
-        assert final_seq > initial_seq, (
-            f"sequence_number should increment: {initial_seq} -> {final_seq}"
-        )
-        assert final_req > initial_req, f"request_id should increment: {initial_req} -> {final_req}"
+        assert seqs, "no MSG chunk was rendered, so no SequenceNumber was sent"
+        assert reqs, "no MSG chunk was rendered, so no RequestId was sent"
+        # The handshake's OPN used 1; a strict server drops anything not above it.
+        assert min(seqs) >= 2, f"SequenceNumber must continue after the OPN: {seqs}"
+        assert min(reqs) >= 2, f"RequestId must continue after the OPN: {reqs}"
+        seq_mgr = fuzzer._state_context.get_sequence_manager("opcua")
+        assert seq_mgr.get("sequence_number") == seqs[-1] + 1, "counter did not advance"
+        assert seq_mgr.get("request_id") == reqs[-1] + 1, "counter did not advance"
 
 
 # ============================================================================
