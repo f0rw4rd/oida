@@ -297,20 +297,17 @@ class TestCaseManager:
             f"v{effective['protocol_version']}"
         )
 
-    def _attribute_effectiveness(self, node_name: str) -> Optional[Dict[str, int]]:
+    def _attribute_effectiveness(self, node_name: str) -> None:
         """Attribute this test case's traffic delta to ``node_name``.
 
         The data connection's effectiveness counters are flat and cumulative;
         the snapshot taken after the previous case marks where this case's
         traffic began. Called from record_callback once per case, after the
         case's send/recv completed.
-
-        Returns this case's counter delta, or None when the data connection
-        keeps no counters (the caller then cannot tell whether a send landed).
         """
         conn = self._data_connection()
         if conn is None or not hasattr(conn, "effectiveness"):
-            return None
+            return
         current = dict(conn.effectiveness)
         if self._eff_snapshot is None:
             # First case: everything so far includes calibration/preflight
@@ -321,11 +318,10 @@ class TestCaseManager:
             delta = {k: max(0, current.get(k, 0) - self._eff_snapshot.get(k, 0)) for k in current}
         self._eff_snapshot = current
         if not any(delta.values()):
-            return delta
+            return
         bucket = self._effectiveness.setdefault(node_name, {})
         for k, v in delta.items():
             bucket[k] = bucket.get(k, 0) + v
-        return delta
 
     def _report_zero_delivery(self, cases: int) -> bool:
         """Fail loudly when cases ran but the transport delivered none of them.
@@ -785,7 +781,10 @@ class TestCaseManager:
         """
         # Track actual sends (callback invocations with non-empty payload)
         self._actual_sends = 0
-        self._last_seen_send = None
+
+        def clear_last_send(target, fuzz_data_logger, session, *args, **kwargs):
+            """Empty last_send before each case, so a rejected send leaves it empty."""
+            session.last_send = None
 
         def record_callback(target, fuzz_data_logger, session, *args, **kwargs):
             """Callback to record each test case"""
@@ -796,7 +795,7 @@ class TestCaseManager:
 
                 # Attribute this case's connection-level traffic delta to the
                 # active node (sent/replies/timeouts/... per request).
-                delta = self._attribute_effectiveness(test_case_name)
+                self._attribute_effectiveness(test_case_name)
 
                 # Get payload that was sent from session.last_send
                 payload = (
@@ -807,24 +806,14 @@ class TestCaseManager:
 
                 # boofuzz assigns last_send only AFTER a successful send, and
                 # swallows connection reset/abort on the fuzz write. A rejected
-                # send therefore leaves the PREVIOUS case's bytes in last_send;
-                # recording them would store the wrong payload/CRC and count a
-                # send that never happened. The connection's own "sent" counter
-                # is the evidence: a case that moved it did send. Object
-                # identity is NOT usable here: boofuzz renders a case with one
-                # static element to the very same bytes object every time, so
-                # identical consecutive payloads are legitimate. Without
-                # counters the payload is taken at face value.
-                if (
-                    payload
-                    and delta is not None
-                    and "sent" in delta
-                    and not delta["sent"]
-                    and payload is self._last_seen_send
-                ):
-                    payload = b""
-                elif payload:
-                    self._last_seen_send = payload
+                # send would therefore leave the PREVIOUS case's bytes here;
+                # clear_last_send (first pre_send callback) empties it before
+                # every case, so whatever is here now was sent by THIS case.
+                # Neither object identity (boofuzz renders a one-element case
+                # to the same object every time) nor the connection counters
+                # (plain boofuzz/TLS/serial connections keep none) can decide
+                # that after the fact. Without the hook (a session with no
+                # callback monitor) the payload is taken at face value.
 
                 # Track actual sends (when callback is invoked with a payload)
                 # This counts every test case where data was actually sent
@@ -939,7 +928,12 @@ class TestCaseManager:
 
         # Register the callback with the fuzzer's session using boofuzz API
         if hasattr(self.fuzzer, "session") and self.fuzzer.session:
-            self.fuzzer.session.register_post_test_case_callback(record_callback)
+            session = self.fuzzer.session
+            callback_monitor = getattr(session, "_callback_monitor", None)
+            if callback_monitor is not None:
+                # First, so no other pre_send hook can observe a stale value.
+                callback_monitor.on_pre_send.insert(0, clear_last_send)
+            session.register_post_test_case_callback(record_callback)
             self._log.display("Test case recording callback registered")
         else:
             self._log.warning("Cannot register callbacks: fuzzer session not initialized")

@@ -194,23 +194,27 @@ def test_record_failures_counter_exposed_in_progress():
 
 
 def _drive_callback(sent_per_case):
-    """Run record_callback once per entry; every case renders the SAME bytes object.
+    """Run one boofuzz case per entry: pre_send hooks, the send, then record.
 
-    boofuzz renders a one-element case to the identical object each time, so
-    object identity alone cannot tell a rejected send from a repeated payload.
+    Every case renders the SAME bytes object (boofuzz does that for a
+    one-element case) and the connection keeps no counters (plain boofuzz,
+    TLS, serial), so neither identity nor counters can tell a rejected send
+    from a repeated payload. boofuzz assigns last_send only when the send
+    succeeds; a rejected send leaves it untouched.
     """
     from unittest.mock import MagicMock
 
     mgr, _db = _make_manager()
-    conn = SimpleNamespace(effectiveness={"sent": 0})
+    payload = b"GET / HTTP/1.1\r\n\r\n"
     session = MagicMock()
-    session.targets = [SimpleNamespace(_target_connection=conn)]
+    session.targets = [SimpleNamespace(_target_connection=SimpleNamespace())]
     session.fuzz_node.name = "Node"
-    session.last_send = b"GET / HTTP/1.1\r\n\r\n"
+    session.last_send = None
     session._fuzz_data_logger = None
     session.is_paused = False
     session.crashing_primitives = {}
     session.monitor_results = {}
+    session._callback_monitor = SimpleNamespace(on_pre_send=[])
     mgr.fuzzer._session = session
     registered = {}
     session.register_post_test_case_callback = lambda cb: registered.__setitem__("cb", cb)
@@ -218,23 +222,45 @@ def _drive_callback(sent_per_case):
     captured = []
     mgr.record_test_case = lambda **kw: captured.append(kw)
     mgr.register_callbacks()
+    target = MagicMock(monitors=[])
     for i, sent in enumerate(sent_per_case, start=1):
         session.total_mutant_index = i
-        conn.effectiveness["sent"] += sent
-        registered["cb"](MagicMock(monitors=[]), None, session)
-    return captured
+        for hook in session._callback_monitor.on_pre_send:
+            hook(target, None, session)
+        if sent:
+            session.last_send = payload
+        registered["cb"](target, None, session)
+    return mgr, captured
 
 
 def test_identical_payloads_that_were_sent_are_all_recorded():
     """Same bytes object on consecutive cases is legitimate when sends landed."""
-    rows = _drive_callback([1, 1, 1])
+    mgr, rows = _drive_callback([1, 1, 1])
     assert [len(r["payload"]) for r in rows] == [18, 18, 18]
+    assert mgr._actual_sends == 3
 
 
 def test_rejected_send_does_not_record_previous_payload():
-    """A case whose send counter did not move must not inherit last_send."""
-    rows = _drive_callback([1, 0, 1])
+    """A case whose send was rejected must not inherit the previous last_send."""
+    mgr, rows = _drive_callback([1, 0, 1])
     assert [len(r["payload"]) for r in rows] == [18, 0, 18]
+    assert mgr._actual_sends == 2
+
+
+def test_last_send_clear_runs_before_other_pre_send_hooks():
+    """Registered first, so a protocol pre_send hook never sees a stale value."""
+    mgr, _db = _make_manager()
+    session = SimpleNamespace(
+        _callback_monitor=SimpleNamespace(on_pre_send=["protocol_hook"]),
+        register_post_test_case_callback=lambda cb: None,
+        last_send=b"previous case",
+    )
+    mgr.fuzzer.session = session
+    mgr.register_callbacks()
+    hooks = session._callback_monitor.on_pre_send
+    assert hooks[1] == "protocol_hook"
+    hooks[0](None, None, session)
+    assert session.last_send is None
 
 
 if __name__ == "__main__":
