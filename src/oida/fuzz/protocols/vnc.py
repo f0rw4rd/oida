@@ -15,10 +15,35 @@ from boofuzz import Block, Delim, Group, Request, Static
 
 from oida.fuzz.core.base_fuzzer import BaseFuzzer, CommonState, RequestInfo
 from oida.fuzz.core.config import FuzzerConfig
+from oida.fuzz.core.connections.errors import open_failed
+from oida.fuzz.core.connections.tcp import ResilientTCPConnection
 from oida.fuzz.core.session.state_machine import ProtocolState, StateMachine, StateType
 from oida.fuzz.core.session import StateContext
 from oida.fuzz.monitors import SocketHealthMonitor
 from oida.fuzz.primitives.dynamic import SmartBytes, SmartString
+
+
+class VNCHandshakeConnection(ResilientTCPConnection):
+    """Plain TCP fuzz connection that runs the RFB handshake on every open().
+
+    Resilient mode reconnects from inside send() and then re-sends the payload
+    on the fresh socket, which happens after boofuzz's pre_send callbacks have
+    already run. Without a handshake on open() that payload reaches an
+    unauthenticated server (which closes on the first non-RFB bytes), so every
+    reconnect poisoned the following case. ``handshake`` is
+    ``VNCFuzzer._authenticate_socket``; it is unset until the fuzzer wires it.
+    """
+
+    handshake = None
+
+    def open(self):
+        super().open()
+        hook = self.handshake
+        if hook is None:
+            return
+        if not hook(self._sock):
+            super().close()
+            raise open_failed(ConnectionError("VNC handshake failed"), "open")
 
 
 class VNCSecurityTypes:
@@ -212,6 +237,14 @@ class VNCFuzzer(BaseFuzzer):
         self._state_context = StateContext()
 
         super().__init__(config, connection_factory)
+
+    def _create_socket(self):
+        """Fuzz connections handshake on open() so reconnects stay authenticated."""
+        conn = super()._create_socket()
+        if self.use_auth and type(conn) is ResilientTCPConnection:
+            conn.__class__ = VNCHandshakeConnection
+            conn.handshake = self._authenticate_socket
+        return conn
 
     def setup_custom_monitors(self) -> List:
         """Setup VNC-specific monitors"""
@@ -501,6 +534,27 @@ class VNCFuzzer(BaseFuzzer):
             return False
         if not self._do_perform_auth(sock):
             return False
+        return True
+
+    def _authenticate_socket(self, sock) -> bool:
+        """Handshake a fresh fuzz socket and record it as authenticated.
+
+        Shared by the connection's open() (every connect and reconnect) and the
+        pre_send callback. Resets the state machine for the new connection,
+        then mirrors the real handshake steps into its history (the setup
+        callbacks already ran on ``sock``, so ``set_state_no_setup`` records
+        the transitions without re-running them).
+        """
+        if self.state_machine is None:
+            return False
+        self.state_machine.reset_to_initial()
+        self._vnc_authenticated_sock = None
+        if not self._handshake_on_socket(sock):
+            return False
+        self.state_machine.set_state_no_setup("VERSION_EXCHANGED")
+        self.state_machine.set_state_no_setup("SECURITY_NEGOTIATED")
+        self.state_machine.set_state_no_setup("AUTHENTICATED")
+        self._vnc_authenticated_sock = sock
         return True
 
     def _process_challenge(self, challenge: bytes, password: bytes) -> bytes:
@@ -1016,22 +1070,10 @@ class VNCFuzzer(BaseFuzzer):
 
                 self.log.debug("VNC handshake on new boofuzz socket")
 
-                # Reset state machine for the new connection
                 if self.state_machine is None:
                     return
-                self.state_machine.reset_to_initial()
-                self._vnc_authenticated_sock = None
 
-                if self._handshake_on_socket(raw_sock):
-                    # The handshake on raw_sock genuinely walked through version
-                    # exchange, security negotiation, and authentication. Reflect
-                    # each real step in the state machine history (the setup
-                    # callbacks already ran on raw_sock, so use set_state_no_setup
-                    # to record the transitions without re-running them).
-                    self.state_machine.set_state_no_setup("VERSION_EXCHANGED")
-                    self.state_machine.set_state_no_setup("SECURITY_NEGOTIATED")
-                    self.state_machine.set_state_no_setup("AUTHENTICATED")
-                    self._vnc_authenticated_sock = raw_sock
+                if self._authenticate_socket(raw_sock):
                     self.log.debug("VNC handshake successful on boofuzz connection")
                 else:
                     # boofuzz swallows exceptions raised from pre_send and
