@@ -166,10 +166,14 @@ class TestIEC104CrashDetection:
         if not fuzzer_class:
             require_service("IEC 104 fuzzer not available")
 
-        # IEC 104 monitor uses persistent connections and STARTDT handshake.
-        # The request pattern may differ from Modbus. Use crash_after=6
-        # to give the IEC 104 handshake room and crash on a monitor check.
-        with iec104_server(crash_after=6) as server:
+        # IEC 104 request pattern (server-side APDU count): preflight TESTFR(1),
+        # fuzz STARTDT(2), pre-send TESTFR(3), fuzz I-frame(4), post-send
+        # TESTFR(5), case-2 STARTDT(6), case-2 pre-send TESTFR(7). Since the
+        # review-countermeasures (1851ffa6) the post-send probe bypasses the
+        # 200ms limiter once per case, so it counts too; crash_after=6 would
+        # land on the fuzzer's own STARTDT (target refused at open, boofuzz
+        # ends the run, the monitor never sees it). 7 crashes on a monitor check.
+        with iec104_server(crash_after=7) as server:
             config = create_fuzzer_config(
                 server.host,
                 server.port,
