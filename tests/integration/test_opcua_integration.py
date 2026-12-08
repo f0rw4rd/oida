@@ -2266,9 +2266,9 @@ class TestOPCUAIntegration(BaseProtocolIntegrationTest):
         )
 
         assert result.returncode == 1, "Should not crash"
-        assert (
-            "Authentication failed (invalid_user:wrong_password) - User" in result.combined_output
-        )
+        assert "Authentication failed (invalid_user) - User" in result.combined_output
+        # b8e20768: the rejected identity is named, the password never logged.
+        assert "wrong_password" not in result.combined_output
         assert not result.success, "Invalid credentials should not succeed"
 
     @pytest.mark.auth
