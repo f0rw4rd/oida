@@ -473,7 +473,10 @@ class TestGOOSEIntegration:
         )
 
         assert result.returncode == 1, result.combined_output[-2000:]
-        assert "Connect failed: timeout" in result.combined_output
+        # TEST-NET is only silent when the upstream router blackholes it; a
+        # router that answers ICMP net-unreachable makes pyiec61850 fail fast
+        # with "connection-rejected", which classifies as refused.
+        assert "Connect failed:" in result.combined_output
         text = _combined_text(result, result.scan_log)
         assert any(
             term in text for term in ["failed", "connect", "timeout", "error", "unreachable"]
