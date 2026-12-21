@@ -178,13 +178,10 @@ src/oida/protocols/modbus/validate_maps.py::call-overload::No overload variant o
 src/oida/protocols/modbus/validate_maps.py::str-unpack::Unpacking a string is disallowed
 src/oida/protocols/mqtt/mixins/auth.py::arg-type::Argument 1 to "len" has incompatible type "object"; expected "Sized"
 src/oida/protocols/mqtt/mixins/auth.py::operator::Unsupported operand types for + ("object" and "int")
-src/oida/protocols/mqtt/mixins/connection.py::arg-type::Argument 1 to "int" has incompatible type "dict[Any, Any] | bool"; expected "str | Buffer | SupportsInt | SupportsIndex | SupportsTrunc"
 src/oida/protocols/mqtt/mixins/connection.py::arg-type::Argument 1 to "join" of "str" has incompatible type "object"; expected "Iterable[str]"
-src/oida/protocols/mqtt/mixins/connection.py::index::Unsupported target for indexed assignment ("dict[Any, Any] | bool | None")
 src/oida/protocols/mqtt/mixins/connection.py::index::Value of type "object" is not indexable
 src/oida/protocols/mqtt/mixins/connection.py::operator::Unsupported right operand type for in ("object")
 src/oida/protocols/mqtt/mixins/connection.py::return-value::Incompatible return value type (got "tuple[bool | None, Literal[True] | str]", expected "tuple[bool, str]")
-src/oida/protocols/mqtt/mixins/connection.py::return-value::Incompatible return value type (got "tuple[dict[Any, Any] | bool | None, Literal[True, 'Unknown'] | dict[Any, Any], dict[Any, Any] | bool | None, bool]", expected "tuple[bool, str, dict[str, Any], bool]")
 src/oida/protocols/mqtt/mixins/messaging.py::operator::Unsupported operand types for + ("object" and "int")
 src/oida/protocols/mqtt/mixins/topic_discovery.py::arg-type::Argument 1 to "len" has incompatible type "object"; expected "Sized"
 src/oida/protocols/mqtt/mixins/topic_discovery.py::index::Unsupported target for indexed assignment ("Collection[Any]")
@@ -196,8 +193,6 @@ src/oida/protocols/ocpp/mixins/messages.py::dict-item::Dict entry 0 has incompat
 src/oida/protocols/ocpp/mixins/messages.py::dict-item::Dict entry 0 has incompatible type "str": "str"; expected "str": "dict[str, str]"
 src/oida/protocols/ocpp/mixins/messages.py::dict-item::Dict entry 0 has incompatible type "str": "str"; expected "str": "list[dict[str, Collection[str]]]"
 src/oida/protocols/ocpp/mixins/messages.py::dict-item::Dict entry 1 has incompatible type "str": "str"; expected "str": "list[dict[str, Collection[str]]]"
-src/oida/protocols/ocpp/mixins/security.py::arg-type::Argument "verbose" to "check_tls_certificate" has incompatible type "Literal[True, 0] | Any"; expected "bool"
-src/oida/protocols/ocpp/mixins/security.py::arg-type::Argument 3 to "getattr" has incompatible type "int"; expected "bool"
 src/oida/protocols/ocpp/scanner.py::return-value::Incompatible return value type (got "object", expected "dict[str, Any]")
 src/oida/protocols/opcua/cli_runner.py::call-arg::Unexpected keyword argument "mode"
 src/oida/protocols/opcua/mixins/credentials.py::index::Value of type "str | None" is not indexable
@@ -249,23 +244,13 @@ src/oida/protocols/pcap/stats.py::index::Invalid index type "tuple[Any, str | No
 src/oida/protocols/snap7/mixins/block_operations.py::arg-type::Argument 1 to "update" of "MutableMapping" has incompatible type "dict[str, str | Any | None]"; expected "SupportsKeysAndGetItem[str, bool]"
 src/oida/protocols/snap7/mixins/block_operations.py::index::Invalid index type "str" for "str"; expected type "SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None]"
 src/oida/protocols/snap7/mixins/device_info.py::arg-type::Argument 1 to "_identify_series_from_order_code" of "DeviceInfoMixin" has incompatible type "None"; expected "str"
-src/oida/protocols/snap7/mixins/memory.py::type-var::Value of type variable "SupportsRichComparisonT" of "min" cannot be "int | Any | None"
 src/oida/protocols/snap7/scanner.py::arg-type::Argument 2 to "safe_int_conversion" has incompatible type "None"; expected "int"
 src/oida/protocols/snmp/mixins/v3_enumeration.py::call-overload::No overload variant of "get" of "dict" matches argument types "str", "str"
 src/oida/protocols/snmp/mixins/v3_enumeration.py::has-type::Cannot determine type of "enum_v3_target_user"
 src/oida/protocols/snmp/mixins/v3_enumeration.py::index::Invalid index type "str" for "str"; expected type "SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex | None]"
 src/oida/protocols/snmp/scanner.py::arg-type::Argument 5 to "_async_walk_write" of "WriteAccessMixin" has incompatible type "Any | None"; expected "str"
-src/oida/protocols/tase2/cli_runner.py::dict-item::Dict entry 0 has incompatible type "str": "bool"; expected "str": "list[Any]"
-src/oida/protocols/tase2/cli_runner.py::dict-item::Dict entry 0 has incompatible type "str": "dict[str, Any]"; expected "str": "list[Any]"
-src/oida/protocols/tase2/cli_runner.py::dict-item::Dict entry 0 has incompatible type "str": "dict[str, bool]"; expected "str": "list[Any]"
-src/oida/protocols/tase2/cli_runner.py::dict-item::Dict entry 0 has incompatible type "str": "dict[str, int]"; expected "str": "list[Any]"
-src/oida/protocols/tase2/cli_runner.py::dict-item::Dict entry 0 has incompatible type "str": "str"; expected "str": "list[Any]"
-src/oida/protocols/tase2/cli_runner.py::dict-item::Dict entry 1 has incompatible type "str": "bool"; expected "str": "list[Any]"
-src/oida/protocols/tase2/cli_runner.py::dict-item::Dict entry 2 has incompatible type "str": "str"; expected "str": "list[Any]"
 src/oida/protocols/tase2/mixins/info_messages.py::arg-type::Argument 1 to "debug" of "ICSLogger" has incompatible type "object"; expected "str"
 src/oida/utils/default_credentials.py::call-overload::No overload variant of "list" matches argument type "object"
-src/oida/utils/fuzzer.py::call-overload::No overload variant matches argument type "bytes"
-src/oida/utils/fuzzer.py::index::Unsupported target for indexed assignment ("bytes")
 src/oida/utils/lazy_import.py::return-value::Incompatible return value type (got "None", expected "bool")
 src/oida/utils/login_scanner.py::return-value::Incompatible return value type (got "list[str] | list[tuple[Any, ...]]", expected "list[str]")
 src/oida/utils/payload.py::return-value::Incompatible return value type (got "tuple[None, None]", expected "tuple[bytes, str | None]")
