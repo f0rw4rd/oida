@@ -220,11 +220,29 @@ jobs:
     # Runs on release (workflow_call passes run_pcap: true) and on manual
     # dispatch. Skipped on PRs, where the inputs context is empty.
     if: ${{ inputs.run_pcap }}
-    # Pinned to noble, not ubuntu-latest: the tshark=4.2.* pin below only
-    # resolves from noble's archive. ubuntu-latest moved to 26.04 and the
-    # install failed with "Version '4.2.*' for 'tshark' was not found".
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
+    # tests/unit/pcap and the fuzzer's baseline-payload dissector check assert
+    # on real tshark dissector output, so they need a tshark whose version is
+    # known rather than whatever the runner image ships. Debian trixie is the
+    # dev hosts' distro and carries the 4.4 series the tests are written
+    # against; the container pins the distro, the apt pin below pins the
+    # series. (This job used noble's 4.2, which ubuntu-latest moving to 26.04
+    # removed, and which dissects CIP I/O, HART-IP-in-ICMP and MongoDB OP_MSG
+    # differently from 4.4.) Bump deliberately: change the image and the pin.
+    container: debian:trixie
     steps:
+      # Before checkout: without git the checkout action falls back to the REST
+      # API, which cannot fetch the LFS pcap fixtures. build-essential compiles
+      # dtlssocket, the one sdist-only dependency in uv.lock.
+      - name: Install system packages and tshark
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git git-lfs build-essential "tshark=4.4.*"
+          tshark --version | head -1
+
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0  # v6.0.3
         with:
           persist-credentials: false
@@ -243,20 +261,6 @@ jobs:
 
       - name: Sync environment from lockfile
         run: uv sync --all-extras --frozen
-
-      # The job the `test` step's comment has been promising: tests/unit/pcap
-      # and the fuzzer's baseline-payload dissector check assert on real tshark
-      # dissector output, so they need a tshark whose version is known rather
-      # than whatever the runner image happens to ship. noble's archive only
-      # carries 4.2.x; the version pin makes that explicit instead of letting
-      # runner drift move it (4.2's different unknown-protocol filter wording
-      # already masked a release-gating failure once). Bump deliberately by
-      # editing this pin, e.g. via ppa:wireshark-dev/stable for 4.4+.
-      - name: Install tshark
-        run: |
-          sudo DEBIAN_FRONTEND=noninteractive apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "tshark=4.2.*"
-          tshark --version | head -1
 
       - name: Dissector tests
         run: >-
