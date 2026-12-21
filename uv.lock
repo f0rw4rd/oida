@@ -1787,6 +1787,7 @@ all = [
     { name = "aiocoap" },
     { name = "asyncua" },
     { name = "bac0" },
+    { name = "bacpypes3" },
     { name = "boofuzz" },
     { name = "brotli" },
     { name = "c104" },
@@ -1829,10 +1830,12 @@ all = [
 ]
 bacnet = [
     { name = "bac0" },
+    { name = "bacpypes3" },
     { name = "pyyaml" },
 ]
 bacnetsc = [
     { name = "bac0" },
+    { name = "bacpypes3" },
     { name = "cryptography" },
     { name = "pyyaml" },
     { name = "websockets" },
@@ -1987,6 +1990,8 @@ requires-dist = [
     { name = "asyncua", marker = "extra == 'opcua'", specifier = "==2.2.0" },
     { name = "bac0", marker = "extra == 'bacnet'", specifier = "==2026.7.25" },
     { name = "bac0", marker = "extra == 'bacnetsc'", specifier = "==2026.7.25" },
+    { name = "bacpypes3", marker = "extra == 'bacnet'", specifier = "==0.0.107" },
+    { name = "bacpypes3", marker = "extra == 'bacnetsc'", specifier = "==0.0.107" },
     { name = "bandit", marker = "extra == 'dev'", specifier = ">=1.9.3" },
     { name = "boofuzz", marker = "extra == 'fuzz'", specifier = "==0.4.2" },
     { name = "brotli", marker = "extra == 'dev'", specifier = ">=1.2.0" },
