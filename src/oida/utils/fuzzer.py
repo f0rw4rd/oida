@@ -122,39 +122,39 @@ def _simple_mutate(data: bytes, seed: int) -> bytes:
     if not data:
         return _generate_random_bytes(4)
 
-    data = bytearray(data)
+    buf = bytearray(data)
     strategy = seed % 8
 
-    if strategy == 0 and data:
+    if strategy == 0 and buf:
         # Bit flip
-        pos = random.randint(0, len(data) - 1)
-        data[pos] ^= 1 << random.randint(0, 7)
-    elif strategy == 1 and data:
+        pos = random.randint(0, len(buf) - 1)
+        buf[pos] ^= 1 << random.randint(0, 7)
+    elif strategy == 1 and buf:
         # Byte replacement
-        pos = random.randint(0, len(data) - 1)
-        data[pos] = random.randint(0, 255)
+        pos = random.randint(0, len(buf) - 1)
+        buf[pos] = random.randint(0, 255)
     elif strategy == 2:
         # All zeros
-        data = bytearray(len(data))
+        buf = bytearray(len(buf))
     elif strategy == 3:
         # All 0xFF
-        data = bytearray([0xFF] * len(data))
-    elif strategy == 4 and len(data) > 1:
+        buf = bytearray([0xFF] * len(buf))
+    elif strategy == 4 and len(buf) > 1:
         # Truncate
-        data = data[: len(data) // 2]
+        buf = buf[: len(buf) // 2]
     elif strategy == 5:
         # Extend with random
         extend_len = random.randint(1, 8)
-        data.extend(_generate_random_bytes(extend_len))
-    elif strategy == 6 and len(data) >= 2:
+        buf.extend(_generate_random_bytes(extend_len))
+    elif strategy == 6 and len(buf) >= 2:
         # Boundary values
-        data[0] = 0x00
-        data[-1] = 0xFF
+        buf[0] = 0x00
+        buf[-1] = 0xFF
     elif strategy == 7:
         # Random shuffle
-        random.shuffle(data)
+        random.shuffle(buf)
 
-    return bytes(data)
+    return bytes(buf)
 
 
 def _get_type_boundaries(

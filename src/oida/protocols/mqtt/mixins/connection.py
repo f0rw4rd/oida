@@ -294,7 +294,7 @@ class ConnectionMixin:
             protocol=protocol,
         )
 
-        connect_result = {
+        connect_result: Dict[str, Any] = {
             "connected": False,
             "reason": None,
             "reason_code": None,

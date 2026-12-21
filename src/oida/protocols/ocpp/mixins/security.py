@@ -81,7 +81,7 @@ class SecurityMixin:
                 logger=self.logger,
                 protocol="ocpp",
                 timeout=getattr(self.args, "timeout", 5),
-                verbose=getattr(self.args, "verbose", 0) or 0,
+                verbose=bool(getattr(self.args, "verbose", False)),
             )
 
         except Exception as e:

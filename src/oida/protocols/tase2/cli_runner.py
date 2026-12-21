@@ -244,7 +244,7 @@ class tase2(NetworkConnection):
         ):
             return
 
-        result = None
+        result: dict[str, Any] | None = None
 
         # List domains
         if getattr(self.args, "list_domains", False):

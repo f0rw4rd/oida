@@ -463,7 +463,7 @@ class ControllerInfoMixin(_ScannerBase):
                     result["predefined_count"] += 1
                     continue
 
-                type_entry = {
+                type_entry: Dict[str, Any] = {
                     "name": type_name,
                     "member_count": 0,
                     "size_bytes": None,
