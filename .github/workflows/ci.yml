@@ -232,15 +232,17 @@ jobs:
     container: debian:trixie
     steps:
       # Before checkout: without git the checkout action falls back to the REST
-      # API, which cannot fetch the LFS pcap fixtures. build-essential compiles
-      # dtlssocket, the one sdist-only dependency in uv.lock.
+      # API, which cannot fetch the LFS pcap fixtures. dtlssocket is the one
+      # sdist-only dependency in uv.lock: its build runs autogen.sh, so it needs
+      # the autotools and pkg-config as well as a compiler.
       - name: Install system packages and tshark
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            ca-certificates git git-lfs build-essential "tshark=4.4.*"
+            ca-certificates git git-lfs build-essential \
+            autoconf automake libtool pkg-config "tshark=4.4.*"
           tshark --version | head -1
 
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0  # v6.0.3
