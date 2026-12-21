@@ -9,7 +9,8 @@
 import struct
 
 from oida.fuzz.protocols.opcua import OPCUAFuzzer
-from tests.unit.fuzz.test_tshark_validation import MockConnectionFactory, _make_config
+from oida.fuzz.core.connections import MockConnectionFactory
+from tests.unit.fuzz.offline_fuzzer import _make_config
 
 
 def _opn_response(channel=7, token=9):

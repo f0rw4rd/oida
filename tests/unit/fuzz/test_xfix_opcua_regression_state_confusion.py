@@ -21,7 +21,7 @@ keeps tshark happy (verified separately via the tshark validation suite).
 import struct
 
 from oida.fuzz.protocols.opcua_constants import OPCUANodeIdTypes, OPCUAServiceIds
-from tests.unit.fuzz.test_tshark_validation import _find_all_requests, _instantiate_fuzzer
+from tests.unit.fuzz.offline_fuzzer import _find_all_requests, _instantiate_fuzzer
 
 
 def _render_state_confusion_body() -> bytes:
