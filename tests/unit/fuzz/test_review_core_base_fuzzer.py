@@ -17,6 +17,17 @@ from oida.fuzz.core.config import FuzzerConfig
 from oida.fuzz.core.connections.base import MockConnection, MockConnectionFactory
 
 
+def _bare_fuzzer():
+    """A BaseFuzzer instance without __init__, from a throwaway subclass.
+
+    Clearing BaseFuzzer.__abstractmethods__ itself leaked into every later
+    test on the worker (and made tests depend on running after this one).
+    """
+    cls = type("_BareFuzzer", (BaseFuzzer,), {})
+    cls.__abstractmethods__ = frozenset()
+    return object.__new__(cls)
+
+
 class _Conn(MockConnection):
     info = "mock"
 
@@ -131,8 +142,7 @@ class TestPauseOnCrash:
     """--pause-on-crash must actually hold the boofuzz fuzz loop."""
 
     def test_session_is_paused_until_enter(self, monkeypatch):
-        BaseFuzzer.__abstractmethods__ = frozenset()
-        f = object.__new__(BaseFuzzer)
+        f = _bare_fuzzer()
         f.config = types.SimpleNamespace(pause_on_crash=True, index_start=1)
         f.monitor = None
         f._progress_stop_flag = False

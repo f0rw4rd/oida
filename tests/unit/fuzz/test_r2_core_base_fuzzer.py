@@ -11,6 +11,17 @@ from oida.fuzz.core.base_fuzzer import BaseFuzzer
 from oida.fuzz.core.config import FuzzerConfig
 
 
+def _bare_fuzzer():
+    """A BaseFuzzer instance without __init__, from a throwaway subclass.
+
+    Clearing BaseFuzzer.__abstractmethods__ itself leaked into every later
+    test on the worker (and made tests depend on running after this one).
+    """
+    cls = type("_BareFuzzer", (BaseFuzzer,), {})
+    cls.__abstractmethods__ = frozenset()
+    return object.__new__(cls)
+
+
 class _CountingSession(SimpleNamespace):
     """Counts is_paused False->True transitions."""
 
@@ -21,8 +32,7 @@ class _CountingSession(SimpleNamespace):
 
 
 def _bare(pause=True, monitor=None, crash_count=1):
-    BaseFuzzer.__abstractmethods__ = frozenset()
-    f = object.__new__(BaseFuzzer)
+    f = _bare_fuzzer()
     f.config = SimpleNamespace(pause_on_crash=pause, index_start=1)
     f.monitor = monitor
     f._progress_stop_flag = False
@@ -151,7 +161,7 @@ def test_regenerate_payload_returns_when_tcp_target_down():
 
 
 def test_distribution_filter_does_not_stack():
-    f = object.__new__(BaseFuzzer)
+    f = _bare_fuzzer()
     f.config = SimpleNamespace(distribution_total=1, distribution_id=1)
     f.log = SimpleNamespace(display=lambda *a, **k: None)
     calls = []
@@ -166,7 +176,7 @@ def test_distribution_filter_does_not_stack():
 
 
 def test_calibration_runs_once_per_fuzzer():
-    f = object.__new__(BaseFuzzer)
+    f = _bare_fuzzer()
     f.config = SimpleNamespace(calibrate=True)
     n = []
     f._monitors_to_calibrate = lambda: n.append(1) or []
