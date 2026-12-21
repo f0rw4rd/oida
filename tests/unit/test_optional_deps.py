@@ -26,6 +26,14 @@ def no_boofuzz(monkeypatch):
     # A None entry in sys.modules makes `import boofuzz` raise ImportError, which
     # also fails any `from boofuzz.x import y` (the parent import runs first).
     monkeypatch.setitem(sys.modules, "boofuzz", None)
+    # Re-importing under the block binds a fresh oida.fuzz onto the oida
+    # package. Restoring sys.modules alone leaves that attribute pointing at
+    # the fresh tree, whose core never imported connections, and breaks later
+    # string-path patches such as "oida.fuzz.core.connections.tcp.time.sleep".
+    import oida
+
+    if hasattr(oida, "fuzz"):
+        monkeypatch.setattr(oida, "fuzz", oida.fuzz)
     for name in list(sys.modules):
         if name.startswith("boofuzz.") or name.startswith("oida.fuzz"):
             monkeypatch.delitem(sys.modules, name, raising=False)
