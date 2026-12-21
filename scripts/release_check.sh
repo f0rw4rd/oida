@@ -143,9 +143,10 @@ fi
 # ── Step 4: Security scan ─────────────────────────────────────────────────
 
 step 4 "Security scan (bandit)"
-# Skip rules expected in a security testing framework:
-#   B104 (bind 0.0.0.0), B310 (urlopen), B501 (verify=False)
-if uv run bandit -r src/oida/ -ll -ii -q --skip B104,B310,B314,B318,B324,B501 2>/dev/null; then
+# The same command as ci.yml's lint job: every severity, pyproject's skips,
+# diffed against the baseline. A medium-and-up local filter let 23 low
+# findings pass here that CI then failed the v1.1.0 release dry run on.
+if uv run bandit -r src/oida/ -c pyproject.toml -b .quality/bandit-baseline.json -q >/dev/null 2>&1; then
     echo -e "${GREEN}OK${RESET}"
     record "Security scan" "pass"
 else
