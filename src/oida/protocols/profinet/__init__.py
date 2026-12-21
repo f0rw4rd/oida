@@ -123,7 +123,8 @@ class profinet(RPCMixin, EnumerationMixin, FuzzMixin, CyclicMixin, NetworkConnec
 
             # rpc_only mode returned above; here the target was an interface
             # name, so self.interface is a str.
-            assert self.interface is not None
+            if self.interface is None:
+                raise RuntimeError("interface is not set")
             ok, iface_msg = validate_capture_interface(self.interface)
             if not ok:
                 self.record_connect_failure("interface", detail=iface_msg, probed=True)

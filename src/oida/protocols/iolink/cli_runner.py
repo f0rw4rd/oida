@@ -54,7 +54,8 @@ class iolink(NetworkConnection):
 
         from oida.utils.protocol_helpers import classify_connection_failure
 
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         try:
             doc = self.scanner.probe()
         except _requests.exceptions.ConnectionError as e:

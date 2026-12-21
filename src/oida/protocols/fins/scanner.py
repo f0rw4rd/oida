@@ -340,7 +340,8 @@ class FINSScanner(BaseScanner):
 
     def _send_tcp(self, command: int, payload: bytes) -> None:
         # Length counts everything after the length field: command+error+payload.
-        assert self._sock is not None
+        if self._sock is None:
+            raise RuntimeError("_sock is not set")
         header = FINS_TCP_HEADER.pack(FINS_TCP_MAGIC, 8 + len(payload), command, 0)
         self._sock.sendall(header + payload)
 
@@ -361,7 +362,8 @@ class FINSScanner(BaseScanner):
         return int(command), body
 
     def _recv_exactly(self, n: int) -> bytes:
-        assert self._sock is not None
+        if self._sock is None:
+            raise RuntimeError("_sock is not set")
         chunks: List[bytes] = []
         got = 0
         while got < n:

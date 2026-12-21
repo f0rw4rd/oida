@@ -82,7 +82,8 @@ class secs(NetworkConnection):
         self.logger.info(f"Connecting to {self.host}:{port}")
 
         self.scanner = SecsScanner(self._convert_args_to_dict())
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         self.scanner.configure(self.ip, port, timeout, device_id)
 
         if not self.enum_host_info(sv_ids, ec_ids):
@@ -102,7 +103,8 @@ class secs(NetworkConnection):
     def create_conn_obj(self) -> bool:
         """HSMS select + S1F1 proves a live SECS/GEM peer."""
         port = int(getattr(self.args, "port", None) or self.default_port)
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         try:
             status = self.scanner.equipment_status()
         except SecsError as e:
@@ -153,7 +155,8 @@ class secs(NetworkConnection):
     def enum_host_info(self, sv_ids=None, ec_ids=None) -> bool:
         if not self.create_conn_obj():
             return False
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         data = self.results["data"]
         if not bool(getattr(self.args, "skip_survey", False)):
             for key, fn in (
@@ -181,7 +184,8 @@ class secs(NetworkConnection):
             return finding
 
     def _run_sv_read(self, ids: List[int]) -> Dict[str, Any]:
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         out: Dict[str, Any] = {"svids": ids, "values": []}
         try:
             out["values"] = self.scanner.read_status_variables(ids)
@@ -191,7 +195,8 @@ class secs(NetworkConnection):
         return out
 
     def _run_ec_read(self, ids: List[int]) -> Dict[str, Any]:
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         out: Dict[str, Any] = {"ecids": ids, "values": []}
         try:
             out["values"] = self.scanner.read_equipment_constants(ids)
@@ -207,7 +212,8 @@ class secs(NetworkConnection):
             return True
         if not self.require_confirm(f"remote command '{rcmd}' (S2F41)"):
             return False
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         entry: Dict[str, Any] = {"command": rcmd}
         try:
             entry["result"] = self.scanner.send_remote_command(rcmd, params)

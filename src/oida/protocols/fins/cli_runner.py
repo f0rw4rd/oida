@@ -128,7 +128,8 @@ class fins(NetworkConnection):
     def create_conn_obj(self) -> bool:
         """The first 0501 controller-data exchange proves a FINS peer."""
         port = int(getattr(self.args, "port", None) or self.default_port)
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         try:
             self.scanner.connect()
             cpu = self.scanner.controller_data()
@@ -182,7 +183,8 @@ class fins(NetworkConnection):
     def enum_host_info(self, word_specs=None, bit_specs=None) -> bool:
         if not self.create_conn_obj():
             return False
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         data = self.results["data"]
         # 0601 status read; failure here is a finding, not a dead target.
         try:
@@ -197,7 +199,8 @@ class fins(NetworkConnection):
         return True
 
     def _run_word_read(self, spec: Dict[str, Any]) -> Dict[str, Any]:
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         out = {"area": spec["area"], "address": spec["address"], "words": []}
         try:
             out["words"] = self.scanner.read_words(spec["code"], spec["address"], spec["count"])
@@ -208,7 +211,8 @@ class fins(NetworkConnection):
         return out
 
     def _run_bit_read(self, spec: Dict[str, Any]) -> Dict[str, Any]:
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         out = {"area": spec["area"], "address": spec["address"], "bits": []}
         try:
             out["bits"] = self.scanner.read_bits(

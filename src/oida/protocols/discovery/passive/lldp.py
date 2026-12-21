@@ -302,9 +302,9 @@ class LLDPScanner(SerialScanner):
                     # Stop capture if still running
                     if hasattr(sniffer, "running") and sniffer.running:
                         sniffer.stop()
-                except Exception:
-                    # Ignore errors when stopping - sniffer might have already stopped
-                    pass
+                except Exception as e:
+                    # The sniffer may already have stopped; not worth more than debug.
+                    logger.debug(f"LLDP sniffer stop failed: {e}")
 
             results["capture_info"] = {
                 "interface": interface,

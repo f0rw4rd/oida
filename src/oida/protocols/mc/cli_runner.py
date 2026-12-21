@@ -100,7 +100,8 @@ class mc(NetworkConnection):
     def create_conn_obj(self) -> bool:
         """read_cputype proves a live MC peer."""
         port = int(getattr(self.args, "port", None) or self.default_port)
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         try:
             identity = self.scanner.read_identity()
         except McError as e:
@@ -173,7 +174,8 @@ class mc(NetworkConnection):
         return True
 
     def _run_word_read(self, spec: Dict[str, Any]) -> Dict[str, Any]:
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         out: Dict[str, Any] = {"device": spec["device"], "words": []}
         try:
             out["words"] = self.scanner.read_words(spec["device"], spec["count"])
@@ -184,7 +186,8 @@ class mc(NetworkConnection):
         return out
 
     def _run_bit_read(self, spec: Dict[str, Any]) -> Dict[str, Any]:
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         out: Dict[str, Any] = {"device": spec["device"], "bits": []}
         try:
             out["bits"] = self.scanner.read_bits(spec["device"], spec["count"])
@@ -228,7 +231,8 @@ class mc(NetworkConnection):
         password = getattr(args, "mc_password", "") or ""
         force_exec = bool(getattr(args, "force_exec", False))
         clear_mode = int(getattr(args, "clear_mode", 0) or 0)
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
 
         results: List[Dict[str, Any]] = []
         for name in requested:

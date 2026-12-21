@@ -89,7 +89,8 @@ class mtconnect(NetworkConnection):
 
         from oida.utils.protocol_helpers import classify_connection_failure
 
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         try:
             doc = self.scanner.probe()
         except _requests.exceptions.ConnectionError as e:
@@ -161,7 +162,8 @@ class mtconnect(NetworkConnection):
         self.logger.display(f"  Components:    {info.get('component_count', 0)}")
 
     def _fetch_current(self):
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         try:
             res = self.scanner.current()
             header = self.scanner.stream_header(res.pop("root", None))
@@ -198,7 +200,8 @@ class mtconnect(NetworkConnection):
             self.results["error"] = f"/current fetch failed: {e}"
 
     def _fetch_sample(self, count: int):
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         try:
             res = self.scanner.sample(count)
             header = self.scanner.stream_header(res.pop("root", None))
@@ -217,7 +220,8 @@ class mtconnect(NetworkConnection):
             self.results["error"] = f"/sample fetch failed: {e}"
 
     def _fetch_assets(self):
-        assert self.scanner is not None
+        if self.scanner is None:
+            raise RuntimeError("scanner is not set")
         try:
             res = self.scanner.assets()
             self.results["data"]["assets"] = res
