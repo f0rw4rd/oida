@@ -220,7 +220,10 @@ jobs:
     # Runs on release (workflow_call passes run_pcap: true) and on manual
     # dispatch. Skipped on PRs, where the inputs context is empty.
     if: ${{ inputs.run_pcap }}
-    runs-on: ubuntu-latest
+    # Pinned to noble, not ubuntu-latest: the tshark=4.2.* pin below only
+    # resolves from noble's archive. ubuntu-latest moved to 26.04 and the
+    # install failed with "Version '4.2.*' for 'tshark' was not found".
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0  # v6.0.3
         with:
