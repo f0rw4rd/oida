@@ -44,6 +44,7 @@ def test_rejected_send_not_recorded_with_previous_payload(tmp_path):
         keep_web_open=False,
         sleep_time=0,
         receive_data_after_fuzz=False,
+        fuzz_loggers=[],  # the default text logger hex-dumps every case to stdout
     )
     sess.connect(s_get("r"))
     fz = MagicMock()

@@ -61,7 +61,13 @@ def _fuzzer(**overrides):
 
 def _sent_cases(request):
     cap = _Capture()
-    s = Session(target=Target(connection=cap), web_port=None, sleep_time=0, keep_web_open=False)
+    s = Session(
+        target=Target(connection=cap),
+        web_port=None,
+        sleep_time=0,
+        keep_web_open=False,
+        db_filename=":memory:",  # a disk commit per case made this disk-bound
+    )
     s.connect(request)
     s.fuzz()
     return cap.sent
