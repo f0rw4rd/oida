@@ -26,7 +26,7 @@ Contributions are welcome! By contributing, you agree to the terms below.
 
 ## Code standards
 
-- Python 3.10+ (see `pyproject.toml` for the supported matrix).
+- Python 3.11+ (see `pyproject.toml` for the supported matrix).
 - Type hints where practical (`mypy` runs informationally, not a CI gate yet).
 - New scanners follow the facade pattern (documented at <https://getoida.dev>):
   a Layer-1 `XxxScanner(NetworkScanner)` for the library API, plus a Layer-2

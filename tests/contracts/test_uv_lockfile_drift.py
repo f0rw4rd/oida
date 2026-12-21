@@ -76,9 +76,13 @@ class TestLockfileShape(unittest.TestCase):
 
     def test_lockfile_records_requires_python(self):
         import pathlib
+        import tomllib
 
+        wanted = tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"][
+            "requires-python"
+        ]
         content = pathlib.Path("uv.lock").read_text()
-        self.assertIn('requires-python = ">=3.10"', content)
+        self.assertIn(f'requires-python = "{wanted}"', content)
 
     def test_lockfile_includes_core_deps(self):
         """Spot-check: lockfile names at least 50 packages (full env is ~300)."""

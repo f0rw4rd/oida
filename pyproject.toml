@@ -29,7 +29,6 @@ classifiers = [
     "Topic :: Software Development :: Testing",
     "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -37,7 +36,7 @@ classifiers = [
     "Operating System :: OS Independent",
     "Environment :: Console",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 # Runtime + per-protocol deps are pinned to EXACT (==) versions sourced from
 # uv.lock. End users `pip install oida-ics[...]` resolve our ranges fresh at install
 # time; an exact pin means pip can only ever fetch the one immutable PyPI file
@@ -156,14 +155,13 @@ dev = [
     "defusedxml>=0.7.1",      # SSDP/UPnP - also in discovery extra; here for unit tests
     "msgpack>=1.1.0",         # python-can udp_multicast - gates tests/integration/test_can_mock_e2e.py
     "DTLSSocket==0.2.3; sys_platform != 'win32'",  # coap DTLS interop tests; sdist-only C build, kept behind the `dtls` extra (see the coap comment above)
-    "tomli>=2.0.0; python_version < '3.11'",  # tests/unit/test_dist_name_resolution.py - stdlib tomllib is 3.11+
 ]
 docs = [
     # Note: docs site lives in the separate oida-website repo
     # (Astro/Starlight). These pins are kept for the legacy
     # sphinx-style API-reference build that some tools still expect.
     # sphinx 9.x requires Python 3.12+ which is above our project's
-    # requires-python = ">=3.10"; myst-parser also constrains sphinx<9,
+    # requires-python = ">=3.11"; myst-parser also constrains sphinx<9,
     # so pin both to the 8.x line.
     "sphinx>=8.0.0,<9",
     "sphinx-rtd-theme>=3.0.0",
@@ -210,7 +208,7 @@ version = {attr = "oida.__version__"}
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 extend-exclude = [".vulture_whitelist.py"]
 
 [tool.ruff.format]
@@ -283,7 +281,7 @@ ignore-variadic-names = true
 "scripts/**" = ["F841", "F401", "E722"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
@@ -337,7 +335,7 @@ filterwarnings = [
 ]
 markers = [
     "smoke: fast structural tests that verify basic wiring, args, and constants (select with '-m smoke')",
-    "version_sensitive: behavior that can diverge across Python versions (packaging/metadata, stdlib API, asyncio/mock timing). The canonical matrix lane runs the whole suite; the other Python lanes run only '-m version_sensitive' + tests/contracts + import-smoke, so anything genuinely version-dependent MUST carry this marker to be exercised on 3.10/3.11/3.12/3.14.",
+    "version_sensitive: behavior that can diverge across Python versions (packaging/metadata, stdlib API, asyncio/mock timing). The canonical matrix lane runs the whole suite; the other Python lanes run only '-m version_sensitive' + tests/contracts + import-smoke, so anything genuinely version-dependent MUST carry this marker to be exercised on 3.11/3.12/3.14.",
     "flaky: timing-sensitive against a shared mock; auto-retried (pytest-rerunfailures). NOT for code bugs",
     "slow: marks tests as slow running (deselect with '-m \"not slow\"')",
     "network: marks tests requiring network access",
@@ -490,7 +488,7 @@ prerelease = "if-necessary"
 prerelease = "if-necessary"
 
 # Constrain to the Python versions actually supported.
-python-version = "3.10"
+python-version = "3.11"
 
 [dependency-groups]
 dev = [

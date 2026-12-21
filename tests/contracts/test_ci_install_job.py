@@ -212,10 +212,3 @@ class TestRunsOnTheMatrixInterpreter:
         assert any("--seed" in run for run, _ in runs) or activated, (
             "the venv needs pip: ci_install_check.py shells out to `python -m pip`"
         )
-
-    def test_script_imports_on_python_310(self):
-        """3.10 is in the matrix and has no stdlib tomllib."""
-        src = CHECK_SCRIPT.read_text()
-        assert "import tomli as tomllib" in src, (
-            "ci_install_check.py needs the tomli fallback for Python 3.10"
-        )

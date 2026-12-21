@@ -8,7 +8,7 @@ One CLI to scan, fuzz, and assess OT protocols on industrial, energy,
 building-automation, and healthcare networks. It runs from a single binary, so
 it works air-gapped.
 
-[![Python](https://img.shields.io/badge/python-3.10+-5cc8e8.svg)](https://www.python.org/downloads/)
+[![Python](https://img.shields.io/badge/python-3.11+-5cc8e8.svg)](https://www.python.org/downloads/)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-ffb000.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![PyPI](https://img.shields.io/pypi/v/oida-ics.svg)](https://pypi.org/project/oida-ics/)
 [![CLA](https://img.shields.io/badge/CLA-required-blue)](https://github.com/f0rw4rd/oida/blob/main/CONTRIBUTING.md)
