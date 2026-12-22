@@ -1,3 +1,4 @@
+# PYTHON_ARGCOMPLETE_OK
 """
 OIDA Command Line Interface
 
@@ -28,6 +29,8 @@ import time
 import json
 import csv
 import tempfile
+
+import argcomplete
 
 try:
     import yaml
@@ -572,6 +575,26 @@ def _select_parser_mode(argv, known_names):
     if first in ("fuzz", "serial", "mocks", "help"):
         return ("stub", None)
     return ("all", None)
+
+
+def _completion_parser_argv() -> Optional[List[str]]:
+    """Words being completed, as ``[prog, *args]`` for ``gen_cli_args()``.
+
+    argcomplete's shell hooks pass the line via COMP_LINE/COMP_POINT and invoke
+    the executable with no positional arguments. Feeding that line to
+    ``gen_cli_args()`` lets ``_select_parser_mode()`` fully register the protocol
+    subcommand being completed instead of building stub parsers (which carry
+    only the mirrored global options).
+    Returns None when the completion environment is incomplete.
+    """
+    try:
+        start = max(0, int(os.environ["_ARGCOMPLETE"]) - 1)
+        comp_line = os.environ["COMP_LINE"]
+        comp_point = int(os.environ["COMP_POINT"])
+    except (KeyError, ValueError):
+        return None
+    _, _, _, comp_words, _ = argcomplete.lexers.split_line(comp_line, comp_point)
+    return comp_words[start:] or ["oida"]
 
 
 def gen_cli_args(argv=None):
@@ -1756,7 +1779,7 @@ def _main(argv: Optional[List[str]] = None):
         return 0
 
     # Show banner when no arguments provided
-    if not args_to_parse:
+    if not args_to_parse and "_ARGCOMPLETE" not in os.environ:
         try:
             parser = gen_cli_args(sys.argv)
         except Exception as e:
@@ -1768,8 +1791,13 @@ def _main(argv: Optional[List[str]] = None):
     # argv: gen_cli_args() keys selective registration off this list, and an
     # embedding process can have a very different sys.argv (e.g. a wrapper
     # whose own first positional is another protocol name).
+    # During shell completion the words live in COMP_LINE, not sys.argv, so use
+    # those for selective registration to get the subcommand's real options.
+    parser_argv = ["oida", *args_to_parse]
+    if "_ARGCOMPLETE" in os.environ:
+        parser_argv = _completion_parser_argv() or parser_argv
     try:
-        parser = gen_cli_args(["oida", *args_to_parse])
+        parser = gen_cli_args(parser_argv)
     except Exception as e:
         logger.error(f"Failed to initialize CLI: {e}")
         return 1
@@ -1782,6 +1810,9 @@ def _main(argv: Optional[List[str]] = None):
                 if arg in choices:
                     parser._active_subparser = choices[arg]
                 break
+
+    # Enable shell completions
+    argcomplete.autocomplete(parser, always_complete_options=False)
 
     # Parse arguments
     args = parser.parse_args(argv)

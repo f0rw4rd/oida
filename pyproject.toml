@@ -45,6 +45,7 @@ requires-python = ">=3.11"
 # from-source `uv sync`, never a `pip install` from PyPI - hence the pins here.
 # Bump deliberately: edit the version, re-run `uv lock`, then re-release.
 dependencies = [
+    "argcomplete==3.9.3",
     "tqdm==4.70.2",
     "manuf2==2.0.6",
     "pyserial==3.5",
