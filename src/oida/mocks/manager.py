@@ -40,7 +40,12 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
-import argcomplete
+# Optional: services.py runs this module with a bare interpreter on a fresh
+# clone (stdlib only), where completion is simply unavailable.
+try:
+    import argcomplete
+except ImportError:
+    argcomplete = None
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -2419,7 +2424,8 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         prog = "python services.py" if sys.argv[0].endswith("services.py") else "oida-mocks"
     INVOKED_AS = prog
     parser = build_parser(prog=prog)
-    argcomplete.autocomplete(parser, always_complete_options=False)
+    if argcomplete is not None:
+        argcomplete.autocomplete(parser, always_complete_options=False)
     args = parser.parse_args(argv)
 
     if not args.command:
