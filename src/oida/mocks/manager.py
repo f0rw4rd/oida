@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# PYTHON_ARGCOMPLETE_OK
 """OIDA service manager - manages mock ICS services for testing and development.
 
 Usage (in a repo checkout, via the root shim, or as the installed
@@ -38,6 +39,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Callable
+
+import argcomplete
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -2416,6 +2419,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         prog = "python services.py" if sys.argv[0].endswith("services.py") else "oida-mocks"
     INVOKED_AS = prog
     parser = build_parser(prog=prog)
+    argcomplete.autocomplete(parser, always_complete_options=False)
     args = parser.parse_args(argv)
 
     if not args.command:
