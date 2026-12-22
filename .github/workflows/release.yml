@@ -557,6 +557,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write  # Required to create releases and upload assets
+      pull-requests: read  # git-cliff looks up PR numbers for the notes
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0  # v6.0.3
         with:
@@ -627,6 +628,12 @@ jobs:
       # appended (generate_release_notes: true) for its contributor list.
       - name: Generate release notes from git history
         id: notes
+        env:
+          # The template's commit.remote.pr_number makes git-cliff query the
+          # GitHub API. Anonymous calls share the runner IP's small rate limit
+          # and returned 403 in the v1.1.0 dry run, which git-cliff turns into
+          # a panic; authenticate with this run's token instead.
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           tag="${{ steps.meta.outputs.tag_name }}"
           if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null 2>&1; then
@@ -649,8 +656,14 @@ jobs:
           # --tag satisfies the version template on the CI-driven path where
           # the tag object does not exist yet; --strip footer drops the
           # "do not edit" trailing comment.
-          uvx git-cliff==2.14.2 --tag "$tag" \
-            --strip footer "$range" > release-notes.md
+          if ! uvx git-cliff==2.14.2 --tag "$tag" \
+              --strip footer "$range" > release-notes.md; then
+            # The API lookup only adds "(#N)" suffixes; never let it block a
+            # release. --offline renders the same notes without them.
+            echo "::warning::git-cliff GitHub lookup failed; notes rendered offline (no PR numbers)"
+            uvx git-cliff==2.14.2 --offline --tag "$tag" \
+              --strip footer "$range" > release-notes.md
+          fi
           cat release-notes.md
 
       - name: Create GitHub Release
