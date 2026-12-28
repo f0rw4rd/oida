@@ -122,7 +122,7 @@ ocpp = ["websockets==16.0", "cryptography>=43.0.0"]
 # Serial transports (IEC-101/104 serial, DNP3 serial, generic serial discovery)
 serial = ["pyserial==3.5"]
 # ── Non-protocol extras ──
-fuzz = ["boofuzz==0.4.2", "sqlalchemy==2.0.58", "pyasn1==0.6.5", "crc==7.1.0", "h2==4.4.1", "scapy==2.8.0", "brotli==1.2.1", "cryptography>=43.0.0"]
+fuzz = ["boofuzz==0.4.2", "sqlalchemy==2.0.58", "pyasn1==0.6.5", "crc==8.0.0", "h2==4.4.1", "scapy==2.8.0", "brotli==1.2.1", "cryptography>=43.0.0"]
 all = [
     "oida-ics[ads,astm,bacnet,bacnetsc,can,coap,dicom,discovery,dnp3,ethercat]",
     "oida-ics[ethernetip,fhir,goose,hart,hl7,iec104,iolink,knx,mc,mms,mtconnect,secs]",
