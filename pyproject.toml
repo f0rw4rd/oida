@@ -59,7 +59,7 @@ bacnet = ["BAC0==2026.7.25", "bacpypes3==0.0.107", "PyYAML==6.0.5"]
 # BACnet/SC rides the BACnet app layer (bacpypes3, pulled via BAC0) over a
 # TLS+WebSocket secure datalink: websockets for the transport, cryptography for
 # the automatic certificate-hygiene checks.
-bacnetsc = ["BAC0==2026.7.25", "bacpypes3==0.0.107", "PyYAML==6.0.5", "websockets==16.0", "cryptography>=43.0.0"]
+bacnetsc = ["BAC0==2026.7.25", "bacpypes3==0.0.107", "PyYAML==6.0.5", "websockets==17.4", "cryptography>=43.0.0"]
 can = ["python-can==4.7.0"]
 # DTLSSocket is the tinydtls C backend aiocoap needs for coaps:// (PSK).
 # NOT part of the coap extra: it ships sdist-only and compiles tinydtls at
@@ -118,7 +118,7 @@ snap7 = ["python-snap7==3.2.0", "s7commplus==0.2.0"]
 snmp = ["pysnmp==7.1.32"]
 tase2 = ["pyiec61850-ng==1.6.3.1"]
 astm = []
-ocpp = ["websockets==16.0", "cryptography>=43.0.0"]
+ocpp = ["websockets==17.4", "cryptography>=43.0.0"]
 # Serial transports (IEC-101/104 serial, DNP3 serial, generic serial discovery)
 serial = ["pyserial==3.5"]
 # ── Non-protocol extras ──
