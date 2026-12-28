@@ -92,7 +92,7 @@ hl7 = ["hl7apy==1.3.5"]
 # on 5c78d42d), but upstream hasn't published it. Until it does, iec104 users
 # should treat a hostile IEC 104 server as scanner-crashing (the junk-bytes
 # test carries flaky(reruns=3) as a shim for exactly this).
-iec104 = ["c104==2.2.1"]
+iec104 = ["c104==3.0.0"]
 knx = ["xknx==3.20.0", "xknxproject==3.12.0"]
 mms = ["pyiec61850-ng==1.6.3.1"]
 mc = ["pymcprotocol==0.3.0"]
